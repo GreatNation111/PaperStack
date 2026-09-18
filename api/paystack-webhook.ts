@@ -1,4 +1,4 @@
-import { grantPremiumFromPayment, isValidPaystackSignature } from '../lib/premium.js';
+import { grantPremiumFromPayment, isValidPaystackSignature, resolvePaystackPlanPayment } from '../lib/premium.js';
 
 export const config = {
     api: {
@@ -38,17 +38,16 @@ export default async function handler(req: any, res: any) {
         const data = event.data || {};
         const userId = data?.metadata?.userId;
         const reference = data?.reference;
-        const amountNaira = Math.round(Number(data?.amount || 0) / 100);
-        const planAmount = Number(data?.metadata?.planAmount);
+        const payment = resolvePaystackPlanPayment(data);
 
-        if (!userId || !reference || !planAmount || amountNaira !== planAmount) {
+        if (!userId || !reference || !payment.ok) {
             return res.status(200).json({ received: true, ignored: true });
         }
 
         await grantPremiumFromPayment({
             userId,
             reference,
-            amount: amountNaira,
+            amount: payment.planAmount,
             paidAt: data?.paid_at,
             authorization: data?.authorization,
             autoRenew: Boolean(data?.metadata?.autoRenew),

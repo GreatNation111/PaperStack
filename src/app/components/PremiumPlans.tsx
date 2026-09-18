@@ -206,6 +206,9 @@ export function PremiumPlans() {
                                 <div className="text-center mb-5">
                                     <div className="text-4xl font-black text-foreground">{formatNaira(pricingConfig.amount)}</div>
                                     <div className="text-xs font-bold text-secondary uppercase tracking-widest mt-2">for 3 months</div>
+                                    <p className="text-xs text-secondary font-medium mt-3 leading-relaxed px-2">
+                                        Paystack may add a small transaction fee at checkout. The amount you confirm there can be a little higher than this price.
+                                    </p>
                                 </div>
                                 <p className="text-secondary text-sm font-medium leading-relaxed mb-5 text-center">
                                     {isPremium && expiryDate
@@ -253,7 +256,7 @@ export function PremiumPlans() {
                 </div>
 
                 <p className="text-xs text-secondary/70 text-center mt-8 leading-relaxed px-4">
-                    Pay securely with Paystack. Pro lasts 3 months from the day you pay. Manage or renew anytime from Profile.
+                    Pay securely with Paystack. Pro lasts 3 months from the day you pay. Manage or renew anytime from Profile. Paystack charges may be included in the final amount.
                 </p>
             </div>
         </div>

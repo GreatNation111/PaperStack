@@ -18,6 +18,36 @@ export async function getProPriceAmount(): Promise<number> {
     return amount > 0 ? amount : DEFAULT_PRO_PRICE;
 }
 
+export function resolvePaystackPlanPayment(data: {
+    amount?: number;
+    requested_amount?: number;
+    fees?: number;
+    currency?: string;
+    metadata?: { planAmount?: number | string };
+}): { ok: boolean; planAmount: number; chargedAmount: number } {
+    const planAmount = Number(data?.metadata?.planAmount) || 0;
+    const chargedKobo = Number(data?.amount) || 0;
+    const requestedKobo = Number(data?.requested_amount) || 0;
+    const feesKobo = Number(data?.fees) || 0;
+    const planKobo = Math.round(planAmount * 100);
+    const currency = String(data?.currency || 'NGN').toUpperCase();
+    const chargedAmount = chargedKobo / 100;
+
+    if (currency !== 'NGN' || planKobo <= 0) {
+        return { ok: false, planAmount, chargedAmount };
+    }
+
+    const matchesRequested = requestedKobo === planKobo;
+    const matchesAfterFees = feesKobo > 0 && chargedKobo - feesKobo === planKobo;
+    const coversPlan = chargedKobo >= planKobo;
+
+    return {
+        ok: matchesRequested || matchesAfterFees || coversPlan,
+        planAmount,
+        chargedAmount,
+    };
+}
+
 export async function verifyPaystackReference(reference: string) {
     const secret = process.env.PAYSTACK_SECRET_KEY;
     if (!secret) {
