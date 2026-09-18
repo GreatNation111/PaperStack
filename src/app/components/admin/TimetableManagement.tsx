@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle, Pencil, X } from 'lucide-react';
+import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle, Pencil, X, Send } from 'lucide-react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 import { useDepartments, Timetable, Exam } from '@/hooks/useData';
 
 const EMPTY_EXAM: Exam = {
@@ -38,6 +38,21 @@ export function TimetableManagement() {
     const [newExam, setNewExam] = useState<Exam>(EMPTY_EXAM);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
+    // --- Exam reminder state ---
+    const [sendingReminders, setSendingReminders] = useState(false);
+    const [reminderStatus, setReminderStatus] = useState('');
+    const [lastReminderRun, setLastReminderRun] = useState<{
+        lastRunAt?: any;
+        date?: string;
+        success?: boolean;
+        timetableCount?: number;
+        departmentsNotified?: number;
+        usersNotified?: number;
+        pushesSent?: number;
+        examDates?: string[];
+        error?: string;
+    } | null>(null);
+
     useEffect(() => {
         if (!selectedDeptId) {
             setTimetable(null);
@@ -61,6 +76,48 @@ export function TimetableManagement() {
 
         return () => unsub();
     }, [selectedDeptId]);
+
+    // Listen for latest reminder run info
+    useEffect(() => {
+        const unsub = onSnapshot(doc(db, 'config', 'examReminders'), (snap) => {
+            setLastReminderRun(snap.exists() ? snap.data() : null);
+        });
+        return () => unsub();
+    }, []);
+
+    const handleSendTodaysReminders = async () => {
+        if (sendingReminders) return;
+        setSendingReminders(true);
+        setReminderStatus('');
+        try {
+            const token = await auth.currentUser?.getIdToken();
+            if (!token) throw new Error('Sign in as admin first.');
+            const response = await fetch('/api/exam-reminders?force=1', {
+                method: 'POST',
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            const payload = await response.json().catch(() => ({}));
+            if (!response.ok) {
+                throw new Error(payload?.error || `Could not send reminders (${response.status})`);
+            }
+            const examCount = payload.departmentsNotified || 0;
+            const pushCount = payload.pushesSent || 0;
+            if (!examCount) {
+                setReminderStatus(
+                    `Ran for ${payload.date}. No exams are dated today. Published dates: ${(payload.examDates || []).join(', ') || 'none'}.`
+                );
+            } else {
+                setReminderStatus(
+                    `Sent for ${payload.date}: ${examCount} department(s), ${payload.usersNotified || 0} Pro student(s), ${pushCount} push(es).`
+                );
+            }
+        } catch (error: any) {
+            console.error(error);
+            setReminderStatus(error?.message || 'Could not send reminders.');
+        } finally {
+            setSendingReminders(false);
+        }
+    };
 
     const canSubmitExam = Boolean(newExam.courseCode.trim() && newExam.date && newExam.time);
 
@@ -170,6 +227,35 @@ export function TimetableManagement() {
                         Publish Changes
                     </button>
                 )}
+            </div>
+
+            {/* Today's Exam Reminders */}
+            <div className="bg-card border border-border rounded-[2.5rem] p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                <div>
+                    <h2 className="text-xl font-black text-foreground mb-2">Today's exam reminders</h2>
+                    <p className="text-secondary text-sm font-medium leading-relaxed max-w-xl">
+                        The automatic send is 6:00 AM Nigeria time. If nothing went out, tap this to send now. It only notifies departments that have an exam dated today.
+                    </p>
+                    {lastReminderRun?.date && (
+                        <p className="text-xs text-secondary mt-3 font-medium">
+                            Last run: {lastReminderRun.date}
+                            {typeof lastReminderRun.departmentsNotified === 'number' ? ` · ${lastReminderRun.departmentsNotified} dept(s)` : ''}
+                            {typeof lastReminderRun.pushesSent === 'number' ? ` · ${lastReminderRun.pushesSent} push` : ''}
+                            {lastReminderRun.error ? ` · ${lastReminderRun.error}` : ''}
+                        </p>
+                    )}
+                    {reminderStatus && (
+                        <p className="text-xs text-primary font-bold mt-2">{reminderStatus}</p>
+                    )}
+                </div>
+                <button
+                    onClick={() => void handleSendTodaysReminders()}
+                    disabled={sendingReminders}
+                    className="h-14 px-6 bg-primary text-primary-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                >
+                    {sendingReminders ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                    Send today's reminders
+                </button>
             </div>
 
             {/* Department Selection */}
