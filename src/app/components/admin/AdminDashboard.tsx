@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion } from 'motion/react';
-import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
-import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle, Send } from 'lucide-react';
+import { collection, doc, getCountFromServer, getDocs, onSnapshot } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
 import { seedDatabase } from '@/utils/seed';
 
 interface AdminDashboardProps {
@@ -21,6 +21,19 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedStatus, setSeedStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [sendingReminders, setSendingReminders] = useState(false);
+  const [reminderStatus, setReminderStatus] = useState('');
+  const [lastReminderRun, setLastReminderRun] = useState<{
+    lastRunAt?: any;
+    date?: string;
+    success?: boolean;
+    timetableCount?: number;
+    departmentsNotified?: number;
+    usersNotified?: number;
+    pushesSent?: number;
+    examDates?: string[];
+    error?: string;
+  } | null>(null);
 
   const fetchCounts = useCallback(async () => {
     setRefreshing(true);
@@ -55,6 +68,47 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   useEffect(() => {
     fetchCounts();
   }, [fetchCounts]);
+
+  useEffect(() => {
+    const unsub = onSnapshot(doc(db, 'config', 'examReminders'), (snap) => {
+      setLastReminderRun(snap.exists() ? snap.data() : null);
+    });
+    return () => unsub();
+  }, []);
+
+  const handleSendTodaysReminders = async () => {
+    if (sendingReminders) return;
+    setSendingReminders(true);
+    setReminderStatus('');
+    try {
+      const token = await auth.currentUser?.getIdToken();
+      if (!token) throw new Error('Sign in as admin first.');
+      const response = await fetch('/api/exam-reminders?force=1', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(payload?.error || `Could not send reminders (${response.status})`);
+      }
+      const examCount = payload.departmentsNotified || 0;
+      const pushCount = payload.pushesSent || 0;
+      if (!examCount) {
+        setReminderStatus(
+          `Ran for ${payload.date}. No exams are dated today. Published dates: ${(payload.examDates || []).join(', ') || 'none'}.`
+        );
+      } else {
+        setReminderStatus(
+          `Sent for ${payload.date}: ${examCount} department(s), ${payload.usersNotified || 0} Pro student(s), ${pushCount} push(es).`
+        );
+      }
+    } catch (error: any) {
+      console.error(error);
+      setReminderStatus(error?.message || 'Could not send reminders.');
+    } finally {
+      setSendingReminders(false);
+    }
+  };
 
   const stats = [
     { label: 'Total Users', value: counts.users.toString(), icon: Users, color: '#8B5CF6' },
@@ -105,6 +159,34 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           className="relative z-10 w-12 h-12 rounded-2xl bg-muted/50 flex items-center justify-center hover:bg-primary/10 transition-all"
         >
           <RefreshCw className={`w-5 h-5 text-secondary ${refreshing ? 'animate-spin' : ''}`} strokeWidth={2} />
+        </button>
+      </div>
+
+      <div className="bg-card border border-border rounded-[2.5rem] p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div>
+          <h2 className="text-xl font-black text-foreground mb-2">Today's exam reminders</h2>
+          <p className="text-secondary text-sm font-medium leading-relaxed max-w-xl">
+            The automatic send is 6:00 AM Nigeria time. If nothing went out, tap this to send now. It only notifies departments that have an exam dated today.
+          </p>
+          {lastReminderRun?.date && (
+            <p className="text-xs text-secondary mt-3 font-medium">
+              Last run: {lastReminderRun.date}
+              {typeof lastReminderRun.departmentsNotified === 'number' ? ` · ${lastReminderRun.departmentsNotified} dept(s)` : ''}
+              {typeof lastReminderRun.pushesSent === 'number' ? ` · ${lastReminderRun.pushesSent} push` : ''}
+              {lastReminderRun.error ? ` · ${lastReminderRun.error}` : ''}
+            </p>
+          )}
+          {reminderStatus && (
+            <p className="text-xs text-primary font-bold mt-2">{reminderStatus}</p>
+          )}
+        </div>
+        <button
+          onClick={() => void handleSendTodaysReminders()}
+          disabled={sendingReminders}
+          className="h-14 px-6 bg-primary text-primary-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+        >
+          {sendingReminders ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+          Send today's reminders
         </button>
       </div>
 

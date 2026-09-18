@@ -1,5 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '../lib/firebaseAdmin.js';
+import { adminAuth, adminDb } from '../lib/firebaseAdmin.js';
 import { runAutoRenewals } from '../lib/autoRenew.js';
 import { isPremiumActive } from '../lib/premium.js';
 import { sendPushToTokens } from '../lib/push.js';
@@ -38,12 +38,36 @@ function formatTime(time?: string): string {
     return `${displayHour}:${String(minute).padStart(2, '0')} ${period}`;
 }
 
-function isAuthorized(req: { headers?: Record<string, unknown> }): boolean {
+async function isAuthorized(req: { headers?: Record<string, unknown> }): Promise<boolean> {
+    const headers = req.headers || {};
+    const authHeader = String(headers.authorization || headers.Authorization || '');
+    const userAgent = String(headers['user-agent'] || headers['User-Agent'] || '');
+    const vercelCron = String(headers['x-vercel-cron'] || headers['X-Vercel-Cron'] || '');
     const cronSecret = process.env.CRON_SECRET;
-    if (!cronSecret) return process.env.NODE_ENV !== 'production';
 
-    const authHeader = String(req.headers?.authorization || req.headers?.Authorization || '');
-    return authHeader === `Bearer ${cronSecret}`;
+    if (vercelCron === '1' || userAgent.toLowerCase().includes('vercel-cron')) {
+        return true;
+    }
+
+    if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+        return true;
+    }
+
+    if (authHeader.startsWith('Bearer ')) {
+        try {
+            const decoded = await adminAuth().verifyIdToken(authHeader.slice(7));
+            const adminSnap = await adminDb().doc(`admins/${decoded.uid}`).get();
+            if (adminSnap.exists) return true;
+        } catch (error) {
+            console.warn('Exam reminder admin auth failed:', (error as Error).message);
+        }
+    }
+
+    if (!cronSecret && process.env.NODE_ENV !== 'production') {
+        return true;
+    }
+
+    return false;
 }
 
 function buildReminderCopy(exams: Exam[]) {
@@ -71,30 +95,47 @@ function buildReminderCopy(exams: Exam[]) {
 }
 
 export default async function handler(req: any, res: any) {
+    console.log('Exam reminders invoked', {
+        method: req.method,
+        hasAuth: Boolean(req.headers?.authorization || req.headers?.Authorization),
+        userAgent: req.headers?.['user-agent'] || req.headers?.['User-Agent'] || '',
+    });
+
     if (req.method !== 'GET' && req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
-    if (!isAuthorized(req)) {
+    if (!(await isAuthorized(req))) {
+        console.warn('Exam reminders unauthorized');
         return res.status(401).json({ error: 'Unauthorized' });
     }
 
+    const dryRun = ['1', 'true', 'yes'].includes(
+        String(req.query?.dryRun ?? req.body?.dryRun ?? '').toLowerCase()
+    );
+    const force = ['1', 'true', 'yes'].includes(
+        String(req.query?.force ?? req.body?.force ?? '').toLowerCase()
+    );
+    const today = todayKey();
+    const db = adminDb();
+
     try {
-        const dryRun = ['1', 'true', 'yes'].includes(
-            String(req.query?.dryRun ?? req.body?.dryRun ?? '').toLowerCase()
-        );
-        const today = todayKey();
-        const db = adminDb();
         const timetablesSnap = await db.collection('timetables').get();
 
         let departmentsNotified = 0;
         let usersNotified = 0;
         let pushesSent = 0;
         const departmentSummaries: Array<{ departmentId: string; examCount: number; courseCodes: string[] }> = [];
+        const examDates = new Set<string>();
 
         for (const timetableDoc of timetablesSnap.docs) {
             const departmentId = timetableDoc.id;
-            const exams = ((timetableDoc.data()?.exams || []) as Exam[])
+            const allExams = (timetableDoc.data()?.exams || []) as Exam[];
+            for (const exam of allExams) {
+                const key = (exam.date || '').slice(0, 10);
+                if (key) examDates.add(key);
+            }
+            const exams = allExams
                 .filter((exam) => (exam.date || '').slice(0, 10) === today)
                 .sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 
@@ -109,10 +150,11 @@ export default async function handler(req: any, res: any) {
             if (!dryRun) {
                 const inAppRef = db.doc(`exam_reminders/${departmentId}_${today}_inapp`);
                 const inAppSnap = await inAppRef.get();
-                if (!inAppSnap.exists) {
+                if (force || !inAppSnap.exists) {
+                    const copy = buildReminderCopy(exams);
                     await db.collection('notifications').add({
-                        title: 'Exam day',
-                        body: 'You have an exam today. Open your timetable for course, time, and details.',
+                        title: copy.title,
+                        body: copy.body,
                         type: 'alert',
                         target: 'department',
                         targetId: departmentId,
@@ -125,6 +167,7 @@ export default async function handler(req: any, res: any) {
                         date: today,
                         createdAt: FieldValue.serverTimestamp(),
                         kind: 'inapp',
+                        force,
                     });
                 }
             }
@@ -148,7 +191,7 @@ export default async function handler(req: any, res: any) {
 
                 const reminderRef = db.doc(`exam_reminders/${userDoc.id}_${today}`);
                 const alreadySent = await reminderRef.get();
-                if (alreadySent.exists) continue;
+                if (!force && alreadySent.exists) continue;
 
                 const tokens = Array.isArray(user.fcmTokens) ? user.fcmTokens : [];
                 const copy = buildReminderCopy(userExams);
@@ -181,19 +224,40 @@ export default async function handler(req: any, res: any) {
         }
 
         const autoRenew = await runAutoRenewals(dryRun);
-
-        return res.status(200).json({
+        const result = {
             success: true,
             dryRun,
+            force,
             date: today,
+            timetableCount: timetablesSnap.size,
+            examDates: [...examDates].sort(),
             departmentsNotified,
             usersNotified,
             pushesSent: dryRun ? 0 : pushesSent,
             departmentSummaries,
             autoRenew,
-        });
+            ranAt: new Date().toISOString(),
+        };
+
+        await db.doc('config/examReminders').set({
+            ...result,
+            lastRunAt: FieldValue.serverTimestamp(),
+        }, { merge: true });
+
+        console.log('Exam reminders finished', result);
+        return res.status(200).json(result);
     } catch (error: any) {
         console.error('Exam reminder error:', error);
+        try {
+            await db.doc('config/examReminders').set({
+                success: false,
+                date: today,
+                error: error.message,
+                lastRunAt: FieldValue.serverTimestamp(),
+            }, { merge: true });
+        } catch (writeError) {
+            console.error('Could not write exam reminder status:', writeError);
+        }
         return res.status(500).json({ error: 'Failed to send exam reminders', details: error.message });
     }
 }
