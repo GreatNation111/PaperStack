@@ -1,9 +1,17 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle } from 'lucide-react';
+import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle, Pencil, X } from 'lucide-react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useDepartments, Timetable, Exam } from '@/hooks/useData';
+
+const EMPTY_EXAM: Exam = {
+    courseCode: '',
+    title: '',
+    date: '',
+    time: '',
+    level: 'all',
+};
 
 export function TimetableManagement() {
     const { departments } = useDepartments();
@@ -14,17 +22,14 @@ export function TimetableManagement() {
     const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
 
     // Form for adding/editing exams
-    const [newExam, setNewExam] = useState<Exam>({
-        courseCode: '',
-        title: '',
-        date: '',
-        time: '',
-        level: 'all'
-    });
+    const [newExam, setNewExam] = useState<Exam>(EMPTY_EXAM);
+    const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
     useEffect(() => {
         if (!selectedDeptId) {
             setTimetable(null);
+            setEditingIndex(null);
+            setNewExam(EMPTY_EXAM);
             return;
         }
 
@@ -44,25 +49,62 @@ export function TimetableManagement() {
         return () => unsub();
     }, [selectedDeptId]);
 
-    const handleAddExam = () => {
-        if (!newExam.courseCode || !newExam.date || !newExam.time) return;
+    const canSubmitExam = Boolean(newExam.courseCode.trim() && newExam.date && newExam.time);
 
-        if (timetable) {
-            const updatedExams = [...timetable.exams, newExam].sort((a, b) =>
-                new Date(a.date).getTime() - new Date(b.date).getTime()
-            );
-            setTimetable({ ...timetable, exams: updatedExams });
-            setNewExam({ courseCode: '', title: '', date: '', time: '', level: 'all' });
-            setMessage({ type: 'success', text: `Exam for ${newExam.courseCode} added to list.` });
-            setTimeout(() => setMessage(null), 4000);
+    const resetForm = () => {
+        setNewExam(EMPTY_EXAM);
+        setEditingIndex(null);
+    };
+
+    const handleSubmitExam = () => {
+        if (!canSubmitExam || !timetable) return;
+
+        const exam: Exam = {
+            ...newExam,
+            courseCode: newExam.courseCode.trim().toUpperCase(),
+            title: newExam.title.trim(),
+            level: newExam.level || 'all',
+        };
+
+        const exams = [...timetable.exams];
+        if (editingIndex !== null) {
+            exams[editingIndex] = exam;
+        } else {
+            exams.push(exam);
         }
+
+        exams.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        setTimetable({ ...timetable, exams });
+        setMessage({
+            type: 'success',
+            text: editingIndex !== null
+                ? `${exam.courseCode} updated. Publish to save.`
+                : `${exam.courseCode} added. Publish to save.`,
+        });
+        resetForm();
+        setTimeout(() => setMessage(null), 4000);
+    };
+
+    const handleEditExam = (index: number) => {
+        const exam = timetable?.exams[index];
+        if (!exam) return;
+        setNewExam({
+            courseCode: exam.courseCode || '',
+            title: exam.title || '',
+            date: exam.date || '',
+            time: exam.time || '',
+            level: exam.level || 'all',
+            courseId: exam.courseId,
+        });
+        setEditingIndex(index);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
     const handleRemoveExam = (index: number) => {
-        if (timetable) {
-            const updatedExams = timetable.exams.filter((_, i) => i !== index);
-            setTimetable({ ...timetable, exams: updatedExams });
-        }
+        if (!timetable) return;
+        if (editingIndex === index) resetForm();
+        else if (editingIndex !== null && editingIndex > index) setEditingIndex(editingIndex - 1);
+        setTimetable({ ...timetable, exams: timetable.exams.filter((_, i) => i !== index) });
     };
 
     const handleSave = async () => {
@@ -157,8 +199,8 @@ export function TimetableManagement() {
                             {/* Entry Form */}
                             <div className="xl:col-span-4 bg-card border border-border rounded-[2.5rem] p-8 shadow-sm">
                                 <h3 className="text-xs font-black text-foreground uppercase tracking-widest mb-8 flex items-center gap-2">
-                                    <Plus className="w-4 h-4 text-primary" />
-                                    Add New Exam
+                                    {editingIndex !== null ? <Pencil className="w-4 h-4 text-primary" /> : <Plus className="w-4 h-4 text-primary" />}
+                                    {editingIndex !== null ? 'Edit exam' : 'Add exam'}
                                 </h3>
                                 <div className="space-y-6">
                                     <div className="space-y-2">
@@ -214,13 +256,27 @@ export function TimetableManagement() {
                                         </select>
                                     </div>
                                     <button
-                                        onClick={handleAddExam}
-                                        disabled={!newExam.courseCode || !newExam.date || !newExam.time}
-                                        className="w-full h-14 bg-muted hover:bg-primary text-secondary hover:text-white rounded-xl font-bold text-[11px] uppercase tracking-widest transition-all disabled:opacity-40 flex items-center justify-center gap-2"
+                                        onClick={handleSubmitExam}
+                                        disabled={!canSubmitExam}
+                                        className={`w-full h-14 rounded-xl font-bold text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${
+                                            canSubmitExam
+                                                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/15'
+                                                : 'bg-muted text-secondary/50 cursor-not-allowed'
+                                        }`}
                                     >
-                                        <Plus className="w-4 h-4" />
-                                        Add to List
+                                        {editingIndex !== null ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                                        {editingIndex !== null ? 'Save changes' : 'Add to list'}
                                     </button>
+                                    {editingIndex !== null && (
+                                        <button
+                                            type="button"
+                                            onClick={resetForm}
+                                            className="w-full h-11 rounded-xl border border-border text-secondary font-bold text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 hover:text-foreground"
+                                        >
+                                            <X className="w-4 h-4" />
+                                            Cancel edit
+                                        </button>
+                                    )}
                                 </div>
                             </div>
 
@@ -243,7 +299,9 @@ export function TimetableManagement() {
                                             <motion.div
                                                 layout
                                                 key={`${exam.courseCode}-${idx}`}
-                                                className="bg-card border border-border hover:border-primary/20 rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6 group transition-all"
+                                                className={`bg-card border rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6 group transition-all ${
+                                                    editingIndex === idx ? 'border-primary ring-1 ring-primary/20' : 'border-border hover:border-primary/20'
+                                                }`}
                                             >
                                                 <div className="w-14 h-14 rounded-xl bg-muted/50 flex items-center justify-center flex-shrink-0 group-hover:bg-primary/10 transition-colors">
                                                     <Calendar className="w-7 h-7 text-primary/30 group-hover:text-primary transition-colors" />
@@ -262,12 +320,24 @@ export function TimetableManagement() {
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <button
-                                                    onClick={() => handleRemoveExam(idx)}
-                                                    className="w-10 h-10 flex items-center justify-center text-red-500/20 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-all"
-                                                >
-                                                    <Trash2 className="w-5 h-5" />
-                                                </button>
+                                                <div className="flex items-center gap-2">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleEditExam(idx)}
+                                                        className="h-10 px-3 flex items-center gap-2 text-foreground bg-muted hover:bg-primary/10 hover:text-primary rounded-xl transition-all text-[11px] font-bold uppercase tracking-widest"
+                                                    >
+                                                        <Pencil className="w-4 h-4" />
+                                                        Edit
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => handleRemoveExam(idx)}
+                                                        className="h-10 px-3 flex items-center gap-2 text-red-600 bg-red-500/10 hover:bg-red-500/20 rounded-xl transition-all text-[11px] font-bold uppercase tracking-widest"
+                                                    >
+                                                        <Trash2 className="w-4 h-4" />
+                                                        Delete
+                                                    </button>
+                                                </div>
                                             </motion.div>
                                         ))
                                     )}
