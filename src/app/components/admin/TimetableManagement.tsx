@@ -18,9 +18,10 @@ function serializeExam(exam: Exam) {
         courseCode: (exam.courseCode || '').trim(),
         title: (exam.title || '').trim(),
         date: exam.date || '',
-        time: exam.time || '',
+            time: exam.time || '',
         level: exam.level || 'all',
     };
+    if (exam.endTime) payload.endTime = exam.endTime;
     if (exam.courseId) payload.courseId = exam.courseId;
     return payload;
 }
@@ -76,6 +77,7 @@ export function TimetableManagement() {
             title: newExam.title.trim(),
             date: newExam.date,
             time: newExam.time,
+            ...(newExam.endTime ? { endTime: newExam.endTime } : {}),
             level: newExam.level || 'all',
             ...(newExam.courseId ? { courseId: newExam.courseId } : {}),
         };
@@ -87,7 +89,11 @@ export function TimetableManagement() {
             exams.push(exam);
         }
 
-        exams.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        exams.sort((a, b) => {
+            const byDate = (a.date || '').localeCompare(b.date || '');
+            if (byDate !== 0) return byDate;
+            return (a.time || '').localeCompare(b.time || '');
+        });
         setTimetable({ ...timetable, exams });
         setMessage({
             type: 'success',
@@ -107,6 +113,7 @@ export function TimetableManagement() {
             title: exam.title || '',
             date: exam.date || '',
             time: exam.time || '',
+            endTime: exam.endTime || '',
             level: exam.level || 'all',
             ...(exam.courseId ? { courseId: exam.courseId } : {}),
         });
@@ -254,7 +261,7 @@ export function TimetableManagement() {
                                             />
                                         </div>
                                         <div className="space-y-2">
-                                            <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Time</label>
+                                            <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Starts</label>
                                             <input
                                                 type="time"
                                                 value={newExam.time}
@@ -262,6 +269,16 @@ export function TimetableManagement() {
                                                 className="w-full h-12 px-4 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all"
                                             />
                                         </div>
+                                    </div>
+                                    <div className="space-y-2">
+                                        <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Ends (optional)</label>
+                                        <input
+                                            type="time"
+                                            value={newExam.endTime || ''}
+                                            onChange={(e) => setNewExam({ ...newExam, endTime: e.target.value })}
+                                            className="w-full h-12 px-4 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all"
+                                        />
+                                        <p className="text-[10px] text-secondary font-medium ml-1">Use this when a student has more than one paper the same day.</p>
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Level</label>
@@ -338,7 +355,7 @@ export function TimetableManagement() {
                                                     <div className="flex items-center md:justify-end gap-3">
                                                         <div className="flex items-center gap-2 px-4 py-2 bg-muted/30 rounded-xl border border-transparent group-hover:border-primary/10 transition-all text-xs font-bold text-foreground italic">
                                                             <Clock className="w-3.5 h-3.5 text-primary" />
-                                                            {exam.date} • {exam.time}
+                                                            {exam.date} • {exam.time}{exam.endTime ? `–${exam.endTime}` : ''}
                                                         </div>
                                                     </div>
                                                 </div>

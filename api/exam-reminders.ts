@@ -9,6 +9,7 @@ type Exam = {
     title?: string;
     date?: string;
     time?: string;
+    endTime?: string;
     level?: string;
 };
 
@@ -73,8 +74,10 @@ async function isAuthorized(req: { headers?: Record<string, unknown> }): Promise
 function buildReminderCopy(exams: Exam[]) {
     const labeled = exams.map((exam) => {
         const code = exam.courseCode || 'Exam';
-        const time = formatTime(exam.time);
-        return time ? `${code} at ${time}` : code;
+        const start = formatTime(exam.time);
+        const end = formatTime(exam.endTime);
+        const when = start && end ? `${start}–${end}` : start;
+        return when ? `${code} at ${when}` : code;
     });
 
     if (labeled.length === 1) {

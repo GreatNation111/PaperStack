@@ -1313,6 +1313,7 @@ export interface Exam {
     title: string;
     date: string;
     time: string;
+    endTime?: string;
     level?: string;
 }
 

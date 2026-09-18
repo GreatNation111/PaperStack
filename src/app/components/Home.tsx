@@ -40,7 +40,7 @@ import { useNavigate } from 'react-router-dom';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
-import { formatExamDateLabel, formatExamTime, getTimetableWidgetState } from '@/utils/timetable';
+import { formatExamDateLabel, formatExamTimeRange, getTimetableWidgetState } from '@/utils/timetable';
 
 interface HomeProps {
   userName: string;
@@ -299,6 +299,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                     <p className="text-primary-foreground/70 text-sm font-medium">
                       {userDepartment?.name || 'Your department'}
                       {widgetState.kind !== 'empty' ? ` · ${formatExamDateLabel(widgetState.date)}` : ''}
+                      {widgetState.kind !== 'empty' && widgetState.exams.length > 1 ? ` · ${widgetState.exams.length} papers` : ''}
                     </p>
                   </div>
                   <Calendar className="w-6 h-6 text-primary-foreground opacity-80" strokeWidth={1.5} />
@@ -322,8 +323,8 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                         </span>
                       </div>
                     )}
-                    <div className="space-y-2.5">
-                      {widgetState.exams.slice(0, 3).map((exam, index) => (
+                    <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
+                      {widgetState.exams.map((exam, index) => (
                         <div key={`${exam.courseCode}-${index}`} className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <div className="text-primary-foreground font-black text-sm tracking-tight">{exam.courseCode}</div>
@@ -332,15 +333,10 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                             )}
                           </div>
                           <div className="text-primary-foreground/90 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">
-                            {formatExamTime(exam.time)}
+                            {formatExamTimeRange(exam)}
                           </div>
                         </div>
                       ))}
-                      {widgetState.exams.length > 3 && (
-                        <p className="text-primary-foreground/60 text-[11px] font-bold uppercase tracking-widest">
-                          +{widgetState.exams.length - 3} more on this day
-                        </p>
-                      )}
                     </div>
                   </div>
                 )}

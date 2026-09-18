@@ -4,7 +4,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useUserProfile, useTimetable, useGlobalConfig, useDepartments } from '@/hooks/useData';
 import { PremiumLock } from './PremiumLock';
 import { useNavigate } from 'react-router-dom';
-import { formatExamDateLabel, formatExamTime, getPersonalizedExams, groupExamsByDate } from '@/utils/timetable';
+import { formatExamDateLabel, formatExamTimeRange, getPersonalizedExams, groupExamsByDate } from '@/utils/timetable';
 
 interface TimetableProps {
     onBack: () => void;
@@ -142,7 +142,7 @@ export function Timetable({ onBack }: TimetableProps) {
                                                     </div>
                                                     <div className="flex items-center gap-2 text-secondary">
                                                         <Clock className="w-4 h-4" />
-                                                        <span className="text-[11px] font-bold uppercase tracking-tight">{formatExamTime(exam.time)}</span>
+                                                        <span className="text-[11px] font-bold uppercase tracking-tight">{formatExamTimeRange(exam)}</span>
                                                     </div>
                                                 </div>
                                             </motion.div>

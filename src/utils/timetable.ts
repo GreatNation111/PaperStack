@@ -105,3 +105,10 @@ export function formatExamTime(time: string | undefined): string {
     const displayHour = ((hour + 11) % 12) + 1;
     return `${displayHour}:${String(minute).padStart(2, '0')} ${period}`;
 }
+
+export function formatExamTimeRange(exam: { time?: string; endTime?: string }): string {
+    const start = formatExamTime(exam.time);
+    const end = formatExamTime(exam.endTime);
+    if (start && end) return `${start} – ${end}`;
+    return start;
+}
