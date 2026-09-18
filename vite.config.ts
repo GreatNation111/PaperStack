@@ -49,8 +49,15 @@ export default defineConfig({
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2}'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB – pdf.worker.min.mjs is ~1.5MB
         // Do not apply SPA navigation fallback to auth handlers
-        navigateFallbackDenylist: [/^\/__\/auth\//],
+        navigateFallbackDenylist: [/^\/__\/auth\//, /^\/api\//],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
+            handler: 'NetworkOnly',
+            options: {
+              cacheName: 'api-bypass',
+            },
+          },
           {
             // Bypass same-origin requests to /__/auth/* (if any)
             urlPattern: ({ url }) => url.pathname.startsWith('/__/auth/'),

@@ -23,7 +23,8 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite"
+    "dev": "vite",
+    "test:reminders": "node scripts/test-exam-reminders.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",

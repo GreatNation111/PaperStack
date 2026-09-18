@@ -267,9 +267,12 @@ export function AdminSettings() {
         {/* Right: Pricing Stats (2 cols) */}
         <div className="lg:col-span-2 space-y-8">
           <div className="flex items-center justify-between px-2">
-            <div className="flex items-center gap-2 text-secondary opacity-60">
-              <TrendingUp className="w-4 h-4" />
-              <h2 className="text-[11px] font-black uppercase tracking-widest">Pricing Feedback Stats</h2>
+            <div className="flex flex-col gap-1 text-secondary opacity-60">
+              <div className="flex items-center gap-2">
+                <TrendingUp className="w-4 h-4" />
+                <h2 className="text-[11px] font-black uppercase tracking-widest">Pricing Plans</h2>
+              </div>
+              <p className="text-[10px] font-bold uppercase tracking-widest">These amounts are the live Paystack checkout plans</p>
             </div>
             <div className="flex items-center gap-2 bg-card px-4 py-1.5 rounded-full border border-border text-xs font-bold text-secondary">
               {pricingStats.total} User Votes

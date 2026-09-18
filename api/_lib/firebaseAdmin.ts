@@ -1,0 +1,41 @@
+import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
+import { getAuth } from 'firebase-admin/auth';
+import { getFirestore } from 'firebase-admin/firestore';
+import { getMessaging } from 'firebase-admin/messaging';
+
+function sanitizePrivateKey(value: string): string {
+    let privateKey = value || '';
+    if (privateKey.startsWith('"') && privateKey.endsWith('"')) {
+        privateKey = privateKey.substring(1, privateKey.length - 1);
+    }
+    return privateKey.replace(/\\n/g, '\n');
+}
+
+export function getAdminApp(): App {
+    const existing = getApps()[0];
+    if (existing) return existing;
+
+    const projectId = process.env.FB_SA_PROJECT_ID;
+    const clientEmail = process.env.FB_SA_CLIENT_EMAIL;
+    const privateKey = sanitizePrivateKey(process.env.FB_SA_PRIVATE_KEY || '');
+
+    if (!projectId || !clientEmail || !privateKey) {
+        throw new Error('Firebase Admin credentials are not configured.');
+    }
+
+    return initializeApp({
+        credential: cert({ projectId, clientEmail, privateKey }),
+    });
+}
+
+export function adminAuth() {
+    return getAuth(getAdminApp());
+}
+
+export function adminDb() {
+    return getFirestore(getAdminApp());
+}
+
+export function adminMessaging() {
+    return getMessaging(getAdminApp());
+}

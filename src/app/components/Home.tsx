@@ -37,10 +37,10 @@ import { useDepartments, useRecentCourses, useNotifications, useUserProfile, use
 import { useAuth } from '@/app/context/AuthContext';
 import { PremiumLock } from './PremiumLock';
 import { useNavigate } from 'react-router-dom';
-import { differenceInDays, parseISO, isAfter } from 'date-fns';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
+import { formatExamDateLabel, formatExamTime, getTimetableWidgetState } from '@/utils/timetable';
 
 interface HomeProps {
   userName: string;
@@ -142,13 +142,8 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   };
 
   const filteredCourses = recentCourses.filter(course => courseMatchesSearch(course, searchQuery));
-
-  // Logic to find the next imminent exam
-  const nextExam = timetable?.exams
-    ?.filter(exam => isAfter(parseISO(exam.date), new Date()))
-    ?.sort((a, b) => parseISO(a.date).getTime() - parseISO(b.date).getTime())[0];
-
-  const daysTilExam = nextExam ? differenceInDays(parseISO(nextExam.date), new Date()) : null;
+  const userDepartment = departments.find(dept => dept.id === profile?.departmentId);
+  const widgetState = getTimetableWidgetState(timetable?.exams, profile?.level);
 
   return (
     <div className="pb-24 min-h-screen">
@@ -289,36 +284,72 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
           >
             <PremiumLock
               isPremium={!!profile?.isPremium}
-              featureName="Exam Countdown"
+              featureName="Exam Timetable"
               onAction={() => navigate('/premium')}
               compact={true}
             >
-              <div className="bg-primary rounded-2xl p-8 min-h-[240px] flex flex-col justify-between relative overflow-hidden">
-                {/* Visual Background Accent */}
+              <div className="bg-primary rounded-2xl p-6 min-h-[240px] flex flex-col relative overflow-hidden">
                 <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 blur-3xl -mr-16 -mt-16 rounded-full" />
 
-                <div className="flex items-start justify-between mb-3 relative z-10">
+                <div className="flex items-start justify-between mb-4 relative z-10">
                   <div>
-                    <h3 className="text-xl font-bold text-primary-foreground mb-1">Upcoming Exams</h3>
+                    <h3 className="text-xl font-bold text-primary-foreground mb-1">
+                      {widgetState.kind === 'today' ? "Today's Exams" : 'Upcoming Exams'}
+                    </h3>
                     <p className="text-primary-foreground/70 text-sm font-medium">
-                      {nextExam ? `${nextExam.courseCode}: ${nextExam.title}` : 'No upcoming exams'}
+                      {userDepartment?.name || 'Your department'}
+                      {widgetState.kind !== 'empty' ? ` · ${formatExamDateLabel(widgetState.date)}` : ''}
                     </p>
                   </div>
                   <Calendar className="w-6 h-6 text-primary-foreground opacity-80" strokeWidth={1.5} />
                 </div>
 
-                <div className="flex items-baseline gap-2 mb-4 relative z-10">
-                  <span className="text-primary-foreground text-4xl font-black">
-                    {daysTilExam !== null ? daysTilExam : '--'}
-                  </span>
-                  <span className="text-primary-foreground/80 text-sm font-bold uppercase tracking-widest">Days Left</span>
-                </div>
+                {!profile?.departmentId ? (
+                  <p className="text-primary-foreground/80 text-sm font-medium mb-6 relative z-10">
+                    Set your department in Profile to see your personal exam days.
+                  </p>
+                ) : widgetState.kind === 'empty' ? (
+                  <p className="text-primary-foreground/80 text-sm font-medium mb-6 relative z-10">
+                    No exam days published for your department yet.
+                  </p>
+                ) : (
+                  <div className="relative z-10 mb-5">
+                    {widgetState.kind === 'upcoming' && (
+                      <div className="flex items-baseline gap-2 mb-4">
+                        <span className="text-primary-foreground text-4xl font-black">{widgetState.daysLeft}</span>
+                        <span className="text-primary-foreground/80 text-sm font-bold uppercase tracking-widest">
+                          {widgetState.daysLeft === 1 ? 'Day Left' : 'Days Left'}
+                        </span>
+                      </div>
+                    )}
+                    <div className="space-y-2.5">
+                      {widgetState.exams.slice(0, 3).map((exam, index) => (
+                        <div key={`${exam.courseCode}-${index}`} className="flex items-start justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-primary-foreground font-black text-sm tracking-tight">{exam.courseCode}</div>
+                            {exam.title && (
+                              <div className="text-primary-foreground/70 text-xs font-medium truncate">{exam.title}</div>
+                            )}
+                          </div>
+                          <div className="text-primary-foreground/90 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">
+                            {formatExamTime(exam.time)}
+                          </div>
+                        </div>
+                      ))}
+                      {widgetState.exams.length > 3 && (
+                        <p className="text-primary-foreground/60 text-[11px] font-bold uppercase tracking-widest">
+                          +{widgetState.exams.length - 3} more on this day
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
 
                 <button
-                  onClick={() => navigate('/timetable')}
-                  className="w-full h-12 bg-primary-foreground text-primary rounded-xl font-black text-xs uppercase tracking-widest hover:bg-opacity-90 transition-all relative z-10 shadow-lg"
+                  onClick={() => navigate(profile?.departmentId ? '/timetable' : '/profile')}
+                  className="w-full h-12 mt-auto bg-primary-foreground text-primary rounded-xl font-black text-xs uppercase tracking-widest hover:bg-opacity-90 transition-all relative z-10 shadow-lg"
                 >
-                  View Full Timetable
+                  {profile?.departmentId ? 'View Full Timetable' : 'Set Department'}
                 </button>
               </div>
             </PremiumLock>

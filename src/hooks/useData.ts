@@ -97,7 +97,26 @@ export interface UserProfile {
     downloadsCount?: number; // Track PDF downloads
     isPremium: boolean;
     premiumExpiresAt?: any; // Firestore Timestamp
+    premiumReference?: string;
     createdAt?: any;
+}
+
+function toJsDate(value: any): Date | null {
+    if (!value) return null;
+    if (typeof value.toDate === 'function') return value.toDate();
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date;
+}
+
+export function isPremiumActive(profile: UserProfile | null | undefined): boolean {
+    if (!profile?.isPremium) return false;
+    const expiry = toJsDate(profile.premiumExpiresAt);
+    if (!expiry) return true;
+    return expiry.getTime() > Date.now();
+}
+
+export function getPremiumExpiryDate(profile: UserProfile | null | undefined): Date | null {
+    return toJsDate(profile?.premiumExpiresAt);
 }
 
 export type NotificationSwipeAction = 'markRead' | 'delete' | 'none';
@@ -551,7 +570,8 @@ export function useUserProfile(userId: string | undefined) {
         const userRef = doc(db, 'users', userId);
         const unsubscribe = onSnapshot(userRef, (docSnap) => {
             if (docSnap.exists()) {
-                setProfile(docSnap.data() as UserProfile);
+                const data = docSnap.data() as UserProfile;
+                setProfile({ ...data, isPremium: isPremiumActive(data) });
             } else {
                 setProfile(null);
             }
@@ -1184,8 +1204,8 @@ export interface PricingConfig {
 }
 
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
-    title: 'Fair Price?',
-    description: 'PaperStack Premium will launch next semester. What would you consider a fair price for all these features per semester?',
+    title: 'Choose your plan',
+    description: 'Unlock department timetables, exam-day reminders, repeated questions, and unlimited bookmarks for the semester.',
     options: [
         { amount: 1000, label: '\u20A61,000 / Semester' },
         { amount: 2000, label: '\u20A62,000 / Semester' },
@@ -1275,6 +1295,7 @@ export interface Exam {
     title: string;
     date: string;
     time: string;
+    level?: string;
 }
 
 export interface Timetable {

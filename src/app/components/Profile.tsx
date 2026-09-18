@@ -1,10 +1,11 @@
 
 import { useState, useEffect } from 'react';
 import { ChevronDown, ChevronRight, Edit, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User } from 'lucide-react';
+import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { useUserProfile, updateUserProfile, useDepartments, useContributors, type NotificationSwipeAction } from '@/hooks/useData';
+import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, type NotificationSwipeAction } from '@/hooks/useData';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
@@ -247,9 +248,9 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
   const premiumFeatures = [
     'Department Exam Timetables',
+    'Exam-day reminder notifications',
     'Curated Repeated Questions',
     'Unlimited Course Bookmarks',
-    'Priority Beta Access',
   ];
 
 
@@ -521,7 +522,11 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               <div>
                 <h3 className="text-xl font-black mb-1 uppercase tracking-tight">PaperStack Pro</h3>
                 <p className="text-xs text-primary-foreground/80 font-bold uppercase tracking-widest">
-                  Unlock Your Potential
+                  {profile?.isPremium
+                    ? (getPremiumExpiryDate(profile)
+                      ? `Active until ${format(getPremiumExpiryDate(profile) as Date, 'MMM d, yyyy')}`
+                      : 'Active')
+                    : 'Unlock Your Potential'}
                 </p>
               </div>
             </div>
@@ -537,7 +542,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               onClick={() => navigate('/premium')}
               className="w-full h-14 bg-card text-primary rounded-2xl font-black text-xs uppercase tracking-[0.2em] hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-black/10"
             >
-              See Pro Plans
+              {profile?.isPremium ? 'Manage Pro' : 'See Pro Plans'}
             </button>
           </div>
         </div>

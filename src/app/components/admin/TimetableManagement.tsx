@@ -18,7 +18,8 @@ export function TimetableManagement() {
         courseCode: '',
         title: '',
         date: '',
-        time: ''
+        time: '',
+        level: 'all'
     });
 
     useEffect(() => {
@@ -51,7 +52,7 @@ export function TimetableManagement() {
                 new Date(a.date).getTime() - new Date(b.date).getTime()
             );
             setTimetable({ ...timetable, exams: updatedExams });
-            setNewExam({ courseCode: '', title: '', date: '', time: '' });
+            setNewExam({ courseCode: '', title: '', date: '', time: '', level: 'all' });
             setMessage({ type: 'success', text: `Exam for ${newExam.courseCode} added to list.` });
             setTimeout(() => setMessage(null), 4000);
         }
@@ -198,6 +199,20 @@ export function TimetableManagement() {
                                             />
                                         </div>
                                     </div>
+                                    <div className="space-y-2">
+                                        <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Level</label>
+                                        <select
+                                            value={newExam.level || 'all'}
+                                            onChange={(e) => setNewExam({ ...newExam, level: e.target.value })}
+                                            className="w-full h-12 px-4 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all appearance-none"
+                                        >
+                                            <option value="all">All levels</option>
+                                            <option value="100L">100L</option>
+                                            <option value="200L">200L</option>
+                                            <option value="300L">300L</option>
+                                            <option value="400L">400L</option>
+                                        </select>
+                                    </div>
                                     <button
                                         onClick={handleAddExam}
                                         disabled={!newExam.courseCode || !newExam.date || !newExam.time}
@@ -236,7 +251,9 @@ export function TimetableManagement() {
                                                 <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
                                                     <div>
                                                         <div className="font-black text-foreground text-xl tracking-tight uppercase leading-tight">{exam.courseCode}</div>
-                                                        <div className="text-[10px] font-bold text-secondary uppercase tracking-widest opacity-60 truncate">{exam.title}</div>
+                                                        <div className="text-[10px] font-bold text-secondary uppercase tracking-widest opacity-60 truncate">
+                                                            {exam.title}{exam.level && exam.level !== 'all' ? ` · ${exam.level}` : ' · All levels'}
+                                                        </div>
                                                     </div>
                                                     <div className="flex items-center md:justify-end gap-3">
                                                         <div className="flex items-center gap-2 px-4 py-2 bg-muted/30 rounded-xl border border-transparent group-hover:border-primary/10 transition-all text-xs font-bold text-foreground italic">

@@ -121,6 +121,7 @@ Copy `.env.example` to `.env.local` and fill in your values. **Never commit `.en
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Cloud Messaging sender ID |
 | `VITE_FIREBASE_APP_ID` | Firebase app ID |
 | `VITE_FIREBASE_VAPID_KEY` | VAPID key for push notifications |
+| `VITE_PAYSTACK_PUBLIC_KEY` | Paystack public key (`pk_test_...` or `pk_live_...`) |
 
 These are public identifiers. App security is enforced by [Firebase Security Rules](https://firebase.google.com/docs/rules), not by keeping these values secret.
 
@@ -131,8 +132,13 @@ These are public identifiers. App security is enforced by [Firebase Security Rul
 | `FB_SA_PROJECT_ID` | Firebase Admin SDK project ID |
 | `FB_SA_CLIENT_EMAIL` | Firebase Admin SDK client email |
 | `FB_SA_PRIVATE_KEY` | Firebase Admin SDK private key |
+| `PAYSTACK_SECRET_KEY` | Paystack secret key (`sk_test_...` or `sk_live_...`) |
+| `CRON_SECRET` | Shared secret that authorizes the daily exam-reminder cron |
+| `APP_URL` | Public site URL used in exam reminder links (defaults to `https://paperstack.com.ng`) |
 
-These are **secret** and must never be prefixed with `VITE_`. They are only used in `api/send-push.ts` via `process.env` and are never included in the browser bundle.
+These are **secret** and must never be prefixed with `VITE_`. They are only used in `api/` serverless functions via `process.env` and are never included in the browser bundle.
+
+Paystack webhook URL to add in the Paystack dashboard: `https://paperstack.com.ng/api/paystack-webhook`.
 
 ## Firebase Setup
 
@@ -158,7 +164,11 @@ For push notifications via the serverless function, generate a **Firebase Admin 
 ```
 paperstack/
 ├── api/                        # Vercel serverless functions
-│   └── send-push.ts            # Push notification dispatcher
+│   ├── send-push.ts            # Push notification dispatcher
+│   ├── exam-reminders.ts       # Daily exam-day reminder cron
+│   ├── paystack-initialize.ts  # Start a Paystack checkout
+│   ├── paystack-verify.ts      # Confirm Paystack payment and grant Pro
+│   └── paystack-webhook.ts     # Paystack webhook fallback
 ├── public/                     # Static assets (icons, PWA manifest, service worker)
 ├── src/
 │   ├── app/
