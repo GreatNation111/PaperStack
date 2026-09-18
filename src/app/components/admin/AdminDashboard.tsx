@@ -174,6 +174,20 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           </button>
 
           <button
+            onClick={() => onNavigate('pro-users')}
+            className="group relative h-40 bg-card border border-border rounded-[2.5rem] px-10 flex items-center justify-between text-left hover:border-rose-500/40 hover:shadow-2xl hover:shadow-rose-500/5 transition-all overflow-hidden"
+          >
+            <div className="absolute inset-0 bg-gradient-to-br from-rose-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
+            <div className="relative z-10">
+              <div className="text-2xl font-black text-foreground tracking-tight mb-2">Pro Students</div>
+              <div className="text-[10px] font-bold text-secondary uppercase tracking-widest opacity-60">Subscriptions, renewals, and reminders</div>
+            </div>
+            <div className="w-14 h-14 rounded-2xl bg-rose-500/5 flex items-center justify-center group-hover:bg-rose-500 text-rose-600 group-hover:text-white transition-all duration-500 shadow-sm">
+              <ArrowUpRight className="w-7 h-7" strokeWidth={2.5} />
+            </div>
+          </button>
+
+          <button
             onClick={() => onNavigate('timetable')}
             className="group relative h-40 bg-card border border-border rounded-[2.5rem] px-10 flex items-center justify-between text-left hover:border-amber-500/40 hover:shadow-2xl hover:shadow-amber-500/5 transition-all overflow-hidden"
           >

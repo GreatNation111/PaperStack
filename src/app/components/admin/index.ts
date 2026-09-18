@@ -11,3 +11,4 @@ export { FeatureRequestsViewer } from './FeatureRequestsViewer';
 export { AdminSettings } from './AdminSettings';
 export { TimetableManagement } from './TimetableManagement';
 export { RepeatedQuestionsManagement } from './RepeatedQuestionsManagement';
+export { ProUsersManagement } from './ProUsersManagement';

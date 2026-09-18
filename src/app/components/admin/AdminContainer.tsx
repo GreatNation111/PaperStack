@@ -11,6 +11,7 @@ const FeatureRequestsViewer = lazy(() => import('./FeatureRequestsViewer').then(
 const FeedbackViewer = lazy(() => import('./FeedbackViewer').then(m => ({ default: m.FeedbackViewer })));
 const TimetableManagement = lazy(() => import('./TimetableManagement').then(m => ({ default: m.TimetableManagement })));
 const RepeatedQuestionsManagement = lazy(() => import('./RepeatedQuestionsManagement').then(m => ({ default: m.RepeatedQuestionsManagement })));
+const ProUsersManagement = lazy(() => import('./ProUsersManagement').then(m => ({ default: m.ProUsersManagement })));
 
 const AdminPageLoader = () => (
   <div className="flex min-h-[320px] items-center justify-center text-[#AAA]">
@@ -34,7 +35,8 @@ type AdminPage =
   | 'feedback'
   | 'settings'
   | 'timetable'
-  | 'repeated-questions';
+  | 'repeated-questions'
+  | 'pro-users';
 
 export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: AdminContainerProps) {
   const [currentPage, setCurrentPage] = useState<AdminPage>('dashboard');
@@ -65,6 +67,8 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
         return <TimetableManagement />;
       case 'repeated-questions':
         return <RepeatedQuestionsManagement />;
+      case 'pro-users':
+        return <ProUsersManagement />;
       default:
         return <AdminDashboard onNavigate={handleNavigate} />;
     }

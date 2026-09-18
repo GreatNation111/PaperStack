@@ -1,4 +1,4 @@
-import { sendPushToTokens } from './_lib/push';
+import { sendPushToTokens } from '../lib/push.js';
 
 export default async function handler(req: any, res: any) {
     if (req.method !== 'POST') {

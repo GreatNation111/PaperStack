@@ -98,6 +98,10 @@ export interface UserProfile {
     isPremium: boolean;
     premiumExpiresAt?: any; // Firestore Timestamp
     premiumReference?: string;
+    autoRenew?: boolean;
+    paystackAuthReusable?: boolean;
+    paystackCardLast4?: string;
+    paystackCardBank?: string;
     createdAt?: any;
 }
 
@@ -119,6 +123,14 @@ export function getPremiumExpiryDate(profile: UserProfile | null | undefined): D
     return toJsDate(profile?.premiumExpiresAt);
 }
 
+export function hasSavedCard(profile: UserProfile | null | undefined): boolean {
+    return Boolean(profile?.paystackAuthReusable && profile?.paystackCardLast4);
+}
+
+export function formatNaira(amount: number): string {
+    return `\u20A6${Number(amount || 0).toLocaleString('en-NG')}`;
+}
+
 export type NotificationSwipeAction = 'markRead' | 'delete' | 'none';
 
 export interface NotificationSettings {
@@ -133,7 +145,7 @@ export interface Notification {
     body: string; // Changed from message to body to match Admin
     message?: string; // Backwards compatibility
     type: 'info' | 'alert' | 'warning' | 'success';
-    target?: 'global' | 'department';
+    target?: 'global' | 'department' | 'user';
     targetId?: string;
     createdAt: any;
     isRead: boolean;
@@ -496,7 +508,11 @@ export function useNotifications(userId: string | undefined) {
                         return profile?.departmentId === n.targetId;
                     }
 
-                    return true;
+                    if (n.target === 'user') {
+                        return n.targetId === userId;
+                    }
+
+                    return false;
                 });
 
                 const welcomeNotification: Notification | null = deletedReceipts[WELCOME_NOTIFICATION_ID]
@@ -1198,20 +1214,36 @@ export interface PricingOption {
 }
 
 export interface PricingConfig {
+    amount: number;
+    label: string;
     title: string;
     description: string;
-    options: PricingOption[];
+    options?: PricingOption[];
 }
 
+export const DEFAULT_PRO_PRICE = 1500;
+
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
-    title: 'Choose your plan',
-    description: 'Unlock department timetables, exam-day reminders, repeated questions, and unlimited bookmarks for the semester.',
-    options: [
-        { amount: 1000, label: '\u20A61,000 / Semester' },
-        { amount: 2000, label: '\u20A62,000 / Semester' },
-        { amount: 3000, label: '\u20A63,000 / Semester' },
-    ],
+    amount: DEFAULT_PRO_PRICE,
+    label: `\u20A6${DEFAULT_PRO_PRICE.toLocaleString('en-NG')} for 3 months`,
+    title: 'PaperStack Pro',
+    description: 'See your exam days, get a reminder on the morning of each paper, and save as many courses as you need.',
 };
+
+export function resolvePricingConfig(data?: Partial<PricingConfig> | null): PricingConfig {
+    const amount = Number(data?.amount) || Number(data?.options?.[0]?.amount) || DEFAULT_PRO_PRICE;
+    const safeAmount = amount > 0 ? amount : DEFAULT_PRO_PRICE;
+    const rawTitle = data?.title?.trim() || '';
+    const rawDescription = data?.description?.trim() || '';
+    const legacyCopy = `${rawTitle} ${rawDescription}`.toLowerCase();
+    const isOldVoteCopy = legacyCopy.includes('fair price') || legacyCopy.includes('vote') || legacyCopy.includes('next semester');
+    return {
+        amount: safeAmount,
+        label: data?.label?.trim() || `\u20A6${safeAmount.toLocaleString('en-NG')} for 3 months`,
+        title: !rawTitle || isOldVoteCopy ? DEFAULT_PRICING_CONFIG.title : rawTitle,
+        description: !rawDescription || isOldVoteCopy ? DEFAULT_PRICING_CONFIG.description : rawDescription,
+    };
+}
 
 export function useGlobalConfig() {
     const [config, setConfig] = useState<GlobalConfig>({
@@ -1256,21 +1288,7 @@ export function usePricingConfig() {
     useEffect(() => {
         const unsubscribe = onSnapshot(doc(db, 'config', 'pricing'), (docSnap) => {
             if (docSnap.exists()) {
-                const data = docSnap.data() as Partial<PricingConfig>;
-                const options = Array.isArray(data.options)
-                    ? data.options
-                        .map((option: any) => ({
-                            amount: Number(option.amount) || 0,
-                            label: option.label || `\u20A6${Number(option.amount || 0).toLocaleString()} / Semester`,
-                        }))
-                        .filter(option => option.amount > 0)
-                    : DEFAULT_PRICING_CONFIG.options;
-
-                setPricingConfig({
-                    title: data.title || DEFAULT_PRICING_CONFIG.title,
-                    description: data.description || DEFAULT_PRICING_CONFIG.description,
-                    options: options.length ? options : DEFAULT_PRICING_CONFIG.options,
-                });
+                setPricingConfig(resolvePricingConfig(docSnap.data() as Partial<PricingConfig>));
             } else {
                 setPricingConfig(DEFAULT_PRICING_CONFIG);
             }

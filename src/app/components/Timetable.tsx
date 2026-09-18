@@ -54,13 +54,13 @@ export function Timetable({ onBack }: TimetableProps) {
                         </div>
                     </div>
                     <p className="text-secondary text-xs font-medium leading-relaxed italic">
-                        Only days with exams for your department are shown. Check regularly for time updates.
+                        Only the days your department has exams show here. Check back if a time changes.
                     </p>
                 </motion.div>
 
                 <PremiumLock
                     isPremium={!!profile?.isPremium}
-                    featureName="Department Timetable"
+                    featureName="See your department exam days"
                     onAction={() => navigate('/premium')}
                 >
                     {loading ? (

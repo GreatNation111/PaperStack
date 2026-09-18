@@ -1,5 +1,5 @@
-import { adminAuth, adminDb } from './_lib/firebaseAdmin';
-import { getAllowedPlanAmounts } from './_lib/premium';
+import { adminAuth, adminDb } from '../lib/firebaseAdmin.js';
+import { getProPriceAmount } from '../lib/premium.js';
 
 export default async function handler(req: any, res: any) {
     if (req.method !== 'POST') {
@@ -10,21 +10,17 @@ export default async function handler(req: any, res: any) {
         const authHeader = String(req.headers?.authorization || '');
         const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
         if (!token) {
-            return res.status(401).json({ error: 'Sign in required.' });
+            return res.status(401).json({ error: 'Please sign in to pay.' });
         }
 
         const secret = process.env.PAYSTACK_SECRET_KEY;
         if (!secret) {
-            return res.status(503).json({ error: 'Paystack is not configured yet.' });
+            return res.status(503).json({ error: 'Payments are not ready yet. Please try again shortly.' });
         }
 
         const decoded = await adminAuth().verifyIdToken(token);
-        const amount = Number(req.body?.amount);
-        const allowedAmounts = await getAllowedPlanAmounts();
-
-        if (!allowedAmounts.includes(amount)) {
-            return res.status(400).json({ error: 'Choose a valid premium plan.' });
-        }
+        const amount = await getProPriceAmount();
+        const autoRenew = Boolean(req.body?.autoRenew);
 
         const userSnap = await adminDb().doc(`users/${decoded.uid}`).get();
         const email = decoded.email || userSnap.data()?.email;
@@ -46,6 +42,7 @@ export default async function handler(req: any, res: any) {
                     userId: decoded.uid,
                     planAmount: amount,
                     product: 'paperstack_pro',
+                    autoRenew,
                 },
             }),
         });
@@ -58,7 +55,7 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({
             accessCode: payload.data.access_code,
             reference: payload.data.reference,
-            authorizationUrl: payload.data.authorization_url,
+            amount,
         });
     } catch (error: any) {
         console.error('Paystack initialize error:', error);

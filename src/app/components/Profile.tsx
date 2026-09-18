@@ -5,7 +5,7 @@ import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, type NotificationSwipeAction } from '@/hooks/useData';
+import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
@@ -70,6 +70,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingNotificationSettings, setSavingNotificationSettings] = useState(false);
+  const [savingAutoRenew, setSavingAutoRenew] = useState(false);
+  const [subscriptionMessage, setSubscriptionMessage] = useState('');
   const [isNotificationSettingsOpen, setIsNotificationSettingsOpen] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState('');
 
@@ -247,11 +249,35 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   };
 
   const premiumFeatures = [
-    'Department Exam Timetables',
-    'Exam-day reminder notifications',
-    'Curated Repeated Questions',
-    'Unlimited Course Bookmarks',
+    'Your department exam timetable',
+    'A reminder on the morning of each exam',
+    'Questions that keep coming back',
+    'Save more than 3 courses',
+    'Save papers to read offline',
   ];
+
+  const expiryDate = getPremiumExpiryDate(profile);
+  const savedCard = hasSavedCard(profile);
+
+  const handleToggleAutoRenew = async () => {
+    if (!user || savingAutoRenew) return;
+    if (!savedCard && !profile?.autoRenew) {
+      setSubscriptionMessage('Pay once with a card, then you can turn auto-renew on.');
+      return;
+    }
+    setSavingAutoRenew(true);
+    setSubscriptionMessage('');
+    try {
+      await updateUserProfile(user.uid, { autoRenew: !profile?.autoRenew });
+      setSubscriptionMessage(profile?.autoRenew ? 'Auto-renew is off. You can still renew from here.' : 'Auto-renew is on. We will charge your saved card every 3 months.');
+      window.setTimeout(() => setSubscriptionMessage(''), 2500);
+    } catch (error) {
+      console.error('Error updating auto-renew:', error);
+      setSubscriptionMessage('Could not update auto-renew.');
+    } finally {
+      setSavingAutoRenew(false);
+    }
+  };
 
 
 
@@ -523,10 +549,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 <h3 className="text-xl font-black mb-1 uppercase tracking-tight">PaperStack Pro</h3>
                 <p className="text-xs text-primary-foreground/80 font-bold uppercase tracking-widest">
                   {profile?.isPremium
-                    ? (getPremiumExpiryDate(profile)
-                      ? `Active until ${format(getPremiumExpiryDate(profile) as Date, 'MMM d, yyyy')}`
-                      : 'Active')
-                    : 'Unlock Your Potential'}
+                    ? (expiryDate ? `Active until ${format(expiryDate, 'MMM d, yyyy')}` : 'Active')
+                    : 'Know your exam day. Stop guessing.'}
                 </p>
               </div>
             </div>
@@ -538,11 +562,31 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 </li>
               ))}
             </ul>
+            {profile?.isPremium && (
+              <div className="mb-4">
+                <button
+                  type="button"
+                  onClick={handleToggleAutoRenew}
+                  disabled={savingAutoRenew}
+                  className="w-full h-12 bg-white/10 border border-white/20 text-primary-foreground rounded-2xl font-bold text-xs uppercase tracking-widest disabled:opacity-60"
+                >
+                  {savingAutoRenew ? 'Saving…' : profile.autoRenew ? 'Turn auto-renew off' : 'Turn auto-renew on'}
+                </button>
+                <p className="text-[11px] text-primary-foreground/75 mt-3 leading-relaxed">
+                  {savedCard
+                    ? `Saved card ending in ${profile.paystackCardLast4}. Auto-renew charges every 3 months.`
+                    : 'Auto-renew needs a card. Pay once with a card, then you can switch it on.'}
+                </p>
+                {subscriptionMessage && (
+                  <p className="text-[11px] text-primary-foreground mt-2">{subscriptionMessage}</p>
+                )}
+              </div>
+            )}
             <button
               onClick={() => navigate('/premium')}
               className="w-full h-14 bg-card text-primary rounded-2xl font-black text-xs uppercase tracking-[0.2em] hover:scale-[1.02] active:scale-95 transition-all shadow-xl shadow-black/10"
             >
-              {profile?.isPremium ? 'Manage Pro' : 'See Pro Plans'}
+              {profile?.isPremium ? 'Renew Pro' : 'Get Pro'}
             </button>
           </div>
         </div>

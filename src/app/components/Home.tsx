@@ -284,7 +284,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
           >
             <PremiumLock
               isPremium={!!profile?.isPremium}
-              featureName="Exam Timetable"
+              featureName="See your exam days"
               onAction={() => navigate('/premium')}
               compact={true}
             >

@@ -1,7 +1,8 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from './_lib/firebaseAdmin';
-import { isPremiumActive } from './_lib/premium';
-import { sendPushToTokens } from './_lib/push';
+import { adminDb } from '../lib/firebaseAdmin.js';
+import { runAutoRenewals } from '../lib/autoRenew.js';
+import { isPremiumActive } from '../lib/premium.js';
+import { sendPushToTokens } from '../lib/push.js';
 
 type Exam = {
     courseCode?: string;
@@ -179,6 +180,8 @@ export default async function handler(req: any, res: any) {
             }
         }
 
+        const autoRenew = await runAutoRenewals(dryRun);
+
         return res.status(200).json({
             success: true,
             dryRun,
@@ -187,6 +190,7 @@ export default async function handler(req: any, res: any) {
             usersNotified,
             pushesSent: dryRun ? 0 : pushesSent,
             departmentSummaries,
+            autoRenew,
         });
     } catch (error: any) {
         console.error('Exam reminder error:', error);

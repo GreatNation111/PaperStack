@@ -1,5 +1,5 @@
-import { adminAuth } from './_lib/firebaseAdmin';
-import { getAllowedPlanAmounts, grantPremiumFromPayment, verifyPaystackReference } from './_lib/premium';
+import { adminAuth } from '../lib/firebaseAdmin.js';
+import { grantPremiumFromPayment, verifyPaystackReference } from '../lib/premium.js';
 
 export default async function handler(req: any, res: any) {
     if (req.method !== 'POST') {
@@ -10,7 +10,7 @@ export default async function handler(req: any, res: any) {
         const authHeader = String(req.headers?.authorization || '');
         const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '';
         if (!token) {
-            return res.status(401).json({ error: 'Sign in required.' });
+            return res.status(401).json({ error: 'Please sign in to finish payment.' });
         }
 
         const decoded = await adminAuth().verifyIdToken(token);
@@ -22,19 +22,19 @@ export default async function handler(req: any, res: any) {
         const payload = await verifyPaystackReference(reference);
         const data = payload?.data;
         if (!payload?.status || data?.status !== 'success') {
-            return res.status(400).json({ error: payload?.message || 'Payment could not be verified.' });
+            return res.status(400).json({ error: payload?.message || 'Payment could not be confirmed yet.' });
         }
 
         const userId = data?.metadata?.userId;
         const amountNaira = Math.round(Number(data?.amount || 0) / 100);
-        const allowedAmounts = await getAllowedPlanAmounts();
+        const planAmount = Number(data?.metadata?.planAmount);
 
         if (!userId || userId !== decoded.uid) {
             return res.status(403).json({ error: 'This payment does not belong to your account.' });
         }
 
-        if (!allowedAmounts.includes(amountNaira)) {
-            return res.status(400).json({ error: 'Paid amount does not match a valid plan.' });
+        if (!planAmount || amountNaira !== planAmount) {
+            return res.status(400).json({ error: 'Paid amount does not match PaperStack Pro.' });
         }
 
         const result = await grantPremiumFromPayment({
@@ -42,6 +42,8 @@ export default async function handler(req: any, res: any) {
             reference,
             amount: amountNaira,
             paidAt: data?.paid_at,
+            authorization: data?.authorization,
+            autoRenew: Boolean(data?.metadata?.autoRenew),
         });
 
         return res.status(200).json({
@@ -51,6 +53,6 @@ export default async function handler(req: any, res: any) {
         });
     } catch (error: any) {
         console.error('Paystack verify error:', error);
-        return res.status(500).json({ error: 'Could not verify payment.' });
+        return res.status(500).json({ error: 'Could not confirm payment.' });
     }
 }

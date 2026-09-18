@@ -1,8 +1,8 @@
 import { createHmac, timingSafeEqual } from 'crypto';
-import { adminDb } from './firebaseAdmin';
+import { adminDb } from './firebaseAdmin.js';
 
-export const PREMIUM_DURATION_DAYS = 180;
-export const FALLBACK_PLAN_AMOUNTS = [1000, 2000, 3000];
+export const PREMIUM_DURATION_DAYS = 90;
+export const DEFAULT_PRO_PRICE = 1500;
 
 export function isPremiumActive(data: { isPremium?: boolean; premiumExpiresAt?: { toDate?: () => Date } } | undefined): boolean {
     if (!data?.isPremium) return false;
@@ -11,13 +11,11 @@ export function isPremiumActive(data: { isPremium?: boolean; premiumExpiresAt?: 
     return expiry.getTime() > Date.now();
 }
 
-export async function getAllowedPlanAmounts(): Promise<number[]> {
+export async function getProPriceAmount(): Promise<number> {
     const snap = await adminDb().doc('config/pricing').get();
-    const options = Array.isArray(snap.data()?.options) ? snap.data()?.options : [];
-    const amounts = options
-        .map((option: { amount?: number }) => Number(option.amount) || 0)
-        .filter((amount: number) => amount > 0);
-    return amounts.length ? amounts : FALLBACK_PLAN_AMOUNTS;
+    const data = snap.data() || {};
+    const amount = Number(data.amount) || Number(data.options?.[0]?.amount) || DEFAULT_PRO_PRICE;
+    return amount > 0 ? amount : DEFAULT_PRO_PRICE;
 }
 
 export async function verifyPaystackReference(reference: string) {
@@ -44,11 +42,25 @@ export function isValidPaystackSignature(rawBody: string, signature: string | un
     return timingSafeEqual(expected, received);
 }
 
+export type PaystackAuthorization = {
+    authorization_code?: string;
+    last4?: string;
+    bank?: string;
+    reusable?: boolean;
+    card_type?: string;
+};
+
+function addPremiumPeriod(from: Date): Date {
+    return new Date(from.getTime() + PREMIUM_DURATION_DAYS * 24 * 60 * 60 * 1000);
+}
+
 export async function grantPremiumFromPayment(params: {
     userId: string;
     reference: string;
     amount: number;
     paidAt?: string;
+    authorization?: PaystackAuthorization | null;
+    autoRenew?: boolean;
 }) {
     const db = adminDb();
     const paymentRef = db.doc(`payments/${params.reference}`);
@@ -74,7 +86,26 @@ export async function grantPremiumFromPayment(params: {
             ? user.premiumExpiresAt.toDate() as Date
             : null;
         const base = currentExpiry && currentExpiry.getTime() > now.getTime() ? currentExpiry : now;
-        const expiresAt = new Date(base.getTime() + PREMIUM_DURATION_DAYS * 24 * 60 * 60 * 1000);
+        const expiresAt = addPremiumPeriod(base);
+        const authorization = params.authorization;
+        const reusable = Boolean(authorization?.reusable && authorization?.authorization_code);
+
+        const userUpdate: Record<string, unknown> = {
+            isPremium: true,
+            premiumExpiresAt: expiresAt,
+            premiumReference: params.reference,
+            premiumUpdatedAt: now,
+        };
+
+        if (reusable) {
+            userUpdate.paystackAuthorizationCode = authorization?.authorization_code;
+            userUpdate.paystackCardLast4 = authorization?.last4 || '';
+            userUpdate.paystackCardBank = authorization?.bank || '';
+            userUpdate.paystackAuthReusable = true;
+            if (params.autoRenew) {
+                userUpdate.autoRenew = true;
+            }
+        }
 
         tx.set(paymentRef, {
             reference: params.reference,
@@ -85,15 +116,38 @@ export async function grantPremiumFromPayment(params: {
             paidAt: params.paidAt || now.toISOString(),
             expiresAt,
             createdAt: now,
+            autoRenew: Boolean(params.autoRenew && reusable),
         });
 
-        tx.update(userRef, {
-            isPremium: true,
-            premiumExpiresAt: expiresAt,
-            premiumReference: params.reference,
-            premiumUpdatedAt: now,
-        });
+        tx.update(userRef, userUpdate);
 
-        return { alreadyProcessed: false, expiresAt };
+        return { alreadyProcessed: false, expiresAt, reusable };
+    });
+}
+
+export async function extendPremium(userId: string, fromDate?: Date) {
+    const userRef = adminDb().doc(`users/${userId}`);
+    const snap = await userRef.get();
+    if (!snap.exists) throw new Error('User not found');
+    const user = snap.data() || {};
+    const now = new Date();
+    const currentExpiry = typeof user.premiumExpiresAt?.toDate === 'function'
+        ? user.premiumExpiresAt.toDate() as Date
+        : null;
+    const base = fromDate || (currentExpiry && currentExpiry.getTime() > now.getTime() ? currentExpiry : now);
+    const expiresAt = addPremiumPeriod(base);
+    await userRef.update({
+        isPremium: true,
+        premiumExpiresAt: expiresAt,
+        premiumUpdatedAt: now,
+    });
+    return expiresAt;
+}
+
+export async function revokePremium(userId: string) {
+    await adminDb().doc(`users/${userId}`).update({
+        isPremium: false,
+        autoRenew: false,
+        premiumUpdatedAt: new Date(),
     });
 }

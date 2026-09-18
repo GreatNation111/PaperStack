@@ -65,12 +65,12 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
 
                     <div className={`${compact ? 'space-y-0 mb-3' : 'space-y-1 mb-6'}`}>
                         <h3 className={`${compact ? 'text-sm' : 'text-lg lg:text-xl'} font-black text-foreground tracking-tight uppercase`}>
-                            {isComingSoon ? 'Roadmap' : 'Locked'}
+                            {isComingSoon ? 'Coming soon' : 'Pro'}
                         </h3>
                         <p className="text-secondary text-[10px] lg:text-xs font-bold leading-relaxed uppercase tracking-widest opacity-80">
                             {isComingSoon
-                                ? `${featureName} is in dev.`
-                                : `Unlock ${featureName} with Pro.`}
+                                ? `${featureName} is on the way.`
+                                : featureName}
                         </p>
                     </div>
 
@@ -92,7 +92,7 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
                         ) : (
                             <>
                                 <Crown className="w-4 h-4" strokeWidth={2.5} />
-                                <span>Upgrade Now</span>
+                                <span>Get Pro</span>
                                 <ChevronRight className="w-4 h-4 ml-auto opacity-50 group-hover/btn:translate-x-1 transition-transform" />
                             </>
                         )}
@@ -100,7 +100,7 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
 
                     {!isComingSoon && (
                         <p className={`mt-6 text-[10px] font-black text-secondary uppercase tracking-widest opacity-40 ${compact ? 'hidden' : 'block'}`}>
-                            PaperStack Premium Access
+                            3 months · pay once, use all semester
                         </p>
                     )}
                 </motion.div>

@@ -38,9 +38,9 @@ export function RepeatedQuestions() {
                         <Sparkles className="w-8 h-8" />
                     </div>
                     <div>
-                        <h3 className="text-lg font-black text-foreground mb-1">Pattern Recognition</h3>
+                        <h3 className="text-lg font-black text-foreground mb-1">What keeps coming back</h3>
                         <p className="text-secondary text-xs font-medium leading-relaxed">
-                            Our admins manually curate common questions from previous exam cycles to help you focus on high-yield topics.
+                            These are questions that showed up again and again. Start here so you are not guessing what to study.
                         </p>
                     </div>
                 </motion.div>
@@ -48,7 +48,7 @@ export function RepeatedQuestions() {
                 {/* Content */}
                 <PremiumLock
                     isPremium={!!profile?.isPremium}
-                    featureName="Curated Pattern Insights"
+                    featureName="See the questions that keep repeating"
                     onAction={() => navigate('/premium')}
                 >
                     {loading ? (
@@ -60,9 +60,9 @@ export function RepeatedQuestions() {
                     ) : !data || data.items.length === 0 ? (
                         <div className="text-center py-20 bg-muted/20 rounded-[2rem] border border-dashed border-border">
                             <MessageCircleQuestion className="w-12 h-12 text-secondary/30 mx-auto mb-4" />
-                            <h4 className="text-sm font-black text-foreground uppercase tracking-widest">Insight Queue Empty</h4>
+                            <h4 className="text-sm font-black text-foreground uppercase tracking-widest">Nothing here yet</h4>
                             <p className="text-secondary text-xs font-medium px-12 mt-2">
-                                Curated insights for your department are currently being reviewed by admins.
+                                Repeated questions for your department are still being added.
                             </p>
                         </div>
                     ) : (

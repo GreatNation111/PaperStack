@@ -35,7 +35,22 @@ service cloud.firestore {
     }
 
     function userSelfUpdateFields() {
-      return ['name', 'departmentId', 'level', 'avatar', 'fcmTokens', 'downloadsCount', 'notificationSettings'];
+      return ['name', 'departmentId', 'level', 'avatar', 'fcmTokens', 'downloadsCount', 'notificationSettings', 'autoRenew'];
+    }
+
+    function callerUser() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isCallerPremium() {
+      return isAuthenticated()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && callerUser().isPremium == true
+        && (
+          !('premiumExpiresAt' in callerUser())
+          || callerUser().premiumExpiresAt == null
+          || callerUser().premiumExpiresAt > request.time
+        );
     }
 
     function validStudentCreate() {
@@ -188,12 +203,12 @@ service cloud.firestore {
     }
 
     match /timetables/{deptId} {
-      allow read: if true;
+      allow read: if isAdmin() || isCallerPremium();
       allow write: if isAdmin();
     }
 
     match /repeated_questions/{deptId} {
-      allow read: if true;
+      allow read: if isAdmin() || isCallerPremium();
       allow write: if isAdmin();
     }
 

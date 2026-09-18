@@ -17,6 +17,7 @@ import {
   MessageSquareText,
   Sun,
   Moon,
+  Crown,
 } from 'lucide-react';
 import { collection, onSnapshot, getDocs, addDoc, deleteDoc, doc, query, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -131,6 +132,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'timetable', label: 'Timetable', icon: Calendar },
     { id: 'repeated-questions', label: 'Question Curator', icon: MessageCircleQuestion },
     { id: 'users', label: 'Users', icon: Users },
+    { id: 'pro-users', label: 'Pro students', icon: Crown },
     { id: 'reports', label: 'Feature Requests', icon: Flag, badge: featureRequestCount },
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText, badge: feedbackCount },
     { id: 'settings', label: 'Settings', icon: Settings },

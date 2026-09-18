@@ -317,9 +317,9 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                 <Crown className="w-8 h-8 text-primary" />
                             </div>
 
-                            <h3 className="text-2xl font-black text-foreground mb-2">Limit Reached!</h3>
+                            <h3 className="text-2xl font-black text-foreground mb-2">You've saved 3 courses</h3>
                             <p className="text-secondary text-sm font-medium leading-relaxed mb-8">
-                                Free users can save up to <span className="text-foreground font-bold">3 courses</span>. Upgrade to Premium for unlimited bookmarks and more academic tools.
+                                That's the free limit. Pro lets you save every course you need, plus your exam timetable and reminders.
                             </p>
 
                             <div className="space-y-3">
@@ -327,7 +327,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                     onClick={() => navigate('/premium')}
                                     className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-lg shadow-primary/20 hover:scale-[1.02] transition-transform"
                                 >
-                                    Unlock Premium
+                                    Get Pro
                                 </button>
                                 <button
                                     onClick={() => setShowUpsell(false)}

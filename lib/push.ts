@@ -1,4 +1,4 @@
-import { adminMessaging } from './firebaseAdmin';
+import { adminMessaging } from './firebaseAdmin.js';
 
 const TOKEN_CHUNK = 500;
 

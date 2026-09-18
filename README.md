@@ -169,6 +169,7 @@ paperstack/
 │   ├── paystack-initialize.ts  # Start a Paystack checkout
 │   ├── paystack-verify.ts      # Confirm Paystack payment and grant Pro
 │   └── paystack-webhook.ts     # Paystack webhook fallback
+├── lib/                        # Server helpers shared by API routes
 ├── public/                     # Static assets (icons, PWA manifest, service worker)
 ├── src/
 │   ├── app/
