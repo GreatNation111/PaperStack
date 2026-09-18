@@ -1,14 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { addDoc, collection, getDocs, query, Timestamp, updateDoc, where, doc, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, deleteField, getDocs, query, Timestamp, updateDoc, where, doc, serverTimestamp } from 'firebase/firestore';
 import { Crown, Loader2, RefreshCw, Bell, Plus, Ban } from 'lucide-react';
 import { db } from '@/lib/firebase';
+import { useDepartments } from '@/hooks/useData';
 import { format } from 'date-fns';
 
 type ProUser = {
   id: string;
   name?: string;
+  displayName?: string;
   email?: string;
   departmentId?: string;
+  department?: string;
   level?: string;
   isPremium?: boolean;
   autoRenew?: boolean;
@@ -30,11 +33,25 @@ function isActive(user: ProUser): boolean {
   return expiry.getTime() > Date.now();
 }
 
+function displayName(user: ProUser): string {
+  const named = (user.name || user.displayName || '').trim();
+  if (named && named.toLowerCase() !== 'student') return named;
+  const fromEmail = user.email?.split('@')[0]?.replace(/[._]/g, ' ');
+  if (fromEmail) return fromEmail;
+  return named || 'Unknown student';
+}
+
 export function ProUsersManagement() {
+  const { departments } = useDepartments();
   const [users, setUsers] = useState<ProUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+
+  const departmentName = useCallback((user: ProUser) => {
+    if (user.department?.trim()) return user.department.trim();
+    return departments.find(dept => dept.id === user.departmentId)?.name || user.departmentId || 'No department';
+  }, [departments]);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
@@ -43,7 +60,7 @@ export function ProUsersManagement() {
       setUsers(snap.docs.map(userDoc => ({ id: userDoc.id, ...userDoc.data() } as ProUser)));
     } catch (error) {
       console.error('Error loading Pro users:', error);
-      setMessage('Could not load Pro users.');
+      setMessage('Could not load Pro students.');
     } finally {
       setLoading(false);
     }
@@ -84,7 +101,7 @@ export function ProUsersManagement() {
         premiumExpiresAt: Timestamp.fromDate(nextExpiry),
         premiumUpdatedAt: new Date(),
       });
-      setMessage(`Added 3 months for ${user.name || user.email || 'this student'}.`);
+      setMessage(`Added 3 months for ${displayName(user)}.`);
       await loadUsers();
     } catch (error) {
       console.error(error);
@@ -95,20 +112,24 @@ export function ProUsersManagement() {
   };
 
   const handleRevoke = async (user: ProUser) => {
-    if (!confirm(`Turn off Pro for ${user.name || user.email}?`)) return;
+    const label = `${displayName(user)}${user.email ? ` (${user.email})` : ''}`;
+    if (!confirm(`Remove Pro from ${label}?\n\nThey go back to the free plan. Their account stays. Auto-renew turns off, so they will not be charged again.`)) {
+      return;
+    }
     setWorkingId(user.id);
     setMessage('');
     try {
       await updateDoc(doc(db, 'users', user.id), {
         isPremium: false,
         autoRenew: false,
+        premiumExpiresAt: deleteField(),
         premiumUpdatedAt: new Date(),
       });
-      setMessage(`Pro turned off for ${user.name || user.email || 'this student'}.`);
+      setMessage(`${displayName(user)} is back on the free plan.`);
       await loadUsers();
     } catch (error) {
       console.error(error);
-      setMessage('Could not turn Pro off.');
+      setMessage('Could not remove Pro.');
     } finally {
       setWorkingId(null);
     }
@@ -143,7 +164,7 @@ export function ProUsersManagement() {
         });
       }
 
-      setMessage(`Renew reminder sent to ${user.name || user.email || 'this student'}.`);
+      setMessage(`Renew reminder sent to ${displayName(user)}.`);
     } catch (error) {
       console.error(error);
       setMessage('Could not send reminder.');
@@ -160,7 +181,7 @@ export function ProUsersManagement() {
             <Crown className="w-7 h-7 text-primary" />
             <h1 className="text-3xl font-black text-foreground">Pro students</h1>
           </div>
-          <p className="text-secondary text-sm">Grant, extend, or remind students to renew. A semester is 3 months.</p>
+          <p className="text-secondary text-sm">See who paid, add time, or remove Pro so a test account goes back to free.</p>
         </div>
         <button
           onClick={() => void loadUsers()}
@@ -197,7 +218,7 @@ export function ProUsersManagement() {
         </div>
       ) : users.length === 0 ? (
         <div className="py-20 text-center border border-dashed border-border rounded-[2rem]">
-          <p className="text-secondary text-sm">No Pro students yet. They will show up here after a Paystack payment or a manual grant.</p>
+          <p className="text-secondary text-sm">No Pro students right now. They show up here after a payment or a grant.</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -208,11 +229,11 @@ export function ProUsersManagement() {
             return (
               <div key={user.id} className="bg-card border border-border rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center gap-4">
                 <div className="flex-1 min-w-0">
-                  <div className="font-black text-foreground truncate">{user.name || 'Student'}</div>
-                  <div className="text-xs text-secondary truncate">{user.email}</div>
-                  <div className="text-[11px] text-secondary mt-2 uppercase tracking-widest font-bold">
-                    {user.level || 'No level'} · {active ? 'Active' : 'Ended'}
-                    {expiry ? ` · ${format(expiry, 'MMM d, yyyy')}` : ''}
+                  <div className="font-black text-foreground truncate">{displayName(user)}</div>
+                  <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
+                  <div className="text-[11px] text-secondary mt-2 font-bold">
+                    {departmentName(user)} · {user.level || 'No level'} · {active ? 'Active' : 'Ended'}
+                    {expiry ? ` · until ${format(expiry, 'MMM d, yyyy')}` : ''}
                     {user.autoRenew ? ' · Auto-renew on' : ''}
                     {user.paystackCardLast4 ? ` · Card ${user.paystackCardLast4}` : ''}
                   </div>
@@ -237,10 +258,10 @@ export function ProUsersManagement() {
                   <button
                     onClick={() => void handleRevoke(user)}
                     disabled={busy}
-                    className="h-10 px-4 rounded-xl border border-red-500/30 text-red-500 text-[11px] font-bold uppercase tracking-widest flex items-center gap-2 disabled:opacity-50"
+                    className="h-10 px-4 rounded-xl border border-red-500/30 text-red-600 bg-red-500/10 text-[11px] font-bold uppercase tracking-widest flex items-center gap-2 disabled:opacity-50"
                   >
                     <Ban className="w-3.5 h-3.5" />
-                    Turn off
+                    Remove Pro
                   </button>
                 </div>
               </div>
