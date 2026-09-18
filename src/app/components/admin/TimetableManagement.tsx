@@ -13,6 +13,18 @@ const EMPTY_EXAM: Exam = {
     level: 'all',
 };
 
+function serializeExam(exam: Exam) {
+    const payload: Record<string, string> = {
+        courseCode: (exam.courseCode || '').trim(),
+        title: (exam.title || '').trim(),
+        date: exam.date || '',
+        time: exam.time || '',
+        level: exam.level || 'all',
+    };
+    if (exam.courseId) payload.courseId = exam.courseId;
+    return payload;
+}
+
 export function TimetableManagement() {
     const { departments } = useDepartments();
     const [selectedDeptId, setSelectedDeptId] = useState<string>('');
@@ -60,10 +72,12 @@ export function TimetableManagement() {
         if (!canSubmitExam || !timetable) return;
 
         const exam: Exam = {
-            ...newExam,
             courseCode: newExam.courseCode.trim().toUpperCase(),
             title: newExam.title.trim(),
+            date: newExam.date,
+            time: newExam.time,
             level: newExam.level || 'all',
+            ...(newExam.courseId ? { courseId: newExam.courseId } : {}),
         };
 
         const exams = [...timetable.exams];
@@ -94,7 +108,7 @@ export function TimetableManagement() {
             date: exam.date || '',
             time: exam.time || '',
             level: exam.level || 'all',
-            courseId: exam.courseId,
+            ...(exam.courseId ? { courseId: exam.courseId } : {}),
         });
         setEditingIndex(index);
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -112,12 +126,20 @@ export function TimetableManagement() {
         setIsSaving(true);
         setMessage(null);
         try {
-            await setDoc(doc(db, 'timetables', selectedDeptId), timetable);
+            await setDoc(doc(db, 'timetables', selectedDeptId), {
+                departmentId: selectedDeptId,
+                exams: timetable.exams.map(serializeExam),
+            });
             setMessage({ type: 'success', text: 'Timetable published successfully!' });
             setTimeout(() => setMessage(null), 3000);
-        } catch (error) {
+        } catch (error: any) {
             console.error('Error saving timetable:', error);
-            setMessage({ type: 'error', text: 'Failed to publish timetable.' });
+            setMessage({
+                type: 'error',
+                text: error?.code === 'permission-denied'
+                    ? 'Could not publish. Sign in again as admin and retry.'
+                    : 'Could not publish timetable. Check the fields and try again.',
+            });
         } finally {
             setIsSaving(false);
         }
