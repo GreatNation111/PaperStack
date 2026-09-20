@@ -25,6 +25,7 @@ const Timetable = lazy(() => import('@/app/components/Timetable').then(m => ({ d
 const RepeatedQuestions = lazy(() => import('@/app/components/RepeatedQuestions').then(m => ({ default: m.RepeatedQuestions })));
 const CoursePapers = lazy(() => import('@/app/components/CoursePapers').then(m => ({ default: m.CoursePapers })));
 const PremiumPlans = lazy(() => import('@/app/components/PremiumPlans').then(m => ({ default: m.PremiumPlans })));
+const PaymentCallback = lazy(() => import('@/app/components/PaymentCallback').then(m => ({ default: m.PaymentCallback })));
 const AdminLogin = lazy(() => import('@/app/components/admin/AdminLogin').then(m => ({ default: m.AdminLogin })));
 const AdminContainer = lazy(() => import('@/app/components/admin/AdminContainer').then(m => ({ default: m.AdminContainer })));
 const PastQuestionsViewer = lazy(() => import('@/app/components/PastQuestionsViewer').then(m => ({ default: m.PastQuestionsViewer })));
@@ -295,6 +296,7 @@ function AppContent() {
                 <Route path="/view-paper/:paperId" element={<PastQuestionsViewer onBack={() => navigate(-1)} />} />
                 <Route path="/timetable" element={<Timetable onBack={() => navigate(-1)} />} />
                 <Route path="/premium" element={<PremiumPlans />} />
+                <Route path="/payment/callback" element={<PaymentCallback />} />
                 <Route path="/repeated-questions" element={<RepeatedQuestions />} />
                 <Route path="/help" element={<HelpSupport />} />
               </Route>

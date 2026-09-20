@@ -28,6 +28,7 @@ export default async function handler(req: any, res: any) {
             return res.status(400).json({ error: 'Your account needs an email address to pay.' });
         }
 
+        const appUrl = process.env.APP_URL || 'https://papers-stack.vercel.app';
         const initResponse = await fetch('https://api.paystack.co/transaction/initialize', {
             method: 'POST',
             headers: {
@@ -38,6 +39,7 @@ export default async function handler(req: any, res: any) {
                 email,
                 amount: Math.round(amount * 100),
                 currency: 'NGN',
+                callback_url: `${appUrl}/payment/callback`,
                 metadata: {
                     userId: decoded.uid,
                     planAmount: amount,
