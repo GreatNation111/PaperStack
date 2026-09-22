@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, deleteField, getDocs, query, Timestamp, updateDoc, where, doc, serverTimestamp } from 'firebase/firestore';
-import { Crown, Loader2, RefreshCw, Bell, Plus, Ban } from 'lucide-react';
+import { Crown, Loader2, RefreshCw, Bell, Plus, Ban, Search, UserPlus } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { useDepartments } from '@/hooks/useData';
 import { format } from 'date-fns';
@@ -47,6 +47,9 @@ export function ProUsersManagement() {
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [matches, setMatches] = useState<ProUser[]>([]);
 
   const departmentName = useCallback((user: ProUser) => {
     if (user.department?.trim()) return user.department.trim();
@@ -85,6 +88,58 @@ export function ProUsersManagement() {
       autoRenew: users.filter((user) => user.autoRenew).length,
     };
   }, [users]);
+
+  const handleSearch = async () => {
+    const queryText = search.trim().toLowerCase();
+    if (queryText.length < 2) {
+      setMessage('Type at least 2 letters of their name or email.');
+      return;
+    }
+    setSearching(true);
+    setMessage('');
+    try {
+      const snap = await getDocs(collection(db, 'users'));
+      const found = snap.docs
+        .map(userDoc => ({ id: userDoc.id, ...userDoc.data() } as ProUser))
+        .filter((user) => {
+          const haystack = `${user.name || ''} ${user.displayName || ''} ${user.email || ''}`.toLowerCase();
+          return haystack.includes(queryText);
+        })
+        .slice(0, 8);
+      setMatches(found);
+      if (!found.length) setMessage('No account matched that name or email.');
+    } catch (error) {
+      console.error(error);
+      setMessage('Could not search accounts.');
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const handleGrant = async (user: ProUser) => {
+    const label = `${displayName(user)}${user.email ? ` (${user.email})` : ''}`;
+    if (!confirm(`Give ${label} 3 months of Pro?\n\nThis does not charge them. They can still pay later to extend it.`)) return;
+    setWorkingId(user.id);
+    setMessage('');
+    try {
+      const nextExpiry = addThreeMonths(isActive(user) ? expiryDate(user) : null);
+      await updateDoc(doc(db, 'users', user.id), {
+        isPremium: true,
+        premiumExpiresAt: Timestamp.fromDate(nextExpiry),
+        premiumSource: 'admin',
+        autoRenew: false,
+        premiumUpdatedAt: new Date(),
+      });
+      setMessage(`${displayName(user)} is on Pro until ${format(nextExpiry, 'MMM d, yyyy')}.`);
+      setMatches(prev => prev.map(item => item.id === user.id ? { ...item, isPremium: true, premiumExpiresAt: { toDate: () => nextExpiry } } : item));
+      await loadUsers();
+    } catch (error) {
+      console.error(error);
+      setMessage('Could not upgrade this account.');
+    } finally {
+      setWorkingId(null);
+    }
+  };
 
   const addThreeMonths = (from: Date | null) => {
     const base = from && from.getTime() > Date.now() ? from : new Date();
@@ -181,7 +236,7 @@ export function ProUsersManagement() {
             <Crown className="w-7 h-7 text-primary" />
             <h1 className="text-3xl font-black text-foreground">Pro students</h1>
           </div>
-          <p className="text-secondary text-sm">See who paid, add time, or remove Pro so a test account goes back to free.</p>
+          <p className="text-secondary text-sm">Upgrade an existing account by hand, add time, or take Pro off a test user.</p>
         </div>
         <button
           onClick={() => void loadUsers()}
@@ -204,6 +259,55 @@ export function ProUsersManagement() {
             <div className="text-[10px] font-bold text-secondary uppercase tracking-widest mt-1">{label}</div>
           </div>
         ))}
+      </div>
+
+      <div className="bg-card border border-border rounded-[2rem] p-6 space-y-4">
+        <div className="flex items-center gap-2 text-foreground">
+          <UserPlus className="w-5 h-5 text-primary" />
+          <h2 className="text-lg font-black">Upgrade an existing student</h2>
+        </div>
+        <p className="text-sm text-secondary">Search by name or email. This gives them 3 months of Pro without charging them.</p>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') void handleSearch(); }}
+            placeholder="Name or email"
+            className="flex-1 h-12 px-4 bg-muted/30 border border-border rounded-xl text-sm font-medium outline-none focus:border-primary/40"
+          />
+          <button
+            type="button"
+            onClick={() => void handleSearch()}
+            disabled={searching}
+            className="h-12 px-5 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50"
+          >
+            {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+            Find
+          </button>
+        </div>
+        {matches.length > 0 && (
+          <div className="space-y-3">
+            {matches.map((user) => (
+              <div key={user.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-border rounded-2xl p-4">
+                <div className="min-w-0">
+                  <div className="font-black text-foreground truncate">{displayName(user)}</div>
+                  <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
+                  <div className="text-[11px] text-secondary font-bold mt-1">
+                    {departmentName(user)} · {user.level || 'No level'} · {isActive(user) ? 'Already Pro' : 'Free'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleGrant(user)}
+                  disabled={workingId === user.id}
+                  className="h-10 px-4 rounded-xl bg-primary text-primary-foreground text-[11px] font-bold uppercase tracking-widest disabled:opacity-50"
+                >
+                  {isActive(user) ? 'Add 3 months' : 'Make Pro'}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {message && (
