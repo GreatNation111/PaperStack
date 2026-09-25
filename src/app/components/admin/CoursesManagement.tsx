@@ -435,11 +435,20 @@ export function CoursesManagement() {
     return true;
   });
 
+  const toggleDepartment = (deptId: string) => {
+    setFormData(prev => {
+      if (prev.departmentIds.includes(deptId)) {
+        return { ...prev, departmentIds: prev.departmentIds.filter(id => id !== deptId) };
+      }
+      return { ...prev, departmentIds: [...prev.departmentIds, deptId] };
+    });
+  };
+
   const handleCodeChange = (value: string) => {
     const suggestions = buildCourseCodeSuggestions(value, departments);
     setFormData(prev => ({
       ...prev,
-      code: suggestions.normalizedCode,
+      code: value.toUpperCase(),
       level: suggestions.level || prev.level,
       departmentIds: suggestions.departmentId && !prev.departmentIds.includes(suggestions.departmentId) 
         ? [...prev.departmentIds, suggestions.departmentId] 

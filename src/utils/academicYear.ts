@@ -20,7 +20,7 @@ export function createAcademicYearOption(startYear: number): AcademicYearOption 
 }
 
 export function getDefaultAcademicYearOption(date = new Date()) {
-  return createAcademicYearOption(date.getFullYear() - 2);
+  return createAcademicYearOption(date.getFullYear() - 1);
 }
 
 export function getAcademicYearOptions(date = new Date(), yearsBack = 6, yearsForward = 11) {
