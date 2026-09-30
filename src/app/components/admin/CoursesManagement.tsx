@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Search, Edit3, Trash2, X, CheckCircle, Loader2, BookOpen, ChevronDown, Check } from 'lucide-react';
+import { Plus, Search, Edit3, Trash2, X, CheckCircle, Loader2, BookOpen, ChevronDown, Check, Clock, Calendar, LayoutGrid } from 'lucide-react';
 import {
   collection,
   onSnapshot,
@@ -23,6 +23,7 @@ import { buildCourseCodeSuggestions, courseIdFromCode, findDuplicatePaper, norma
 import { getAcademicYearOptions, getDefaultAcademicYearOption, getPaperAcademicYear } from '@/utils/academicYear';
 
 const NativeDocumentEditor = lazy(() => import('./NativeDocumentEditor').then(m => ({ default: m.NativeDocumentEditor })));
+const CoursePapersManager = lazy(() => import('./CoursePapersManager').then(m => ({ default: m.CoursePapersManager })));
 
 interface Course {
   id: string;
@@ -35,7 +36,10 @@ interface Course {
   lecturer?: string;
   driveFolderUrl: string;
   papers: number;
+  academicYear?: string;
+  academicYearKey?: string;
   lastUpdated?: any;
+  createdAt?: any;
 }
 
 interface CoursePaper {
@@ -72,6 +76,14 @@ export function CoursesManagement() {
   const [filterYear, setFilterYear] = useState<string>('all');
   const [filterSemester, setFilterSemester] = useState<string>('all');
   const [filterLevel, setFilterLevel] = useState<string>('all');
+  const [filterDepartment, setFilterDepartment] = useState<string>('all');
+  const [paperCounts, setPaperCounts] = useState<Record<string, number>>({});
+  const [managingCourse, setManagingCourse] = useState<Course | null>(null);
+
+  // View mode: 'departments' (grouped) or 'recent' (chronological)
+  const [viewMode, setViewMode] = useState<'departments' | 'recent'>('departments');
+  const [recentDateFilter, setRecentDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+  const [recentPageSize, setRecentPageSize] = useState(40);
 
   const { departments } = useDepartments();
   const defaultAcademicYear = getDefaultAcademicYearOption();
@@ -116,6 +128,27 @@ export function CoursesManagement() {
     });
     return () => unsubscribe();
   }, []);
+
+  // Fetch actual paper counts per course
+  useEffect(() => {
+    if (courses.length === 0) return;
+    let cancelled = false;
+    const fetchCounts = async () => {
+      try {
+        const papersSnap = await getDocs(query(collection(db, 'papers')));
+        const counts: Record<string, number> = {};
+        papersSnap.docs.forEach(d => {
+          const courseId = (d.data() as any).courseId;
+          if (courseId) counts[courseId] = (counts[courseId] || 0) + 1;
+        });
+        if (!cancelled) setPaperCounts(counts);
+      } catch (err) {
+        console.error('Error fetching paper counts:', err);
+      }
+    };
+    fetchCounts();
+    return () => { cancelled = true; };
+  }, [courses.length]);
 
   const handleOpenAdd = () => {
     setIsEditing(false);
@@ -245,7 +278,8 @@ export function CoursesManagement() {
         await setDoc(doc(db, 'courses', customId), {
           ...payload,
           id: customId,
-          papers: Number(formData.papers) || 1
+          papers: Number(formData.papers) || 1,
+          createdAt: serverTimestamp()
         });
       }
 
@@ -420,6 +454,12 @@ export function CoursesManagement() {
     
     if (!matchesSearch) return false;
 
+    // Department filter
+    if (filterDepartment !== 'all') {
+      const courseDepts = getCourseDepartmentIds(c);
+      if (!courseDepts.includes(filterDepartment)) return false;
+    }
+
     // Academic Year
     if (filterYear !== 'all') {
        const courseYear = c.academicYearKey || '2024-2025';
@@ -433,7 +473,7 @@ export function CoursesManagement() {
     if (filterLevel !== 'all' && c.level !== filterLevel) return false;
 
     return true;
-  });
+  }).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true, sensitivity: 'base' }));
 
   const toggleDepartment = (deptId: string) => {
     setFormData(prev => {
@@ -457,19 +497,68 @@ export function CoursesManagement() {
   };
 
   const groupedCourses = departments.map(dept => {
-    const deptCourses = filteredCourses.filter(course => 
-      getCourseDepartmentIds(course).includes(dept.id)
-    );
+    const deptCourses = filteredCourses
+      .filter(course => getCourseDepartmentIds(course).includes(dept.id))
+      .sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true, sensitivity: 'base' }));
     return {
       department: dept,
       courses: deptCourses,
-      paperCount: deptCourses.reduce((total, course) => total + (course.papers || 0), 0),
+      paperCount: deptCourses.reduce((total, course) => total + (paperCounts[course.id] || 0), 0),
     };
   });
   const unknownDepartmentCourses = filteredCourses.filter(course => {
     const ids = getCourseDepartmentIds(course);
     return !ids.some(id => departments.some(dept => dept.id === id));
   });
+
+  // Recently Added helpers
+  const toJsDate = (val: any): Date | null => {
+    if (!val) return null;
+    if (typeof val.toDate === 'function') return val.toDate();
+    if (val instanceof Date) return val;
+    const d = new Date(val);
+    return Number.isNaN(d.getTime()) ? null : d;
+  };
+
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const weekStart = new Date(todayStart);
+  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
+  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+  const coursesWithDates = filteredCourses.map(c => ({
+    ...c,
+    _date: toJsDate(c.createdAt || c.lastUpdated),
+  }));
+
+  const recentSorted = [...coursesWithDates]
+    .sort((a, b) => {
+      const da = a._date?.getTime() || 0;
+      const db = b._date?.getTime() || 0;
+      return db - da;
+    });
+
+  const todayCount = recentSorted.filter(c => c._date && c._date >= todayStart).length;
+  const weekCount = recentSorted.filter(c => c._date && c._date >= weekStart).length;
+  const monthCount = recentSorted.filter(c => c._date && c._date >= monthStart).length;
+
+  const recentFiltered = recentDateFilter === 'all' ? recentSorted
+    : recentDateFilter === 'today' ? recentSorted.filter(c => c._date && c._date >= todayStart)
+    : recentDateFilter === 'week' ? recentSorted.filter(c => c._date && c._date >= weekStart)
+    : recentSorted.filter(c => c._date && c._date >= monthStart);
+
+  const formatRelativeDate = (date: Date | null): string => {
+    if (!date) return '—';
+    const diffMs = now.getTime() - date.getTime();
+    const diffMins = Math.floor(diffMs / 60000);
+    const diffHours = Math.floor(diffMs / 3600000);
+    const diffDays = Math.floor(diffMs / 86400000);
+    if (diffMins < 1) return 'Just now';
+    if (diffMins < 60) return `${diffMins}m ago`;
+    if (diffHours < 24) return `${diffHours}h ago`;
+    if (diffDays < 7) return `${diffDays}d ago`;
+    return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
 
   if (loading) return <div className="p-8 text-[#AAA]">Loading courses...</div>;
 
@@ -537,9 +626,216 @@ export function CoursesManagement() {
             <option value="400L">400 Level</option>
             <option value="500L">500 Level</option>
           </select>
+
+          <select
+            value={filterDepartment}
+            onChange={(e) => setFilterDepartment(e.target.value)}
+            className="h-10 px-3 bg-[#1A1A1F] border border-[#2A2A2F] rounded-lg text-sm text-[#E5E5E5] appearance-none outline-none focus:border-[#4F46E5]"
+          >
+            <option value="all">All Departments</option>
+            {departments.map(dept => (
+              <option key={dept.id} value={dept.id}>{dept.name}</option>
+            ))}
+          </select>
         </div>
       </div>
 
+      {/* View Mode Tabs */}
+      <div className="flex items-center gap-1 mb-6 p-1 bg-[#0F1115] border border-[#2A2A2F] rounded-xl w-fit">
+        <button
+          onClick={() => setViewMode('departments')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+            viewMode === 'departments' ? 'bg-[#2A2A2F] text-white' : 'text-[#888] hover:text-[#DDD]'
+          }`}
+        >
+          <LayoutGrid className="w-4 h-4" /> By Department
+        </button>
+        <button
+          onClick={() => setViewMode('recent')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+            viewMode === 'recent' ? 'bg-[#2A2A2F] text-white' : 'text-[#888] hover:text-[#DDD]'
+          }`}
+        >
+          <Clock className="w-4 h-4" /> Recently Added
+        </button>
+      </div>
+
+      {viewMode === 'recent' ? (
+        <>
+          {/* Date Summary Cards */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+            {[
+              { label: 'Today', count: todayCount, key: 'today' as const, color: '#22C55E' },
+              { label: 'This Week', count: weekCount, key: 'week' as const, color: '#3B82F6' },
+              { label: 'This Month', count: monthCount, key: 'month' as const, color: '#A855F7' },
+              { label: 'Total', count: filteredCourses.length, key: 'all' as const, color: '#F59E0B' },
+            ].map(card => {
+              const isActive = recentDateFilter === card.key;
+              return (
+                <button
+                  key={card.label}
+                  onClick={() => setRecentDateFilter(recentDateFilter === card.key && card.key !== 'all' ? 'all' : card.key)}
+                  className={`p-4 rounded-xl border transition-all text-left ${
+                    isActive
+                      ? 'border-[#4F46E5] bg-[#4F46E5]/5'
+                      : 'border-[#2A2A2F] bg-[#1A1A1F] hover:border-[#4F46E5]/30'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-2">
+                    <Calendar className="w-4 h-4" style={{ color: card.color }} />
+                    <span className="text-[10px] font-bold text-[#AAA] uppercase tracking-wider">{card.label}</span>
+                  </div>
+                  <span className="text-2xl font-bold text-[#E5E5E5]">{card.count}</span>
+                  <span className="text-xs text-[#AAA] ml-1">course{card.count === 1 ? '' : 's'}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Chronological Course List */}
+          <div className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl overflow-hidden">
+            <div className="px-4 py-3 border-b border-[#2A2A2F] flex justify-between items-center">
+              <p className="text-xs font-bold text-[#AAA] uppercase tracking-wider">
+                {recentFiltered.length} course{recentFiltered.length === 1 ? '' : 's'} · sorted by date added
+              </p>
+            </div>
+            
+            {recentFiltered.length === 0 ? (
+              <div className="px-4 py-12 text-center text-sm text-[#777]">
+                No courses match this date filter.
+              </div>
+            ) : (
+              <>
+                {/* Desktop Table View */}
+                <div className="hidden lg:block overflow-x-auto">
+                  <div className="grid grid-cols-[1.5fr_1fr_100px_100px_100px_80px_80px_80px] gap-4 px-4 py-3 border-b border-[#2A2A2F] text-[10px] font-bold uppercase tracking-wider text-[#AAA]">
+                    <span>Course</span>
+                    <span>Department(s)</span>
+                    <span>Level</span>
+                    <span>Semester</span>
+                    <span>Year</span>
+                    <span>Pages</span>
+                    <span>Added</span>
+                    <span className="text-right">Actions</span>
+                  </div>
+                  <div className="divide-y divide-[#2A2A2F]">
+                    {recentFiltered.slice(0, recentPageSize).map((course, index) => {
+                      const deptIds = getCourseDepartmentIds(course);
+                      const displayYear = course.academicYear || course.academicYearKey || '—';
+                      return (
+                        <motion.div
+                          key={course.id}
+                          initial={{ opacity: 0 }}
+                          animate={{ opacity: 1 }}
+                          transition={{ delay: Math.min(index * 0.02, 0.4) }}
+                          className="grid grid-cols-[1.5fr_1fr_100px_100px_100px_80px_80px_80px] gap-4 px-4 py-3 items-center hover:bg-[#222227] transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <span className="text-sm font-semibold text-[#4F46E5] block truncate">{course.code}</span>
+                            <span className="text-sm text-[#E5E5E5] block truncate">{course.title}</span>
+                          </div>
+                          
+                          <div className="min-w-0">
+                            {deptIds.length === 0 ? (
+                              <span className="text-xs text-[#777]">—</span>
+                            ) : (
+                              <div className="space-y-0.5">
+                                {deptIds.map(id => (
+                                  <p key={id} className="text-xs text-[#AAA] truncate">{getDepartmentName(id)}</p>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                          
+                          <span className="text-xs text-[#E5E5E5]">{course.level}</span>
+                          <span className="text-xs text-[#AAA]">{course.semester}</span>
+                          <span className="text-xs text-[#E5E5E5]">{displayYear}</span>
+                          
+                          <span className="text-xs text-[#AAA]">{course.papers || 0}</span>
+                          
+                          <span className="text-xs text-[#4F46E5]" title={course._date?.toLocaleString()}>
+                            {formatRelativeDate(course._date)}
+                          </span>
+                          
+                          <div className="flex items-center justify-end gap-2">
+                            <button onClick={() => handleOpenEdit(course)} className="w-8 h-8 flex items-center justify-center text-[#E5E5E5] hover:bg-[#333] rounded-lg transition-colors" title="Edit course">
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button onClick={() => handleDelete(course.id)} className="w-8 h-8 flex items-center justify-center text-[#EF4444] hover:bg-[#EF4444]/10 rounded-lg transition-colors" title="Delete course">
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Mobile Card View */}
+                <div className="lg:hidden divide-y divide-[#2A2A2F]">
+                  {recentFiltered.slice(0, recentPageSize).map((course, index) => {
+                    const deptIds = getCourseDepartmentIds(course);
+                    return (
+                      <motion.div
+                        key={course.id}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: Math.min(index * 0.02, 0.4) }}
+                        className="p-4 hover:bg-[#222227] transition-colors"
+                      >
+                        <div className="flex justify-between items-start mb-2">
+                          <div className="min-w-0 pr-2">
+                            <span className="text-sm font-semibold text-[#4F46E5] block">{course.code}</span>
+                            <span className="text-sm text-[#E5E5E5] block truncate">{course.title}</span>
+                          </div>
+                          <span className="text-xs px-2 py-0.5 bg-[#2A2A2F] rounded text-[#AAA] whitespace-nowrap">{course.level}</span>
+                        </div>
+                        
+                        <div className="flex flex-wrap gap-2 mb-3">
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#2A2A2F] text-[#AAA]">{course.semester} Sem</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#2A2A2F] text-[#AAA]">{course.academicYear || course.academicYearKey || '—'}</span>
+                          {deptIds.map(id => (
+                            <span key={id} className="text-[10px] px-1.5 py-0.5 rounded bg-[#2A2A2F] text-[#777]">{getDepartmentName(id)}</span>
+                          ))}
+                        </div>
+                        
+                        <div className="flex justify-between items-center text-xs text-[#AAA] mb-3">
+                          <div>
+                            {course.papers || 0} page{course.papers === 1 ? '' : 's'}
+                          </div>
+                          <span className="text-[#4F46E5]">{formatRelativeDate(course._date)}</span>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-3 border-t border-[#2A2A2F]">
+                          <button onClick={() => handleOpenEdit(course)} className="flex-1 h-9 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center justify-center gap-2 text-sm">
+                            <Edit3 className="w-4 h-4" /> Edit
+                          </button>
+                          <button onClick={() => handleDelete(course.id)} className="w-9 h-9 border border-[#333] text-[#AAA] rounded-lg hover:border-[#EF4444] hover:text-[#EF4444] transition-colors flex items-center justify-center" title="Delete course">
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </div>
+          
+          {recentFiltered.length > recentPageSize && (
+            <div className="flex justify-center mt-6">
+              <button
+                onClick={() => setRecentPageSize(prev => prev + 40)}
+                className="h-11 px-6 bg-[#1A1A1F] border border-[#2A2A2F] text-[#AAA] rounded-xl text-sm font-medium hover:border-[#4F46E5] hover:text-[#E5E5E5] transition-all flex items-center gap-2"
+              >
+                <ChevronDown className="w-4 h-4" />
+                Load More Courses
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
       {/* Department Groups */}
       <div className="space-y-4">
         {groupedCourses.map(({ department, courses: deptCourses, paperCount }) => (
@@ -547,7 +843,7 @@ export function CoursesManagement() {
             <div className="px-4 py-4 border-b border-[#2A2A2F] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
                 <h2 className="text-lg font-semibold text-[#E5E5E5]">{department.name}</h2>
-                <p className="text-xs text-[#AAA]">{deptCourses.length} course{deptCourses.length === 1 ? '' : 's'} shown - {paperCount} PDF page{paperCount === 1 ? '' : 's'} total</p>
+                <p className="text-xs text-[#AAA]">{deptCourses.length} course{deptCourses.length === 1 ? '' : 's'} shown · {paperCount} paper{paperCount === 1 ? '' : 's'} total</p>
               </div>
               <span className="text-xs px-2 py-1 bg-[#2A2A2F] rounded text-[#AAA] w-fit">{department.code || department.id}</span>
             </div>
@@ -573,7 +869,7 @@ export function CoursesManagement() {
                         <span className="text-xs text-[#777]">{course.semester} Semester</span>
                       </div>
                       <p className="text-sm text-[#E5E5E5] truncate">{course.title}</p>
-                      <p className="text-xs text-[#AAA] mt-1">{course.papers || 0} PDF page{course.papers === 1 ? '' : 's'}</p>
+                      <p className="text-xs text-[#AAA] mt-1">{course.papers || 0} page{course.papers === 1 ? '' : 's'}</p>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap lg:justify-end">
                       <button onClick={() => handleOpenEdit(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
@@ -652,6 +948,9 @@ export function CoursesManagement() {
           </motion.div>
         ))}
       </div>
+
+      </>
+      )}
 
       {/* Add/Edit Modal */}
       <AnimatePresence>
@@ -878,7 +1177,7 @@ export function CoursesManagement() {
                           <NativeDocumentEditor
                             value={richText}
                             onChange={setRichText}
-                            onUploadImage={uploadNativeDocumentImage}
+                            onUploadImage={async () => { console.warn('Image upload not available from course modal. Use the Papers manager instead.'); return ''; }}
                             onError={setFormError}
                           />
                         </Suspense>
@@ -919,6 +1218,39 @@ export function CoursesManagement() {
           </>
         )}
       </AnimatePresence>
+
+      {/* Manage Papers Modal */}
+      <AnimatePresence>
+        {managingCourse && (
+          <>
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setManagingCourse(null)}
+              className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50"
+            />
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.95 }}
+                className="w-full max-w-2xl bg-[#1A1A1F] rounded-2xl border border-[#2A2A2F] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
+              >
+                <Suspense fallback={<div className="p-8 text-[#AAA]">Loading paper manager...</div>}>
+                  <CoursePapersManager
+                    courseId={managingCourse.id}
+                    courseCode={managingCourse.code}
+                    departmentId={managingCourse.departmentId || getCourseDepartmentIds(managingCourse)[0] || ''}
+                    onClose={() => setManagingCourse(null)}
+                  />
+                </Suspense>
+              </motion.div>
+            </div>
+          </>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
+
