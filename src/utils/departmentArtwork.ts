@@ -44,6 +44,14 @@ const ARTWORK_BY_KEY: Record<string, DepartmentArtwork> = {
         iconUrl: `${ART_BASE}/home-icon.svg`,
         backgroundUrl: `${ART_BASE}/home-bg.svg`,
     },
+    mathematics: {
+        iconUrl: `${ART_BASE}/mathematics-icon.svg`,
+        backgroundUrl: `${ART_BASE}/mathematics-bg.svg`,
+    },
+    math: {
+        iconUrl: `${ART_BASE}/mathematics-icon.svg`,
+        backgroundUrl: `${ART_BASE}/mathematics-bg.svg`,
+    },
 };
 
 const DEFAULT_ARTWORK = ARTWORK_BY_KEY.education;

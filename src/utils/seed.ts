@@ -28,6 +28,7 @@ export async function seedDatabase() {
         { id: 'chemistry', name: 'Chemistry', code: 'CHM', icon: 'flask' },
         { id: 'biology_ed', name: 'Biology Education', code: 'BIO ED', icon: 'leaf' },
         { id: 'art_ed', name: 'Art Education', code: 'ART ED', icon: 'palette' },
+        { id: 'mathematics', name: 'Mathematics', code: 'MTH', icon: 'Calculator', iconUrl: '/department-art/mathematics-icon.svg', backgroundUrl: '/department-art/mathematics-bg.svg' },
     ];
 
     for (const dept of departments) {

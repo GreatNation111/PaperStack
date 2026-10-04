@@ -88,6 +88,7 @@ const ART_PRESETS = [
     { label: 'Business', iconUrl: '/department-art/business-icon.svg', backgroundUrl: '/department-art/business-bg.svg' },
     { label: 'Chemistry', iconUrl: '/department-art/chemistry-icon.svg', backgroundUrl: '/department-art/chemistry-bg.svg' },
     { label: 'Education', iconUrl: '/department-art/education-icon.svg', backgroundUrl: '/department-art/education-bg.svg' },
+    { label: 'Mathematics', iconUrl: '/department-art/mathematics-icon.svg', backgroundUrl: '/department-art/mathematics-bg.svg' },
 ];
 
 export function DepartmentsManager() {

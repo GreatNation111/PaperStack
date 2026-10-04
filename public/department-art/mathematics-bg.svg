@@ -1,0 +1,24 @@
+<svg width="640" height="360" viewBox="0 0 640 360" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="640" height="360" fill="#1C1917"/>
+  <!-- Warm amber glow top-right -->
+  <circle cx="560" cy="70" r="180" fill="#F59E0B" fill-opacity=".14"/>
+  <!-- Cooler purple glow bottom-left -->
+  <circle cx="80" cy="310" r="160" fill="#A78BFA" fill-opacity=".10"/>
+  <!-- Grid lines (subtle) -->
+  <path d="M0 180 H640" stroke="#F59E0B" stroke-width="1.5" stroke-opacity=".18"/>
+  <path d="M320 0 V360" stroke="#F59E0B" stroke-width="1.5" stroke-opacity=".18"/>
+  <!-- Large sine wave spanning canvas -->
+  <path d="M0 180C80 180 100 80 160 80C220 80 240 180 320 180C400 180 420 280 480 280C540 280 560 180 640 180" stroke="#FBBF24" stroke-width="6" stroke-linecap="round" stroke-opacity=".70"/>
+  <!-- Secondary wave, phase shifted -->
+  <path d="M0 220C80 220 100 120 160 120C220 120 240 220 320 220C400 220 420 320 480 320C540 320 560 220 640 220" stroke="#F59E0B" stroke-width="3" stroke-linecap="round" stroke-opacity=".35"/>
+  <!-- Pi symbol large -->
+  <path d="M490 100H560" stroke="#FCD34D" stroke-width="6" stroke-linecap="round" stroke-opacity=".60"/>
+  <path d="M500 100L500 145" stroke="#FCD34D" stroke-width="6" stroke-linecap="round" stroke-opacity=".60"/>
+  <path d="M550 100L550 145" stroke="#FCD34D" stroke-width="6" stroke-linecap="round" stroke-opacity=".60"/>
+  <!-- Axes in bottom-left -->
+  <path d="M60 290L60 200" stroke="#F59E0B" stroke-width="4" stroke-linecap="round" stroke-opacity=".55"/>
+  <path d="M60 290L150 290" stroke="#F59E0B" stroke-width="4" stroke-linecap="round" stroke-opacity=".55"/>
+  <!-- Glowing dot on wave -->
+  <circle cx="320" cy="180" r="10" fill="#FBBF24" fill-opacity=".80"/>
+  <circle cx="320" cy="180" r="5" fill="#FEF3C7"/>
+</svg>

@@ -9,13 +9,43 @@ import { format } from 'date-fns';
 
 type PlanValue = { kind: 'yes' } | { kind: 'no' } | { kind: 'text'; text: string };
 
-const comparisonRows: { feature: string; free: PlanValue; pro: PlanValue }[] = [
-    { feature: 'Past questions', free: { kind: 'yes' }, pro: { kind: 'yes' } },
-    { feature: 'Exam timetable', free: { kind: 'no' }, pro: { kind: 'text', text: 'Your exam days' } },
-    { feature: 'Exam-morning reminder', free: { kind: 'no' }, pro: { kind: 'yes' } },
-    { feature: 'Repeated questions', free: { kind: 'no' }, pro: { kind: 'yes' } },
-    { feature: 'Saved courses', free: { kind: 'text', text: '3' }, pro: { kind: 'text', text: 'Unlimited' } },
-    { feature: 'Offline paper saves', free: { kind: 'text', text: '3' }, pro: { kind: 'text', text: 'Unlimited' } },
+const comparisonRows: { feature: string; description: string; free: PlanValue; pro: PlanValue }[] = [
+    {
+        feature: 'Past questions',
+        description: 'The organized question library',
+        free: { kind: 'yes' },
+        pro: { kind: 'yes' },
+    },
+    {
+        feature: 'Your exam schedule',
+        description: 'Tell PaperStack your dept & level — it organizes your exam days',
+        free: { kind: 'no' },
+        pro: { kind: 'text', text: 'Personalized' },
+    },
+    {
+        feature: 'Exam-morning reminder',
+        description: "You don't have to remember to check. PaperStack reminds you",
+        free: { kind: 'no' },
+        pro: { kind: 'yes' },
+    },
+    {
+        feature: 'Repeated questions',
+        description: 'Topics and questions that keep appearing across past papers',
+        free: { kind: 'no' },
+        pro: { kind: 'yes' },
+    },
+    {
+        feature: 'Saved courses',
+        description: 'Keep every course you need close by all semester',
+        free: { kind: 'text', text: '3' },
+        pro: { kind: 'text', text: 'Unlimited' },
+    },
+    {
+        feature: 'Offline papers',
+        description: 'Save papers for when your connection is unreliable',
+        free: { kind: 'text', text: '3' },
+        pro: { kind: 'text', text: 'Unlimited' },
+    },
 ];
 
 function PlanCell({ value, emphasize }: { value: PlanValue; emphasize?: boolean }) {
@@ -139,15 +169,47 @@ export function PremiumPlans() {
             </div>
 
             <div className="px-5 py-8 max-w-xl mx-auto">
+                {/* Hero */}
                 <div className="mb-8">
-                    <h2 className="text-3xl font-black text-foreground tracking-tight mb-3">
-                        Walk into exams knowing the day, the paper, and what usually repeats.
+                    <p className="text-[11px] font-black text-primary uppercase tracking-[0.25em] mb-3">Semester Pass</p>
+                    <h2 className="text-3xl font-black text-foreground tracking-tight mb-4 leading-tight">
+                        Free gives you the papers.<br />Pro helps you prepare around them.
                     </h2>
                     <p className="text-secondary text-sm font-medium leading-relaxed">
-                        Free still has past questions. Pro is the extra that stops you missing a paper or cramming the wrong topics.
+                        PaperStack already puts every past question in one organized place. Pro goes one step further — it keeps track of your exam days, reminds you when they arrive, and surfaces the questions most worth revising.
                     </p>
                 </div>
 
+                {/* What Pro actually feels like — three value anchors */}
+                <div className="grid grid-cols-1 gap-3 mb-8">
+                    {[
+                        {
+                            icon: '🗓',
+                            title: 'Your exams, organized',
+                            body: 'Tell PaperStack your department and level. It pulls up your relevant timetable and shows exactly what you have coming up.',
+                        },
+                        {
+                            icon: '⏰',
+                            title: 'No surprises on exam day',
+                            body: 'PaperStack sends you a reminder the morning of each exam. You don\'t have to remember to check.',
+                        },
+                        {
+                            icon: '🔁',
+                            title: 'Questions worth revising',
+                            body: 'See which topics and questions have appeared repeatedly across past papers. Pattern recognition, not prediction.',
+                        },
+                    ].map((card) => (
+                        <div key={card.title} className="flex items-start gap-4 bg-card border border-border rounded-2xl p-4">
+                            <span className="text-2xl flex-shrink-0 mt-0.5">{card.icon}</span>
+                            <div>
+                                <p className="text-sm font-bold text-foreground mb-1">{card.title}</p>
+                                <p className="text-xs text-secondary leading-relaxed">{card.body}</p>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+
+                {/* Comparison Table */}
                 <div className="rounded-[1.75rem] border border-border overflow-hidden bg-card mb-8">
                     <div className="grid grid-cols-[minmax(0,1.3fr)_0.85fr_1fr] items-end px-4 pt-5 pb-4 gap-2">
                         <div className="text-[11px] font-bold text-secondary uppercase tracking-widest pb-1">What you get</div>
@@ -167,7 +229,10 @@ export function PremiumPlans() {
                     <div className="divide-y divide-border/70">
                         {comparisonRows.map((row) => (
                             <div key={row.feature} className="grid grid-cols-[minmax(0,1.3fr)_0.85fr_1fr] items-center px-4 py-3.5 gap-2">
-                                <div className="text-sm font-semibold text-foreground leading-snug pr-2">{row.feature}</div>
+                                <div className="pr-2">
+                                    <div className="text-sm font-semibold text-foreground leading-snug">{row.feature}</div>
+                                    <div className="text-[10px] text-secondary/70 mt-0.5 leading-snug hidden sm:block">{row.description}</div>
+                                </div>
                                 <div className="flex justify-center">
                                     <PlanCell value={row.free} />
                                 </div>
@@ -179,6 +244,7 @@ export function PremiumPlans() {
                     </div>
                 </div>
 
+                {/* Payment Card */}
                 <div className="bg-card border border-border rounded-[1.75rem] p-6 shadow-sm">
                     <AnimatePresence mode="wait">
                         {pricingLoading ? (
@@ -192,7 +258,7 @@ export function PremiumPlans() {
                                 </div>
                                 <h4 className="text-xl font-black text-foreground mb-2">Pro is on</h4>
                                 <p className="text-secondary text-sm font-medium px-4 mb-6">
-                                    Your timetable, reminders, extra bookmarks, and offline saves are ready.
+                                    Your timetable, exam reminders, repeated questions, and unlimited saves are ready.
                                 </p>
                                 <button
                                     onClick={() => navigate('/timetable')}
@@ -203,14 +269,15 @@ export function PremiumPlans() {
                             </motion.div>
                         ) : (
                             <motion.div key="pay" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-                                <div className="text-center mb-5">
+                                <div className="text-center mb-2">
                                     <div className="text-4xl font-black text-foreground">{formatNaira(pricingConfig.amount)}</div>
-                                    <div className="text-xs font-bold text-secondary uppercase tracking-widest mt-2">for 3 months</div>
+                                    <div className="text-xs font-bold text-secondary uppercase tracking-widest mt-1">for the full semester · 3 months</div>
                                 </div>
+
                                 <p className="text-secondary text-sm font-medium leading-relaxed mb-5 text-center">
                                     {isPremium && expiryDate
-                                        ? `Pro is active until ${format(expiryDate, 'MMM d, yyyy')}. Pay now to add another 3 months.`
-                                        : 'One payment. Your exam days, reminders, and extra saves stay on until the next semester.'}
+                                        ? `Pro is active until ${format(expiryDate, 'MMM d, yyyy')}. Pay now to extend by another semester.`
+                                        : 'One payment. Your exam schedule, reminders, and extra saves stay active for the entire semester.'}
                                 </p>
 
                                 <label className="flex items-start gap-3 mb-5 bg-muted/30 border border-border rounded-2xl p-4">
@@ -221,13 +288,13 @@ export function PremiumPlans() {
                                         className="mt-1"
                                     />
                                     <span className="text-xs text-secondary font-medium leading-relaxed">
-                                        Renew automatically every 3 months. You can turn this off in Profile. Works when you pay with a card.
+                                        Renew automatically each semester. You can turn this off anytime from Profile. Requires a saved card.
                                     </span>
                                 </label>
 
                                 {savedCard && (
                                     <p className="text-xs text-secondary font-medium mb-4">
-                                        A card ending in {profile?.paystackCardLast4} is already saved for renewals.
+                                        A card ending in {profile?.paystackCardLast4} is saved for renewals.
                                     </p>
                                 )}
 
@@ -245,7 +312,7 @@ export function PremiumPlans() {
                                     className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2 disabled:opacity-50"
                                 >
                                     {isPaying ? <Loader2 className="w-5 h-5 animate-spin" /> : <Crown className="w-4 h-4" />}
-                                    {isPremium ? `Add 3 months · ${formatNaira(pricingConfig.amount)}` : `Get Pro · ${formatNaira(pricingConfig.amount)}`}
+                                    {isPremium ? `Extend Pro · ${formatNaira(pricingConfig.amount)}` : `Get Pro · ${formatNaira(pricingConfig.amount)}`}
                                 </button>
                             </motion.div>
                         )}
@@ -253,7 +320,7 @@ export function PremiumPlans() {
                 </div>
 
                 <p className="text-xs text-secondary/70 text-center mt-8 leading-relaxed px-4">
-                    Pay securely with Paystack. Pro lasts 3 months from the day you pay. Manage or renew anytime from Profile. Paystack charges may be included in the final amount.
+                    Paid securely through Paystack. Pro covers 3 months from the day you pay — a full semester. Manage or renew anytime from Profile.
                 </p>
             </div>
         </div>

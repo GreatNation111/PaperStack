@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { ChevronDown, ChevronRight, Edit, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User } from 'lucide-react';
+import { ChevronDown, ChevronRight, Edit, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -59,6 +59,14 @@ function GestureControl({
   );
 }
 
+/** Detect iOS (Safari-based) vs Android/other */
+function getInstallPlatform(): 'ios' | 'android' | 'desktop' {
+  const ua = navigator.userAgent || '';
+  if (/iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream) return 'ios';
+  if (/Android/.test(ua)) return 'android';
+  return 'desktop';
+}
+
 export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, onSignOut }: ProfileProps) {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -74,6 +82,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const [subscriptionMessage, setSubscriptionMessage] = useState('');
   const [isNotificationSettingsOpen, setIsNotificationSettingsOpen] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState('');
+  const [isInstallOpen, setIsInstallOpen] = useState(false);
+  const installPlatform = getInstallPlatform();
 
   // Form State
   const [formData, setFormData] = useState({
@@ -535,6 +545,103 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               )}
             </AnimatePresence>
           </div>
+        </div>
+
+        {/* Install PaperStack */}
+        <div className="w-full bg-card border border-border rounded-xl overflow-hidden mb-3">
+          <button
+            type="button"
+            id="install-paperstack-btn"
+            onClick={() => setIsInstallOpen(open => !open)}
+            className="w-full p-4 flex items-center justify-between gap-4 text-left hover:bg-muted/30 transition-colors"
+            aria-expanded={isInstallOpen}
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <Smartphone className="w-5 h-5 text-primary" strokeWidth={2} />
+              </div>
+              <div className="min-w-0">
+                <span className="font-medium text-foreground block">Install PaperStack</span>
+                <span className="text-xs text-secondary">
+                  One tap to your past questions — always
+                </span>
+              </div>
+            </div>
+            <ChevronDown
+              className={`w-4 h-4 text-secondary flex-shrink-0 transition-transform ${isInstallOpen ? 'rotate-180' : ''}`}
+              strokeWidth={2}
+            />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {isInstallOpen && (
+              <motion.div
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: 'auto', opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                transition={{ duration: 0.22, ease: 'easeOut' }}
+                className="overflow-hidden border-t border-border"
+              >
+                <div className="p-4 space-y-5">
+                  <p className="text-sm text-secondary leading-relaxed">
+                    Install PaperStack as an app and it's always one tap away — no searching, no browser, straight to your papers.
+                  </p>
+
+                  {/* iOS Instructions */}
+                  {(installPlatform === 'ios' || installPlatform === 'desktop') && (
+                    <div>
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="text-base">🍎</span>
+                        <p className="text-xs font-black text-foreground uppercase tracking-widest">iPhone / iPad</p>
+                      </div>
+                      <ol className="space-y-2 text-sm text-secondary mb-4">
+                        <li className="flex gap-2"><span className="text-primary font-bold flex-shrink-0">1.</span>Open PaperStack in <strong className="text-foreground">Safari</strong>.</li>
+                        <li className="flex gap-2"><span className="text-primary font-bold flex-shrink-0">2.</span>Tap the <strong className="text-foreground">Share</strong> icon (the square with the arrow pointing up).</li>
+                        <li className="flex gap-2"><span className="text-primary font-bold flex-shrink-0">3.</span>Scroll down and tap <strong className="text-foreground">"Add to Home Screen."</strong></li>
+                        <li className="flex gap-2"><span className="text-primary font-bold flex-shrink-0">4.</span>Tap <strong className="text-foreground">Add</strong> — done.</li>
+                      </ol>
+                      <div className="rounded-xl overflow-hidden border border-border">
+                        <img
+                          src="/ios-guide.png"
+                          alt="iOS install guide — Safari share menu showing Add to Home Screen"
+                          className="w-full object-cover"
+                          loading="lazy"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Android Instructions */}
+                  {(installPlatform === 'android' || installPlatform === 'desktop') && (
+                    <div className={installPlatform === 'desktop' ? 'pt-4 border-t border-border' : ''}>
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="text-base">🤖</span>
+                        <p className="text-xs font-black text-foreground uppercase tracking-widest">Android</p>
+                      </div>
+                      <ol className="space-y-2 text-sm text-secondary mb-4">
+                        <li className="flex gap-2"><span className="text-primary font-bold flex-shrink-0">1.</span>Open PaperStack in <strong className="text-foreground">Chrome</strong> (or your browser).</li>
+                        <li className="flex gap-2"><span className="text-primary font-bold flex-shrink-0">2.</span>Tap the <strong className="text-foreground">menu</strong> (three dots, top-right).</li>
+                        <li className="flex gap-2"><span className="text-primary font-bold flex-shrink-0">3.</span>Select <strong className="text-foreground">"Install app"</strong> or <strong className="text-foreground">"Add to Home screen."</strong></li>
+                        <li className="flex gap-2"><span className="text-primary font-bold flex-shrink-0">4.</span>Tap <strong className="text-foreground">Install</strong> — done.</li>
+                      </ol>
+                      <div className="rounded-xl overflow-hidden border border-border">
+                        <img
+                          src="/android-guide.png"
+                          alt="Android install guide — Chrome browser menu showing Install app"
+                          className="w-full object-cover"
+                          loading="lazy"
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  <p className="text-[11px] text-secondary/70 leading-relaxed">
+                    Once installed, PaperStack opens full-screen like a native app. Notifications work where your device supports them.
+                  </p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
 
         {/* Premium Card */}
