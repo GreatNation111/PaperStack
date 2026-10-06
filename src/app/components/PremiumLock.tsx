@@ -19,8 +19,8 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
 
     return (
         <div className="relative overflow-hidden rounded-[2rem] group border border-border/50 shadow-sm">
-            {/* Content Layer (Blurred) */}
-            <div className="blur-xl select-none pointer-events-none transition-all duration-700 group-hover:blur-2xl opacity-20 scale-105">
+            {/* Content Layer (Blurred just enough to tease, but legible) */}
+            <div className="blur-[5px] select-none pointer-events-none transition-all duration-700 group-hover:blur-md opacity-40 scale-105">
                 {children}
             </div>
 

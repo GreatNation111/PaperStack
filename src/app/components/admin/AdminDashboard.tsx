@@ -104,7 +104,6 @@ interface StatCardProps {
   value: string;
   icon: React.ElementType;
   color: string;
-  index: number;
 }
 
 function StatCard({ label, value, icon: Icon, color }: StatCardProps) {
@@ -288,14 +287,13 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           Press and hold a card to focus
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
-          {stats.map((stat, index) => (
+          {stats.map((stat) => (
             <StatCard
               key={stat.label}
               label={stat.label}
               value={stat.value}
               icon={stat.icon}
               color={stat.color}
-              index={index}
             />
           ))}
         </div>
