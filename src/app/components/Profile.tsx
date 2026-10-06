@@ -9,7 +9,7 @@ import { useUserProfile, updateUserProfile, useDepartments, useContributors, get
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
-import { db, auth } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 
 interface ProfileProps {
   userName: string;
@@ -259,11 +259,11 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   };
 
   const premiumFeatures = [
-    'Your department exam timetable',
-    'A reminder on the morning of each exam',
-    'Questions that keep coming back',
-    'Save more than 3 courses',
-    'Save papers to read offline',
+    'Your exams, organized automatically',
+    'Never forget what you\'re writing today',
+    'See questions that keep appearing across papers',
+    'Keep your entire semester in one place',
+    'Save papers for offline reading',
   ];
 
   const expiryDate = getPremiumExpiryDate(profile);
@@ -657,7 +657,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 <p className="text-xs text-primary-foreground/80 font-bold uppercase tracking-widest">
                   {profile?.isPremium
                     ? (expiryDate ? `Active until ${format(expiryDate, 'MMM d, yyyy')}` : 'Active')
-                    : 'Know your exam day. Stop guessing.'}
+                    : 'Your personal exam assistant'}
                 </p>
               </div>
             </div>

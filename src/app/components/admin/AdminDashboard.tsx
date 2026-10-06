@@ -10,122 +10,92 @@ interface AdminDashboardProps {
 }
 
 // ─── Press-and-Hold Hook ─────────────────────────────────────────────────────
-// Returns refs / handlers to attach to a card and state describing
-// whether that card is currently "elevated".
-interface LongPressOptions {
-  threshold?: number;   // ms before long-press fires (default 480)
-  moveCancel?: number;  // px of movement that cancels (default 10)
-  onActivate?: () => void;
-  onRelease?: () => void;
-}
+// Implements iOS-style long-press with proper gesture detection.
+// Uses pointer events exclusively (covers touch, mouse, and stylus).
+// Does NOT apply touch-action: none globally — only suppresses
+// default behaviour once a long-press is recognized.
 
-function useLongPress({
-  threshold = 480,
-  moveCancel = 10,
-  onActivate,
-  onRelease,
-}: LongPressOptions = {}) {
-  const [active, setActive] = useState(false);
+const LONG_PRESS_MS = 450;
+const MOVE_CANCEL_PX = 8;
+
+function useLongPress(onActivate?: () => void, onDeactivate?: () => void) {
+  const [pressed, setPressed] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const startPosRef = useRef<{ x: number; y: number } | null>(null);
-  const activeRef = useRef(false);
+  const startPos = useRef<{ x: number; y: number } | null>(null);
+  const pressedRef = useRef(false); // avoids stale closure
 
-  const cancel = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
+  const clear = useCallback(() => {
+    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
+    startPos.current = null;
+  }, []);
+
+  const release = useCallback(() => {
+    clear();
+    if (pressedRef.current) {
+      pressedRef.current = false;
+      setPressed(false);
+      onDeactivate?.();
     }
-    if (activeRef.current) {
-      activeRef.current = false;
-      setActive(false);
-      onRelease?.();
-    }
-    startPosRef.current = null;
-  }, [onRelease]);
+  }, [clear, onDeactivate]);
 
-  const start = useCallback(
-    (clientX: number, clientY: number) => {
-      startPosRef.current = { x: clientX, y: clientY };
-      timerRef.current = setTimeout(() => {
-        activeRef.current = true;
-        setActive(true);
-        onActivate?.();
-      }, threshold);
-    },
-    [threshold, onActivate],
-  );
+  const onPointerDown = useCallback((e: React.PointerEvent) => {
+    // Only primary button / touch
+    if (e.button !== 0) return;
+    startPos.current = { x: e.clientX, y: e.clientY };
+    timerRef.current = setTimeout(() => {
+      pressedRef.current = true;
+      setPressed(true);
+      onActivate?.();
 
-  const move = useCallback(
-    (clientX: number, clientY: number) => {
-      if (!startPosRef.current) return;
-      const dx = Math.abs(clientX - startPosRef.current.x);
-      const dy = Math.abs(clientY - startPosRef.current.y);
-      if (dx > moveCancel || dy > moveCancel) {
-        cancel();
+      // Once we recognize the press, prevent scroll on the element
+      // by capturing the pointer so all future events route to this element.
+      try {
+        (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+      } catch { /* setPointerCapture may fail on some browsers — non-critical */ }
+    }, LONG_PRESS_MS);
+  }, [onActivate]);
+
+  const onPointerMove = useCallback((e: React.PointerEvent) => {
+    if (!startPos.current) return;
+    const dx = Math.abs(e.clientX - startPos.current.x);
+    const dy = Math.abs(e.clientY - startPos.current.y);
+    // If the finger moved too far before the timer fired, cancel
+    if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
+      if (!pressedRef.current) {
+        // Haven't activated yet — just cancel the timer
+        clear();
       }
-    },
-    [moveCancel, cancel],
-  );
+      // If already pressed, we still allow small drift (don't release on tiny movement)
+    }
+  }, [clear]);
 
-  // Touch handlers
-  const onTouchStart = useCallback(
-    (e: React.TouchEvent) => {
-      const t = e.touches[0];
-      start(t.clientX, t.clientY);
-    },
-    [start],
-  );
+  const onPointerUp = useCallback(() => release(), [release]);
+  const onPointerCancel = useCallback(() => release(), [release]);
 
-  const onTouchMove = useCallback(
-    (e: React.TouchEvent) => {
-      const t = e.touches[0];
-      move(t.clientX, t.clientY);
-    },
-    [move],
-  );
-
-  const onTouchEnd = useCallback(() => cancel(), [cancel]);
-  const onTouchCancel = useCallback(() => cancel(), [cancel]);
-
-  // Pointer handlers (mouse + stylus, desktop graceful support)
-  const onPointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      start(e.clientX, e.clientY);
-    },
-    [start],
-  );
-
-  const onPointerMove = useCallback(
-    (e: React.PointerEvent) => {
-      move(e.clientX, e.clientY);
-    },
-    [move],
-  );
-
-  const onPointerUp = useCallback(() => cancel(), [cancel]);
-  const onPointerCancel = useCallback(() => cancel(), [cancel]);
+  // Prevent context menu on long press (Android Chrome, etc.)
+  const onContextMenu = useCallback((e: React.MouseEvent) => {
+    if (pressedRef.current || timerRef.current) {
+      e.preventDefault();
+    }
+  }, []);
 
   // Cleanup on unmount
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
   return {
-    active,
-    cancel,
+    pressed,
     handlers: {
-      onTouchStart,
-      onTouchMove,
-      onTouchEnd,
-      onTouchCancel,
       onPointerDown,
       onPointerMove,
       onPointerUp,
       onPointerCancel,
-    } as const,
+      onContextMenu,
+    },
   };
 }
 
-// ─── Elevated Card ────────────────────────────────────────────────────────────
-interface ElevatedCardProps {
+// ─── Elevated Stat Card ───────────────────────────────────────────────────────
+interface StatCardProps {
   label: string;
   value: string;
   icon: React.ElementType;
@@ -133,89 +103,54 @@ interface ElevatedCardProps {
   index: number;
 }
 
-function ElevatedCard({ label, value, icon: Icon, color, index }: ElevatedCardProps) {
-  const [elevated, setElevated] = useState(false);
-
-  const { active, handlers } = useLongPress({
-    threshold: 480,
-    moveCancel: 10,
-    onActivate: () => setElevated(true),
-    onRelease: () => setElevated(false),
-  });
-
-  // Sync local elevated state with hook active state
-  useEffect(() => {
-    if (!active && elevated) setElevated(false);
-  }, [active, elevated]);
+function StatCard({ label, value, icon: Icon, color }: StatCardProps) {
+  const { pressed, handlers } = useLongPress();
 
   return (
     <>
-      {/* Background dimmer + blur — only rendered while elevated */}
+      {/* Dimmed backdrop — fixed overlay, only while card is elevated */}
       <AnimatePresence>
-        {elevated && (
+        {pressed && (
           <motion.div
-            key={`dimmer-${label}`}
+            key="backdrop"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.18 }}
-            className="fixed inset-0 z-40 pointer-events-none"
+            transition={{ duration: 0.2 }}
+            className="fixed inset-0 z-40"
             style={{
-              backgroundColor: 'rgba(0,0,0,0.45)',
-              backdropFilter: 'blur(4px)',
-              WebkitBackdropFilter: 'blur(4px)',
+              backgroundColor: 'rgba(0,0,0,0.5)',
+              backdropFilter: 'blur(6px)',
+              WebkitBackdropFilter: 'blur(6px)',
             }}
           />
         )}
       </AnimatePresence>
 
       <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={
-          elevated
-            ? {
-                opacity: 1,
-                y: -12,
-                scale: 1.05,
-                zIndex: 50,
-                boxShadow: '0 32px 64px -12px rgba(0,0,0,0.55)',
-              }
-            : {
-                opacity: 1,
-                y: 0,
-                scale: 1,
-                zIndex: 1,
-                boxShadow: '0 1px 3px rgba(0,0,0,0.08)',
-              }
-        }
+        initial={{ opacity: 0, y: 14 }}
+        animate={{
+          opacity: 1,
+          y: pressed ? -10 : 0,
+          scale: pressed ? 1.06 : 1,
+        }}
         transition={
-          elevated
-            ? { type: 'spring', stiffness: 420, damping: 28 }
-            : { type: 'spring', stiffness: 320, damping: 32, delay: 0.04 }
+          pressed
+            ? { type: 'spring', stiffness: 500, damping: 26, mass: 0.8 }
+            : { type: 'spring', stiffness: 340, damping: 30 }
         }
-        // Entry animation delay
-        style={{ animationDelay: `${index * 0.1}s` }}
-        className={`
-          bg-card border border-border rounded-[2.5rem] p-8
-          hover:border-primary/20 transition-colors group relative overflow-hidden
-          select-none touch-none
-          ${elevated ? 'z-50 relative' : ''}
-        `}
+        style={{
+          position: 'relative',
+          zIndex: pressed ? 50 : 1,
+          boxShadow: pressed
+            ? '0 28px 60px -10px rgba(0,0,0,0.55), 0 12px 24px -4px rgba(0,0,0,0.25)'
+            : '0 1px 3px rgba(0,0,0,0.06)',
+          // GPU layer hint
+          willChange: pressed ? 'transform' : 'auto',
+        }}
+        className="bg-card border border-border rounded-[2.5rem] p-8 hover:border-primary/20 transition-colors group overflow-hidden select-none"
         {...handlers}
       >
-        {/* Subtle press indicator ring */}
-        <AnimatePresence>
-          {active && !elevated && (
-            <motion.div
-              key="ring"
-              initial={{ opacity: 0, scale: 0.9 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0 }}
-              className="absolute inset-0 rounded-[2.5rem] ring-2 ring-primary/40 pointer-events-none"
-            />
-          )}
-        </AnimatePresence>
-
         <div className="flex items-center gap-4 mb-8">
           <div
             className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform duration-500"
@@ -235,21 +170,6 @@ function ElevatedCard({ label, value, icon: Icon, color, index }: ElevatedCardPr
           <div className="text-4xl font-black text-foreground tracking-tight mb-1">{value}</div>
           <div className="text-[10px] font-black text-secondary uppercase tracking-[0.2em] opacity-40">{label}</div>
         </div>
-
-        {/* Elevated state label */}
-        <AnimatePresence>
-          {elevated && (
-            <motion.div
-              key="hold-label"
-              initial={{ opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-              className="absolute bottom-4 left-0 right-0 text-center"
-            >
-              <span className="text-[9px] font-black uppercase tracking-[0.25em] text-secondary/50">Hold</span>
-            </motion.div>
-          )}
-        </AnimatePresence>
       </motion.div>
     </>
   );
@@ -355,14 +275,14 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         </button>
       </div>
 
-      {/* Stats Grid — with Apple-style press-and-hold */}
+      {/* Stats Grid — press and hold a card to focus it */}
       <div>
         <p className="text-[10px] font-black text-secondary/40 uppercase tracking-[0.25em] mb-4 px-1">
-          Press and hold a card to focus it
+          Press and hold a card to focus
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
           {stats.map((stat, index) => (
-            <ElevatedCard
+            <StatCard
               key={stat.label}
               label={stat.label}
               value={stat.value}

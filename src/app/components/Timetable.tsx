@@ -60,7 +60,7 @@ export function Timetable({ onBack }: TimetableProps) {
 
                 <PremiumLock
                     isPremium={!!profile?.isPremium}
-                    featureName="See your department exam days"
+                    featureName="Your exams, organized by department and level"
                     onAction={() => navigate('/premium')}
                 >
                     {loading ? (

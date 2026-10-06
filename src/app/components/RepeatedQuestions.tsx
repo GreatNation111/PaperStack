@@ -38,9 +38,9 @@ export function RepeatedQuestions() {
                         <Sparkles className="w-8 h-8" />
                     </div>
                     <div>
-                        <h3 className="text-lg font-black text-foreground mb-1">What keeps coming back</h3>
+                        <h3 className="text-lg font-black text-foreground mb-1">Patterns across past papers</h3>
                         <p className="text-secondary text-xs font-medium leading-relaxed">
-                            These are questions that showed up again and again. Start here so you are not guessing what to study.
+                            These are topics and questions that appeared repeatedly in previous papers. Use them to focus your preparation — not as predictions.
                         </p>
                     </div>
                 </motion.div>
@@ -48,7 +48,7 @@ export function RepeatedQuestions() {
                 {/* Content */}
                 <PremiumLock
                     isPremium={!!profile?.isPremium}
-                    featureName="See the questions that keep repeating"
+                    featureName="See questions that keep appearing across papers"
                     onAction={() => navigate('/premium')}
                 >
                     {loading ? (

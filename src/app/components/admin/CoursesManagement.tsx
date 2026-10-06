@@ -522,9 +522,14 @@ export function CoursesManagement() {
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const weekStart = new Date(todayStart);
-  weekStart.setDate(weekStart.getDate() - weekStart.getDay());
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+  // Cap the week boundary at the month start so "this week" never exceeds "this month".
+  // Without this, a calendar week that spans two months (e.g. Sun Sep 29 → Sat Oct 5)
+  // would count September records in "this week" but not in "this month", producing
+  // a confusing result like "86 this week, 78 this month".
+  const rawWeekStart = new Date(todayStart);
+  rawWeekStart.setDate(rawWeekStart.getDate() - rawWeekStart.getDay());
+  const weekStart = rawWeekStart < monthStart ? monthStart : rawWeekStart;
 
   const coursesWithDates = filteredCourses.map(c => ({
     ...c,
