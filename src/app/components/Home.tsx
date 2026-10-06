@@ -41,6 +41,8 @@ import { requestNotificationPermissionAndSaveToken } from '@/services/messaging'
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
 import { formatExamDateLabel, formatExamTimeRange, getTimetableWidgetState } from '@/utils/timetable';
+import { collection, query, where, getDocs } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 
 interface HomeProps {
   userName: string;
@@ -58,6 +60,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const { timetable, } = useTimetable(profile?.departmentId);
   const [searchQuery, setSearchQuery] = useState('');
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
+  const [examPaperCounts, setExamPaperCounts] = useState<Record<string, number>>({});
 
   // Fetch real thumbnails for recently viewed courses
   const courseIds = useMemo(() => recentCourses.map(c => c.id), [recentCourses]);
@@ -95,6 +98,30 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     // Optionally save to local storage not to ask again
     localStorage.setItem('hideNotificationBanner', 'true');
   };
+
+  // Fetch course paper counts for exam widget enrichment.
+  // Maps courseCode → paper count so the timetable preview feels alive.
+  useEffect(() => {
+    if (!profile?.departmentId) return;
+    const fetchCounts = async () => {
+      try {
+        const q = query(
+          collection(db, 'courses'),
+          where('departmentId', '==', profile.departmentId)
+        );
+        const snap = await getDocs(q);
+        const counts: Record<string, number> = {};
+        snap.forEach(d => {
+          const data = d.data();
+          if (data.code) {
+            counts[data.code.trim().toUpperCase()] = data.papers || 0;
+          }
+        });
+        setExamPaperCounts(counts);
+      } catch { /* non-critical enrichment */ }
+    };
+    fetchCounts();
+  }, [profile?.departmentId]);
 
   // Dynamic icon mapping from admin-set icon field
   const ICON_MAP: Record<string, any> = {
@@ -324,19 +351,27 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                       </div>
                     )}
                     <div className="space-y-2.5 max-h-48 overflow-y-auto pr-1">
-                      {widgetState.exams.map((exam, index) => (
-                        <div key={`${exam.courseCode}-${index}`} className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <div className="text-primary-foreground font-black text-sm tracking-tight">{exam.courseCode}</div>
-                            {exam.title && (
-                              <div className="text-primary-foreground/70 text-xs font-medium truncate">{exam.title}</div>
-                            )}
+                      {widgetState.exams.map((exam, index) => {
+                        const paperCount = examPaperCounts[exam.courseCode?.trim().toUpperCase()];
+                        return (
+                          <div key={`${exam.courseCode}-${index}`} className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <div className="text-primary-foreground font-black text-sm tracking-tight">{exam.courseCode}</div>
+                              {exam.title && (
+                                <div className="text-primary-foreground/70 text-xs font-medium truncate">{exam.title}</div>
+                              )}
+                              {paperCount !== undefined && paperCount > 0 && (
+                                <div className="text-primary-foreground/50 text-[10px] font-bold uppercase tracking-wider mt-0.5">
+                                  📚 {paperCount} past {paperCount === 1 ? 'paper' : 'papers'} available
+                                </div>
+                              )}
+                            </div>
+                            <div className="text-primary-foreground/90 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">
+                              {formatExamTimeRange(exam)}
+                            </div>
                           </div>
-                          <div className="text-primary-foreground/90 text-[11px] font-bold uppercase tracking-widest whitespace-nowrap">
-                            {formatExamTimeRange(exam)}
-                          </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}

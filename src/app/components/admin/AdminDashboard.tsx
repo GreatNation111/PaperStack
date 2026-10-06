@@ -47,11 +47,10 @@ function useLongPress(onActivate?: () => void, onDeactivate?: () => void) {
       setPressed(true);
       onActivate?.();
 
-      // Once we recognize the press, prevent scroll on the element
-      // by capturing the pointer so all future events route to this element.
+      // Capture pointer so all future events route here
       try {
         (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-      } catch { /* setPointerCapture may fail on some browsers — non-critical */ }
+      } catch { /* non-critical */ }
     }, LONG_PRESS_MS);
   }, [onActivate]);
 
@@ -59,13 +58,10 @@ function useLongPress(onActivate?: () => void, onDeactivate?: () => void) {
     if (!startPos.current) return;
     const dx = Math.abs(e.clientX - startPos.current.x);
     const dy = Math.abs(e.clientY - startPos.current.y);
-    // If the finger moved too far before the timer fired, cancel
     if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
       if (!pressedRef.current) {
-        // Haven't activated yet — just cancel the timer
         clear();
       }
-      // If already pressed, we still allow small drift (don't release on tiny movement)
     }
   }, [clear]);
 
@@ -79,6 +75,13 @@ function useLongPress(onActivate?: () => void, onDeactivate?: () => void) {
     }
   }, []);
 
+  // Prevent text selection from starting — this is the key fix.
+  // Unlike preventDefault on pointerdown (which kills scrolling),
+  // selectstart fires ONLY when the browser is about to select text.
+  const onSelectStart = useCallback((e: React.SyntheticEvent) => {
+    e.preventDefault();
+  }, []);
+
   // Cleanup on unmount
   useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
 
@@ -90,6 +93,7 @@ function useLongPress(onActivate?: () => void, onDeactivate?: () => void) {
       onPointerUp,
       onPointerCancel,
       onContextMenu,
+      onSelectStart,
     },
   };
 }
@@ -145,10 +149,13 @@ function StatCard({ label, value, icon: Icon, color }: StatCardProps) {
           boxShadow: pressed
             ? '0 28px 60px -10px rgba(0,0,0,0.55), 0 12px 24px -4px rgba(0,0,0,0.25)'
             : '0 1px 3px rgba(0,0,0,0.06)',
-          // GPU layer hint
           willChange: pressed ? 'transform' : 'auto',
-        }}
-        className="bg-card border border-border rounded-[2.5rem] p-8 hover:border-primary/20 transition-colors group overflow-hidden select-none"
+          // Prevent iOS/Android long-press callout and text selection
+          WebkitTouchCallout: 'none',
+          WebkitUserSelect: 'none',
+          userSelect: 'none',
+        } as React.CSSProperties}
+        className="bg-card border border-border rounded-[2.5rem] p-8 hover:border-primary/20 transition-colors group overflow-hidden"
         {...handlers}
       >
         <div className="flex items-center gap-4 mb-8">
