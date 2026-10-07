@@ -16,31 +16,47 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
     }
 
     const isComingSoon = type === 'coming_soon';
+    
+    // Adaptive heights and margins based on compact mode
+    const maskMaxHeight = compact ? '160px' : '260px';
+    const negativeMargin = compact ? '-mt-12' : '-mt-20';
 
     return (
-        <div className="relative overflow-hidden rounded-[2rem] group border border-border/50 shadow-sm">
-            {/* Content Layer (Clear but slightly faded to draw focus to the lock) */}
-            <div className="select-none pointer-events-none transition-all duration-700 opacity-60 group-hover:opacity-40">
-                {children}
+        <div className="relative overflow-hidden rounded-[2rem] group border border-border/50 shadow-sm bg-card/10">
+            {/* Content Layer - Clipped, non-interactive, and smoothly faded to transparent at the bottom */}
+            <div 
+                className="select-none pointer-events-none w-full overflow-hidden"
+                style={{
+                    maxHeight: maskMaxHeight,
+                    WebkitMaskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.9) 30%, rgba(0,0,0,0) 95%)',
+                    maskImage: 'linear-gradient(to bottom, rgba(0,0,0,1) 0%, rgba(0,0,0,0.9) 30%, rgba(0,0,0,0) 95%)'
+                }}
+            >
+                {/* We wrap children in a div that prevents them from collapsing their margins outside the mask */}
+                <div className="pb-8">
+                    {children}
+                </div>
             </div>
 
-            {/* Frosted Glass Overlay with adaptive padding - Light blur so content underneath is readable */}
-            <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/5 backdrop-blur-[3px] ${compact ? 'p-3' : 'p-6 lg:p-10'}`}>
-                {/* Decorative background elements */}
-                <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none opacity-30">
-                    <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/20 blur-[60px] rounded-full animate-pulse" />
-                    <div className="absolute bottom-[-10%] right-[-10%] w-[40%] h-[40%] bg-accent/20 blur-[60px] rounded-full animate-pulse [animation-delay:2s]" />
+            {/* Paywall Overlay - Normal document flow, pulled up over the faded area. 
+                Because it's in the normal flow (not absolute), it will NEVER get cut off. */}
+            <div className={`relative z-10 flex flex-col items-center text-center ${negativeMargin} ${compact ? 'px-4 pb-5' : 'px-6 lg:px-10 pb-8'}`}>
+                
+                {/* Decorative background elements that only glow around the lock */}
+                <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[150%] h-[150%] pointer-events-none opacity-40 z-[-1]">
+                    <div className="absolute top-1/4 left-1/4 w-[50%] h-[50%] bg-primary/20 blur-[40px] rounded-full animate-pulse" />
+                    <div className="absolute bottom-1/4 right-1/4 w-[50%] h-[50%] bg-accent/20 blur-[40px] rounded-full animate-pulse [animation-delay:2s]" />
                 </div>
 
                 <motion.div
                     initial={{ scale: 0.95, opacity: 0, y: 10 }}
                     animate={{ scale: 1, opacity: 1, y: 0 }}
                     transition={{ type: 'spring', damping: 20 }}
-                    className="relative z-20 flex flex-col items-center text-center max-w-[280px]"
+                    className="flex flex-col items-center w-full max-w-[280px]"
                 >
                     {/* Icon Shield Container */}
-                    <div className={`relative ${compact ? 'mb-3' : 'mb-6'}`}>
-                        <div className={`${compact ? 'w-10 h-10' : 'w-14 h-14 lg:w-16 lg:h-16'} rounded-2xl lg:rounded-3xl flex items-center justify-center rotate-3 group-hover:rotate-6 transition-transform duration-500 shadow-2xl overflow-visible ${isComingSoon
+                    <div className={`relative ${compact ? 'mb-3' : 'mb-5'}`}>
+                        <div className={`${compact ? 'w-10 h-10' : 'w-14 h-14 lg:w-16 lg:h-16'} rounded-2xl lg:rounded-3xl flex items-center justify-center rotate-3 group-hover:rotate-6 transition-transform duration-500 shadow-xl overflow-visible ${isComingSoon
                             ? 'bg-indigo-500/10 text-indigo-500 border border-indigo-500/20'
                             : 'bg-primary/10 text-primary border border-primary/20'
                             }`}>
@@ -63,11 +79,11 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
                         </motion.div>
                     </div>
 
-                    <div className={`${compact ? 'space-y-0 mb-3' : 'space-y-1 mb-6'}`}>
-                        <h3 className={`${compact ? 'text-sm' : 'text-lg lg:text-xl'} font-black text-foreground tracking-tight uppercase`}>
+                    <div className={`${compact ? 'space-y-0 mb-3' : 'space-y-1 mb-5'}`}>
+                        <h3 className={`${compact ? 'text-sm' : 'text-lg'} font-black text-foreground tracking-tight uppercase drop-shadow-sm`}>
                             {isComingSoon ? 'Coming soon' : 'Pro'}
                         </h3>
-                        <p className="text-secondary text-[10px] lg:text-xs font-bold leading-relaxed uppercase tracking-widest opacity-80">
+                        <p className={`text-foreground/80 ${compact ? 'text-[10px]' : 'text-xs'} font-bold leading-relaxed uppercase tracking-widest drop-shadow-sm`}>
                             {isComingSoon
                                 ? `${featureName} is on the way.`
                                 : featureName}
@@ -76,13 +92,13 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
 
                     <button
                         onClick={onAction}
-                        className={`group/btn w-full ${compact ? 'h-9' : 'h-14'} rounded-2xl flex items-center justify-center px-8 gap-3 text-[10px] font-black uppercase tracking-[0.2em] transition-all relative overflow-hidden active:scale-95 ${isComingSoon
+                        className={`group/btn w-full ${compact ? 'h-10' : 'h-14'} rounded-xl lg:rounded-2xl flex items-center justify-center px-6 gap-3 text-[10px] font-black uppercase tracking-[0.2em] transition-all relative overflow-hidden active:scale-95 ${isComingSoon
                             ? 'bg-indigo-500 text-white shadow-xl shadow-indigo-500/20'
-                            : 'bg-primary text-primary-foreground shadow-xl shadow-primary/20'
+                            : 'bg-primary text-primary-foreground shadow-xl shadow-primary/25 hover:shadow-primary/40'
                             }`}
                     >
                         {/* Shine effect */}
-                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover/btn:translate-x-full transition-transform duration-1000" />
+                        <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/25 to-transparent -translate-x-full group-hover/btn:translate-x-full transition-transform duration-1000" />
 
                         {isComingSoon ? (
                             <>
@@ -98,8 +114,8 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
                         )}
                     </button>
 
-                    {!isComingSoon && (
-                        <p className={`mt-6 text-[10px] font-black text-secondary uppercase tracking-widest opacity-40 ${compact ? 'hidden' : 'block'}`}>
+                    {!isComingSoon && !compact && (
+                        <p className="mt-5 text-[9px] font-black text-secondary uppercase tracking-widest opacity-50">
                             3 months · pay once, use all semester
                         </p>
                     )}

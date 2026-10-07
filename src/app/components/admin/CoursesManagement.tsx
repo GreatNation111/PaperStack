@@ -21,6 +21,7 @@ import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches, useDepartments } from '@/hooks/useData';
 import { buildCourseCodeSuggestions, courseIdFromCode, findDuplicatePaper, normalizeCourseCode } from '@/utils/courseAdmin';
 import { getAcademicYearOptions, getDefaultAcademicYearOption, getPaperAcademicYear } from '@/utils/academicYear';
+import { LiftableStatCard } from './LiftableStatCard';
 
 const NativeDocumentEditor = lazy(() => import('./NativeDocumentEditor').then(m => ({ default: m.NativeDocumentEditor })));
 const CoursePapersManager = lazy(() => import('./CoursePapersManager').then(m => ({ default: m.CoursePapersManager })));
@@ -677,7 +678,7 @@ export function CoursesManagement() {
             ].map(card => {
               const isActive = recentDateFilter === card.key;
               return (
-                <button
+                <LiftableStatCard
                   key={card.label}
                   onClick={() => setRecentDateFilter(recentDateFilter === card.key && card.key !== 'all' ? 'all' : card.key)}
                   className={`p-4 rounded-xl border transition-all text-left ${
@@ -692,7 +693,7 @@ export function CoursesManagement() {
                   </div>
                   <span className="text-2xl font-bold text-[#E5E5E5]">{card.count}</span>
                   <span className="text-xs text-[#AAA] ml-1">course{card.count === 1 ? '' : 's'}</span>
-                </button>
+                </LiftableStatCard>
               );
             })}
           </div>
