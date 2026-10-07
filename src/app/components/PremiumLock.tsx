@@ -19,13 +19,13 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
 
     return (
         <div className="relative overflow-hidden rounded-[2rem] group border border-border/50 shadow-sm">
-            {/* Content Layer (Blurred just enough to tease, but legible) */}
-            <div className="blur-[5px] select-none pointer-events-none transition-all duration-700 group-hover:blur-md opacity-40 scale-105">
+            {/* Content Layer (Clear but slightly faded to draw focus to the lock) */}
+            <div className="select-none pointer-events-none transition-all duration-700 opacity-60 group-hover:opacity-40">
                 {children}
             </div>
 
-            {/* Frosted Glass Overlay with adaptive padding */}
-            <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/30 backdrop-blur-[6px] ${compact ? 'p-3' : 'p-6 lg:p-10'}`}>
+            {/* Frosted Glass Overlay with adaptive padding - Light blur so content underneath is readable */}
+            <div className={`absolute inset-0 z-10 flex flex-col items-center justify-center bg-background/5 backdrop-blur-[3px] ${compact ? 'p-3' : 'p-6 lg:p-10'}`}>
                 {/* Decorative background elements */}
                 <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none opacity-30">
                     <div className="absolute top-[-10%] left-[-10%] w-[40%] h-[40%] bg-primary/20 blur-[60px] rounded-full animate-pulse" />
