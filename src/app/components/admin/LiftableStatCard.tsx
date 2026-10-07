@@ -44,18 +44,7 @@ export function LiftableStatCard({ children, onClick, className = '' }: Liftable
     startPosRef.current = null;
   }, []);
 
-  const release = useCallback((e?: React.PointerEvent) => {
-    cancel();
-    if (lifted) {
-      // Re-measure before animating back just in case the window resized
-      if (cardRef.current) {
-         setRect(cardRef.current.getBoundingClientRect());
-      }
-      setLifted(false);
-      // Suppress the click that follows a pointerup if it was a long press
-      if (e) e.preventDefault();
-    }
-  }, [cancel, lifted]);
+
 
   const onPointerDown = useCallback((e: React.PointerEvent) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return; // Only left click
@@ -87,13 +76,14 @@ export function LiftableStatCard({ children, onClick, className = '' }: Liftable
     }
   }, [lifted, cancel]);
 
-  const onPointerUp = useCallback((e: React.PointerEvent) => {
-    release(e);
-  }, [release]);
+  const onPointerUp = useCallback(() => {
+    cancel();
+    // Do not setLifted(false) here. Let it stay lifted!
+  }, [cancel]);
 
   const onPointerCancel = useCallback(() => {
-    release();
-  }, [release]);
+    cancel();
+  }, [cancel]);
 
   const onPointerLeave = useCallback(() => {
     if (!lifted) cancel();
@@ -108,14 +98,14 @@ export function LiftableStatCard({ children, onClick, className = '' }: Liftable
   }, []);
 
   const handleClick = useCallback((e: React.MouseEvent) => {
-    if (isLongPressRef.current) {
+    if (isLongPressRef.current || lifted) {
       e.preventDefault();
       e.stopPropagation();
       isLongPressRef.current = false;
       return;
     }
     onClick();
-  }, [onClick]);
+  }, [onClick, lifted]);
 
   const cardStyle: React.CSSProperties = {
     WebkitUserSelect: 'none',
@@ -126,10 +116,6 @@ export function LiftableStatCard({ children, onClick, className = '' }: Liftable
     visibility: lifted ? 'hidden' : 'visible'
   };
 
-  // Safe clamping for the portal to avoid clipping off-screen
-  // We use scale 1.07. So the card will grow by 3.5% on each side.
-  // We don't necessarily need to modify left/top, but we can just let it scale from center.
-  
   return (
     <>
       <button
@@ -152,13 +138,14 @@ export function LiftableStatCard({ children, onClick, className = '' }: Liftable
       {typeof document !== 'undefined' && createPortal(
         <AnimatePresence>
           {lifted && rect && (
-            <div className="fixed inset-0 z-50 pointer-events-none">
+            <div className="fixed inset-0 z-50 pointer-events-auto">
               <motion.div
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ duration: 0.3 }}
-                className="absolute inset-0"
+                className="absolute inset-0 cursor-pointer"
+                onPointerDown={() => setLifted(false)}
                 style={{
                   backgroundColor: 'rgba(0,0,0,0.35)',
                   backdropFilter: 'blur(18px) saturate(1.1)',

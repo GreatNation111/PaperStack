@@ -15,7 +15,8 @@ function semesterKey(value?: string): '1st' | '2nd' | '' {
 export function AdminSettings() {
   const { config, loading } = useGlobalConfig();
   const [isSaving, setIsSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState(false);
+  const [configSaveSuccess, setConfigSaveSuccess] = useState(false);
+  const [pricingSaveSuccess, setPricingSaveSuccess] = useState(false);
   const { pricingConfig, loading: pricingLoading } = usePricingConfig();
   const [localPricingConfig, setLocalPricingConfig] = useState<PricingConfig>(DEFAULT_PRICING_CONFIG);
   const [localConfig, setLocalConfig] = useState<GlobalConfig | null>(null);
@@ -36,14 +37,14 @@ export function AdminSettings() {
     if (!localConfig) return;
 
     setIsSaving(true);
-    setSaveSuccess(false);
+    setConfigSaveSuccess(false);
     try {
       const configRef = doc(db, 'config', 'global');
       const newConfig = { ...localConfig, ...updates };
       await setDoc(configRef, newConfig, { merge: true });
       setLocalConfig(newConfig);
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      setConfigSaveSuccess(true);
+      setTimeout(() => setConfigSaveSuccess(false), 3000);
     } catch (error) {
       console.error("Error updating config:", error);
       alert("Could not save settings.");
@@ -67,12 +68,12 @@ export function AdminSettings() {
     };
 
     setIsSaving(true);
-    setSaveSuccess(false);
+    setPricingSaveSuccess(false);
     try {
       await setDoc(doc(db, 'config', 'pricing'), nextConfig, { merge: true });
       setLocalPricingConfig(nextConfig);
-      setSaveSuccess(true);
-      setTimeout(() => setSaveSuccess(false), 3000);
+      setPricingSaveSuccess(true);
+      setTimeout(() => setPricingSaveSuccess(false), 3000);
     } catch (error) {
       console.error('Error updating pricing config:', error);
       alert('Could not save the Pro price.');
@@ -101,7 +102,7 @@ export function AdminSettings() {
         </div>
 
         <div className="flex items-center gap-4">
-          {saveSuccess && (
+          {configSaveSuccess && (
             <motion.div
               initial={{ opacity: 0, scale: 0.9 }}
               animate={{ opacity: 1, scale: 1 }}
@@ -253,14 +254,26 @@ export function AdminSettings() {
                 <div className="text-3xl font-black text-foreground">{formatNaira(localPricingConfig.amount)}</div>
                 <div className="text-[11px] font-bold text-secondary uppercase tracking-widest mt-1">for 3 months</div>
               </div>
-              <button
-                type="button"
-                onClick={handleSavePrice}
-                disabled={isSaving}
-                className="h-12 px-6 rounded-xl bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest disabled:opacity-50"
-              >
-                Save Price
-              </button>
+              <div className="flex flex-col items-end gap-2 relative">
+                <button
+                  type="button"
+                  onClick={handleSavePrice}
+                  disabled={isSaving}
+                  className="h-12 px-6 rounded-xl bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest disabled:opacity-50"
+                >
+                  Save Price
+                </button>
+                {pricingSaveSuccess && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -5 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="absolute top-[100%] right-0 mt-2 px-3 py-1.5 bg-[#10B981]/10 border border-[#10B981]/20 rounded-lg flex items-center gap-1.5 text-[#10B981] text-[10px] font-bold uppercase tracking-widest whitespace-nowrap"
+                  >
+                    <Save className="w-3 h-3 shrink-0" />
+                    Price Saved
+                  </motion.div>
+                )}
+              </div>
             </div>
           </div>
         </div>

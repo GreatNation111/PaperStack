@@ -218,14 +218,29 @@ export function TimetableManagement() {
                     <p className="text-secondary text-xs font-bold uppercase tracking-widest opacity-60">Manage Exam Schedules by Department</p>
                 </div>
                 {timetable && (
-                    <button
-                        onClick={handleSave}
-                        disabled={isSaving}
-                        className="h-14 px-8 bg-primary text-primary-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-primary/90 transition-all disabled:opacity-50 shadow-lg shadow-primary/10"
-                    >
-                        {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-                        Publish Changes
-                    </button>
+                    <div className="relative flex flex-col items-end gap-3 z-10">
+                        <button
+                            onClick={handleSave}
+                            disabled={isSaving}
+                            className="h-14 px-8 bg-primary text-primary-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-primary/90 transition-all disabled:opacity-50 shadow-lg shadow-primary/10"
+                        >
+                            {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+                            Publish Changes
+                        </button>
+                        <AnimatePresence>
+                            {message && (
+                                <motion.div
+                                    initial={{ opacity: 0, height: 0, marginTop: 0 }}
+                                    animate={{ opacity: 1, height: 'auto', marginTop: 8 }}
+                                    exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                                    className={`px-4 py-2.5 rounded-xl border flex items-center gap-2 shadow-sm overflow-hidden ${message.type === 'success' ? 'bg-[#10B981]/10 border-[#10B981]/20 text-[#10B981]' : 'bg-[#EF4444]/10 border-[#EF4444]/20 text-[#EF4444]'}`}
+                                >
+                                    {message.type === 'success' ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+                                    <span className="font-bold text-[10px] uppercase tracking-widest">{message.text}</span>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+                    </div>
                 )}
             </div>
 
@@ -298,17 +313,6 @@ export function TimetableManagement() {
                         animate={{ opacity: 1, y: 0 }}
                         className="space-y-8"
                     >
-                        {/* Status Message */}
-                        {message && (
-                            <motion.div
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                className={`p-4 rounded-2xl border flex items-center gap-3 ${message.type === 'success' ? 'bg-green-500/5 border-green-500/10 text-green-600' : 'bg-red-500/5 border-red-500/10 text-red-600'}`}
-                            >
-                                {message.type === 'success' ? <CheckCircle className="w-5 h-5" /> : <AlertCircle className="w-5 h-5" />}
-                                <span className="font-bold text-xs uppercase tracking-tight">{message.text}</span>
-                            </motion.div>
-                        )}
 
                         <div className="grid grid-cols-1 xl:grid-cols-12 gap-10">
                             {/* Entry Form */}

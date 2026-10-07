@@ -1,102 +1,14 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { useState, useCallback, useEffect } from 'react';
 import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
 import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { seedDatabase } from '@/utils/seed';
+import { LiftableStatCard } from './LiftableStatCard';
 
 interface AdminDashboardProps {
   onNavigate: (page: string) => void;
 }
 
-// ─── Press-and-Hold Hook ─────────────────────────────────────────────────────
-// Implements iOS-style long-press with proper gesture detection.
-// Uses pointer events exclusively (covers touch, mouse, and stylus).
-// Does NOT apply touch-action: none globally — only suppresses
-// default behaviour once a long-press is recognized.
-
-const LONG_PRESS_MS = 450;
-const MOVE_CANCEL_PX = 8;
-
-function useLongPress(onActivate?: () => void, onDeactivate?: () => void) {
-  const [pressed, setPressed] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const startPos = useRef<{ x: number; y: number } | null>(null);
-  const pressedRef = useRef(false); // avoids stale closure
-
-  const clear = useCallback(() => {
-    if (timerRef.current) { clearTimeout(timerRef.current); timerRef.current = null; }
-    startPos.current = null;
-  }, []);
-
-  const release = useCallback(() => {
-    clear();
-    if (pressedRef.current) {
-      pressedRef.current = false;
-      setPressed(false);
-      onDeactivate?.();
-    }
-  }, [clear, onDeactivate]);
-
-  const onPointerDown = useCallback((e: React.PointerEvent) => {
-    // Only primary button / touch
-    if (e.button !== 0) return;
-    startPos.current = { x: e.clientX, y: e.clientY };
-    timerRef.current = setTimeout(() => {
-      pressedRef.current = true;
-      setPressed(true);
-      onActivate?.();
-
-      // Capture pointer so all future events route here
-      try {
-        (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
-      } catch { /* non-critical */ }
-    }, LONG_PRESS_MS);
-  }, [onActivate]);
-
-  const onPointerMove = useCallback((e: React.PointerEvent) => {
-    if (!startPos.current) return;
-    const dx = Math.abs(e.clientX - startPos.current.x);
-    const dy = Math.abs(e.clientY - startPos.current.y);
-    if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
-      if (!pressedRef.current) {
-        clear();
-      }
-    }
-  }, [clear]);
-
-  const onPointerUp = useCallback(() => release(), [release]);
-  const onPointerCancel = useCallback(() => release(), [release]);
-
-  // Prevent context menu on long press (Android Chrome, etc.)
-  const onContextMenu = useCallback((e: React.MouseEvent) => {
-    if (pressedRef.current || timerRef.current) {
-      e.preventDefault();
-    }
-  }, []);
-
-  // Prevent text selection from starting — this is the key fix.
-  // Unlike preventDefault on pointerdown (which kills scrolling),
-  // selectstart fires ONLY when the browser is about to select text.
-  const onSelectStart = useCallback((e: React.SyntheticEvent) => {
-    e.preventDefault();
-  }, []);
-
-  // Cleanup on unmount
-  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current); }, []);
-
-  return {
-    pressed,
-    handlers: {
-      onPointerDown,
-      onPointerMove,
-      onPointerUp,
-      onPointerCancel,
-      onContextMenu,
-      onSelectStart,
-    },
-  };
-}
 
 // ─── Elevated Stat Card ───────────────────────────────────────────────────────
 interface StatCardProps {
@@ -107,77 +19,31 @@ interface StatCardProps {
 }
 
 function StatCard({ label, value, icon: Icon, color }: StatCardProps) {
-  const { pressed, handlers } = useLongPress();
-
   return (
-    <>
-      {/* Dimmed backdrop — fixed overlay, only while card is elevated */}
-      <AnimatePresence>
-        {pressed && (
-          <motion.div
-            key="backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40"
-            style={{
-              backgroundColor: 'rgba(0,0,0,0.5)',
-              backdropFilter: 'blur(6px)',
-              WebkitBackdropFilter: 'blur(6px)',
-            }}
+    <LiftableStatCard
+      onClick={() => {}}
+      className="bg-card border border-border rounded-[2.5rem] p-8 hover:border-primary/20 transition-colors group overflow-hidden w-full text-left"
+    >
+      <div className="flex items-center gap-4 mb-8">
+        <div
+          className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform duration-500"
+          style={{
+            backgroundColor: color.startsWith('var') ? 'var(--primary-foreground)' : `${color}15`,
+            border: `1px solid ${color.startsWith('var') ? 'var(--border)' : `${color}30`}`,
+          }}
+        >
+          <Icon
+            className="w-7 h-7"
+            style={{ color: color.startsWith('var') ? 'var(--primary)' : color }}
+            strokeWidth={2}
           />
-        )}
-      </AnimatePresence>
-
-      <motion.div
-        initial={{ opacity: 0, y: 14 }}
-        animate={{
-          opacity: 1,
-          y: pressed ? -10 : 0,
-          scale: pressed ? 1.06 : 1,
-        }}
-        transition={
-          pressed
-            ? { type: 'spring', stiffness: 500, damping: 26, mass: 0.8 }
-            : { type: 'spring', stiffness: 340, damping: 30 }
-        }
-        style={{
-          position: 'relative',
-          zIndex: pressed ? 50 : 1,
-          boxShadow: pressed
-            ? '0 28px 60px -10px rgba(0,0,0,0.55), 0 12px 24px -4px rgba(0,0,0,0.25)'
-            : '0 1px 3px rgba(0,0,0,0.06)',
-          willChange: pressed ? 'transform' : 'auto',
-          // Prevent iOS/Android long-press callout and text selection
-          WebkitTouchCallout: 'none',
-          WebkitUserSelect: 'none',
-          userSelect: 'none',
-        } as React.CSSProperties}
-        className="bg-card border border-border rounded-[2.5rem] p-8 hover:border-primary/20 transition-colors group overflow-hidden"
-        {...handlers}
-      >
-        <div className="flex items-center gap-4 mb-8">
-          <div
-            className="w-14 h-14 rounded-2xl flex items-center justify-center shadow-sm group-hover:scale-110 transition-transform duration-500"
-            style={{
-              backgroundColor: color.startsWith('var') ? 'var(--primary-foreground)' : `${color}15`,
-              border: `1px solid ${color.startsWith('var') ? 'var(--border)' : `${color}30`}`,
-            }}
-          >
-            <Icon
-              className="w-7 h-7"
-              style={{ color: color.startsWith('var') ? 'var(--primary)' : color }}
-              strokeWidth={2}
-            />
-          </div>
         </div>
-        <div>
-          <div className="text-4xl font-black text-foreground tracking-tight mb-1">{value}</div>
-          <div className="text-[10px] font-black text-secondary uppercase tracking-[0.2em] opacity-40">{label}</div>
-        </div>
-      </motion.div>
-    </>
+      </div>
+      <div>
+        <div className="text-4xl font-black text-foreground tracking-tight mb-1">{value}</div>
+        <div className="text-[10px] font-black text-secondary uppercase tracking-[0.2em] opacity-40">{label}</div>
+      </div>
+    </LiftableStatCard>
   );
 }
 
