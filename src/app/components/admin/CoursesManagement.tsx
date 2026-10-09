@@ -755,13 +755,6 @@ export function CoursesManagement() {
       {viewMode === 'recent' ? (
         <>
           <section className="mb-6 overflow-hidden rounded-2xl border border-[#2A2A2F] bg-[#1A1A1F]">
-            <div className="flex flex-col gap-2 border-b border-[#2A2A2F] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-[#E5E5E5]">Recent paper additions</h2>
-                <p className="text-xs text-[#AAA]">Filtered by original creation time; edits do not count as new papers.</p>
-              </div>
-              <span className="text-xs text-[#AAA]">{paperDateFiltered.filter(isPaperAvailable).length} available · {paperDateFiltered.length} total</span>
-            </div>
             <div className="flex flex-wrap items-center gap-2 border-b border-[#2A2A2F] px-4 py-3">
               {([
                 ['today', 'Today'],

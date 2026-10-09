@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Send, Edit3, Trash2, Eye, Calendar, X, Loader2 } from 'lucide-react';
 import {
@@ -18,7 +18,6 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useDepartments } from '@/hooks/useData';
-import { normalizePaperSemester } from '@/utils/academicYear';
 
 interface Notification {
   id: string;
@@ -50,6 +49,15 @@ interface RecentAddition {
   createdAt?: any;
 }
 
+const formatDepartmentNames = (names: string[]) => {
+  if (names.length <= 3) {
+    if (names.length < 2) return names[0] || '';
+    if (names.length === 2) return `${names[0]} and ${names[1]}`;
+    return `${names[0]}, ${names[1]}, and ${names[2]}`;
+  }
+  return `${names.slice(0, 3).join(', ')}, and ${names.length - 3} more`;
+};
+
 export function NotificationsManager() {
   const [activeTab, setActiveTab] = useState<'live' | 'queue'>('live');
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -80,6 +88,7 @@ export function NotificationsManager() {
   const [generatorLoading, setGeneratorLoading] = useState(false);
   const [recentAdditionsLoaded, setRecentAdditionsLoaded] = useState(false);
   const [generatorError, setGeneratorError] = useState('');
+  const selectAllPapersRef = useRef<HTMLInputElement>(null);
   const [generatedSourceIds, setGeneratedSourceIds] = useState<string[]>([]);
   const [deliveryNotice, setDeliveryNotice] = useState('');
   const [notificationError, setNotificationError] = useState('');
@@ -90,12 +99,26 @@ export function NotificationsManager() {
   // Options Data
   const { departments } = useDepartments();
   const [courses, setCourses] = useState<{ id: string, code: string }[]>([]);
-
   const reservedSourceIds = new Set([
     ...liveNotifications.flatMap(notification => notification.sourceRecordIds || []),
     ...queueNotifications.filter(notification => notification.id !== editingId)
       .flatMap(notification => notification.sourceRecordIds || []),
   ]);
+  const selectablePaperIds = recentAdditions
+    .filter(paper =>
+      paper.isPublished !== false
+      && !['draft', 'unpublished', 'pending'].includes((paper.status || '').toLowerCase())
+      && !reservedSourceIds.has(paper.id)
+    )
+    .map(paper => paper.id);
+  const selectedPaperCount = selectablePaperIds.filter(id => selectedSourceIds.includes(id)).length;
+  const allPapersSelected = selectablePaperIds.length > 0 && selectedPaperCount === selectablePaperIds.length;
+
+  useEffect(() => {
+    if (selectAllPapersRef.current) {
+      selectAllPapersRef.current.indeterminate = selectedPaperCount > 0 && !allPapersSelected;
+    }
+  }, [selectedPaperCount, allPapersSelected]);
 
   // Fetch Live Notifications
   useEffect(() => {
@@ -211,39 +234,27 @@ export function NotificationsManager() {
       return;
     }
 
-    const grouped = new Map<string, string[]>();
-    for (const paper of selectedPapers) {
-      const departmentIds = paper.departmentIds?.length
-        ? paper.departmentIds
-        : paper.departmentId ? [paper.departmentId] : [];
-      const departmentNames = departmentIds.map(id => departments.find(department => department.id === id)?.name || id);
-      const label = departmentNames.length ? departmentNames.join(' / ') : 'Other departments';
-      const items = grouped.get(label) || [];
-      items.push(`${paper.code || 'Course'}${paper.title ? ` — ${paper.title}` : ''}`);
-      grouped.set(label, items);
-    }
-    const groupMessage = [...grouped.entries()]
-      .map(([department, items]) => `${department}: ${items.join(', ')}`)
-      .join('; ');
-    const semesterValues = [...new Set(selectedPapers
-      .map(paper => normalizePaperSemester(paper.semester))
-      .filter(semester => semester !== 'Unknown'))];
-    const semesterContext = selectedPapers.every(paper => normalizePaperSemester(paper.semester) !== 'Unknown')
-      && semesterValues.length === 1
-      ? `${semesterValues[0].toLowerCase()}-semester `
-      : '';
+    const departmentNames = selectedDepartments.map(department => department.name);
+    const departmentSummary = formatDepartmentNames(departmentNames);
     const paperSentence = selectedPapers.length
-      ? `More ${semesterContext}papers are now available on PaperStack, including ${groupMessage}.`
+      ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} ${selectedPapers.length === 1 ? 'is' : 'are'} now available on PaperStack.`
       : '';
     const departmentSentence = selectedDepartments.length
-      ? `${selectedPapers.length ? ' New departments are now available to students: ' : 'Now available to students: '}${selectedDepartments.map(item => item.name).join(', ')}.`
+      ? `${selectedPapers.length ? ' ' : ''}${selectedDepartments.length === 1
+        ? `${departmentSummary} is now available to students.`
+        : `New departments are now available to students: ${departmentSummary}.`}`
       : '';
+    const title = selectedPapers.length && selectedDepartments.length
+      ? `${selectedPapers.length} new past papers and ${selectedDepartments.length} new department${selectedDepartments.length === 1 ? '' : 's'}`
+      : selectedPapers.length
+        ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} available`
+        : selectedDepartments.length === 1
+          ? `New department: ${departmentSummary}`
+          : `${selectedDepartments.length} new departments available`;
 
     setFormData(prev => ({
       ...prev,
-      title: selectedPapers.length
-        ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} available`
-        : `${selectedDepartments.length === 1 ? 'New department' : 'New departments'} available`,
+      title,
       body: `${paperSentence}${departmentSentence}`.trim(),
       type: 'info',
     }));
@@ -624,6 +635,28 @@ export function NotificationsManager() {
                       </>
                     )}
                   </div>
+                  {recentAdditionsLoaded && recentAdditions.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#29292F] px-3 py-2">
+                      <label className="flex items-center gap-2 text-xs text-[#CCC]">
+                        <input
+                          ref={selectAllPapersRef}
+                          type="checkbox"
+                          checked={allPapersSelected}
+                          disabled={selectablePaperIds.length === 0}
+                          onChange={event => {
+                            const selectableIds = new Set(selectablePaperIds);
+                            setSelectedSourceIds(prev => event.target.checked
+                              ? [...new Set([...prev, ...selectablePaperIds])]
+                              : prev.filter(id => !selectableIds.has(id)));
+                          }}
+                        />
+                        Select all available papers
+                      </label>
+                      <span className="text-xs text-[#888]">
+                        {selectedPaperCount} of {selectablePaperIds.length} selected
+                      </span>
+                    </div>
+                  )}
                   {generatorError && <p className="mt-3 text-xs text-red-300">{generatorError}</p>}
                   {(recentAdditionsLoaded || recentAdditions.length > 0 || recentDepartments.length > 0) && (
                     <div className="mt-3 max-h-52 space-y-1 overflow-y-auto rounded-lg border border-[#29292F] p-2">
