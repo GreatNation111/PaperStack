@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useDepartments } from '@/hooks/useData';
+import { normalizePaperSemester } from '@/utils/academicYear';
 
 interface Notification {
   id: string;
@@ -104,21 +105,27 @@ export function NotificationsManager() {
     ...queueNotifications.filter(notification => notification.id !== editingId)
       .flatMap(notification => notification.sourceRecordIds || []),
   ]);
-  const selectablePaperIds = recentAdditions
-    .filter(paper =>
-      paper.isPublished !== false
-      && !['draft', 'unpublished', 'pending'].includes((paper.status || '').toLowerCase())
-      && !reservedSourceIds.has(paper.id)
-    )
-    .map(paper => paper.id);
-  const selectedPaperCount = selectablePaperIds.filter(id => selectedSourceIds.includes(id)).length;
-  const allPapersSelected = selectablePaperIds.length > 0 && selectedPaperCount === selectablePaperIds.length;
+  const eligibleSourceIds = [
+    ...recentAdditions
+      .filter(paper =>
+        paper.isPublished !== false
+        && !['draft', 'unpublished', 'pending'].includes((paper.status || '').toLowerCase())
+        && !reservedSourceIds.has(paper.id)
+      )
+      .map(paper => paper.id),
+    ...recentDepartments
+      .filter(department => !reservedSourceIds.has(department.id))
+      .map(department => department.id),
+  ];
+  const areAllEligibleSelected = eligibleSourceIds.length > 0
+    && eligibleSourceIds.every(id => selectedSourceIds.includes(id));
+  const selectedEligibleCount = eligibleSourceIds.filter(id => selectedSourceIds.includes(id)).length;
 
   useEffect(() => {
     if (selectAllPapersRef.current) {
-      selectAllPapersRef.current.indeterminate = selectedPaperCount > 0 && !allPapersSelected;
+      selectAllPapersRef.current.indeterminate = selectedEligibleCount > 0 && !areAllEligibleSelected;
     }
-  }, [selectedPaperCount, allPapersSelected]);
+  }, [selectedEligibleCount, areAllEligibleSelected]);
 
   // Fetch Live Notifications
   useEffect(() => {
@@ -234,28 +241,74 @@ export function NotificationsManager() {
       return;
     }
 
-    const departmentNames = selectedDepartments.map(department => department.name);
+    const grouped = new Map<string, { paperIds: Set<string>; courseCodes: Set<string> }>();
+    for (const paper of selectedPapers) {
+      const departmentIds = paper.departmentIds?.length
+        ? paper.departmentIds
+        : paper.departmentId ? [paper.departmentId] : [];
+      const departmentNames = departmentIds.map(id => {
+        const rawName = departments.find(department => department.id === id)?.name || id.replace(/[_-]+/g, ' ');
+        return rawName.replace(/\b[\w&]+(?:['’][\w]+)?\b/g, word =>
+          word.length > 1 && word === word.toUpperCase()
+            ? word
+            : word.charAt(0).toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()
+        );
+      });
+      if (departmentNames.length === 0) departmentNames.push('Other departments');
+      for (const label of departmentNames) {
+        const items = grouped.get(label) || { paperIds: new Set<string>(), courseCodes: new Set<string>() };
+        items.paperIds.add(paper.id);
+        if (paper.code?.trim()) items.courseCodes.add(paper.code.trim().toUpperCase());
+        grouped.set(label, items);
+      }
+    }
+    const departmentGroups = [...grouped.entries()]
+      .sort((a, b) => b[1].paperIds.size - a[1].paperIds.size || a[0].localeCompare(b[0]));
+    const topGroups = departmentGroups.slice(0, 2).map(([name, group]) => {
+      const sampleCodes = [...group.courseCodes].slice(0, 2);
+      const courseContext = sampleCodes.length ? `, including ${sampleCodes.join(' and ')}` : '';
+      return `${name} (${group.paperIds.size} ${group.paperIds.size === 1 ? 'paper' : 'papers'}${courseContext})`;
+    });
+    const remainingDepartmentCount = Math.max(0, departmentGroups.length - topGroups.length);
+    const departmentContext = topGroups.length
+      ? `New papers include ${topGroups.join(' and ')}${remainingDepartmentCount ? ` and ${remainingDepartmentCount} more ${remainingDepartmentCount === 1 ? 'department' : 'departments'}` : ''}.`
+      : '';
+    const semesterValues = [...new Set(selectedPapers
+      .map(paper => normalizePaperSemester(paper.semester))
+      .filter(semester => semester !== 'Unknown'))];
+    const semesterContext = selectedPapers.every(paper => normalizePaperSemester(paper.semester) !== 'Unknown')
+      && semesterValues.length === 1
+      ? `${semesterValues[0].toLowerCase()}-semester `
+      : '';
+    const departmentNames = [...new Map(selectedDepartments.map(item => [
+      item.name.trim().toLocaleLowerCase(),
+      item.name.replace(/\b[\w&]+(?:['’][\w]+)?\b/g, word =>
+        word.length > 1 && word === word.toUpperCase()
+          ? word
+          : word.charAt(0).toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()
+      ),
+    ])).values()];
     const departmentSummary = formatDepartmentNames(departmentNames);
     const paperSentence = selectedPapers.length
-      ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} ${selectedPapers.length === 1 ? 'is' : 'are'} now available on PaperStack.`
+      ? `${selectedPapers.length} new ${semesterContext}past ${selectedPapers.length === 1 ? 'paper is' : 'papers are'} now available on PaperStack.`
       : '';
-    const departmentSentence = selectedDepartments.length
-      ? `${selectedPapers.length ? ' ' : ''}${selectedDepartments.length === 1
-        ? `${departmentSummary} is now available to students.`
-        : `New departments are now available to students: ${departmentSummary}.`}`
+    const departmentSentence = departmentNames.length === 1
+      ? `${departmentSummary} is now available to students.`
+      : departmentNames.length > 1
+        ? `New departments are now available to students: ${departmentSummary}.`
       : '';
-    const title = selectedPapers.length && selectedDepartments.length
-      ? `${selectedPapers.length} new past papers and ${selectedDepartments.length} new department${selectedDepartments.length === 1 ? '' : 's'}`
+    const title = selectedPapers.length && departmentNames.length
+      ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} and ${departmentNames.length} new department${departmentNames.length === 1 ? '' : 's'}: ${departmentSummary}`
       : selectedPapers.length
         ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} available`
-        : selectedDepartments.length === 1
+        : departmentNames.length === 1
           ? `New department: ${departmentSummary}`
-          : `${selectedDepartments.length} new departments available`;
+          : `${departmentNames.length} new departments available`;
 
     setFormData(prev => ({
       ...prev,
       title,
-      body: `${paperSentence}${departmentSentence}`.trim(),
+      body: [paperSentence, departmentContext, departmentSentence].filter(Boolean).join(' '),
       type: 'info',
     }));
     setGeneratedSourceIds([
@@ -619,7 +672,13 @@ export function NotificationsManager() {
                   <div className="mt-3 flex flex-wrap items-center gap-2">
                     <select
                       value={recentFilter}
-                      onChange={e => setRecentFilter(e.target.value as typeof recentFilter)}
+                      onChange={e => {
+                        setRecentFilter(e.target.value as typeof recentFilter);
+                        setRecentAdditionsLoaded(false);
+                        setRecentAdditions([]);
+                        setRecentDepartments([]);
+                        setSelectedSourceIds([]);
+                      }}
                       className="rounded-lg border border-[#333] bg-[#0F1115] px-3 py-2 text-xs text-[#DDD]"
                     >
                       <option value="today">Today</option>
@@ -630,36 +689,31 @@ export function NotificationsManager() {
                     </select>
                     {recentFilter === 'custom' && (
                       <>
-                        <label className="text-xs text-[#888]">From <input type="date" value={recentStartDate} onChange={e => setRecentStartDate(e.target.value)} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
-                        <label className="text-xs text-[#888]">To <input type="date" value={recentEndDate} onChange={e => setRecentEndDate(e.target.value)} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
+                        <label className="text-xs text-[#888]">From <input type="date" value={recentStartDate} onChange={e => { setRecentStartDate(e.target.value); setRecentAdditionsLoaded(false); setRecentAdditions([]); setRecentDepartments([]); setSelectedSourceIds([]); }} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
+                        <label className="text-xs text-[#888]">To <input type="date" value={recentEndDate} onChange={e => { setRecentEndDate(e.target.value); setRecentAdditionsLoaded(false); setRecentAdditions([]); setRecentDepartments([]); setSelectedSourceIds([]); }} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
                       </>
                     )}
                   </div>
-                  {recentAdditionsLoaded && recentAdditions.length > 0 && (
-                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#29292F] px-3 py-2">
-                      <label className="flex items-center gap-2 text-xs text-[#CCC]">
-                        <input
-                          ref={selectAllPapersRef}
-                          type="checkbox"
-                          checked={allPapersSelected}
-                          disabled={selectablePaperIds.length === 0}
-                          onChange={event => {
-                            const selectableIds = new Set(selectablePaperIds);
-                            setSelectedSourceIds(prev => event.target.checked
-                              ? [...new Set([...prev, ...selectablePaperIds])]
-                              : prev.filter(id => !selectableIds.has(id)));
-                          }}
-                        />
-                        Select all available papers
-                      </label>
-                      <span className="text-xs text-[#888]">
-                        {selectedPaperCount} of {selectablePaperIds.length} selected
-                      </span>
-                    </div>
-                  )}
                   {generatorError && <p className="mt-3 text-xs text-red-300">{generatorError}</p>}
                   {(recentAdditionsLoaded || recentAdditions.length > 0 || recentDepartments.length > 0) && (
                     <div className="mt-3 max-h-52 space-y-1 overflow-y-auto rounded-lg border border-[#29292F] p-2">
+                      {eligibleSourceIds.length > 0 && (
+                        <label className="sticky top-0 flex cursor-pointer items-center gap-2 rounded-md border-b border-[#333] bg-[#111116] px-2 py-2 text-xs font-semibold text-[#E5E5E5]">
+                          <input
+                            ref={selectAllPapersRef}
+                            type="checkbox"
+                            checked={areAllEligibleSelected}
+                            aria-label="Select all available papers and departments"
+                            onChange={e => setSelectedSourceIds(prev => {
+                              const eligible = new Set(eligibleSourceIds);
+                              return e.target.checked
+                                ? [...new Set([...prev, ...eligibleSourceIds])]
+                                : prev.filter(id => !eligible.has(id));
+                            })}
+                          />
+                          Select all available ({eligibleSourceIds.length}) · {selectedEligibleCount} selected
+                        </label>
+                      )}
                       {recentAdditions.map(paper => {
                         const available = paper.isPublished !== false && !['draft', 'unpublished', 'pending'].includes((paper.status || '').toLowerCase());
                         const unavailable = !available || reservedSourceIds.has(paper.id);
