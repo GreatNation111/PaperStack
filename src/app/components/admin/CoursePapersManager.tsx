@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Upload, FileText, Trash2, X, CheckCircle, Loader2, Link as LinkIcon, File as FileIcon, Edit3, Eye } from 'lucide-react';
-import { collection, query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, or } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches } from '@/hooks/useData';
@@ -33,6 +33,8 @@ interface Paper {
   downloads: number;
   courseId?: string;
   departmentId?: string;
+  departmentIds?: string[];
+  courseIds?: string[];
 }
 
 interface CoursePapersManagerProps {
@@ -66,11 +68,19 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
   const [uploadProgress, setUploadProgress] = useState(0);
   const [formError, setFormError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [duplicateCandidate, setDuplicateCandidate] = useState<{ id: string; data: Record<string, any> } | null>(null);
+  const [saveAsSeparate, setSaveAsSeparate] = useState(false);
 
   const fetchPapers = async () => {
     setLoading(true);
     try {
-      const q = query(collection(db, 'papers'), where('courseId', '==', courseId));
+      const q = query(
+        collection(db, 'papers'),
+        or(
+          where('courseId', '==', courseId),
+          where('courseIds', 'array-contains', courseId)
+        )
+      );
       const snapshot = await getDocs(q);
       const docs = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as Paper));
       setPapers(docs);
@@ -87,6 +97,8 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
 
   const resetForm = () => {
     setEditingPaper(null);
+    setDuplicateCandidate(null);
+    setSaveAsSeparate(false);
     setFormData({ year: defaultAcademicYear.label, semester: 'First', type: 'Exam', title: '' });
     setSelectedFile(null);
     setSelectedFilePageCount(null);
@@ -94,6 +106,8 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
     setUploadProgress(0);
     setFormError('');
     setStatusMsg('');
+    setDuplicateCandidate(null);
+    setSaveAsSeparate(false);
     setUploadMode('pdf');
   };
 
@@ -189,6 +203,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
       const normalizedSemester = normalizePaperSemester(formData.semester);
       const duplicate = await findDuplicatePaper({
         courseId,
+        code: courseCode,
         year: academicYear.label,
         academicYearKey: academicYear.key,
         type: formData.type,
@@ -196,14 +211,8 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
         excludePaperId: editingPaper?.id
       });
 
-      if (duplicate && editingPaper) {
-        setFormError('Another paper already exists for this course, academic year, type, and semester.');
-        setIsSaving(false);
-        return;
-      }
-
-      if (duplicate && !confirm('A paper already exists for this course, academic year, type, and semester. Overwrite it?')) {
-        setIsSaving(false);
+      if (duplicate && !saveAsSeparate && duplicate.id !== editingPaper?.id) {
+        setDuplicateCandidate(duplicate);
         return;
       }
 
@@ -214,23 +223,6 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
       // Handle PDF upload (new or replacement)
       if (uploadMode === 'pdf' && selectedFile) {
         setStatusMsg('Uploading PDF...');
-
-        // Delete old PDF from storage if replacing
-        if (editingPaper?.pdfUrl && editingPaper.pdfUrl.includes('firebasestorage')) {
-          try {
-            await deleteObject(ref(storage, editingPaper.pdfUrl));
-          } catch (e) {
-            console.warn('Could not delete old PDF:', e);
-          }
-        }
-        // Delete old thumbnail if replacing
-        if (editingPaper?.thumbnailUrl && editingPaper.thumbnailUrl.includes('firebasestorage')) {
-          try {
-            await deleteObject(ref(storage, editingPaper.thumbnailUrl));
-          } catch (e) {
-            console.warn('Could not delete old thumbnail:', e);
-          }
-        }
 
         pdfUrl = await uploadFileToStorage(
           selectedFile,
@@ -284,13 +276,27 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
 
       setStatusMsg('Saving to database...');
 
-      const targetPaperId = editingPaper?.id || duplicate?.id || null;
+      const targetPaperId = editingPaper?.id || null;
       if (targetPaperId) {
         await updateDoc(doc(db, 'papers', targetPaperId), payload);
       } else {
         payload.downloads = 0;
         payload.createdAt = serverTimestamp();
         await addDoc(collection(db, 'papers'), payload);
+      }
+      if (selectedFile && editingPaper?.pdfUrl && editingPaper.pdfUrl !== pdfUrl) {
+        try {
+          await deleteObject(ref(storage, editingPaper.pdfUrl));
+        } catch (error) {
+          console.warn('Could not remove replaced PDF from storage:', error);
+        }
+      }
+      if (selectedFile && editingPaper?.thumbnailUrl && editingPaper.thumbnailUrl !== thumbnailUrl) {
+        try {
+          await deleteObject(ref(storage, editingPaper.thumbnailUrl));
+        } catch (error) {
+          console.warn('Could not remove replaced thumbnail from storage:', error);
+        }
       }
       if (typeof pageCount === 'number' && pageCount > 0) {
         await updateDoc(doc(db, 'courses', courseId), { papers: pageCount, lastUpdated: serverTimestamp() });
@@ -306,6 +312,31 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
     } finally {
       setIsSaving(false);
       setStatusMsg('');
+    }
+  };
+
+  const associateDuplicate = async () => {
+    if (!duplicateCandidate) return;
+    if (selectedFile && !window.confirm('This will keep the existing paper file and associate that record with this course. The selected upload will not be used. Continue?')) return;
+    setIsSaving(true);
+    try {
+      const existing = duplicateCandidate.data;
+      const departmentIds = Array.isArray(existing.departmentIds) ? existing.departmentIds : [];
+      const courseIds = Array.isArray(existing.courseIds) ? existing.courseIds : [];
+      await updateDoc(doc(db, 'papers', duplicateCandidate.id), {
+        departmentIds: [...new Set([...departmentIds, existing.departmentId, departmentId].filter((id): id is string => typeof id === 'string' && id.length > 0))],
+        courseIds: [...new Set([...courseIds, existing.courseId, courseId].filter((id): id is string => typeof id === 'string' && id.length > 0))],
+        lastUpdated: serverTimestamp(),
+      });
+      setDuplicateCandidate(null);
+      setShowForm(false);
+      resetForm();
+      await fetchPapers();
+    } catch (error) {
+      console.error('Error associating existing paper:', error);
+      setFormError('Could not associate the existing paper. No records were replaced.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -505,6 +536,65 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
               {formError && (
                 <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">
                   {formError}
+                </div>
+              )}
+
+              {duplicateCandidate && (
+                <div className="mb-5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">
+                  <p className="text-sm font-semibold text-amber-200">Possible matching paper — existing record left unchanged</p>
+                  <p className="mt-1 text-xs text-amber-100/80">
+                    {duplicateCandidate.data.title || duplicateCandidate.data.code || courseCode}
+                    {' · '}{getPaperAcademicYear(duplicateCandidate.data).label}
+                    {' · '}{formatSemesterLabel(duplicateCandidate.data.semester)}
+                    {' · '}{duplicateCandidate.data.type || 'Exam'}
+                    {duplicateCandidate.data.departmentId ? ` · Department ${duplicateCandidate.data.departmentId}` : ''}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => {
+                        const conflict = { ...duplicateCandidate.data, id: duplicateCandidate.id } as Paper;
+                        const pendingFile = selectedFile;
+                        setEditingPaper(conflict);
+                        setFormData({
+                          year: getPaperAcademicYear(conflict).label,
+                          semester: normalizePaperSemester(conflict.semester),
+                          type: conflict.type || 'Exam',
+                          title: conflict.title || '',
+                        });
+                        if (pendingFile) setUploadMode('pdf');
+                        else {
+                          setUploadMode(conflict.richTextContent ? 'richtext' : 'pdf');
+                          setRichText(conflict.richTextContent || '');
+                        }
+                        setDuplicateCandidate(null);
+                        setSaveAsSeparate(false);
+                      }}
+                      className="rounded-lg border border-[#555] px-3 py-2 text-xs font-medium text-white hover:bg-[#333] disabled:opacity-50"
+                    >
+                      Edit existing record
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => void associateDuplicate()}
+                      className="rounded-lg border border-sky-500/40 px-3 py-2 text-xs font-medium text-sky-200 hover:bg-sky-500/10 disabled:opacity-50"
+                    >
+                      Associate existing paper
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSaving}
+                      onClick={() => {
+                        setDuplicateCandidate(null);
+                        setSaveAsSeparate(true);
+                      }}
+                      className="rounded-lg bg-[#4F46E5] px-3 py-2 text-xs font-medium text-white hover:bg-[#4338CA] disabled:opacity-50"
+                    >
+                      Create separate paper
+                    </button>
+                  </div>
                 </div>
               )}
 

@@ -241,9 +241,16 @@ async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
     const papersSnapshot = await getDocs(papersQuery);
     const pageCountsByCourse = papersSnapshot.docs.reduce<Record<string, number>>((counts, paperDoc) => {
         const data = paperDoc.data() as any;
-        const courseId = data.courseId;
         const pageCount = Number(data.pageCount || 0);
-        if (courseId && pageCount > 0) counts[courseId] = Math.max(counts[courseId] || 0, pageCount);
+        const courseIds: string[] = Array.isArray(data.courseIds)
+            ? data.courseIds.filter((id: unknown): id is string => typeof id === 'string')
+            : [];
+        if (typeof data.courseId === 'string') courseIds.push(data.courseId);
+        if (pageCount > 0) {
+            for (const courseId of new Set(courseIds)) {
+                if (courseId) counts[courseId] = Math.max(counts[courseId] || 0, pageCount);
+            }
+        }
         return counts;
     }, {});
 
@@ -1141,7 +1148,13 @@ export function useCoursePapers(courseId: string | undefined) {
         const fetchPapers = async () => {
             setLoading(true);
             try {
-                const q = query(collection(db, 'papers'), where('courseId', '==', courseId));
+                const q = query(
+                    collection(db, 'papers'),
+                    or(
+                        where('courseId', '==', courseId),
+                        where('courseIds', 'array-contains', courseId)
+                    )
+                );
                 const snapshot = await getDocs(q);
                 if (!isMounted) return;
                 const docs = snapshot.docs.map(d => mapPaperData(d.id, d.data()));

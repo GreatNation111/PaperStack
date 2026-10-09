@@ -16,6 +16,44 @@ export function courseIdFromCode(code: string) {
   return normalizeCourseCode(code).toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+export function courseOfferingId(code: string, departmentIds: string[], level: string, semester: string) {
+  const codePart = courseIdFromCode(code);
+  const departmentPart = [...new Set(departmentIds)].sort().map(encodeURIComponent).join('~');
+  const levelPart = courseIdFromCode(level);
+  const semesterPart = courseIdFromCode(semester);
+  return [codePart, departmentPart, levelPart, semesterPart].filter(Boolean).join('--');
+}
+
+export function rankCourseSuggestions<T extends {
+  code?: string;
+  normalizedCode?: string;
+  title?: string;
+}>(courses: T[], input: string) {
+  const value = input.trim().toLocaleLowerCase();
+  if (value.length < 2) return [];
+
+  const normalizedInput = normalizeCourseCode(input).replace(/\s+/g, '');
+  return courses
+    .map(course => {
+      const code = normalizeCourseCode(course.normalizedCode || course.code || '');
+      const compactCode = code.replace(/\s+/g, '');
+      const title = (course.title || '').trim().toLocaleLowerCase();
+      const compactTitle = title.replace(/[^a-z0-9]/g, '');
+      const compactQuery = value.replace(/[^a-z0-9]/g, '');
+      const score = compactCode === normalizedInput ? 100
+        : compactCode.startsWith(normalizedInput) ? 80
+        : title === value ? 70
+        : compactTitle.includes(compactQuery) ? 60
+        : compactCode.includes(normalizedInput) ? 50
+        : 0;
+      return { course, score };
+    })
+    .filter(result => result.score > 0)
+    .sort((a, b) => b.score - a.score || (a.course.code || '').localeCompare(b.course.code || ''))
+    .slice(0, 8)
+    .map(result => result.course);
+}
+
 export function inferLevelFromCourseCode(code: string) {
   const match = normalizeCourseCode(code).match(/[A-Z]+\s*(\d)/);
   return match ? `${match[1]}00L` : '';
@@ -56,6 +94,7 @@ export function buildCourseCodeSuggestions(code: string, departments: Department
 
 export async function findDuplicatePaper(params: {
   courseId: string;
+  code?: string;
   year: string;
   academicYearKey?: string;
   type: string;
@@ -69,18 +108,24 @@ export async function findDuplicatePaper(params: {
   });
   const targetSemester = normalizePaperSemester(params.semester);
 
-  const duplicateQuery = query(
-    collection(db, 'papers'),
-    where('courseId', '==', params.courseId),
-    where('type', '==', params.type)
-  );
-  const snapshot = await getDocs(duplicateQuery);
-  const duplicate = snapshot.docs.find(docSnap => {
+  const duplicateQueries = [
+    getDocs(query(collection(db, 'papers'), where('courseId', '==', params.courseId))),
+    ...(params.code
+      ? [getDocs(query(collection(db, 'papers'), where('code', '==', normalizeCourseCode(params.code))))]
+      : []),
+  ];
+  const snapshots = await Promise.all(duplicateQueries);
+  const candidates = new Map(snapshots.flatMap(snapshot => snapshot.docs.map(docSnap => [docSnap.id, docSnap] as const)));
+  const duplicate = [...candidates.values()].find(docSnap => {
     if (docSnap.id === params.excludePaperId) return false;
 
-    const data = docSnap.data() as any;
+    const data = docSnap.data();
     const paperAcademicYear = getPaperAcademicYear(data);
-    return paperAcademicYear.key === targetAcademicYear.key
+    const sameCourse = data.courseId === params.courseId
+      || normalizeCourseCode(data.code || data.courseCode || '') === normalizeCourseCode(params.code || '');
+    return sameCourse
+      && (data.type || 'Exam').toLowerCase() === params.type.toLowerCase()
+      && paperAcademicYear.key === targetAcademicYear.key
       && normalizePaperSemester(data.semester) === targetSemester;
   });
   return duplicate ? { id: duplicate.id, data: duplicate.data() } : null;

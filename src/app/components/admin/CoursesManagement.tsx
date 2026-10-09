@@ -13,13 +13,14 @@ import {
   serverTimestamp,
   setDoc,
   getDocs,
+  getDoc,
   where,
   writeBatch
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches, useDepartments } from '@/hooks/useData';
-import { buildCourseCodeSuggestions, courseIdFromCode, findDuplicatePaper, normalizeCourseCode } from '@/utils/courseAdmin';
+import { courseOfferingId, courseIdFromCode, findDuplicatePaper, normalizeCourseCode, rankCourseSuggestions } from '@/utils/courseAdmin';
 import { getAcademicYearOptions, getDefaultAcademicYearOption, getPaperAcademicYear } from '@/utils/academicYear';
 import { LiftableStatCard } from './LiftableStatCard';
 
@@ -52,6 +53,24 @@ interface CoursePaper {
   richTextContent?: string;
   pageCount?: number;
   courseId?: string;
+  downloads?: number;
+}
+
+interface RecentPaperRecord {
+  id: string;
+  title?: string;
+  code?: string;
+  courseId?: string;
+  departmentId?: string;
+  departmentIds?: string[];
+  year?: string;
+  academicYear?: string;
+  semester?: string;
+  type?: string;
+  status?: string;
+  isPublished?: boolean;
+  createdAt?: any;
+  lastUpdated?: any;
 }
 
 interface CourseFormData {
@@ -83,8 +102,11 @@ export function CoursesManagement() {
 
   // View mode: 'departments' (grouped) or 'recent' (chronological)
   const [viewMode, setViewMode] = useState<'departments' | 'recent'>('departments');
-  const [recentDateFilter, setRecentDateFilter] = useState<'all' | 'today' | 'week' | 'month'>('all');
+  const [recentDateFilter, setRecentDateFilter] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month' | 'custom'>('all');
   const [recentPageSize, setRecentPageSize] = useState(40);
+  const [recentPapers, setRecentPapers] = useState<RecentPaperRecord[]>([]);
+  const [customStartDate, setCustomStartDate] = useState('');
+  const [customEndDate, setCustomEndDate] = useState('');
 
   const { departments } = useDepartments();
   const defaultAcademicYear = getDefaultAcademicYearOption();
@@ -93,6 +115,7 @@ export function CoursesManagement() {
   // Form State
   const [isEditing, setIsEditing] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedSuggestionId, setSelectedSuggestionId] = useState<string | null>(null);
   const [paperFile, setPaperFile] = useState<File | null>(null);
   const [attachedPaperId, setAttachedPaperId] = useState<string | null>(null);
   const [paperYear, setPaperYear] = useState(defaultAcademicYear.label);
@@ -132,28 +155,32 @@ export function CoursesManagement() {
 
   // Fetch actual paper counts per course
   useEffect(() => {
-    if (courses.length === 0) return;
     let cancelled = false;
     const fetchCounts = async () => {
       try {
         const papersSnap = await getDocs(query(collection(db, 'papers')));
         const counts: Record<string, number> = {};
         papersSnap.docs.forEach(d => {
-          const courseId = (d.data() as any).courseId;
+          const data = d.data();
+          const courseId = data.courseId;
           if (courseId) counts[courseId] = (counts[courseId] || 0) + 1;
         });
-        if (!cancelled) setPaperCounts(counts);
+        if (!cancelled) {
+          setPaperCounts(counts);
+          setRecentPapers(papersSnap.docs.map(d => ({ id: d.id, ...d.data() } as RecentPaperRecord)));
+        }
       } catch (err) {
         console.error('Error fetching paper counts:', err);
       }
     };
     fetchCounts();
     return () => { cancelled = true; };
-  }, [courses.length]);
+  }, []);
 
   const handleOpenAdd = () => {
     setIsEditing(false);
     setEditingId(null);
+    setSelectedSuggestionId(null);
     setFormData({
       code: '',
       title: '',
@@ -178,6 +205,7 @@ export function CoursesManagement() {
   const handleOpenEdit = async (course: Course) => {
     setIsEditing(true);
     setEditingId(course.id);
+    setSelectedSuggestionId(null);
     setFormData({
       code: course.code,
       title: course.title,
@@ -234,11 +262,40 @@ export function CoursesManagement() {
       const normalizedCode = normalizeCourseCode(formData.code);
       const primaryDepartmentId = formData.departmentIds[0] || '';
       const academicYear = getPaperAcademicYear({ academicYear: paperYear, year: paperYear });
+      const targetOfferingId = editingId || courseOfferingId(
+        normalizedCode,
+        formData.departmentIds,
+        formData.level,
+        formData.semester
+      );
+      const hasPaperContent = !!paperFile || (uploadMode === 'richtext' && !!richText && richText !== '<p><br></p>');
+      let createAsSeparatePaper = false;
+      if (hasPaperContent) {
+        const possibleDuplicate = await findDuplicatePaper({
+          courseId: targetOfferingId,
+          code: normalizedCode,
+          year: academicYear.label,
+          academicYearKey: academicYear.key,
+          type: 'Exam',
+          semester: formData.semester,
+          excludePaperId: attachedPaperId,
+        });
+        if (possibleDuplicate) {
+          const conflictLabel = `${possibleDuplicate.data.title || possibleDuplicate.data.code || normalizedCode} · ${getPaperAcademicYear(possibleDuplicate.data).label} · ${possibleDuplicate.data.semester || 'semester not specified'} · ${possibleDuplicate.data.departmentId || 'department not recorded'}`;
+          if (!window.confirm(`A possible matching paper exists: ${conflictLabel}.\n\nOK: keep the existing record and create this as a separate paper.\nCancel: stop here. To edit or associate the existing paper, use Manage Papers.`)) {
+            return;
+          }
+          createAsSeparatePaper = true;
+        }
+      }
+
       const payload = {
         ...formData,
         departmentId: primaryDepartmentId,
         departmentIds: formData.departmentIds,
         code: normalizedCode,
+        normalizedCode: normalizedCode.replace(/\s+/g, ''),
+        normalizedTitle: formData.title.trim().toLocaleLowerCase(),
         academicYear: academicYear.label,
         academicYearKey: academicYear.key,
         lastUpdated: serverTimestamp()
@@ -272,11 +329,35 @@ export function CoursesManagement() {
           await batch.commit();
         }
       } else {
-        // Create custom readable ID (e.g. 'BUS 101' -> 'bus101')
-        customId = courseIdFromCode(normalizedCode);
+        customId = courseOfferingId(
+          normalizedCode,
+          formData.departmentIds,
+          formData.level,
+          formData.semester
+        );
 
-        // Save with custom ID and include id field in body
-        await setDoc(doc(db, 'courses', customId), {
+        const existingOffering = courses.find(course =>
+          normalizeCourseCode(course.code) === normalizedCode
+          && course.level === formData.level
+          && (course.semester || 'First') === formData.semester
+          && (course.departmentIds || (course.departmentId ? [course.departmentId] : [])).length === formData.departmentIds.length
+          && formData.departmentIds.every(id =>
+            (course.departmentIds || (course.departmentId ? [course.departmentId] : [])).includes(id)
+          )
+        );
+        if (existingOffering) {
+          setFormError(`This offering already exists (${existingOffering.code}, ${existingOffering.level}, ${existingOffering.semester}). Select it from course suggestions to edit it instead of creating a duplicate.`);
+          return;
+        }
+
+        // Offerings use a composite ID so the same course can exist across departments and levels.
+        const offeringRef = doc(db, 'courses', customId);
+        const existingOfferingDoc = await getDoc(offeringRef);
+        if (existingOfferingDoc.exists()) {
+          setFormError(`An offering with this composite identity already exists (${existingOfferingDoc.data().code || normalizedCode}). It was not overwritten; select it from suggestions to edit it.`);
+          return;
+        }
+        await setDoc(offeringRef, {
           ...payload,
           id: customId,
           papers: Number(formData.papers) || 1,
@@ -295,7 +376,6 @@ export function CoursesManagement() {
         academicYearKey: academicYear.key,
         semester: formData.semester,
         type: 'Exam',
-        downloads: 0,
       };
 
       // If a paper was attached (PDF), upload and link it
@@ -304,28 +384,14 @@ export function CoursesManagement() {
         const snapshot = await uploadBytes(storageRef, paperFile);
         const downloadUrl = await getDownloadURL(snapshot.ref);
 
+        const targetPaperId = attachedPaperId && !createAsSeparatePaper ? attachedPaperId : null;
         const nextPaperPayload = {
           ...paperPayload,
           pdfUrl: downloadUrl,
           pageCount: attachedPdfPageCount,
           richTextContent: '',
-          createdAt: serverTimestamp()
+          ...(!targetPaperId ? { createdAt: serverTimestamp(), downloads: 0 } : {}),
         };
-
-        const duplicate = await findDuplicatePaper({
-          courseId: customId,
-          year: nextPaperPayload.year,
-          academicYearKey: nextPaperPayload.academicYearKey,
-          type: nextPaperPayload.type,
-          semester: nextPaperPayload.semester,
-          excludePaperId: attachedPaperId
-        });
-        const targetPaperId = attachedPaperId || duplicate?.id || null;
-        if (duplicate && !attachedPaperId && !confirm('A paper already exists for this course, academic year, type, and semester. Overwrite it?')) {
-          setIsSaving(false);
-          return;
-        }
-
         if (targetPaperId) {
           await updateDoc(doc(db, 'papers', targetPaperId), nextPaperPayload);
         } else {
@@ -335,27 +401,13 @@ export function CoursesManagement() {
 
       // If native doc was written, save it as a paper
       if (uploadMode === 'richtext' && richText && richText !== '<p><br></p>' && customId) {
+        const targetPaperId = attachedPaperId && !createAsSeparatePaper ? attachedPaperId : null;
         const nextPaperPayload = {
           ...paperPayload,
           richTextContent: richText,
           pdfUrl: '',
-          createdAt: serverTimestamp()
+          ...(!targetPaperId ? { createdAt: serverTimestamp(), downloads: 0 } : {}),
         };
-
-        const duplicate = await findDuplicatePaper({
-          courseId: customId,
-          year: nextPaperPayload.year,
-          academicYearKey: nextPaperPayload.academicYearKey,
-          type: nextPaperPayload.type,
-          semester: nextPaperPayload.semester,
-          excludePaperId: attachedPaperId
-        });
-        const targetPaperId = attachedPaperId || duplicate?.id || null;
-        if (duplicate && !attachedPaperId && !confirm('A paper already exists for this course, academic year, type, and semester. Overwrite it?')) {
-          setIsSaving(false);
-          return;
-        }
-
         if (targetPaperId) {
           await updateDoc(doc(db, 'papers', targetPaperId), nextPaperPayload);
         } else {
@@ -485,16 +537,25 @@ export function CoursesManagement() {
     });
   };
 
-  const handleCodeChange = (value: string) => {
-    const suggestions = buildCourseCodeSuggestions(value, departments);
+  const courseSuggestions = [...new Map([
+    ...rankCourseSuggestions(courses, formData.code),
+    ...rankCourseSuggestions(courses, formData.title),
+  ].map(course => [course.id, course])).values()].slice(0, 8);
+
+  const applyCourseSuggestion = (course: Course) => {
     setFormData(prev => ({
       ...prev,
-      code: value.toUpperCase(),
-      level: suggestions.level || prev.level,
-      departmentIds: suggestions.departmentId && !prev.departmentIds.includes(suggestions.departmentId) 
-        ? [...prev.departmentIds, suggestions.departmentId] 
-        : prev.departmentIds,
+      code: course.code,
+      title: course.title,
+      departmentIds: course.departmentIds || (course.departmentId ? [course.departmentId] : []),
+      level: course.level,
+      semester: course.semester || 'First',
+      lecturer: course.lecturer || '',
+      driveFolderUrl: course.driveFolderUrl || '',
     }));
+    setEditingId(course.id);
+    setIsEditing(true);
+    setSelectedSuggestionId(course.id);
   };
 
   const groupedCourses = departments.map(dept => {
@@ -523,14 +584,14 @@ export function CoursesManagement() {
 
   const now = new Date();
   const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const yesterdayStart = new Date(todayStart);
+  yesterdayStart.setDate(yesterdayStart.getDate() - 1);
+  const tomorrowStart = new Date(todayStart);
+  tomorrowStart.setDate(tomorrowStart.getDate() + 1);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  // Cap the week boundary at the month start so "this week" never exceeds "this month".
-  // Without this, a calendar week that spans two months (e.g. Sun Sep 29 → Sat Oct 5)
-  // would count September records in "this week" but not in "this month", producing
-  // a confusing result like "86 this week, 78 this month".
   const rawWeekStart = new Date(todayStart);
   rawWeekStart.setDate(rawWeekStart.getDate() - rawWeekStart.getDay());
-  const weekStart = rawWeekStart < monthStart ? monthStart : rawWeekStart;
+  const weekStart = rawWeekStart;
 
   const coursesWithDates = filteredCourses.map(c => ({
     ...c,
@@ -544,14 +605,39 @@ export function CoursesManagement() {
       return db - da;
     });
 
-  const todayCount = recentSorted.filter(c => c._date && c._date >= todayStart).length;
-  const weekCount = recentSorted.filter(c => c._date && c._date >= weekStart).length;
-  const monthCount = recentSorted.filter(c => c._date && c._date >= monthStart).length;
+  const todayCount = recentSorted.filter(c => c._date && c._date >= todayStart && c._date < tomorrowStart).length;
+  const weekCount = recentSorted.filter(c => c._date && c._date >= weekStart && c._date < tomorrowStart).length;
+  const monthCount = recentSorted.filter(c => c._date && c._date >= monthStart && c._date < tomorrowStart).length;
+  const customRangeStart = customStartDate ? new Date(`${customStartDate}T00:00:00`) : null;
+  const customRangeEnd = customEndDate ? new Date(`${customEndDate}T00:00:00`) : null;
+  if (customRangeEnd) customRangeEnd.setDate(customRangeEnd.getDate() + 1);
 
   const recentFiltered = recentDateFilter === 'all' ? recentSorted
-    : recentDateFilter === 'today' ? recentSorted.filter(c => c._date && c._date >= todayStart)
-    : recentDateFilter === 'week' ? recentSorted.filter(c => c._date && c._date >= weekStart)
-    : recentSorted.filter(c => c._date && c._date >= monthStart);
+    : recentDateFilter === 'today' ? recentSorted.filter(c => c._date && c._date >= todayStart && c._date < tomorrowStart)
+    : recentDateFilter === 'yesterday' ? recentSorted.filter(c => c._date && c._date >= yesterdayStart && c._date < todayStart)
+    : recentDateFilter === 'week' ? recentSorted.filter(c => c._date && c._date >= weekStart && c._date < tomorrowStart)
+    : recentDateFilter === 'month' ? recentSorted.filter(c => c._date && c._date >= monthStart && c._date < tomorrowStart)
+    : recentSorted.filter(c => c._date && (!customRangeStart || c._date >= customRangeStart) && (!customRangeEnd || c._date < customRangeEnd));
+
+  const papersWithDates = recentPapers.map(paper => ({
+    ...paper,
+    _date: toJsDate(paper.createdAt),
+    _updatedAt: toJsDate(paper.lastUpdated),
+  }));
+  const isPaperAvailable = (paper: RecentPaperRecord) =>
+    paper.isPublished !== false && !['draft', 'unpublished', 'pending'].includes((paper.status || '').toLowerCase());
+  const paperDateFiltered = papersWithDates.filter(paper => {
+    if (!paper._date) return recentDateFilter === 'all';
+    if (recentDateFilter === 'today') return paper._date >= todayStart && paper._date < tomorrowStart;
+    if (recentDateFilter === 'yesterday') return paper._date >= yesterdayStart && paper._date < todayStart;
+    if (recentDateFilter === 'week') return paper._date >= weekStart && paper._date < tomorrowStart;
+    if (recentDateFilter === 'month') return paper._date >= monthStart && paper._date < tomorrowStart;
+    if (recentDateFilter === 'custom') {
+      return (!customRangeStart || paper._date >= customRangeStart)
+        && (!customRangeEnd || paper._date < customRangeEnd);
+    }
+    return true;
+  }).sort((a, b) => (b._date?.getTime() || 0) - (a._date?.getTime() || 0));
 
   const formatRelativeDate = (date: Date | null): string => {
     if (!date) return '—';
@@ -668,6 +754,78 @@ export function CoursesManagement() {
 
       {viewMode === 'recent' ? (
         <>
+          <section className="mb-6 overflow-hidden rounded-2xl border border-[#2A2A2F] bg-[#1A1A1F]">
+            <div className="flex flex-col gap-2 border-b border-[#2A2A2F] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-[#E5E5E5]">Recent paper additions</h2>
+                <p className="text-xs text-[#AAA]">Filtered by original creation time; edits do not count as new papers.</p>
+              </div>
+              <span className="text-xs text-[#AAA]">{paperDateFiltered.filter(isPaperAvailable).length} available · {paperDateFiltered.length} total</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 border-b border-[#2A2A2F] px-4 py-3">
+              {([
+                ['today', 'Today'],
+                ['yesterday', 'Yesterday'],
+                ['week', 'This week'],
+                ['month', 'This month'],
+                ['custom', 'Custom range'],
+                ['all', 'All time'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setRecentDateFilter(key)}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                    recentDateFilter === key
+                      ? 'border-[#4F46E5] bg-[#4F46E5]/15 text-white'
+                      : 'border-[#333] text-[#AAA] hover:border-[#555] hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+              {recentDateFilter === 'custom' && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-xs text-[#888]">From <input type="date" value={customStartDate} onChange={e => setCustomStartDate(e.target.value)} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
+                  <label className="text-xs text-[#888]">To <input type="date" value={customEndDate} onChange={e => setCustomEndDate(e.target.value)} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
+                </div>
+              )}
+            </div>
+            {paperDateFiltered.length === 0 ? (
+              <p className="px-4 py-8 text-center text-sm text-[#777]">No paper additions match this date range.</p>
+            ) : (
+              <div className="divide-y divide-[#2A2A2F]">
+                {paperDateFiltered.slice(0, recentPageSize).map(paper => {
+                  const departmentIds = paper.departmentIds?.length
+                    ? paper.departmentIds
+                    : paper.departmentId ? [paper.departmentId] : [];
+                  const wasUpdated = !!paper._date && !!paper._updatedAt && paper._updatedAt.getTime() > paper._date.getTime() + 60_000;
+                  const available = isPaperAvailable(paper);
+                  return (
+                    <div key={paper.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-semibold text-[#E5E5E5]">{paper.code || 'Course'} — {paper.title || 'Past paper'}</p>
+                        <p className="mt-1 text-xs text-[#999]">
+                          {departmentIds.map(getDepartmentName).join(', ') || 'Department not recorded'}
+                          {' · '}{paper.year || paper.academicYear || 'Year not specified'}
+                          {' · '}{paper.semester || 'Semester not specified'}
+                          {' · '}{paper.type || 'Paper'}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-3 text-xs">
+                        <span className={`rounded-full px-2 py-1 ${available ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>
+                          {available ? 'Available' : 'Unpublished'}
+                        </span>
+                        <span className="text-[#AAA]">{wasUpdated ? 'Updated' : 'New paper'}</span>
+                        <span className="text-[#777]" title={paper._date?.toLocaleString()}>{formatRelativeDate(paper._date || null)}</span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           {/* Date Summary Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
             {[
@@ -1000,7 +1158,7 @@ export function CoursesManagement() {
                       <label className="block text-sm font-medium text-[#DDD] mb-2">Code *</label>
                       <input
                         value={formData.code}
-                        onChange={(e) => handleCodeChange(e.target.value)}
+                        onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value }))}
                         placeholder="e.g. PHY 101"
                         className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5]"
                       />
@@ -1030,6 +1188,46 @@ export function CoursesManagement() {
                       className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5]"
                     />
                   </div>
+
+                  {courseSuggestions.length > 0 && !isEditing && (
+                    <div className="rounded-xl border border-[#333] bg-[#0F1115] p-2 space-y-1" role="listbox" aria-label="Course suggestions">
+                      <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#777]">Matching saved offerings</p>
+                      {courseSuggestions.map(course => {
+                        const deptIds = course.departmentIds || (course.departmentId ? [course.departmentId] : []);
+                        return (
+                          <button
+                            key={course.id}
+                            type="button"
+                            onClick={() => applyCourseSuggestion(course)}
+                            className="w-full rounded-lg px-3 py-2 text-left hover:bg-[#222227] focus:bg-[#222227] focus:outline-none"
+                            role="option"
+                          >
+                            <span className="block text-sm font-semibold text-[#E5E5E5]">{course.code} — {course.title}</span>
+                            <span className="block text-xs text-[#999]">
+                              {deptIds.map(getDepartmentName).join(', ') || 'Department not recorded'} · {course.level || 'Level not recorded'} · {course.semester || 'Semester not recorded'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {selectedSuggestionId && (
+                    <div className="flex flex-col gap-2 rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100 sm:flex-row sm:items-center sm:justify-between">
+                      <span>Saved offering selected. Prefilled fields remain editable; the academic year stays independent.</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedSuggestionId(null);
+                          setEditingId(null);
+                          setIsEditing(false);
+                        }}
+                        className="shrink-0 font-semibold text-sky-300 underline underline-offset-2"
+                      >
+                        Save as a new offering
+                      </button>
+                    </div>
+                  )}
 
                   <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_160px] gap-4">
                     <div className="relative">
@@ -1259,4 +1457,3 @@ export function CoursesManagement() {
     </div>
   );
 }
-

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Send, Edit3, Trash2, Eye, Calendar, Users, Bell, CheckCircle, X, Loader2, AlertCircle } from 'lucide-react';
+import { Plus, Send, Edit3, Trash2, Eye, Calendar, X, Loader2 } from 'lucide-react';
 import {
   collection,
   onSnapshot,
@@ -12,10 +12,13 @@ import {
   serverTimestamp,
   updateDoc,
   getDocs,
-  where
+  where,
+  Timestamp,
+  writeBatch
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useDepartments } from '@/hooks/useData';
+import { normalizePaperSemester } from '@/utils/academicYear';
 
 interface Notification {
   id: string;
@@ -29,6 +32,22 @@ interface Notification {
   scheduledDate?: any; // Timestamp
   createdAt?: any;
   views?: number; // derived from receipts, but for now just placeholder or we calculate it
+  sourceRecordIds?: string[];
+}
+
+interface RecentAddition {
+  id: string;
+  title?: string;
+  code?: string;
+  departmentId?: string;
+  departmentIds?: string[];
+  year?: string;
+  academicYear?: string;
+  semester?: string;
+  type?: string;
+  status?: string;
+  isPublished?: boolean;
+  createdAt?: any;
 }
 
 export function NotificationsManager() {
@@ -52,17 +71,41 @@ export function NotificationsManager() {
     scheduledDate: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [recentFilter, setRecentFilter] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('week');
+  const [recentStartDate, setRecentStartDate] = useState('');
+  const [recentEndDate, setRecentEndDate] = useState('');
+  const [recentAdditions, setRecentAdditions] = useState<RecentAddition[]>([]);
+  const [recentDepartments, setRecentDepartments] = useState<{ id: string; name: string }[]>([]);
+  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
+  const [generatorLoading, setGeneratorLoading] = useState(false);
+  const [recentAdditionsLoaded, setRecentAdditionsLoaded] = useState(false);
+  const [generatorError, setGeneratorError] = useState('');
+  const [generatedSourceIds, setGeneratedSourceIds] = useState<string[]>([]);
+  const [deliveryNotice, setDeliveryNotice] = useState('');
+  const [notificationError, setNotificationError] = useState('');
+  const [previewConfirmed, setPreviewConfirmed] = useState(false);
+  const [retryPushData, setRetryPushData] = useState<{ title: string; body: string; tokens: string[]; data: { target: string; targetId: string } } | null>(null);
+  const [isRetryingPush, setIsRetryingPush] = useState(false);
 
   // Options Data
   const { departments } = useDepartments();
   const [courses, setCourses] = useState<{ id: string, code: string }[]>([]);
+
+  const reservedSourceIds = new Set([
+    ...liveNotifications.flatMap(notification => notification.sourceRecordIds || []),
+    ...queueNotifications.filter(notification => notification.id !== editingId)
+      .flatMap(notification => notification.sourceRecordIds || []),
+  ]);
 
   // Fetch Live Notifications
   useEffect(() => {
     const q = query(collection(db, 'notifications'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(q, (snap) => {
       setLiveNotifications(snap.docs.map(d => ({ id: d.id, ...d.data(), status: 'sent' } as Notification)));
-
+      setNotificationError('');
+    }, error => {
+      console.error('Failed to load published notifications:', error);
+      setNotificationError('Could not load published notifications. Check your connection and refresh.');
     });
     return () => unsub();
   }, []);
@@ -72,6 +115,10 @@ export function NotificationsManager() {
     const q = query(collection(db, 'admin_notifications_queue'), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(q, (snap) => {
       setQueueNotifications(snap.docs.map(d => ({ id: d.id, ...d.data() } as Notification)));
+      setNotificationError('');
+    }, error => {
+      console.error('Failed to load queued notifications:', error);
+      setNotificationError('Could not load queued notifications. Check your connection and refresh.');
     });
     return () => unsub();
   }, []);
@@ -87,6 +134,127 @@ export function NotificationsManager() {
     }
   }, [formData.target]);
 
+  const getRecentDateRange = () => {
+    const today = new Date();
+    const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    if (recentFilter === 'yesterday') {
+      start.setDate(start.getDate() - 1);
+      end.setDate(end.getDate() - 1);
+    } else if (recentFilter === 'week') {
+      start.setDate(start.getDate() - start.getDay());
+    } else if (recentFilter === 'month') {
+      start.setDate(1);
+    } else if (recentFilter === 'custom') {
+      if (!recentStartDate && !recentEndDate) throw new Error('Choose at least one date for the custom range.');
+      if (recentStartDate) {
+        const [year, month, day] = recentStartDate.split('-').map(Number);
+        start.setFullYear(year, month - 1, day);
+      } else {
+        start.setTime(new Date(0).getTime());
+      }
+      if (recentEndDate) {
+        const [year, month, day] = recentEndDate.split('-').map(Number);
+        end.setFullYear(year, month - 1, day + 1);
+      } else {
+        end.setTime(Date.now() + 86400000);
+      }
+      if (end <= start) throw new Error('The end date must be the same as or later than the start date.');
+    }
+    return { start, end };
+  };
+
+  const loadRecentAdditions = async () => {
+    setGeneratorError('');
+    setGeneratorLoading(true);
+    try {
+      const { start, end } = getRecentDateRange();
+      const timeFilters = [
+        where('createdAt', '>=', Timestamp.fromDate(start)),
+        where('createdAt', '<', Timestamp.fromDate(end)),
+      ];
+      const [paperSnapshot, departmentSnapshot] = await Promise.all([
+        getDocs(query(collection(db, 'papers'), ...timeFilters)),
+        getDocs(query(collection(db, 'departments'), ...timeFilters)),
+      ]);
+      setRecentAdditions(paperSnapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...(docSnap.data() as Omit<RecentAddition, 'id'>),
+      })));
+      setRecentDepartments(departmentSnapshot.docs.map(docSnap => ({
+        id: `department:${docSnap.id}`,
+        name: String(docSnap.data().name || docSnap.id),
+      })));
+      setSelectedSourceIds([]);
+      setRecentAdditionsLoaded(true);
+    } catch (error) {
+      console.error('Could not load recent additions for notifications:', error);
+      setGeneratorError(error instanceof Error ? error.message : 'Could not load recent additions.');
+    } finally {
+      setGeneratorLoading(false);
+    }
+  };
+
+  const generateRecentDraft = () => {
+    const selectedPapers = recentAdditions.filter(paper =>
+      selectedSourceIds.includes(paper.id)
+      && paper.isPublished !== false
+      && !['draft', 'unpublished', 'pending'].includes((paper.status || '').toLowerCase())
+      && !reservedSourceIds.has(paper.id)
+    );
+    const selectedDepartments = recentDepartments.filter(department =>
+      selectedSourceIds.includes(department.id) && !reservedSourceIds.has(department.id)
+    );
+    if (selectedPapers.length === 0 && selectedDepartments.length === 0) {
+      setGeneratorError('Select at least one available paper or newly added department that has not already been announced.');
+      return;
+    }
+
+    const grouped = new Map<string, string[]>();
+    for (const paper of selectedPapers) {
+      const departmentIds = paper.departmentIds?.length
+        ? paper.departmentIds
+        : paper.departmentId ? [paper.departmentId] : [];
+      const departmentNames = departmentIds.map(id => departments.find(department => department.id === id)?.name || id);
+      const label = departmentNames.length ? departmentNames.join(' / ') : 'Other departments';
+      const items = grouped.get(label) || [];
+      items.push(`${paper.code || 'Course'}${paper.title ? ` — ${paper.title}` : ''}`);
+      grouped.set(label, items);
+    }
+    const groupMessage = [...grouped.entries()]
+      .map(([department, items]) => `${department}: ${items.join(', ')}`)
+      .join('; ');
+    const semesterValues = [...new Set(selectedPapers
+      .map(paper => normalizePaperSemester(paper.semester))
+      .filter(semester => semester !== 'Unknown'))];
+    const semesterContext = selectedPapers.every(paper => normalizePaperSemester(paper.semester) !== 'Unknown')
+      && semesterValues.length === 1
+      ? `${semesterValues[0].toLowerCase()}-semester `
+      : '';
+    const paperSentence = selectedPapers.length
+      ? `More ${semesterContext}papers are now available on PaperStack, including ${groupMessage}.`
+      : '';
+    const departmentSentence = selectedDepartments.length
+      ? `${selectedPapers.length ? ' New departments are now available to students: ' : 'Now available to students: '}${selectedDepartments.map(item => item.name).join(', ')}.`
+      : '';
+
+    setFormData(prev => ({
+      ...prev,
+      title: selectedPapers.length
+        ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} available`
+        : `${selectedDepartments.length === 1 ? 'New department' : 'New departments'} available`,
+      body: `${paperSentence}${departmentSentence}`.trim(),
+      type: 'info',
+    }));
+    setGeneratedSourceIds([
+      ...selectedPapers.map(paper => paper.id),
+      ...selectedDepartments.map(department => department.id),
+    ]);
+    setPreviewConfirmed(false);
+    setGeneratorError('');
+  };
+
   const resetForm = () => {
     setFormData({
       title: '',
@@ -99,6 +267,9 @@ export function NotificationsManager() {
     });
     setEditingId(null);
     setShowCreateForm(false);
+    setSelectedSourceIds([]);
+    setGeneratedSourceIds([]);
+    setPreviewConfirmed(false);
   };
 
   const handleEdit = (n: Notification) => {
@@ -114,6 +285,8 @@ export function NotificationsManager() {
       scheduledDate: n.scheduledDate ? new Date(n.scheduledDate.seconds * 1000).toISOString().slice(0, 16) : ''
     });
     setShowCreateForm(true);
+    setGeneratedSourceIds(n.sourceRecordIds || []);
+    setPreviewConfirmed(false);
   };
 
   const handleDelete = async (id: string, collectionName: 'notifications' | 'admin_notifications_queue') => {
@@ -126,9 +299,38 @@ export function NotificationsManager() {
     }
   };
 
+  const retryPushDelivery = async () => {
+    if (!retryPushData || isRetryingPush) return;
+    setIsRetryingPush(true);
+    try {
+      const response = await fetch('/api/send-push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(retryPushData),
+      });
+      if (!response.ok) throw new Error(`Push service returned ${response.status}.`);
+      setRetryPushData(null);
+      setDeliveryNotice('Push delivery retry was accepted by the service.');
+    } catch (error) {
+      console.error('Push delivery retry failed:', error);
+      setDeliveryNotice('Push delivery retry failed. The in-app notification remains published.');
+    } finally {
+      setIsRetryingPush(false);
+    }
+  };
+
   const handleSubmit = async (action: 'send' | 'draft' | 'schedule') => {
     if (!formData.title || !formData.body) return alert('Title and Body required');
     if (formData.target !== 'global' && !formData.targetId) return alert('Please select a target');
+    if (action === 'send' && !previewConfirmed) {
+      setPreviewConfirmed(true);
+      return;
+    }
+    const alreadyReserved = generatedSourceIds.filter(id => reservedSourceIds.has(id));
+    if (alreadyReserved.length > 0) {
+      setGeneratorError('Some selected additions are already included in another draft or announcement. Reload recent additions and choose a different batch.');
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -147,6 +349,7 @@ export function NotificationsManager() {
       target: formData.target,
       targetId: formData.targetId,
       targetName,
+      sourceRecordIds: generatedSourceIds,
       createdAt: serverTimestamp(),
       status: action === 'send' ? 'sent' : (action === 'schedule' ? 'scheduled' : 'draft'),
       scheduledDate: action === 'schedule' && formData.scheduledDate ? new Date(formData.scheduledDate) : null
@@ -154,12 +357,13 @@ export function NotificationsManager() {
 
     try {
       if (action === 'send') {
-        // Atomic write to live notifications
-        await addDoc(collection(db, 'notifications'), payload);
-        // If editing a draft, delete the draft
+        const liveRef = doc(collection(db, 'notifications'));
+        const batch = writeBatch(db);
+        batch.set(liveRef, payload);
         if (editingId) {
-          await deleteDoc(doc(db, 'admin_notifications_queue', editingId));
+          batch.delete(doc(db, 'admin_notifications_queue', editingId));
         }
+        await batch.commit();
 
         // --- PUSH NOTIFICATION DISPATCH ---
         try {
@@ -183,21 +387,27 @@ export function NotificationsManager() {
 
           if (tokens.length > 0) {
             const uniqueTokens = [...new Set(tokens)];
-
-            // Trigger Vercel Serverless Push Dispatcher
-            fetch('/api/send-push', {
+            const pushData = {
+              title: formData.title,
+              body: formData.body,
+              tokens: uniqueTokens,
+              data: { target: formData.target, targetId: formData.targetId },
+            };
+            setRetryPushData(pushData);
+            const response = await fetch('/api/send-push', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                title: formData.title,
-                body: formData.body,
-                tokens: uniqueTokens,
-                data: { target: formData.target, targetId: formData.targetId }
-              })
-            }).catch(err => console.error('Failed to trigger push API endpoint:', err));
+              body: JSON.stringify(pushData)
+            });
+            if (!response.ok) throw new Error(`Push service returned ${response.status}.`);
+            setRetryPushData(null);
+            setDeliveryNotice(`Notification published and push delivery requested for ${uniqueTokens.length} device${uniqueTokens.length === 1 ? '' : 's'}.`);
+          } else {
+            setDeliveryNotice('Notification published. No eligible push devices were found; it remains available in the in-app notification feed.');
           }
         } catch (pushErr) {
           console.error('Error orchestrating push notification batch:', pushErr);
+          setDeliveryNotice('Notification was published in-app, but push delivery failed. You can retry delivery without republishing.');
         }
         // --- END PUSH NOTIFICATION DISPATCH ---
 
@@ -209,6 +419,7 @@ export function NotificationsManager() {
           await addDoc(collection(db, 'admin_notifications_queue'), payload);
         }
       }
+      if (action !== 'send') setDeliveryNotice('');
       resetForm();
     } catch (e) {
       console.error(e);
@@ -234,6 +445,24 @@ export function NotificationsManager() {
           <span>New Notification</span>
         </button>
       </div>
+
+      {deliveryNotice && (
+        <div className="mb-5 rounded-xl border border-sky-500/20 bg-sky-500/10 px-4 py-3 text-sm text-sky-100">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{deliveryNotice}</span>
+            {retryPushData && (
+              <button type="button" onClick={() => void retryPushDelivery()} disabled={isRetryingPush} className="rounded-lg border border-sky-300/30 px-3 py-1.5 text-xs font-semibold hover:bg-sky-300/10 disabled:opacity-50">
+                {isRetryingPush ? 'Retrying…' : 'Retry push delivery'}
+              </button>
+            )}
+            {notificationError && (
+              <div className="mb-5 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+                {notificationError}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-1 bg-[#1A1A1F] p-1 rounded-xl w-fit mb-6 border border-[#2A2A2F]">
@@ -344,7 +573,7 @@ export function NotificationsManager() {
                   <label className="block text-sm font-medium text-[#AAA] mb-2">Title</label>
                   <input
                     value={formData.title}
-                    onChange={e => setFormData({ ...formData, title: e.target.value })}
+                    onChange={e => { setFormData({ ...formData, title: e.target.value }); setPreviewConfirmed(false); }}
                     placeholder="Brief headline..."
                     className="w-full bg-[#0F1115] border border-[#333] rounded-xl px-4 py-3 text-[#E5E5E5] focus:border-[#4F46E5] outline-none transition-colors"
                   />
@@ -354,12 +583,89 @@ export function NotificationsManager() {
                   <label className="block text-sm font-medium text-[#AAA] mb-2">Message</label>
                   <textarea
                     value={formData.body}
-                    onChange={e => setFormData({ ...formData, body: e.target.value })}
+                    onChange={e => { setFormData({ ...formData, body: e.target.value }); setPreviewConfirmed(false); }}
                     placeholder="Detailed update..."
                     rows={4}
                     className="w-full bg-[#0F1115] border border-[#333] rounded-xl px-4 py-3 text-[#E5E5E5] focus:border-[#4F46E5] outline-none transition-colors resize-none"
                   />
                 </div>
+
+                <section className="rounded-xl border border-[#333] bg-[#111116] p-4">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 className="text-sm font-semibold text-[#E5E5E5]">Draft from recent additions</h3>
+                      <p className="mt-1 text-xs text-[#888]">Only published papers and departments already visible to students can be included.</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void loadRecentAdditions()}
+                      disabled={generatorLoading}
+                      className="rounded-lg border border-[#444] px-3 py-2 text-xs font-medium text-[#DDD] hover:border-[#4F46E5] disabled:opacity-50"
+                    >
+                      {generatorLoading ? 'Loading…' : 'Load additions'}
+                    </button>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <select
+                      value={recentFilter}
+                      onChange={e => setRecentFilter(e.target.value as typeof recentFilter)}
+                      className="rounded-lg border border-[#333] bg-[#0F1115] px-3 py-2 text-xs text-[#DDD]"
+                    >
+                      <option value="today">Today</option>
+                      <option value="yesterday">Yesterday</option>
+                      <option value="week">This week</option>
+                      <option value="month">This month</option>
+                      <option value="custom">Custom range</option>
+                    </select>
+                    {recentFilter === 'custom' && (
+                      <>
+                        <label className="text-xs text-[#888]">From <input type="date" value={recentStartDate} onChange={e => setRecentStartDate(e.target.value)} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
+                        <label className="text-xs text-[#888]">To <input type="date" value={recentEndDate} onChange={e => setRecentEndDate(e.target.value)} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
+                      </>
+                    )}
+                  </div>
+                  {generatorError && <p className="mt-3 text-xs text-red-300">{generatorError}</p>}
+                  {(recentAdditionsLoaded || recentAdditions.length > 0 || recentDepartments.length > 0) && (
+                    <div className="mt-3 max-h-52 space-y-1 overflow-y-auto rounded-lg border border-[#29292F] p-2">
+                      {recentAdditions.map(paper => {
+                        const available = paper.isPublished !== false && !['draft', 'unpublished', 'pending'].includes((paper.status || '').toLowerCase());
+                        const unavailable = !available || reservedSourceIds.has(paper.id);
+                        const departmentIds = paper.departmentIds?.length ? paper.departmentIds : paper.departmentId ? [paper.departmentId] : [];
+                        const departmentNames = departmentIds.map(id => departments.find(item => item.id === id)?.name || id).join(', ');
+                        return (
+                          <label key={paper.id} className={`flex gap-2 rounded-md px-2 py-1.5 text-xs ${unavailable ? 'text-[#666]' : 'text-[#CCC] hover:bg-[#202027]'}`}>
+                            <input
+                              type="checkbox"
+                              checked={selectedSourceIds.includes(paper.id)}
+                              disabled={unavailable}
+                              onChange={e => setSelectedSourceIds(prev => e.target.checked ? [...prev, paper.id] : prev.filter(id => id !== paper.id))}
+                            />
+                            <span>{paper.code || 'Course'} — {paper.title || 'Past paper'} · {departmentNames || 'Department not recorded'} · {available ? 'Available' : 'Unpublished'}{reservedSourceIds.has(paper.id) ? ' · Already announced' : ''}</span>
+                          </label>
+                        );
+                      })}
+                      {recentDepartments.map(department => (
+                        <label key={department.id} className={`flex gap-2 rounded-md px-2 py-1.5 text-xs ${reservedSourceIds.has(department.id) ? 'text-[#666]' : 'text-[#CCC] hover:bg-[#202027]'}`}>
+                          <input
+                            type="checkbox"
+                            checked={selectedSourceIds.includes(department.id)}
+                            disabled={reservedSourceIds.has(department.id)}
+                            onChange={e => setSelectedSourceIds(prev => e.target.checked ? [...prev, department.id] : prev.filter(id => id !== department.id))}
+                          />
+                          <span>{department.name} · Department available to students{reservedSourceIds.has(department.id) ? ' · Already announced' : ''}</span>
+                        </label>
+                      ))}
+                      {recentAdditionsLoaded && recentAdditions.length === 0 && recentDepartments.length === 0 && <p className="p-2 text-xs text-[#777]">No records found for this date range.</p>}
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={generateRecentDraft}
+                    className="mt-3 rounded-lg bg-[#2A2A2F] px-3 py-2 text-xs font-semibold text-[#DDD] hover:bg-[#333]"
+                  >
+                    Generate editable draft
+                  </button>
+                </section>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
@@ -368,7 +674,7 @@ export function NotificationsManager() {
                       {['info', 'warning', 'alert'].map((t) => (
                         <button
                           key={t}
-                          onClick={() => setFormData({ ...formData, type: t as any })}
+                          onClick={() => { setFormData({ ...formData, type: t as any }); setPreviewConfirmed(false); }}
                           className={`flex-1 py-2 rounded-lg text-xs font-medium uppercase border ${formData.type === t
                             ? 'border-[#4F46E5] bg-[#4F46E5]/10 text-[#4F46E5]'
                             : 'border-[#333] text-[#666] hover:border-[#666]'
@@ -384,7 +690,7 @@ export function NotificationsManager() {
                     <label className="block text-sm font-medium text-[#AAA] mb-2">Target</label>
                     <select
                       value={formData.target}
-                      onChange={e => setFormData({ ...formData, target: e.target.value as any, targetId: '' })}
+                      onChange={e => { setFormData({ ...formData, target: e.target.value as any, targetId: '' }); setPreviewConfirmed(false); }}
                       className="w-full bg-[#0F1115] border border-[#333] rounded-xl px-4 py-2.5 text-[#E5E5E5] focus:border-[#4F46E5] outline-none"
                     >
                       <option value="global">All Students</option>
@@ -399,7 +705,7 @@ export function NotificationsManager() {
                     <label className="block text-sm font-medium text-[#AAA] mb-2">Select Department</label>
                     <select
                       value={formData.targetId}
-                      onChange={e => setFormData({ ...formData, targetId: e.target.value })}
+                      onChange={e => { setFormData({ ...formData, targetId: e.target.value }); setPreviewConfirmed(false); }}
                       className="w-full bg-[#0F1115] border border-[#333] rounded-xl px-4 py-3 text-[#E5E5E5] focus:border-[#4F46E5] outline-none"
                     >
                       <option value="">Choose...</option>
@@ -410,6 +716,17 @@ export function NotificationsManager() {
                   </div>
                 )}
 
+                <section className="rounded-xl border border-[#333] bg-[#111116] p-4">
+                  <div className="mb-2 flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#888]">
+                    <Eye className="h-4 w-4" /> Preview
+                  </div>
+                  <h3 className="text-base font-semibold text-[#E5E5E5]">{formData.title || 'Notification title preview'}</h3>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-[#AAA]">{formData.body || 'Notification message preview'}</p>
+                  <p className="mt-3 text-xs text-[#777]">
+                    Audience: {formData.target === 'global' ? 'All students' : departments.find(d => d.id === formData.targetId)?.name || 'Select a department'}
+                  </p>
+                  {previewConfirmed && <p className="mt-2 text-xs font-semibold text-amber-300">Preview reviewed. Click “Confirm Send Now” to broadcast.</p>}
+                </section>
 
                 {/* Schedule Integration */}
                 <div>
@@ -417,7 +734,7 @@ export function NotificationsManager() {
                   <input
                     type="datetime-local"
                     value={formData.scheduledDate}
-                    onChange={e => setFormData({ ...formData, scheduledDate: e.target.value })}
+                    onChange={e => { setFormData({ ...formData, scheduledDate: e.target.value }); setPreviewConfirmed(false); }}
                     className="w-full bg-[#0F1115] border border-[#333] rounded-xl px-4 py-3 text-[#E5E5E5] focus:border-[#4F46E5] outline-none [color-scheme:dark]"
                   />
                   <p className="text-xs text-[#666] mt-2">Leave blank to send immediately or save as draft.</p>
@@ -453,7 +770,7 @@ export function NotificationsManager() {
                     className="px-6 py-2.5 rounded-xl bg-[#4F46E5] text-white font-semibold hover:bg-[#4338CA] transition-colors flex items-center gap-2"
                   >
                     {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                    Send Now
+                    {previewConfirmed ? 'Confirm Send Now' : 'Review Preview'}
                   </button>
                 )}
               </div>

@@ -1,12 +1,12 @@
 import { useState, useEffect } from 'react';
 import { Search, Filter, FileText, ChevronDown, ChevronRight, Award } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
-import { getAcademicYearOptions, getDefaultAcademicYearOption, normalizeAcademicYear } from '@/utils/academicYear';
+import { getAcademicYearOptions, normalizeAcademicYear } from '@/utils/academicYear';
 
 interface ExploreProps {
   selectedDepartment?: string;
@@ -15,36 +15,43 @@ interface ExploreProps {
 
 export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProps) {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const { profile } = useUserProfile(user?.uid);
   const { config } = useGlobalConfig();
 
-  const [departmentId, setDepartmentId] = useState<string | undefined>(selectedDepartment || profile?.departmentId || 'physics_ed');
-  const [searchQuery, setSearchQuery] = useState('');
+  const departmentId = searchParams.get('department') || selectedDepartment || profile?.departmentId || 'physics_ed';
+  const searchQuery = searchParams.get('q') || '';
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
-  const [selectedLevel, setSelectedLevel] = useState<string | null>(null);
-  const defaultYear = getDefaultAcademicYearOption();
-  const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>('all');
+  const selectedLevel = searchParams.get('level');
   const [hasInteractedWithYear, setHasInteractedWithYear] = useState(false);
-  const [selectedSemester, setSelectedSemester] = useState<string | null>(null);
   const [hasInteractedWithSemester, setHasInteractedWithSemester] = useState(false);
+  const selectedAcademicYear = searchParams.get('year') || 'all';
+  const selectedSemester = searchParams.get('semester');
   const yearOptions = getAcademicYearOptions();
+
+  const updateExploreParam = (key: string, value: string | null, replace = false) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next, { replace });
+  };
 
   // Sync default semester once config loads (only if user hasn't manually changed it)
   useEffect(() => {
-    if (config.currentSemester && !hasInteractedWithSemester) {
-      setSelectedSemester(config.currentSemester);
+    if (config.currentSemester && !hasInteractedWithSemester && !searchParams.has('semester')) {
+      updateExploreParam('semester', config.currentSemester, true);
     }
-  }, [config.currentSemester, hasInteractedWithSemester]);
+  }, [config.currentSemester, hasInteractedWithSemester, searchParams]);
 
   // Sync default academic year once config loads
   useEffect(() => {
-    if (config.currentSession && !hasInteractedWithYear) {
+    if (config.currentSession && !hasInteractedWithYear && !searchParams.has('year')) {
       const yearKey = normalizeAcademicYear(config.currentSession)?.key || '2024-2025';
-      setSelectedAcademicYear(yearKey);
+      updateExploreParam('year', yearKey, true);
     }
-  }, [config.currentSession, hasInteractedWithYear]);
+  }, [config.currentSession, hasInteractedWithYear, searchParams]);
 
   const { departments, loading: loadingDepts } = useDepartments();
   const { courses, loading: loadingCourses } = useCourses(departmentId);
@@ -52,10 +59,12 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const { contributors, loading: loadingContribs } = useContributors();
 
   useEffect(() => {
-    if (profile?.departmentId && !selectedDepartment) {
-      setDepartmentId(profile.departmentId);
+    if (!searchParams.has('department') && selectedDepartment) {
+      updateExploreParam('department', selectedDepartment, true);
+    } else if (!searchParams.has('department') && profile?.departmentId) {
+      updateExploreParam('department', profile.departmentId, true);
     }
-  }, [profile?.departmentId, selectedDepartment]);
+  }, [profile?.departmentId, selectedDepartment, searchParams]);
 
   const currentDeptName = departments.find(d => d.id === departmentId)?.name || 'Select Department';
   const currentDepartment = departments.find(d => d.id === departmentId);
@@ -98,7 +107,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
             type="text"
             placeholder="Search course code, lecturer, or topic"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => updateExploreParam('q', e.target.value || null, true)}
             data-tour="explore-search"
             className="w-full h-14 pl-12 pr-14 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all"
           />
@@ -120,7 +129,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
             >
               <div className="flex gap-2 flex-wrap">
                 <button
-                  onClick={() => setSelectedLevel(null)}
+                  onClick={() => updateExploreParam('level', null)}
                   className={`px-4 py-2 text-sm font-medium rounded-full transition-colors ${!selectedLevel ? 'bg-primary/10 text-primary' : 'bg-card border border-border text-foreground hover:bg-muted'}`}
                 >
                   Your Level ({userLevel})
@@ -128,7 +137,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 {['100L', '200L', '300L', '400L'].map(lvl => (
                   <button
                     key={lvl}
-                    onClick={() => setSelectedLevel(lvl)}
+                    onClick={() => updateExploreParam('level', lvl)}
                     className={`px-4 py-2 text-sm font-medium rounded-full transition-colors ${selectedLevel === lvl ? 'bg-primary/10 text-primary' : 'bg-card border border-border text-foreground hover:bg-muted'}`}
                   >
                     {lvl}
@@ -140,7 +149,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 <select
                   value={selectedAcademicYear}
                   onChange={(e) => {
-                    setSelectedAcademicYear(e.target.value);
+                    updateExploreParam('year', e.target.value === 'all' ? null : e.target.value);
                     setHasInteractedWithYear(true);
                   }}
                   className="px-4 py-2 text-sm font-medium rounded-full bg-card border border-border text-foreground hover:bg-muted outline-none focus:border-primary"
@@ -154,7 +163,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 <select
                   value={selectedSemester || 'all'}
                   onChange={(e) => {
-                    setSelectedSemester(e.target.value === 'all' ? null : e.target.value);
+                    updateExploreParam('semester', e.target.value === 'all' ? null : e.target.value);
                     setHasInteractedWithSemester(true);
                   }}
                   className="px-4 py-2 text-sm font-medium rounded-full bg-card border border-border text-foreground hover:bg-muted outline-none focus:border-primary"
@@ -164,6 +173,19 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                   <option value="Second">2nd Semester</option>
                 </select>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = new URLSearchParams(searchParams);
+                  ['q', 'level', 'year', 'semester'].forEach(key => next.delete(key));
+                  setSearchParams(next);
+                  setHasInteractedWithYear(true);
+                  setHasInteractedWithSemester(true);
+                }}
+                className="mt-3 rounded-full border border-border px-4 py-2 text-sm text-secondary hover:text-foreground hover:bg-muted transition-colors"
+              >
+                Reset filters
+              </button>
             </motion.div>
           )}
         </AnimatePresence>
@@ -214,7 +236,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                           key={dept.id}
                           type="button"
                           onClick={() => {
-                            setDepartmentId(dept.id);
+                            updateExploreParam('department', dept.id);
                             setIsDropdownOpen(false);
                           }}
                           className={`w-full flex items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors ${isSelected ? 'bg-primary/10 text-primary' : 'hover:bg-muted text-foreground'}`}

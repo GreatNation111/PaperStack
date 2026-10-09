@@ -220,7 +220,10 @@ function AppContent() {
     navigate('/past-questions', { state: { courseCode, selectedLevel, departmentId } });
   };
 
-  const handleBackFromPastQuestions = () => navigate('/explore');
+  const handleBackFromPastQuestions = () => {
+    if (window.history.length > 2) navigate(-1);
+    else navigate('/explore');
+  };
 
   const handleTabChange = (tab: string) => {
     if (tab === 'home') navigate('/home');
