@@ -68,6 +68,7 @@ PaperStack is a Progressive Web App (PWA) that gives students a clean, fast, and
 - [Node.js](https://nodejs.org/) 18 or higher
 - npm
 - A [Firebase](https://firebase.google.com/) project with Authentication, Firestore, and Storage enabled
+- Firebase Realtime Database enabled if live presence metrics are needed
 
 ### Installation
 
@@ -117,6 +118,7 @@ Copy `.env.example` to `.env.local` and fill in your values. **Never commit `.en
 | `VITE_FIREBASE_API_KEY` | Firebase API key |
 | `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Auth domain |
 | `VITE_FIREBASE_PROJECT_ID` | Firebase project ID |
+| `VITE_FIREBASE_DATABASE_URL` | Realtime Database URL for live presence |
 | `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Storage bucket |
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | Firebase Cloud Messaging sender ID |
 | `VITE_FIREBASE_APP_ID` | Firebase app ID |
@@ -132,11 +134,12 @@ These are public identifiers. App security is enforced by [Firebase Security Rul
 | `FB_SA_PROJECT_ID` | Firebase Admin SDK project ID |
 | `FB_SA_CLIENT_EMAIL` | Firebase Admin SDK client email |
 | `FB_SA_PRIVATE_KEY` | Firebase Admin SDK private key |
+| `FIREBASE_DATABASE_URL` | Realtime Database URL used by admin metrics (set to the same URL as the client variable; endpoint identifier, not a credential) |
 | `PAYSTACK_SECRET_KEY` | Paystack secret key (`sk_test_...` or `sk_live_...`) |
 | `CRON_SECRET` | Shared secret that authorizes the daily exam-reminder cron |
 | `APP_URL` | Public site URL used in exam reminder links (defaults to `https://paperstack.com.ng`) |
 
-These are **secret** and must never be prefixed with `VITE_`. They are only used in `api/` serverless functions via `process.env` and are never included in the browser bundle.
+Firebase Admin credentials, payment secrets, and cron secrets must never be prefixed with `VITE_`. They are only used in `api/` serverless functions via `process.env` and are never included in the browser bundle. `FIREBASE_DATABASE_URL` is an endpoint identifier, not a credential, but is used by the server to connect to the configured Realtime Database.
 
 Paystack webhook URL to add in the Paystack dashboard: `https://paperstack.com.ng/api/paystack-webhook`.
 
@@ -149,6 +152,11 @@ Paystack webhook URL to add in the Paystack dashboard: `https://paperstack.com.n
 5. Enable **Cloud Messaging** and generate a VAPID key pair.
 6. Copy the Firebase config values into your `.env.local`.
 7. Deploy the Firestore rules from `firestore.rules` and Storage rules from `storage.rules`.
+8. For live presence, create a Realtime Database in Firebase Console, set `VITE_FIREBASE_DATABASE_URL` locally and in the Vercel build environment, set `FIREBASE_DATABASE_URL` in the Vercel server environment to the same database URL, and deploy all rules:
+
+```bash
+firebase deploy --only database,firestore:rules,storage --project YOUR_PROJECT_ID
+```
 
 For push notifications via the serverless function, generate a **Firebase Admin SDK private key** from Project Settings → Service Accounts and add the credentials to your Vercel environment variables.
 

@@ -1,9 +1,35 @@
 import { FieldPath, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
-import { adminAuth, adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { adminAuth, adminDb, adminPresenceDatabase, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 
 const PAGE_SIZE = 500;
 const AUTH_PAGE_SIZE = 1000;
 const TIME_ZONE = 'Africa/Lagos';
+
+async function readPresenceMetrics() {
+    const presenceDatabase = adminPresenceDatabase();
+    if (!presenceDatabase) {
+        return { online: null, recentlyActive: null, configured: false, error: null };
+    }
+
+    try {
+        const presenceSnapshot = await presenceDatabase.ref('presence').get();
+        const presenceByUser = presenceSnapshot.val() as Record<string, {
+            connections?: Record<string, { state?: string } | null> | null;
+        } | null> | null;
+        const online = Object.values(presenceByUser || {}).filter(user =>
+            Object.values(user?.connections || {}).some(connection => connection?.state === 'online')
+        ).length;
+        return { online, recentlyActive: null, configured: true, error: null };
+    } catch (error) {
+        console.error('Could not read live presence metrics:', error);
+        return {
+            online: null,
+            recentlyActive: null,
+            configured: true,
+            error: 'Live presence is temporarily unavailable.',
+        };
+    }
+}
 
 function getDateKey(date: Date) {
     const parts = new Intl.DateTimeFormat('en-CA', {
@@ -43,6 +69,11 @@ export default async function handler(req: any, res: any) {
         const actorAdmin = await database.collection('admins').doc(caller.uid).get();
         if (!actorAdmin.exists) {
             return res.status(403).json({ error: 'Administrator access is required.' });
+        }
+
+        const presence = await readPresenceMetrics();
+        if (req.query?.presenceOnly === '1') {
+            return res.status(200).json({ presence });
         }
 
         const today = getDateKey(new Date());
@@ -193,7 +224,7 @@ export default async function handler(req: any, res: any) {
                 browserPermission: null,
                 verifiedValidTokens: null,
             },
-            presence: { online: null, recentlyActive: null },
+            presence,
             pwaInstallations: {
                 uniqueUsers: installedUserIds.size,
                 totalRecorded: installationCount,

@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { usePresence } from '@/app/hooks/usePresence';
 
 interface AuthContextType {
     user: User | null;
@@ -26,6 +27,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
     const [isAdmin, setIsAdmin] = useState(false);
     const [userProfile, setUserProfile] = useState<any | null>(null);
+
+    usePresence(user?.uid);
 
     useEffect(() => {
         if (import.meta.env.DEV) console.log('[AuthContext] Setting up auth listener');

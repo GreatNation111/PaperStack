@@ -25,7 +25,12 @@ interface UserMetrics {
     browserPermission: number | null;
     verifiedValidTokens: number | null;
   };
-  presence: { online: number | null; recentlyActive: number | null };
+  presence: {
+    online: number | null;
+    recentlyActive: number | null;
+    configured: boolean;
+    error: string | null;
+  };
   pwaInstallations: {
     uniqueUsers: number;
     totalRecorded: number;
@@ -133,6 +138,49 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     fetchCounts();
   }, [fetchCounts]);
 
+  useEffect(() => {
+    let active = true;
+    let requestInFlight = false;
+
+    const fetchPresence = async () => {
+      const currentUser = auth.currentUser;
+      if (!currentUser || requestInFlight) return;
+      requestInFlight = true;
+
+      try {
+        const response = await fetch('/api/admin-user-metrics?presenceOnly=1', {
+          headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Could not refresh live presence.');
+        if (active) {
+          setUserMetrics(current => current ? { ...current, presence: result.presence } : current);
+        }
+      } catch (error) {
+        console.error('Error refreshing live presence:', error);
+        if (active) {
+          setUserMetrics(current => current ? {
+            ...current,
+            presence: {
+              ...current.presence,
+              online: null,
+              error: error instanceof Error ? error.message : 'Could not refresh live presence.',
+            },
+          } : current);
+        }
+      } finally {
+        requestInFlight = false;
+      }
+    };
+
+    void fetchPresence();
+    const intervalId = window.setInterval(() => void fetchPresence(), 30_000);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, []);
+
   const stats = [
     { label: 'Student Accounts', value: userMetrics?.studentAccounts.toString() || '—', icon: Users, color: '#8B5CF6' },
     { label: 'Administrator Accounts', value: userMetrics?.administratorAccounts.toString() || '—', icon: Shield, color: '#6366F1' },
@@ -146,10 +194,18 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     },
     {
       label: 'Online Now',
-      value: userMetrics?.presence.online?.toString() || 'Not tracked',
+      value: !userMetrics
+        ? '—'
+        : userMetrics.presence.online?.toString()
+          ?? (userMetrics.presence.configured ? 'Unavailable' : 'Not configured'),
       icon: Users,
       color: '#22C55E',
-      description: 'Live presence is not configured yet.',
+      description: !userMetrics
+        ? 'Loading live presence status.'
+        : userMetrics.presence.error
+          || (userMetrics.presence.configured
+            ? 'Unique signed-in users with an active Realtime Database connection. Refreshes every 30 seconds.'
+            : 'Enable and configure Firebase Realtime Database to track active users.'),
     },
     {
       label: 'Push-Enabled Profiles with Tokens',
@@ -255,7 +311,9 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             <p className="mt-2">
               PWA signals currently recorded: <strong>{userMetrics.pwaInstallations.confirmed}</strong> from the browser install event and{' '}
               <strong>{userMetrics.pwaInstallations.detected}</strong> from standalone-mode detection. These are collected going forward and do not count installs that have not yet reported a signal.
-              Online presence is not configured.
+              {userMetrics.presence.error || (userMetrics.presence.configured
+                ? `Online now: ${userMetrics.presence.online ?? 'temporarily unavailable'}.`
+                : 'Online presence requires Firebase Realtime Database configuration.')}
             </p>
           </div>
         )}
