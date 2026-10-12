@@ -764,7 +764,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             className="w-full bg-card border border-destructive/20 rounded-xl p-4 flex items-center justify-center gap-2 hover:bg-destructive/5 transition-all"
           >
             <LogOut className="w-5 h-5 text-destructive" strokeWidth={2} />
-            <span className="font-medium text-destructive">Log Out</span>
+            <span className="font-medium text-destructive">Sign out</span>
           </button>
         </div>
       </div>

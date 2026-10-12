@@ -1,4 +1,4 @@
-import { adminAuth } from '../lib/firebaseAdmin.js';
+import { verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { grantPremiumFromPayment, resolvePaystackPlanPayment, verifyPaystackReference } from '../lib/premium.js';
 
 export default async function handler(req: any, res: any) {
@@ -13,7 +13,7 @@ export default async function handler(req: any, res: any) {
             return res.status(401).json({ error: 'Please sign in to finish payment.' });
         }
 
-        const decoded = await adminAuth().verifyIdToken(token);
+        const decoded = await verifyActiveIdToken(token);
         const reference = String(req.body?.reference || '').trim();
         if (!reference) {
             return res.status(400).json({ error: 'Missing payment reference.' });

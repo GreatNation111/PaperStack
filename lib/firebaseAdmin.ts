@@ -39,3 +39,14 @@ export function adminDb() {
 export function adminMessaging() {
     return getMessaging(getAdminApp());
 }
+
+export async function verifyActiveIdToken(idToken: string) {
+    const decoded = await adminAuth().verifyIdToken(idToken, true);
+    const deletedAccount = await adminDb().collection('deleted_accounts').doc(decoded.uid).get();
+    if (deletedAccount.exists) {
+        const error = new Error('This account is no longer active.') as Error & { code: string };
+        error.code = 'auth/user-disabled';
+        throw error;
+    }
+    return decoded;
+}

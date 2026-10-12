@@ -20,7 +20,7 @@ import {
   Crown,
 } from 'lucide-react';
 import { collection, onSnapshot, getDocs, addDoc, deleteDoc, doc, query, where, serverTimestamp } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 
 interface AdminLayoutProps {
   children: ReactNode;
@@ -103,9 +103,17 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
 
             if (tokens.length > 0) {
               const uniqueTokens = [...new Set(tokens)];
+              const currentUser = auth.currentUser;
+              if (!currentUser) {
+                console.error('Scheduled notification skipped: no authenticated administrator session.');
+                continue;
+              }
               await fetch('/api/send-push', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${await currentUser.getIdToken()}`,
+                },
                 body: JSON.stringify({
                   title: n.title,
                   body: n.body,
@@ -220,7 +228,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
             className={`w-full h-12 px-4 rounded-xl flex items-center gap-4 transition-all text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10`}
           >
             <LogOut className="w-5 h-5" strokeWidth={1.5} />
-            <span className="text-[10px] font-black uppercase tracking-[0.2em]">Logout Session</span>
+            <span className="text-[10px] font-black uppercase tracking-[0.2em]">Sign out</span>
           </button>
         </div>
       </aside>
@@ -296,7 +304,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
                   className={`w-full h-14 px-4 rounded-xl flex items-center gap-4 transition-colors text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10`}
                 >
                   <LogOut className="w-5 h-5" strokeWidth={1.5} />
-                  <span className="text-xs font-black uppercase tracking-[0.1em]">Logout Session</span>
+                  <span className="text-xs font-black uppercase tracking-[0.1em]">Sign out</span>
                 </button>
               </div>
             </motion.aside>

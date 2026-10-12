@@ -32,10 +32,12 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const yearOptions = getAcademicYearOptions();
 
   const updateExploreParam = (key: string, value: string | null, replace = false) => {
-    const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setSearchParams(next, { replace });
+    setSearchParams(current => {
+      const next = new URLSearchParams(current);
+      if (value) next.set(key, value);
+      else next.delete(key);
+      return next;
+    }, { replace });
   };
 
   // Sync default semester once config loads (only if user hasn't manually changed it)
@@ -176,15 +178,18 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
               <button
                 type="button"
                 onClick={() => {
-                  const next = new URLSearchParams(searchParams);
-                  ['q', 'level', 'year', 'semester'].forEach(key => next.delete(key));
-                  setSearchParams(next);
+                  const nextDepartment = profile?.departmentId && profile.departmentId !== 'General'
+                    ? profile.departmentId
+                    : 'physics_ed';
+                  setSearchParams({
+                    department: nextDepartment,
+                  });
                   setHasInteractedWithYear(true);
                   setHasInteractedWithSemester(true);
                 }}
                 className="mt-3 rounded-full border border-border px-4 py-2 text-sm text-secondary hover:text-foreground hover:bg-muted transition-colors"
               >
-                Reset filters
+                Reset all filters
               </button>
             </motion.div>
           )}

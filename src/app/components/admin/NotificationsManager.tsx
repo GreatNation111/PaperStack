@@ -16,7 +16,7 @@ import {
   Timestamp,
   writeBatch
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 import { useDepartments } from '@/hooks/useData';
 import { normalizePaperSemester } from '@/utils/academicYear';
 
@@ -367,9 +367,14 @@ export function NotificationsManager() {
     if (!retryPushData || isRetryingPush) return;
     setIsRetryingPush(true);
     try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error('Sign in as an administrator before retrying push delivery.');
       const response = await fetch('/api/send-push', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${await currentUser.getIdToken()}`,
+        },
         body: JSON.stringify(retryPushData),
       });
       if (!response.ok) throw new Error(`Push service returned ${response.status}.`);
@@ -458,9 +463,14 @@ export function NotificationsManager() {
               data: { target: formData.target, targetId: formData.targetId },
             };
             setRetryPushData(pushData);
+            const currentUser = auth.currentUser;
+            if (!currentUser) throw new Error('Sign in as an administrator before sending push notifications.');
             const response = await fetch('/api/send-push', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${await currentUser.getIdToken()}`,
+              },
               body: JSON.stringify(pushData)
             });
             if (!response.ok) throw new Error(`Push service returned ${response.status}.`);

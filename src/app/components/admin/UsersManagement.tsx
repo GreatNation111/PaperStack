@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Shield, UserCheck, MoreVertical, ChevronDown, X, Loader2, RefreshCw, Copy, Check } from 'lucide-react';
-import { collection, doc, query, updateDoc, setDoc, getDocs, orderBy, limit, startAfter, getCountFromServer } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { collection, doc, query, updateDoc, setDoc, getDocs, orderBy, limit, startAfter, getCountFromServer, documentId } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
 
 interface User {
   id: string;
@@ -20,6 +20,17 @@ interface User {
 
 const PAGE_SIZE = 50;
 
+interface UserAnalytics {
+  newToday: number;
+  thisWeek: number;
+  thisMonth: number;
+  contributorsCount: number;
+  departments: [string, number][];
+  levels: [string, number][];
+  chartData: { date: string; count: number; label: string }[];
+  maxChartCount: number;
+}
+
 export function UsersManagement() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,6 +44,9 @@ export function UsersManagement() {
   const [totalUsers, setTotalUsers] = useState(0);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showRefreshed, setShowRefreshed] = useState(false);
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [serverAnalytics, setServerAnalytics] = useState<UserAnalytics | null>(null);
+  const [analyticsError, setAnalyticsError] = useState('');
 
   // Contributor Modal State
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -49,9 +63,9 @@ export function UsersManagement() {
   const fetchUsers = useCallback(async (isLoadMore = false) => {
     if (isLoadMore) setLoadingMore(true); else setLoading(true);
     try {
-      let q = query(collection(db, 'users'), orderBy('createdAt', 'desc'), limit(PAGE_SIZE));
+      let q = query(collection(db, 'users'), orderBy(documentId(), 'asc'), limit(PAGE_SIZE));
       if (isLoadMore && lastDoc) {
-        q = query(collection(db, 'users'), orderBy('createdAt', 'desc'), startAfter(lastDoc), limit(PAGE_SIZE));
+        q = query(collection(db, 'users'), orderBy(documentId(), 'asc'), startAfter(lastDoc), limit(PAGE_SIZE));
       }
       const snapshot = await getDocs(q);
       const fetched = snapshot.docs.map(doc => ({
@@ -81,8 +95,38 @@ export function UsersManagement() {
     }
   }, [lastDoc]);
 
+  const fetchUserAnalytics = useCallback(async () => {
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error('Administrator sign-in is required to load account analytics.');
+      const response = await fetch('/api/admin-user-metrics', {
+        headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not load account analytics.');
+      const profileAnalytics = result.profileAnalytics;
+      const chartData = profileAnalytics.chartData || [];
+      setServerAnalytics({
+        newToday: result.newAccounts.today,
+        thisWeek: result.newAccounts.thisWeek,
+        thisMonth: result.newAccounts.thisMonth,
+        contributorsCount: profileAnalytics.contributors,
+        departments: profileAnalytics.departments,
+        levels: profileAnalytics.levels,
+        chartData,
+        maxChartCount: Math.max(...chartData.map((entry: { count: number }) => entry.count), 1),
+      });
+      setTotalUsers(result.firestoreProfiles);
+      setAnalyticsError('');
+    } catch (error) {
+      console.error('Error fetching user analytics:', error);
+      setAnalyticsError(error instanceof Error ? error.message : 'Could not load account analytics.');
+    }
+  }, []);
+
   useEffect(() => {
     fetchUsers();
+    void fetchUserAnalytics();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -94,7 +138,7 @@ export function UsersManagement() {
     setShowRefreshed(false);
 
     try {
-      await fetchUsers();
+      await Promise.all([fetchUsers(), fetchUserAnalytics()]);
       setShowRefreshed(true);
       window.setTimeout(() => setShowRefreshed(false), 1400);
     } finally {
@@ -155,15 +199,36 @@ export function UsersManagement() {
   };
 
   const handleDeleteUser = async (user: User) => {
-    if (!window.confirm(`CRITICAL: Are you sure you want to DELETE ${user.name || 'this user'}? This will remove their entire account. This cannot be undone.`)) return;
+    const displayName = user.name || 'this user';
+    if (!window.confirm(
+      `Permanently delete ${displayName} (${user.email || 'email unavailable'})?\n\nTheir sign-in account and personal profile data will be removed. Shared academic content will be retained. This cannot be undone.`
+    )) return;
+
+    setDeletingUserId(user.id);
     try {
-      const { deleteDoc } = await import('firebase/firestore');
-      await deleteDoc(doc(db, 'users', user.id));
-      await deleteDoc(doc(db, 'contributors', user.id));
-      alert("User deleted successfully.");
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error('Please sign in again as an administrator.');
+      const response = await fetch('/api/admin-delete-user', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${await currentUser.getIdToken()}`,
+        },
+        body: JSON.stringify({ userId: user.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || 'Account deletion did not complete.');
+      }
+      setUsers(prev => prev.filter(candidate => candidate.id !== user.id));
+      setTotalUsers(prev => Math.max(0, prev - 1));
+      await fetchUsers();
+      alert(result.message || 'The account and personal profile data were deleted.');
     } catch (error) {
       console.error("Error deleting user:", error);
-      alert("Deletion failed.");
+      alert(error instanceof Error ? error.message : 'Account deletion did not complete. Retry or contact support.');
+    } finally {
+      setDeletingUserId(null);
     }
   };
 
@@ -200,73 +265,23 @@ export function UsersManagement() {
     return `${Math.floor(diffInSeconds / 31536000)}y ago`;
   };
 
-  const analytics = useMemo(() => {
-    const now = new Date();
-    const todayStr = now.toDateString();
-    
-    // 14 days chart data
-    const chartData = Array.from({ length: 14 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (13 - i));
-      return { date: d.toDateString(), count: 0, label: d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) };
-    });
-
-    let newToday = 0;
-    let thisWeek = 0;
-    let thisMonth = 0;
-    let contributorsCount = 0;
-    const deptCounts: Record<string, number> = {};
-    const levelCounts: Record<string, number> = {};
-
-    users.forEach(u => {
-      // Role
-      if (u.role === 'contributor') contributorsCount++;
-
-      // Department
-      const dept = u.department || u.departmentId || 'Unassigned';
-      deptCounts[dept] = (deptCounts[dept] || 0) + 1;
-
-      // Level
-      const level = u.level || 'Unknown';
-      levelCounts[level] = (levelCounts[level] || 0) + 1;
-
-      // Dates
-      if (!u.createdAt) return;
-      const createdAt = u.createdAt.toDate ? u.createdAt.toDate() : new Date(u.createdAt);
-      const diffTime = now.getTime() - createdAt.getTime();
-      const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
-
-      if (createdAt.toDateString() === todayStr) newToday++;
-      if (diffDays < 7) thisWeek++;
-      if (diffDays < 30) thisMonth++;
-
-      // Chart
-      const chartEntry = chartData.find(d => d.date === createdAt.toDateString());
-      if (chartEntry) {
-        chartEntry.count++;
-      }
-    });
-
-    const maxChartCount = Math.max(...chartData.map(d => d.count), 1);
-
-    return {
-      newToday,
-      thisWeek,
-      thisMonth,
-      contributorsCount,
-      departments: Object.entries(deptCounts).sort((a, b) => b[1] - a[1]),
-      levels: Object.entries(levelCounts).sort((a, b) => b[1] - a[1]),
-      chartData,
-      maxChartCount
-    };
-  }, [users]);
+  const analytics = serverAnalytics || {
+    newToday: 0,
+    thisWeek: 0,
+    thisMonth: 0,
+    contributorsCount: 0,
+    departments: [],
+    levels: [],
+    chartData: [],
+    maxChartCount: 1,
+  };
 
   return (
     <div className="min-h-screen p-4 lg:p-8">
       <div className="mb-6">
         <h1 className="text-3xl font-semibold text-[#E5E5E5] mb-2">Users Management</h1>
         <div className="flex items-center gap-3">
-          <span className="text-sm text-[#AAA]">{totalUsers} total users (showing {users.length})</span>
+          <span className="text-sm text-[#AAA]">{totalUsers} Firestore profiles (loaded {users.length})</span>
           {roleFilter !== 'all' && <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded-full capitalize">{roleFilter}s only</span>}
           <button
             onClick={handleRefreshUsers}
@@ -285,22 +300,23 @@ export function UsersManagement() {
       </div>
 
       {/* Analytics Overview Section */}
+      {analyticsError && <p className="mb-4 text-sm text-red-400" role="status">{analyticsError}</p>}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl p-5">
           <div className="text-[#AAA] text-xs font-bold uppercase tracking-widest mb-1">New Today</div>
-          <div className="text-3xl font-black text-[#E5E5E5]">{analytics.newToday}</div>
+          <div className="text-3xl font-black text-[#E5E5E5]">{serverAnalytics?.newToday ?? '—'}</div>
         </div>
         <div className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl p-5">
           <div className="text-[#AAA] text-xs font-bold uppercase tracking-widest mb-1">New This Week</div>
-          <div className="text-3xl font-black text-[#10B981]">{analytics.thisWeek}</div>
+          <div className="text-3xl font-black text-[#10B981]">{serverAnalytics?.thisWeek ?? '—'}</div>
         </div>
         <div className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl p-5">
           <div className="text-[#AAA] text-xs font-bold uppercase tracking-widest mb-1">New This Month</div>
-          <div className="text-3xl font-black text-[#4F46E5]">{analytics.thisMonth}</div>
+          <div className="text-3xl font-black text-[#4F46E5]">{serverAnalytics?.thisMonth ?? '—'}</div>
         </div>
         <div className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl p-5">
           <div className="text-[#AAA] text-xs font-bold uppercase tracking-widest mb-1">Contributors</div>
-          <div className="text-3xl font-black text-[#F59E0B]">{analytics.contributorsCount}</div>
+          <div className="text-3xl font-black text-[#F59E0B]">{serverAnalytics?.contributorsCount ?? '—'}</div>
         </div>
       </div>
 
@@ -310,6 +326,7 @@ export function UsersManagement() {
           <div className="absolute top-0 right-0 w-64 h-64 bg-[#4F46E5]/5 rounded-full -mr-32 -mt-32 blur-3xl group-hover:bg-[#4F46E5]/10 transition-colors duration-700 pointer-events-none" />
           <h3 className="text-xs font-black text-[#666] uppercase tracking-[0.3em] mb-8 relative z-10">Signups (Last 14 Days)</h3>
           
+          {serverAnalytics ? (
           <div className="flex items-end justify-between gap-1 sm:gap-2 h-40 w-full mt-4 relative z-10">
             {analytics.chartData.map((d, i) => {
               const heightPct = Math.max((d.count / analytics.maxChartCount) * 100, 4);
@@ -347,6 +364,7 @@ export function UsersManagement() {
               );
             })}
           </div>
+          ) : <p className="text-sm text-[#777]">Signup data is unavailable.</p>}
           <div className="h-10"></div>
         </div>
 
@@ -355,7 +373,7 @@ export function UsersManagement() {
           <div className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl p-5">
             <h3 className="text-xs font-black text-[#E5E5E5] uppercase tracking-widest mb-4">Top Departments</h3>
             <div className="space-y-3 max-h-32 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-[#333]">
-              {analytics.departments.slice(0, 5).map(([dept, count]) => (
+              {(serverAnalytics?.departments || []).slice(0, 5).map(([dept, count]) => (
                 <div key={dept} className="flex items-center justify-between">
                   <span className="text-sm text-[#AAA] truncate max-w-[150px]">{dept}</span>
                   <span className="text-sm font-bold text-[#E5E5E5]">{count}</span>
@@ -366,7 +384,7 @@ export function UsersManagement() {
           <div className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl p-5">
             <h3 className="text-xs font-black text-[#E5E5E5] uppercase tracking-widest mb-4">Level Distribution</h3>
             <div className="space-y-3 max-h-32 overflow-y-auto pr-2 scrollbar-thin scrollbar-thumb-[#333]">
-              {analytics.levels.map(([level, count]) => (
+              {(serverAnalytics?.levels || []).map(([level, count]) => (
                 <div key={level} className="flex items-center justify-between">
                   <span className="text-sm text-[#AAA]">{level}</span>
                   <span className="text-sm font-bold text-[#E5E5E5]">{count}</span>
@@ -420,6 +438,9 @@ export function UsersManagement() {
               </div>
               )}
             </div>
+            <p className="mt-3 text-xs text-[#777]">
+              Search and role filters apply to loaded pages. Load more records to search further through the profile collection.
+            </p>
           </div>
         </div>
       </div>
@@ -511,7 +532,14 @@ export function UsersManagement() {
                           {openUserMenuId === user.id && (
                             <div className="absolute right-0 top-full mt-1 w-36 bg-[#1A1A1F] border border-[#2A2A2F] rounded-xl shadow-2xl z-[60] overflow-hidden">
                               <button onMouseDown={(event) => event.preventDefault()} onClick={() => { handleViewUser(user); setOpenUserMenuId(null); }} className="w-full text-left px-4 py-2 text-xs text-[#AAA] hover:bg-[#333] hover:text-white">View Details</button>
-                              <button onMouseDown={(event) => event.preventDefault()} onClick={() => { void handleDeleteUser(user); setOpenUserMenuId(null); }} className="w-full text-left px-4 py-2 text-xs text-red-400 hover:bg-red-500/10 transition-colors border-t border-[#2A2A2F]">Delete Account</button>
+                              <button
+                                onMouseDown={(event) => event.preventDefault()}
+                                onClick={() => { void handleDeleteUser(user); setOpenUserMenuId(null); }}
+                                disabled={deletingUserId === user.id}
+                                className="w-full text-left px-4 py-2 text-xs text-red-400 hover:bg-red-500/10 transition-colors border-t border-[#2A2A2F] disabled:opacity-50"
+                              >
+                                {deletingUserId === user.id ? 'Deleting…' : 'Delete Account'}
+                              </button>
                             </div>
                           )}
                         </div>

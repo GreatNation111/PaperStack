@@ -8,6 +8,15 @@ import { Forbidden } from '@/app/components/Forbidden';
 import { MaintenanceGate } from '@/app/components/MaintenanceGate';
 import { SEO } from '@/app/components/SEO';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/app/components/ui/alert-dialog';
 
 // --- Lazy Loaded Routes ---
 const Splash = lazy(() => import('@/app/components/Splash').then(m => ({ default: m.Splash })));
@@ -112,6 +121,9 @@ function AppContent() {
   });
   const { user, isAdmin, loading: authLoading, userProfile, logout } = useAuth();
   const { trackPageView, trackEvent } = useAnalytics();
+  const [showSignOutDialog, setShowSignOutDialog] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState('');
 
   const adminPersisted = localStorage.getItem('paperstack_admin_mode') === 'true';
 
@@ -230,10 +242,26 @@ function AppContent() {
     else navigate(`/${tab}`);
   };
 
-  const handleSignOut = async () => {
-    localStorage.removeItem('paperstack_admin_mode');
-    await logout();
-    navigate('/welcome');
+  const handleSignOut = () => {
+    setSignOutError('');
+    setShowSignOutDialog(true);
+  };
+
+  const confirmSignOut = async () => {
+    if (signingOut) return;
+    setSigningOut(true);
+    setSignOutError('');
+    try {
+      await logout();
+      localStorage.removeItem('paperstack_admin_mode');
+      setShowSignOutDialog(false);
+      navigate('/welcome', { replace: true });
+    } catch (error) {
+      console.error('Sign out failed:', error);
+      setSignOutError('Could not sign you out. Please try again.');
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   // Determine active tab based on path
@@ -314,6 +342,34 @@ function AppContent() {
         {showBottomNav && (
           <BottomNav activeTab={getActiveTab()} onTabChange={handleTabChange} />
         )}
+
+        <AlertDialog
+          open={showSignOutDialog}
+          onOpenChange={open => {
+            if (!signingOut) setShowSignOutDialog(open);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Sign out of PaperStack?</AlertDialogTitle>
+              <AlertDialogDescription>
+                You’ll need to sign in again to access your account.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {signOutError && <p className="text-sm text-destructive" role="alert">{signOutError}</p>}
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={signingOut}>Cancel</AlertDialogCancel>
+              <button
+                type="button"
+                onClick={() => void confirmSignOut()}
+                disabled={signingOut}
+                className="inline-flex items-center justify-center rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-60"
+              >
+                {signingOut ? 'Signing out…' : 'Sign out'}
+              </button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         <OnboardingTour enabled={!!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile} />
 

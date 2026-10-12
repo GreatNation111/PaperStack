@@ -1,5 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminAuth, adminDb } from '../lib/firebaseAdmin.js';
+import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { runAutoRenewals } from '../lib/autoRenew.js';
 import { isPremiumActive } from '../lib/premium.js';
 import { sendPushToTokens } from '../lib/push.js';
@@ -56,7 +56,7 @@ async function isAuthorized(req: { headers?: Record<string, unknown> }): Promise
 
     if (authHeader.startsWith('Bearer ')) {
         try {
-            const decoded = await adminAuth().verifyIdToken(authHeader.slice(7));
+            const decoded = await verifyActiveIdToken(authHeader.slice(7));
             const adminSnap = await adminDb().doc(`admins/${decoded.uid}`).get();
             if (adminSnap.exists) return true;
         } catch (error) {

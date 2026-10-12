@@ -4,7 +4,8 @@ service cloud.firestore {
 
     // Helpers
     function isAuthenticated() {
-      return request.auth != null;
+      return request.auth != null
+        && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid));
     }
 
     function isAdmin() {
@@ -80,6 +81,54 @@ service cloud.firestore {
     match /admins/{uid} {
       allow read: if isAdmin() || (isAuthenticated() && request.auth.uid == uid);
       allow write: if false; 
+    }
+
+    // Tombstones prevent already-issued Firebase ID tokens from regaining access
+    // after server-side account deletion.
+    match /deleted_accounts/{uid} {
+      allow read, write: if false;
+    }
+
+    match /pwa_installations/{installationId} {
+      allow get: if isAdmin()
+        || (
+          isAuthenticated()
+          && (
+            !exists(/databases/$(database)/documents/pwa_installations/$(installationId))
+            || resource.data.userId == request.auth.uid
+          )
+        );
+      allow list: if isAdmin()
+        || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasOnly([
+          'installationId',
+          'userId',
+          'detectionMethod',
+          'platform',
+          'installedAt',
+          'lastConfirmedAt',
+          'lastDetectedAt',
+          'status'
+        ])
+        && request.resource.data.installationId == installationId
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.detectionMethod in ['appinstalled', 'standalone-display-mode']
+        && request.resource.data.status in ['confirmed', 'detected'];
+      allow update: if isAuthenticated()
+        && resource.data.userId == request.auth.uid
+        && request.resource.data.userId == resource.data.userId
+        && request.resource.data.installationId == resource.data.installationId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'detectionMethod',
+          'platform',
+          'lastConfirmedAt',
+          'lastDetectedAt',
+          'status'
+        ])
+        && request.resource.data.detectionMethod in ['appinstalled', 'standalone-display-mode']
+        && request.resource.data.status in ['confirmed', 'detected'];
+      allow delete: if isAdmin();
     }
 
     // --- USERS ---

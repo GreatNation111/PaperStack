@@ -1,12 +1,37 @@
 import { useState, useCallback, useEffect } from 'react';
-import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle } from 'lucide-react';
+import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle, Shield, Smartphone } from 'lucide-react';
 import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
 import { seedDatabase } from '@/utils/seed';
 import { LiftableStatCard } from './LiftableStatCard';
 
 interface AdminDashboardProps {
   onNavigate: (page: string) => void;
+}
+
+interface UserMetrics {
+  authenticationAccounts: number;
+  studentAccounts: number;
+  administratorAccounts: number;
+  firestoreProfiles: number;
+  authenticationAccountsWithoutProfiles: number;
+  newAccounts: { today: number; thisWeek: number; thisMonth: number };
+  signedInLast30Days: number;
+  notificationMetrics: {
+    pushSettingsEnabled: number;
+    profilesWithStoredTokens: number;
+    distinctStoredTokens: number;
+    pushCandidateProfiles: number;
+    browserPermission: number | null;
+    verifiedValidTokens: number | null;
+  };
+  presence: { online: number | null; recentlyActive: number | null };
+  pwaInstallations: {
+    uniqueUsers: number;
+    totalRecorded: number;
+    confirmed: number;
+    detected: number;
+  };
 }
 
 
@@ -16,9 +41,10 @@ interface StatCardProps {
   value: string;
   icon: React.ElementType;
   color: string;
+  description?: string;
 }
 
-function StatCard({ label, value, icon: Icon, color }: StatCardProps) {
+function StatCard({ label, value, icon: Icon, color, description }: StatCardProps) {
   return (
     <LiftableStatCard
       onClick={() => {}}
@@ -42,6 +68,7 @@ function StatCard({ label, value, icon: Icon, color }: StatCardProps) {
       <div>
         <div className="text-4xl font-black text-foreground tracking-tight mb-1">{value}</div>
         <div className="text-[10px] font-black text-secondary uppercase tracking-[0.2em] opacity-40">{label}</div>
+        {description && <div className="mt-2 text-xs leading-relaxed text-secondary">{description}</div>}
       </div>
     </LiftableStatCard>
   );
@@ -60,32 +87,43 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const [refreshing, setRefreshing] = useState(false);
   const [seeding, setSeeding] = useState(false);
   const [seedStatus, setSeedStatus] = useState<'idle' | 'success' | 'error'>('idle');
+  const [userMetrics, setUserMetrics] = useState<UserMetrics | null>(null);
+  const [userMetricsError, setUserMetricsError] = useState('');
 
   const fetchCounts = useCallback(async () => {
     setRefreshing(true);
     try {
-      const [users, depts, courses, contribs, requests, notifs] = await Promise.all([
-        getCountFromServer(collection(db, 'users')),
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error('Administrator sign-in is required to load user metrics.');
+      const [depts, courses, contribs, requests, notifs, metricsResponse] = await Promise.all([
         getCountFromServer(collection(db, 'departments')),
         getCountFromServer(collection(db, 'courses')),
         getCountFromServer(collection(db, 'contributors')),
         getDocs(collection(db, 'feature_interest')),
         getCountFromServer(collection(db, 'notifications')),
+        fetch('/api/admin-user-metrics', {
+          headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
+        }),
       ]);
+      if (!metricsResponse.ok) throw new Error('Could not load account metrics.');
+      const metrics = await metricsResponse.json() as UserMetrics;
       const uniqueFeatureRequests = new Set(requests.docs.map(requestDoc => {
         const data = requestDoc.data();
         return `${data.feature || 'unknown'}:${data.userId || data.userEmail || requestDoc.id}`;
       }));
       setCounts({
-        users: users.data().count,
+        users: metrics.firestoreProfiles,
         departments: depts.data().count,
         courses: courses.data().count,
         contributors: contribs.data().count,
         requests: uniqueFeatureRequests.size,
         notifications: notifs.data().count,
       });
+      setUserMetrics(metrics);
+      setUserMetricsError('');
     } catch (err) {
       console.error('Error fetching dashboard counts:', err);
+      setUserMetricsError(err instanceof Error ? err.message : 'Could not load account metrics.');
     } finally {
       setRefreshing(false);
     }
@@ -96,7 +134,44 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   }, [fetchCounts]);
 
   const stats = [
-    { label: 'Total Users', value: counts.users.toString(), icon: Users, color: '#8B5CF6' },
+    { label: 'Student Accounts', value: userMetrics?.studentAccounts.toString() || '—', icon: Users, color: '#8B5CF6' },
+    { label: 'Administrator Accounts', value: userMetrics?.administratorAccounts.toString() || '—', icon: Shield, color: '#6366F1' },
+    { label: 'Firestore Profiles', value: userMetrics?.firestoreProfiles.toString() || '—', icon: Database, color: '#A78BFA' },
+    {
+      label: 'Accounts Active · Last 30 Days',
+      value: userMetrics?.signedInLast30Days.toString() || '—',
+      icon: Users,
+      color: '#14B8A6',
+      description: 'Unique accounts with a sign-in during the rolling 30 days ending today.',
+    },
+    {
+      label: 'Online Now',
+      value: userMetrics?.presence.online?.toString() || 'Not tracked',
+      icon: Users,
+      color: '#22C55E',
+      description: 'Live presence is not configured yet.',
+    },
+    {
+      label: 'Push-Enabled Profiles with Tokens',
+      value: userMetrics?.notificationMetrics.pushCandidateProfiles.toString() || '—',
+      icon: Bell,
+      color: '#F43F5E',
+      description: 'Profiles opted in with a saved token; delivery permission and token validity are unverified.',
+    },
+    {
+      label: 'Users with PWA Signals',
+      value: userMetrics?.pwaInstallations.uniqueUsers.toString() || '—',
+      icon: Smartphone,
+      color: '#0EA5E9',
+      description: 'Unique user accounts with at least one installation signal recorded.',
+    },
+    {
+      label: 'PWA Installation Records',
+      value: userMetrics?.pwaInstallations.totalRecorded.toString() || '—',
+      icon: Smartphone,
+      color: '#38BDF8',
+      description: 'Individual browser-installation records; one user may have more than one.',
+    },
     { label: 'Total Departments', value: counts.departments.toString(), icon: Building2, color: 'var(--primary)' },
     { label: 'Total Courses', value: counts.courses.toString(), icon: BookOpen, color: '#10B981' },
     { label: 'Active Contributors', value: counts.contributors.toString(), icon: Users, color: '#F59E0B' },
@@ -152,7 +227,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         <p className="text-[10px] font-black text-secondary/40 uppercase tracking-[0.25em] mb-4 px-1">
           Press and hold a card to focus
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-6">
           {stats.map((stat) => (
             <StatCard
               key={stat.label}
@@ -163,6 +238,27 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             />
           ))}
         </div>
+        {userMetricsError && (
+          <p className="mt-3 text-sm text-destructive" role="status">{userMetricsError}</p>
+        )}
+        {userMetrics && (
+          <div className="mt-4 rounded-2xl border border-border bg-card p-5 text-sm text-secondary">
+            <p>
+              Push settings enabled: <strong>{userMetrics.notificationMetrics.pushSettingsEnabled}</strong>.
+              Profiles with a saved token: <strong>{userMetrics.notificationMetrics.profilesWithStoredTokens}</strong>.
+              Opted-in profiles with saved tokens: <strong>{userMetrics.notificationMetrics.pushCandidateProfiles}</strong>.
+            </p>
+            <p className="mt-2">
+              Browser permission and token validity are not recorded per device, so eligible devices are not yet verifiable.
+              Profile documents: <strong>{userMetrics.firestoreProfiles}</strong>; Authentication accounts without profiles: <strong>{userMetrics.authenticationAccountsWithoutProfiles}</strong>.
+            </p>
+            <p className="mt-2">
+              PWA signals currently recorded: <strong>{userMetrics.pwaInstallations.confirmed}</strong> from the browser install event and{' '}
+              <strong>{userMetrics.pwaInstallations.detected}</strong> from standalone-mode detection. These are collected going forward and do not count installs that have not yet reported a signal.
+              Online presence is not configured.
+            </p>
+          </div>
+        )}
       </div>
 
       {/* Command Center */}

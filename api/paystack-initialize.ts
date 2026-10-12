@@ -1,4 +1,4 @@
-import { adminAuth, adminDb } from '../lib/firebaseAdmin.js';
+import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { getProPriceAmount } from '../lib/premium.js';
 
 export default async function handler(req: any, res: any) {
@@ -18,7 +18,7 @@ export default async function handler(req: any, res: any) {
             return res.status(503).json({ error: 'Payments are not ready yet. Please try again shortly.' });
         }
 
-        const decoded = await adminAuth().verifyIdToken(token);
+        const decoded = await verifyActiveIdToken(token);
         const amount = await getProPriceAmount();
         const autoRenew = Boolean(req.body?.autoRenew);
 

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ArrowLeft, Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
-import { signInWithEmailAndPassword, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
+import { signInWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 
 interface SignInProps {
@@ -15,6 +15,8 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resetMode, setResetMode] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   const getAuthErrorMessage = (code: string) => {
     switch (code) {
@@ -54,6 +56,49 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
     }
   };
 
+  const handlePasswordReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (loading) return;
+    setLoading(true);
+    setError('');
+
+    try {
+      await sendPasswordResetEmail(auth, email.trim(), {
+        url: `${window.location.origin}/signin`,
+        handleCodeInApp: false,
+      });
+    } catch (err: any) {
+      if (err.code === 'auth/invalid-email') {
+        setError('Please enter a valid email address.');
+        setLoading(false);
+        return;
+      }
+      if (err.code === 'auth/too-many-requests') {
+        setError('Too many requests. Please wait a while before trying again.');
+        setLoading(false);
+        return;
+      }
+      if (['auth/user-not-found', 'auth/invalid-credential'].includes(err.code)) {
+        setResetSent(true);
+        setLoading(false);
+        return;
+      }
+      console.error('Password reset request failed:', err);
+      setError(
+        err.code === 'auth/unauthorized-continue-uri' || err.code === 'auth/invalid-continue-uri'
+          ? 'Password reset is not configured for this website. Please contact support.'
+          : err.code === 'auth/network-request-failed'
+            ? 'Check your internet connection and try again.'
+            : 'Could not send reset instructions. Please try again later.'
+      );
+      setLoading(false);
+      return;
+    }
+
+    setResetSent(true);
+    setLoading(false);
+  };
+
   const handleGoogleSignIn = async () => {
     if (loading) return;
     setError('');
@@ -80,12 +125,14 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
         >
           <ArrowLeft className="w-5 h-5" strokeWidth={2} />
         </button>
-        <h1 className="text-3xl font-bold mb-1">Welcome Back</h1>
-        <p className="text-white/70">Sign in to continue your preparation.</p>
+        <h1 className="text-3xl font-bold mb-1">{resetMode ? 'Reset Password' : 'Welcome Back'}</h1>
+        <p className="text-white/70">
+          {resetMode ? 'Enter your email and we’ll send password reset instructions if a password account is available.' : 'Sign in to continue your preparation.'}
+        </p>
       </div>
 
       <div className="flex-1 bg-white rounded-t-[32px] overflow-y-auto flex flex-col px-6 pt-6 pb-6">
-        <form onSubmit={handleSignIn} className="space-y-4 flex-1 flex flex-col w-full max-w-xl mx-auto">
+        <form onSubmit={resetMode ? handlePasswordReset : handleSignIn} className="space-y-4 flex-1 flex flex-col w-full max-w-xl mx-auto">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground ml-1">Email Address</label>
             <div className="relative">
@@ -101,7 +148,7 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
             </div>
           </div>
 
-          <div className="space-y-1.5">
+          {!resetMode && <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground ml-1">Password</label>
             <div className="relative">
               <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary" strokeWidth={1.5} />
@@ -126,26 +173,39 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
                 )}
               </button>
             </div>
-          </div>
+          </div>}
 
-          <div className="flex justify-end">
-            <button type="button" className="text-sm text-primary font-bold hover:underline">
-              Forgot Password?
+          {!resetMode && <div className="flex justify-end">
+            <button type="button" onClick={() => { setResetMode(true); setResetSent(false); setError(''); }} className="text-sm text-primary font-bold hover:underline">
+              Forgot password?
             </button>
-          </div>
+          </div>}
 
-          <div className="h-6 flex items-center justify-center">
-            {error && <p className="text-red-500 text-xs font-medium">{error}</p>}
+          <div className="min-h-6 flex items-center justify-center" aria-live="polite">
+            {error ? <p className="text-red-500 text-xs font-medium">{error}</p> : resetSent ? (
+              <p className="text-emerald-700 text-xs font-medium text-center">
+                If a PaperStack password account uses this email, reset instructions are on the way. Google users can return and choose Google.
+              </p>
+            ) : null}
           </div>
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || (resetMode && resetSent)}
             className="w-full h-14 bg-primary text-primary-foreground rounded-xl font-bold hover:opacity-95 active:scale-[0.98] transition-all mt-2 flex items-center justify-center gap-2"
           >
-            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Sign In'}
+            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : resetMode ? 'Send reset link' : 'Sign In'}
           </button>
 
+          {resetMode ? (
+            <button
+              type="button"
+              onClick={() => { setResetMode(false); setResetSent(false); setError(''); }}
+              className="w-full text-sm text-primary font-bold hover:underline"
+            >
+              Back to sign in
+            </button>
+          ) : <>
           <div className="relative my-6">
             <div className="absolute inset-0 flex items-center">
               <div className="w-full border-t border-border" />
@@ -186,6 +246,7 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
               Sign Up
             </button>
           </div>
+          </>}
         </form>
       </div>
     </div>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { CheckCircle, MessageSquareText, Smartphone, Star, X } from 'lucide-react';
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { collection, doc, getDoc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/app/context/AuthContext';
 import { submitStudentFeedback, useDepartments, useUserProfile } from '@/hooks/useData';
@@ -100,6 +100,52 @@ export function EngagementPrompts({ enabled }: { enabled: boolean }) {
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
   }, []);
+
+  useEffect(() => {
+    if (!user?.uid || !window.isSecureContext || !window.crypto?.randomUUID) return;
+
+    const storageKey = `paperstack_installation_id_${user.uid}`;
+    let installationId = localStorage.getItem(storageKey);
+    if (!installationId) {
+      installationId = window.crypto.randomUUID();
+      localStorage.setItem(storageKey, installationId);
+    }
+
+    let cancelled = false;
+    const recordInstallation = async (detectionMethod: 'appinstalled' | 'standalone-display-mode') => {
+      const installationRef = doc(collection(db, 'pwa_installations'), installationId);
+      try {
+        const existing = await getDoc(installationRef);
+        if (cancelled) return;
+        const existingData = existing.data();
+        await setDoc(installationRef, {
+          installationId,
+          userId: user.uid,
+          detectionMethod,
+          platform: window.navigator.userAgent.slice(0, 180),
+          installedAt: existingData?.installedAt || serverTimestamp(),
+          ...(detectionMethod === 'appinstalled'
+            ? { lastConfirmedAt: serverTimestamp(), status: 'confirmed' }
+            : { lastDetectedAt: serverTimestamp(), status: existingData?.status || 'detected' }),
+        }, { merge: true });
+      } catch (error) {
+        console.error('Could not record PWA installation signal:', error);
+      }
+    };
+
+    const handleInstalled = () => {
+      void recordInstallation('appinstalled');
+    };
+
+    if (isStandaloneApp()) {
+      void recordInstallation('standalone-display-mode');
+    }
+    window.addEventListener('appinstalled', handleInstalled);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('appinstalled', handleInstalled);
+    };
+  }, [user?.uid]);
 
   useEffect(() => {
     if (!user?.uid) return;
