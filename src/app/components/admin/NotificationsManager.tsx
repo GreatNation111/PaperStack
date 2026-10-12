@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Send, Edit3, Trash2, Eye, Calendar, X, Loader2 } from 'lucide-react';
 import {
@@ -50,6 +50,15 @@ interface RecentAddition {
   createdAt?: any;
 }
 
+const formatDepartmentNames = (names: string[]) => {
+  if (names.length <= 3) {
+    if (names.length < 2) return names[0] || '';
+    if (names.length === 2) return `${names[0]} and ${names[1]}`;
+    return `${names[0]}, ${names[1]}, and ${names[2]}`;
+  }
+  return `${names.slice(0, 3).join(', ')}, and ${names.length - 3} more`;
+};
+
 export function NotificationsManager() {
   const [activeTab, setActiveTab] = useState<'live' | 'queue'>('live');
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -80,6 +89,7 @@ export function NotificationsManager() {
   const [generatorLoading, setGeneratorLoading] = useState(false);
   const [recentAdditionsLoaded, setRecentAdditionsLoaded] = useState(false);
   const [generatorError, setGeneratorError] = useState('');
+  const selectAllPapersRef = useRef<HTMLInputElement>(null);
   const [generatedSourceIds, setGeneratedSourceIds] = useState<string[]>([]);
   const [deliveryNotice, setDeliveryNotice] = useState('');
   const [notificationError, setNotificationError] = useState('');
@@ -90,7 +100,6 @@ export function NotificationsManager() {
   // Options Data
   const { departments } = useDepartments();
   const [courses, setCourses] = useState<{ id: string, code: string }[]>([]);
-
   const reservedSourceIds = new Set([
     ...liveNotifications.flatMap(notification => notification.sourceRecordIds || []),
     ...queueNotifications.filter(notification => notification.id !== editingId)
@@ -110,6 +119,13 @@ export function NotificationsManager() {
   ];
   const areAllEligibleSelected = eligibleSourceIds.length > 0
     && eligibleSourceIds.every(id => selectedSourceIds.includes(id));
+  const selectedEligibleCount = eligibleSourceIds.filter(id => selectedSourceIds.includes(id)).length;
+
+  useEffect(() => {
+    if (selectAllPapersRef.current) {
+      selectAllPapersRef.current.indeterminate = selectedEligibleCount > 0 && !areAllEligibleSelected;
+    }
+  }, [selectedEligibleCount, areAllEligibleSelected]);
 
   // Fetch Live Notifications
   useEffect(() => {
@@ -272,23 +288,26 @@ export function NotificationsManager() {
           : word.charAt(0).toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()
       ),
     ])).values()];
+    const departmentSummary = formatDepartmentNames(departmentNames);
     const paperSentence = selectedPapers.length
       ? `${selectedPapers.length} new ${semesterContext}past ${selectedPapers.length === 1 ? 'paper is' : 'papers are'} now available on PaperStack.`
       : '';
-    const departmentSentence = departmentNames.length
-      ? `${departmentNames.join(', ')} ${departmentNames.length === 1 ? 'is' : 'are'} now available on PaperStack.`
+    const departmentSentence = departmentNames.length === 1
+      ? `${departmentSummary} is now available to students.`
+      : departmentNames.length > 1
+        ? `New departments are now available to students: ${departmentSummary}.`
       : '';
-    const combinedTitle = selectedPapers.length && departmentNames.length
-      ? `${selectedPapers.length} new past ${selectedPapers.length === 1 ? 'paper' : 'papers'} and ${departmentNames.length === 1 ? departmentNames[0] : `${departmentNames.length} departments`} are now available`
+    const title = selectedPapers.length && departmentNames.length
+      ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} and ${departmentNames.length} new department${departmentNames.length === 1 ? '' : 's'}: ${departmentSummary}`
       : selectedPapers.length
-        ? 'New past papers are now available'
+        ? `${selectedPapers.length} new past paper${selectedPapers.length === 1 ? '' : 's'} available`
         : departmentNames.length === 1
-          ? `${departmentNames[0]} is now available`
-          : 'New departments are now available';
+          ? `New department: ${departmentSummary}`
+          : `${departmentNames.length} new departments available`;
 
     setFormData(prev => ({
       ...prev,
-      title: combinedTitle,
+      title,
       body: [paperSentence, departmentContext, departmentSentence].filter(Boolean).join(' '),
       type: 'info',
     }));
@@ -681,8 +700,10 @@ export function NotificationsManager() {
                       {eligibleSourceIds.length > 0 && (
                         <label className="sticky top-0 flex cursor-pointer items-center gap-2 rounded-md border-b border-[#333] bg-[#111116] px-2 py-2 text-xs font-semibold text-[#E5E5E5]">
                           <input
+                            ref={selectAllPapersRef}
                             type="checkbox"
                             checked={areAllEligibleSelected}
+                            aria-label="Select all available papers and departments"
                             onChange={e => setSelectedSourceIds(prev => {
                               const eligible = new Set(eligibleSourceIds);
                               return e.target.checked
@@ -690,7 +711,7 @@ export function NotificationsManager() {
                                 : prev.filter(id => !eligible.has(id));
                             })}
                           />
-                          Select all available ({eligibleSourceIds.length})
+                          Select all available ({eligibleSourceIds.length}) · {selectedEligibleCount} selected
                         </label>
                       )}
                       {recentAdditions.map(paper => {
