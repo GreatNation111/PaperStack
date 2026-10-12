@@ -2,7 +2,7 @@ import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { getFirestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
-import { getDatabase } from 'firebase-admin/database';
+import { getDatabaseWithUrl } from 'firebase-admin/database';
 
 function sanitizePrivateKey(value: string): string {
     let privateKey = value || '';
@@ -42,8 +42,8 @@ export function adminMessaging() {
 }
 
 export function adminPresenceDatabase() {
-    const databaseURL = process.env.FIREBASE_DATABASE_URL;
-    return databaseURL ? getDatabase(getAdminApp(), databaseURL) : null;
+    const databaseURL = process.env.FIREBASE_DATABASE_URL?.trim();
+    return databaseURL ? getDatabaseWithUrl(databaseURL, getAdminApp()) : null;
 }
 
 export async function verifyActiveIdToken(idToken: string) {

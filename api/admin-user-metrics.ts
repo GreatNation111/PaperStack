@@ -6,12 +6,12 @@ const AUTH_PAGE_SIZE = 1000;
 const TIME_ZONE = 'Africa/Lagos';
 
 async function readPresenceMetrics() {
-    const presenceDatabase = adminPresenceDatabase();
-    if (!presenceDatabase) {
-        return { online: null, recentlyActive: null, configured: false, error: null };
-    }
-
     try {
+        const presenceDatabase = adminPresenceDatabase();
+        if (!presenceDatabase) {
+            return { online: null, recentlyActive: null, configured: false, error: null };
+        }
+
         const presenceSnapshot = await presenceDatabase.ref('presence').get();
         const presenceByUser = presenceSnapshot.val() as Record<string, {
             connections?: Record<string, { state?: string } | null> | null;
@@ -25,7 +25,7 @@ async function readPresenceMetrics() {
         return {
             online: null,
             recentlyActive: null,
-            configured: true,
+            configured: Boolean(process.env.FIREBASE_DATABASE_URL?.trim()),
             error: 'Live presence is temporarily unavailable.',
         };
     }

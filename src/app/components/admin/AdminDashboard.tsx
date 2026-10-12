@@ -49,6 +49,17 @@ interface StatCardProps {
   description?: string;
 }
 
+function StatCardSkeleton() {
+  return (
+    <div aria-hidden="true" className="bg-card border border-border rounded-[2.5rem] p-8 w-full animate-pulse">
+      <div className="w-14 h-14 rounded-2xl bg-muted mb-8" />
+      <div className="h-10 w-24 rounded-lg bg-muted mb-2" />
+      <div className="h-3 w-32 rounded bg-muted opacity-70" />
+      <div className="h-3 w-40 rounded bg-muted opacity-50 mt-3" />
+    </div>
+  );
+}
+
 function StatCard({ label, value, icon: Icon, color, description }: StatCardProps) {
   return (
     <LiftableStatCard
@@ -89,7 +100,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     requests: 0,
     notifications: 0
   });
-  const [refreshing, setRefreshing] = useState(false);
+  const [refreshing, setRefreshing] = useState(true);
   const [seeding, setSeeding] = useState(false);
   const [seedStatus, setSeedStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [userMetrics, setUserMetrics] = useState<UserMetrics | null>(null);
@@ -110,8 +121,11 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
         }),
       ]);
-      if (!metricsResponse.ok) throw new Error('Could not load account metrics.');
-      const metrics = await metricsResponse.json() as UserMetrics;
+      const metricsResult = await metricsResponse.json().catch(() => ({}));
+      if (!metricsResponse.ok) {
+        throw new Error(metricsResult.error || 'Could not load account metrics.');
+      }
+      const metrics = metricsResult as UserMetrics;
       const uniqueFeatureRequests = new Set(requests.docs.map(requestDoc => {
         const data = requestDoc.data();
         return `${data.feature || 'unknown'}:${data.userId || data.userEmail || requestDoc.id}`;
@@ -283,16 +297,22 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         <p className="text-[10px] font-black text-secondary/40 uppercase tracking-[0.25em] mb-4 px-1">
           Press and hold a card to focus
         </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-6">
-          {stats.map((stat) => (
-            <StatCard
-              key={stat.label}
-              label={stat.label}
-              value={stat.value}
-              icon={stat.icon}
-              color={stat.color}
-            />
-          ))}
+        <div
+          className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-6 gap-6"
+          aria-busy={refreshing && !userMetrics}
+        >
+          {refreshing && !userMetrics
+            ? stats.map(stat => <StatCardSkeleton key={stat.label} />)
+            : stats.map((stat) => (
+              <StatCard
+                key={stat.label}
+                label={stat.label}
+                value={stat.value}
+                icon={stat.icon}
+                color={stat.color}
+                description={stat.description}
+              />
+            ))}
         </div>
         {userMetricsError && (
           <p className="mt-3 text-sm text-destructive" role="status">{userMetricsError}</p>

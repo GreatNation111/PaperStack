@@ -17,16 +17,14 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
-  const { profile } = useUserProfile(user?.uid);
-  const { config } = useGlobalConfig();
+  const { profile, loading: profileLoading } = useUserProfile(user?.uid);
+  const { config, loading: configLoading } = useGlobalConfig();
 
   const departmentId = searchParams.get('department') || selectedDepartment || profile?.departmentId || 'physics_ed';
   const searchQuery = searchParams.get('q') || '';
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const selectedLevel = searchParams.get('level');
-  const [hasInteractedWithYear, setHasInteractedWithYear] = useState(false);
-  const [hasInteractedWithSemester, setHasInteractedWithSemester] = useState(false);
   const selectedAcademicYear = searchParams.get('year') || 'all';
   const selectedSemester = searchParams.get('semester');
   const yearOptions = getAcademicYearOptions();
@@ -40,33 +38,48 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
     }, { replace });
   };
 
-  // Sync default semester once config loads (only if user hasn't manually changed it)
+  // Apply admin defaults only after the stored config has finished loading.
   useEffect(() => {
-    if (config.currentSemester && !hasInteractedWithSemester && !searchParams.has('semester')) {
-      updateExploreParam('semester', config.currentSemester, true);
-    }
-  }, [config.currentSemester, hasInteractedWithSemester, searchParams]);
+    if (configLoading) return;
 
-  // Sync default academic year once config loads
-  useEffect(() => {
-    if (config.currentSession && !hasInteractedWithYear && !searchParams.has('year')) {
-      const yearKey = normalizeAcademicYear(config.currentSession)?.key || '2024-2025';
-      updateExploreParam('year', yearKey, true);
+    const next = new URLSearchParams(searchParams);
+    let changed = false;
+    const semester = config.currentSemester === 'First' || config.currentSemester === 'Second'
+      ? config.currentSemester
+      : null;
+    const academicYear = normalizeAcademicYear(config.currentSession)?.key;
+
+    if (!next.has('semester') && semester) {
+      next.set('semester', semester);
+      changed = true;
     }
-  }, [config.currentSession, hasInteractedWithYear, searchParams]);
+    if (!next.has('year') && academicYear) {
+      next.set('year', academicYear);
+      changed = true;
+    }
+    if (!next.has('department') && (selectedDepartment || !profileLoading)) {
+      const defaultDepartment = selectedDepartment
+        || (profile?.departmentId && profile.departmentId !== 'General' ? profile.departmentId : 'physics_ed');
+      next.set('department', defaultDepartment);
+      changed = true;
+    }
+
+    if (changed) setSearchParams(next, { replace: true });
+  }, [
+    configLoading,
+    config.currentSemester,
+    config.currentSession,
+    profileLoading,
+    profile?.departmentId,
+    searchParams,
+    selectedDepartment,
+    setSearchParams,
+  ]);
 
   const { departments, loading: loadingDepts } = useDepartments();
   const { courses, loading: loadingCourses } = useCourses(departmentId);
   const { courses: allCourses, loading: loadingAllCourses } = useAllCourses();
   const { contributors, loading: loadingContribs } = useContributors();
-
-  useEffect(() => {
-    if (!searchParams.has('department') && selectedDepartment) {
-      updateExploreParam('department', selectedDepartment, true);
-    } else if (!searchParams.has('department') && profile?.departmentId) {
-      updateExploreParam('department', profile.departmentId, true);
-    }
-  }, [profile?.departmentId, selectedDepartment, searchParams]);
 
   const currentDeptName = departments.find(d => d.id === departmentId)?.name || 'Select Department';
   const currentDepartment = departments.find(d => d.id === departmentId);
@@ -87,13 +100,12 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
     if (course.level !== effectiveLevel) return false;
 
     // Semester Filter: Only apply if we are in the default "Courses for you" view
-    const effectiveSemester = selectedSemester || config.currentSemester;
-    if (course.semester && course.semester.toLowerCase() !== effectiveSemester.toLowerCase()) return false;
+    if (selectedSemester !== 'all' && selectedSemester && course.semester
+      && course.semester.toLowerCase() !== selectedSemester.toLowerCase()) return false;
 
     // Academic Year Filter
     if (selectedAcademicYear !== 'all') {
-      const courseYear = course.academicYearKey || '2024-2025';
-      if (courseYear !== selectedAcademicYear) return false;
+      if ((course.academicYearKey || '') !== selectedAcademicYear) return false;
     }
 
     return true;
@@ -151,8 +163,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 <select
                   value={selectedAcademicYear}
                   onChange={(e) => {
-                    updateExploreParam('year', e.target.value === 'all' ? null : e.target.value);
-                    setHasInteractedWithYear(true);
+                    updateExploreParam('year', e.target.value);
                   }}
                   className="px-4 py-2 text-sm font-medium rounded-full bg-card border border-border text-foreground hover:bg-muted outline-none focus:border-primary"
                 >
@@ -165,8 +176,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 <select
                   value={selectedSemester || 'all'}
                   onChange={(e) => {
-                    updateExploreParam('semester', e.target.value === 'all' ? null : e.target.value);
-                    setHasInteractedWithSemester(true);
+                    updateExploreParam('semester', e.target.value);
                   }}
                   className="px-4 py-2 text-sm font-medium rounded-full bg-card border border-border text-foreground hover:bg-muted outline-none focus:border-primary"
                 >
@@ -183,9 +193,9 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                     : 'physics_ed';
                   setSearchParams({
                     department: nextDepartment,
+                    year: normalizeAcademicYear(config.currentSession)?.key || 'all',
+                    semester: config.currentSemester || 'all',
                   });
-                  setHasInteractedWithYear(true);
-                  setHasInteractedWithSemester(true);
                 }}
                 className="mt-3 rounded-full border border-border px-4 py-2 text-sm text-secondary hover:text-foreground hover:bg-muted transition-colors"
               >
@@ -319,7 +329,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
         <div className="mb-8">
           <h2 className="text-xl font-bold text-foreground mb-4">
             {hasSearchQuery ? 'Search Results' : 'Courses for you'}
-            {!hasSearchQuery && <span className="text-primary ml-2 text-sm font-normal">({selectedLevel || userLevel}) • {selectedSemester === 'First' ? '1st' : '2nd'} Sem</span>}
+            {!hasSearchQuery && <span className="text-primary ml-2 text-sm font-normal">({selectedLevel || userLevel}) • {selectedSemester === 'First' ? '1st' : selectedSemester === 'Second' ? '2nd' : 'All'} Sem</span>}
             {hasSearchQuery && <span className="text-primary ml-2 text-sm font-normal">all departments</span>}
           </h2>
           <div className="flex gap-4 overflow-x-auto pb-4 -mx-6 px-6 scrollbar-hide">

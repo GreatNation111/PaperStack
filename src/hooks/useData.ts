@@ -1261,7 +1261,7 @@ export function resolvePricingConfig(data?: Partial<PricingConfig> | null): Pric
 export function useGlobalConfig() {
     const [config, setConfig] = useState<GlobalConfig>({
         maintenanceMode: false,
-        currentSemester: '1st',
+        currentSemester: 'First',
         currentSession: '2023/2024',
         platformName: 'PaperStack'
     });
@@ -1275,12 +1275,14 @@ export function useGlobalConfig() {
                 // "1st" -> "First", "2nd" -> "Second"
                 const normalized = data.currentSemester === '1st' ? 'First' :
                     data.currentSemester === '2nd' ? 'Second' :
-                        data.currentSemester;
+                        data.currentSemester || 'First';
 
-                setConfig({
+                setConfig(current => ({
+                    ...current,
                     ...data,
-                    currentSemester: normalized
-                });
+                    currentSemester: normalized,
+                    currentSession: data.currentSession || current.currentSession,
+                }));
             }
             setLoading(false);
         }, (err) => {
