@@ -56,23 +56,6 @@ interface CoursePaper {
   downloads?: number;
 }
 
-interface RecentPaperRecord {
-  id: string;
-  title?: string;
-  code?: string;
-  courseId?: string;
-  departmentId?: string;
-  departmentIds?: string[];
-  year?: string;
-  academicYear?: string;
-  semester?: string;
-  type?: string;
-  status?: string;
-  isPublished?: boolean;
-  createdAt?: any;
-  lastUpdated?: any;
-}
-
 interface CourseFormData {
   code: string;
   title: string;
@@ -102,11 +85,8 @@ export function CoursesManagement() {
 
   // View mode: 'departments' (grouped) or 'recent' (chronological)
   const [viewMode, setViewMode] = useState<'departments' | 'recent'>('departments');
-  const [recentDateFilter, setRecentDateFilter] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month' | 'custom'>('all');
+  const [recentDateFilter, setRecentDateFilter] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month' | 'lastMonth'>('all');
   const [recentPageSize, setRecentPageSize] = useState(40);
-  const [recentPapers, setRecentPapers] = useState<RecentPaperRecord[]>([]);
-  const [customStartDate, setCustomStartDate] = useState('');
-  const [customEndDate, setCustomEndDate] = useState('');
 
   const { departments } = useDepartments();
   const defaultAcademicYear = getDefaultAcademicYearOption();
@@ -167,7 +147,6 @@ export function CoursesManagement() {
         });
         if (!cancelled) {
           setPaperCounts(counts);
-          setRecentPapers(papersSnap.docs.map(d => ({ id: d.id, ...d.data() } as RecentPaperRecord)));
         }
       } catch (err) {
         console.error('Error fetching paper counts:', err);
@@ -583,19 +562,47 @@ export function CoursesManagement() {
   };
 
   const now = new Date();
-  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const yesterdayStart = new Date(todayStart);
-  yesterdayStart.setDate(yesterdayStart.getDate() - 1);
-  const tomorrowStart = new Date(todayStart);
-  tomorrowStart.setDate(tomorrowStart.getDate() + 1);
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const rawWeekStart = new Date(todayStart);
-  rawWeekStart.setDate(rawWeekStart.getDate() - rawWeekStart.getDay());
-  const weekStart = rawWeekStart;
+  const LAGOS_TIME_ZONE = 'Africa/Lagos';
+  const lagosDateParts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: LAGOS_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(now);
+  const lagosDatePart = (type: string) => Number(lagosDateParts.find(part => part.type === type)?.value);
+  const lagosYear = lagosDatePart('year');
+  const lagosMonth = lagosDatePart('month');
+  const lagosDay = lagosDatePart('day');
+  const lagosCalendarDay = Date.UTC(lagosYear, lagosMonth - 1, lagosDay);
+  const lagosWeekday = new Date(lagosCalendarDay).getUTCDay();
+  const lagosDayStart = (dayOffset: number) => new Date(
+    Date.UTC(lagosYear, lagosMonth - 1, lagosDay + dayOffset)
+  ).toISOString().slice(0, 10);
+  const lagosMonthStart = (monthOffset: number) => new Date(
+    Date.UTC(lagosYear, lagosMonth - 1 + monthOffset, 1)
+  ).toISOString().slice(0, 10);
+  const lagosDateFormatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: LAGOS_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  const dateKey = (date: Date | null) => {
+    if (!date) return '';
+    const parts = lagosDateFormatter.formatToParts(date);
+    const part = (type: string) => parts.find(value => value.type === type)?.value || '';
+    return `${part('year')}-${part('month')}-${part('day')}`;
+  };
+  const todayKey = lagosDayStart(0);
+  const yesterdayKey = lagosDayStart(-1);
+  const tomorrowKey = lagosDayStart(1);
+  const weekStartKey = lagosDayStart(-lagosWeekday);
+  const monthStartKey = lagosMonthStart(0);
+  const lastMonthStartKey = lagosMonthStart(-1);
 
   const coursesWithDates = filteredCourses.map(c => ({
     ...c,
-    _date: toJsDate(c.createdAt || c.lastUpdated),
+    _date: toJsDate(c.createdAt),
   }));
 
   const recentSorted = [...coursesWithDates]
@@ -605,39 +612,22 @@ export function CoursesManagement() {
       return db - da;
     });
 
-  const todayCount = recentSorted.filter(c => c._date && c._date >= todayStart && c._date < tomorrowStart).length;
-  const weekCount = recentSorted.filter(c => c._date && c._date >= weekStart && c._date < tomorrowStart).length;
-  const monthCount = recentSorted.filter(c => c._date && c._date >= monthStart && c._date < tomorrowStart).length;
-  const customRangeStart = customStartDate ? new Date(`${customStartDate}T00:00:00`) : null;
-  const customRangeEnd = customEndDate ? new Date(`${customEndDate}T00:00:00`) : null;
-  if (customRangeEnd) customRangeEnd.setDate(customRangeEnd.getDate() + 1);
+  const isDateInRange = (date: Date | null, start: string, endExclusive: string) => {
+    const key = dateKey(date);
+    return !!key && key >= start && key < endExclusive;
+  };
+  const todayCount = recentSorted.filter(c => isDateInRange(c._date, todayKey, tomorrowKey)).length;
+  const yesterdayCount = recentSorted.filter(c => isDateInRange(c._date, yesterdayKey, todayKey)).length;
+  const weekCount = recentSorted.filter(c => isDateInRange(c._date, weekStartKey, tomorrowKey)).length;
+  const monthCount = recentSorted.filter(c => isDateInRange(c._date, monthStartKey, tomorrowKey)).length;
+  const lastMonthCount = recentSorted.filter(c => isDateInRange(c._date, lastMonthStartKey, monthStartKey)).length;
 
   const recentFiltered = recentDateFilter === 'all' ? recentSorted
-    : recentDateFilter === 'today' ? recentSorted.filter(c => c._date && c._date >= todayStart && c._date < tomorrowStart)
-    : recentDateFilter === 'yesterday' ? recentSorted.filter(c => c._date && c._date >= yesterdayStart && c._date < todayStart)
-    : recentDateFilter === 'week' ? recentSorted.filter(c => c._date && c._date >= weekStart && c._date < tomorrowStart)
-    : recentDateFilter === 'month' ? recentSorted.filter(c => c._date && c._date >= monthStart && c._date < tomorrowStart)
-    : recentSorted.filter(c => c._date && (!customRangeStart || c._date >= customRangeStart) && (!customRangeEnd || c._date < customRangeEnd));
-
-  const papersWithDates = recentPapers.map(paper => ({
-    ...paper,
-    _date: toJsDate(paper.createdAt),
-    _updatedAt: toJsDate(paper.lastUpdated),
-  }));
-  const isPaperAvailable = (paper: RecentPaperRecord) =>
-    paper.isPublished !== false && !['draft', 'unpublished', 'pending'].includes((paper.status || '').toLowerCase());
-  const paperDateFiltered = papersWithDates.filter(paper => {
-    if (!paper._date) return recentDateFilter === 'all';
-    if (recentDateFilter === 'today') return paper._date >= todayStart && paper._date < tomorrowStart;
-    if (recentDateFilter === 'yesterday') return paper._date >= yesterdayStart && paper._date < todayStart;
-    if (recentDateFilter === 'week') return paper._date >= weekStart && paper._date < tomorrowStart;
-    if (recentDateFilter === 'month') return paper._date >= monthStart && paper._date < tomorrowStart;
-    if (recentDateFilter === 'custom') {
-      return (!customRangeStart || paper._date >= customRangeStart)
-        && (!customRangeEnd || paper._date < customRangeEnd);
-    }
-    return true;
-  }).sort((a, b) => (b._date?.getTime() || 0) - (a._date?.getTime() || 0));
+    : recentDateFilter === 'today' ? recentSorted.filter(c => isDateInRange(c._date, todayKey, tomorrowKey))
+    : recentDateFilter === 'yesterday' ? recentSorted.filter(c => isDateInRange(c._date, yesterdayKey, todayKey))
+    : recentDateFilter === 'week' ? recentSorted.filter(c => isDateInRange(c._date, weekStartKey, tomorrowKey))
+    : recentDateFilter === 'month' ? recentSorted.filter(c => isDateInRange(c._date, monthStartKey, tomorrowKey))
+    : recentSorted.filter(c => isDateInRange(c._date, lastMonthStartKey, monthStartKey));
 
   const formatRelativeDate = (date: Date | null): string => {
     if (!date) return '—';
@@ -754,85 +744,15 @@ export function CoursesManagement() {
 
       {viewMode === 'recent' ? (
         <>
-          <section className="mb-6 overflow-hidden rounded-2xl border border-[#2A2A2F] bg-[#1A1A1F]">
-            <div className="flex flex-col gap-2 border-b border-[#2A2A2F] px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-semibold text-[#E5E5E5]">Recent paper additions</h2>
-                <p className="text-xs text-[#AAA]">Filtered by original creation time; edits do not count as new papers.</p>
-              </div>
-              <span className="text-xs text-[#AAA]">{paperDateFiltered.filter(isPaperAvailable).length} available · {paperDateFiltered.length} total</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-2 border-b border-[#2A2A2F] px-4 py-3">
-              {([
-                ['today', 'Today'],
-                ['yesterday', 'Yesterday'],
-                ['week', 'This week'],
-                ['month', 'This month'],
-                ['custom', 'Custom range'],
-                ['all', 'All time'],
-              ] as const).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setRecentDateFilter(key)}
-                  className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                    recentDateFilter === key
-                      ? 'border-[#4F46E5] bg-[#4F46E5]/15 text-white'
-                      : 'border-[#333] text-[#AAA] hover:border-[#555] hover:text-white'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-              {recentDateFilter === 'custom' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <label className="text-xs text-[#888]">From <input type="date" value={customStartDate} onChange={e => setCustomStartDate(e.target.value)} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
-                  <label className="text-xs text-[#888]">To <input type="date" value={customEndDate} onChange={e => setCustomEndDate(e.target.value)} className="ml-1 rounded-lg border border-[#333] bg-[#0F1115] px-2 py-1.5 text-[#DDD] [color-scheme:dark]" /></label>
-                </div>
-              )}
-            </div>
-            {paperDateFiltered.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-[#777]">No paper additions match this date range.</p>
-            ) : (
-              <div className="divide-y divide-[#2A2A2F]">
-                {paperDateFiltered.slice(0, recentPageSize).map(paper => {
-                  const departmentIds = paper.departmentIds?.length
-                    ? paper.departmentIds
-                    : paper.departmentId ? [paper.departmentId] : [];
-                  const wasUpdated = !!paper._date && !!paper._updatedAt && paper._updatedAt.getTime() > paper._date.getTime() + 60_000;
-                  const available = isPaperAvailable(paper);
-                  return (
-                    <div key={paper.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-[#E5E5E5]">{paper.code || 'Course'} — {paper.title || 'Past paper'}</p>
-                        <p className="mt-1 text-xs text-[#999]">
-                          {departmentIds.map(getDepartmentName).join(', ') || 'Department not recorded'}
-                          {' · '}{paper.year || paper.academicYear || 'Year not specified'}
-                          {' · '}{paper.semester || 'Semester not specified'}
-                          {' · '}{paper.type || 'Paper'}
-                        </p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-3 text-xs">
-                        <span className={`rounded-full px-2 py-1 ${available ? 'bg-emerald-500/10 text-emerald-300' : 'bg-amber-500/10 text-amber-300'}`}>
-                          {available ? 'Available' : 'Unpublished'}
-                        </span>
-                        <span className="text-[#AAA]">{wasUpdated ? 'Updated' : 'New paper'}</span>
-                        <span className="text-[#777]" title={paper._date?.toLocaleString()}>{formatRelativeDate(paper._date || null)}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
           {/* Date Summary Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
             {[
               { label: 'Today', count: todayCount, key: 'today' as const, color: '#22C55E' },
+              { label: 'Yesterday', count: yesterdayCount, key: 'yesterday' as const, color: '#06B6D4' },
               { label: 'This Week', count: weekCount, key: 'week' as const, color: '#3B82F6' },
               { label: 'This Month', count: monthCount, key: 'month' as const, color: '#A855F7' },
-              { label: 'Total', count: filteredCourses.length, key: 'all' as const, color: '#F59E0B' },
+              { label: 'Last Month', count: lastMonthCount, key: 'lastMonth' as const, color: '#EC4899' },
+              { label: 'Total in Database', count: courses.length, key: 'all' as const, color: '#F59E0B' },
             ].map(card => {
               const isActive = recentDateFilter === card.key;
               return (
