@@ -1,8 +1,9 @@
-import { useState } from 'react';
-import { ArrowLeft, Mail, Lock, Eye, EyeOff, User, Loader2 } from 'lucide-react';
-import { createUserWithEmailAndPassword, GoogleAuthProvider, signInWithPopup, updateProfile } from 'firebase/auth';
+import { useEffect, useState } from 'react';
+import { ArrowLeft, Mail, Lock, Eye, EyeOff, User, Loader2, CheckCircle } from 'lucide-react';
+import { createUserWithEmailAndPassword, GoogleAuthProvider, reload, sendEmailVerification, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { useAuth } from '@/app/context/AuthContext';
 
 interface SignUpProps {
   onBack: () => void;
@@ -11,12 +12,22 @@ interface SignUpProps {
 }
 
 export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
+  const { user, userProfile, setEmailVerificationPending, refreshUserProfile } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState('');
+
+  useEffect(() => {
+    if (userProfile?.requiresEmailVerification && user && !user.emailVerified) {
+      setEmail(user.email || '');
+      setVerificationPending(true);
+    }
+  }, [user, userProfile]);
 
   const getAuthErrorMessage = (code: string) => {
     switch (code) {
@@ -28,6 +39,13 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
         return 'Email/password accounts are not enabled. Contact support.';
       case 'auth/weak-password':
         return 'Password should be at least 6 characters.';
+      case 'auth/too-many-requests':
+        return 'Too many attempts. Please wait a little while and try again.';
+      case 'auth/network-request-failed':
+        return 'Check your internet connection and try again.';
+      case 'auth/unauthorized-continue-uri':
+      case 'auth/invalid-continue-uri':
+        return 'Email verification is not configured for this website. Please contact support.';
       case 'auth/popup-blocked':
         return 'Popup blocked by browser. Please allow popups for this site.';
       case 'auth/popup-closed-by-user':
@@ -42,12 +60,15 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
     if (loading) return;
     setLoading(true);
     setError('');
+    setEmailVerificationPending(true);
+    let profileCreated = false;
 
     try {
       // Set global flag so AuthContext doesn't race us to create the user doc
       (window as any).__paperstack_signup_in_progress = true;
 
-      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const normalizedEmail = email.trim();
+      const userCredential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
       const user = userCredential.user;
 
       // Write displayName to Firebase Auth profile
@@ -56,7 +77,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
       // Write user doc to Firestore (this is the source of truth for name)
       await setDoc(doc(db, 'users', user.uid), {
         name: fullName,
-        email: email,
+        email: normalizedEmail,
         departmentId: 'General',
         level: '100L',
         role: 'student',
@@ -70,19 +91,105 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
         readNotifications: [],
         recentCourses: [],
         createdAt: serverTimestamp(),
+        requiresEmailVerification: true,
       });
+      profileCreated = true;
+      await refreshUserProfile();
 
       // Clear the flag now that the doc is written
       (window as any).__paperstack_signup_in_progress = false;
 
-      onComplete(fullName);
+      setVerificationPending(true);
+      try {
+        await sendEmailVerification(user, {
+          url: `${window.location.origin}/signup`,
+          handleCodeInApp: false,
+        });
+        setVerificationMessage(`We sent a verification link to ${normalizedEmail}. Open it, then come back here and confirm your email.`);
+      } catch (verificationError: any) {
+        console.error('Could not send email verification:', verificationError);
+        setVerificationMessage(`We couldn't send the verification email. Please try again. ${getAuthErrorMessage(verificationError.code)}`);
+      }
     } catch (err: any) {
       (window as any).__paperstack_signup_in_progress = false;
       console.error(err);
-      setError(getAuthErrorMessage(err.code));
+      if (!auth.currentUser) {
+        setEmailVerificationPending(false);
+        setError(getAuthErrorMessage(err.code));
+      } else if (profileCreated) {
+        setVerificationPending(true);
+        setVerificationMessage(`Your account was created, but setup did not finish. Please try resending the verification email. ${getAuthErrorMessage(err.code)}`);
+      } else {
+        setEmailVerificationPending(false);
+        setError(`Account setup did not finish. Please try again or contact support. ${getAuthErrorMessage(err.code)}`);
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleResendVerification = async () => {
+    const currentUser = auth.currentUser;
+    if (loading) return;
+    if (!currentUser) {
+      setVerificationMessage('Please sign in with this email and password to request another verification link.');
+      return;
+    }
+
+    setLoading(true);
+    setVerificationMessage('');
+    try {
+      await sendEmailVerification(currentUser, {
+        url: `${window.location.origin}/signup`,
+        handleCodeInApp: false,
+      });
+      setVerificationMessage(`A new verification link was sent to ${currentUser.email || email}. Check your inbox and spam folder.`);
+    } catch (err: any) {
+      console.error('Could not resend email verification:', err);
+      setVerificationMessage(getAuthErrorMessage(err.code));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCheckVerification = async () => {
+    const currentUser = auth.currentUser;
+    if (loading) return;
+    if (!currentUser) {
+      setVerificationMessage('Please sign in with this email and password after verifying your email.');
+      return;
+    }
+
+    setLoading(true);
+    setVerificationMessage('');
+    try {
+      await reload(currentUser);
+      if (!currentUser.emailVerified) {
+        setVerificationMessage('Your email is not verified yet. Open the link in the email, then try again.');
+        return;
+      }
+      await currentUser.getIdToken(true);
+      setEmailVerificationPending(false);
+      onComplete(currentUser.displayName || fullName || 'Student');
+    } catch (err: any) {
+      console.error('Could not check email verification:', err);
+      setVerificationMessage(getAuthErrorMessage(err.code));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleBackToSignIn = async () => {
+    if (auth.currentUser && !auth.currentUser.emailVerified) {
+      try {
+        await signOut(auth);
+      } catch (err) {
+        console.error('Could not sign out before returning to sign in:', err);
+        setVerificationMessage('Could not return to sign in. Please try again.');
+        return;
+      }
+    }
+    onSignIn();
   };
 
   const handleGoogleSignIn = async () => {
@@ -113,6 +220,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
           readNotifications: [],
           recentCourses: [],
           createdAt: serverTimestamp(),
+          requiresEmailVerification: true,
         });
       }
       onComplete(user.displayName || 'Student');
@@ -135,10 +243,47 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
           </button>
         </div>
         <h1 className="text-3xl font-bold mb-2">Create Account</h1>
-        <p className="text-white/70 text-sm">Join PaperStack today.</p>
+        <p className="text-white/70 text-sm">Join PaperStack today. Use an email address you can access so you can recover your account later.</p>
       </div>
 
       <div className="flex-1 bg-white rounded-t-[32px] overflow-y-auto flex flex-col px-6 pt-6 pb-4">
+        {verificationPending ? (
+          <div className="flex flex-1 flex-col items-center justify-center w-full max-w-xl mx-auto text-center">
+            <CheckCircle className="w-14 h-14 text-primary mb-5" />
+            <h2 className="text-xl font-bold text-foreground">Verify your email</h2>
+            <p className="mt-2 text-sm text-secondary">
+              We sent a link to <strong className="text-foreground">{email}</strong>. Verify it before continuing to PaperStack.
+            </p>
+            <p className="mt-3 text-sm text-secondary">If it’s not in your inbox, check your spam folder.</p>
+            <div className="min-h-12 flex items-center justify-center" aria-live="polite">
+              {verificationMessage && <p className="text-sm text-secondary">{verificationMessage}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={handleCheckVerification}
+              disabled={loading}
+              className="w-full h-14 bg-primary text-primary-foreground rounded-xl font-bold hover:opacity-95 disabled:opacity-50 flex items-center justify-center gap-2"
+            >
+              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'I’ve verified my email'}
+            </button>
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={loading}
+              className="mt-4 text-sm text-primary font-bold hover:underline disabled:opacity-50"
+            >
+              Resend verification email
+            </button>
+            <button
+              type="button"
+              onClick={handleBackToSignIn}
+              disabled={loading}
+              className="mt-5 text-sm text-secondary hover:text-foreground"
+            >
+              Back to sign in
+            </button>
+          </div>
+        ) : (
         <form onSubmit={handleSignUp} className="space-y-3.5 flex-1 flex flex-col w-full max-w-xl mx-auto">
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground ml-1">Full Name</label>
@@ -164,6 +309,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="john.doe@gmail.com"
+                autoComplete="email"
                 className="w-full h-14 pl-12 pr-4 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all"
                 required
               />
@@ -250,6 +396,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
             </button>
           </div>
         </form>
+        )}
       </div>
     </div>
   );

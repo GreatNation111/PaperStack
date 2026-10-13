@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Shield, UserCheck, MoreVertical, ChevronDown, X, Loader2, RefreshCw, Copy, Check } from 'lucide-react';
-import { collection, doc, query, updateDoc, setDoc, getDocs, orderBy, limit, startAfter, getCountFromServer, documentId } from 'firebase/firestore';
+import { doc, updateDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 
 interface User {
@@ -16,6 +16,10 @@ interface User {
   avatar?: string;
   isPremium?: boolean;
   downloadsCount?: number;
+  providers?: string[];
+  emailVerified?: boolean;
+  hasAuthAccount?: boolean;
+  hasProfile?: boolean;
 }
 
 const PAGE_SIZE = 50;
@@ -34,14 +38,15 @@ interface UserAnalytics {
 export function UsersManagement() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
+  const [visibleUserCount, setVisibleUserCount] = useState(PAGE_SIZE);
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | 'student' | 'admin' | 'contributor'>('all');
   const [isRoleMenuOpen, setIsRoleMenuOpen] = useState(false);
   const [openUserMenuId, setOpenUserMenuId] = useState<string | null>(null);
-  const [lastDoc, setLastDoc] = useState<any>(null);
-  const [hasMore, setHasMore] = useState(true);
   const [totalUsers, setTotalUsers] = useState(0);
+  const [profileCount, setProfileCount] = useState(0);
+  const [missingProfileCount, setMissingProfileCount] = useState(0);
+  const [directoryError, setDirectoryError] = useState('');
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showRefreshed, setShowRefreshed] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
@@ -59,41 +64,30 @@ export function UsersManagement() {
   const [isPromoting, setIsPromoting] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
 
-  // Fetch Users with pagination
-  const fetchUsers = useCallback(async (isLoadMore = false) => {
-    if (isLoadMore) setLoadingMore(true); else setLoading(true);
+  // Load the complete, date-sorted directory so searches include every Auth account.
+  const fetchUsers = useCallback(async () => {
+    setLoading(true);
     try {
-      let q = query(collection(db, 'users'), orderBy(documentId(), 'asc'), limit(PAGE_SIZE));
-      if (isLoadMore && lastDoc) {
-        q = query(collection(db, 'users'), orderBy(documentId(), 'asc'), startAfter(lastDoc), limit(PAGE_SIZE));
-      }
-      const snapshot = await getDocs(q);
-      const fetched = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
-      } as User));
-
-      if (!isLoadMore) {
-        // Also get total count (1 read)
-        const countSnap = await getCountFromServer(collection(db, 'users'));
-        setTotalUsers(countSnap.data().count);
-      }
-
-      setLastDoc(snapshot.docs[snapshot.docs.length - 1] || null);
-      setHasMore(snapshot.docs.length === PAGE_SIZE);
-
-      if (isLoadMore) {
-        setUsers(prev => [...prev, ...fetched]);
-      } else {
-        setUsers(fetched);
-      }
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error('Administrator sign-in is required to load the user directory.');
+      const response = await fetch('/api/admin-user-directory', {
+        headers: { Authorization: `****** currentUser.getIdToken()}` },
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not load the user directory.');
+      setUsers(result.users as User[]);
+      setTotalUsers(result.authenticationAccounts);
+      setProfileCount(result.firestoreProfiles);
+      setMissingProfileCount(result.authenticationAccountsWithoutProfiles);
+      setVisibleUserCount(PAGE_SIZE);
+      setDirectoryError('');
     } catch (error) {
       console.error("Error fetching users:", error);
+      setDirectoryError(error instanceof Error ? error.message : 'Could not load the user directory.');
     } finally {
       setLoading(false);
-      setLoadingMore(false);
     }
-  }, [lastDoc]);
+  }, []);
 
   const fetchUserAnalytics = useCallback(async () => {
     try {
@@ -116,7 +110,6 @@ export function UsersManagement() {
         chartData,
         maxChartCount: Math.max(...chartData.map((entry: { count: number }) => entry.count), 1),
       });
-      setTotalUsers(result.firestoreProfiles);
       setAnalyticsError('');
     } catch (error) {
       console.error('Error fetching user analytics:', error);
@@ -133,7 +126,6 @@ export function UsersManagement() {
   const handleRefreshUsers = async () => {
     if (isRefreshing) return;
 
-    setLastDoc(null);
     setIsRefreshing(true);
     setShowRefreshed(false);
 
@@ -233,17 +225,20 @@ export function UsersManagement() {
   };
 
   const filteredUsers = users.filter(user => {
-    const s = searchQuery.toLowerCase();
+    const s = searchQuery.trim().toLowerCase();
     const matchesSearch = !s ||
       user.name?.toLowerCase().includes(s) ||
       user.email?.toLowerCase().includes(s) ||
       user.departmentId?.toLowerCase().includes(s) ||
-      user.department?.toLowerCase().includes(s);
+      user.department?.toLowerCase().includes(s) ||
+      user.id.toLowerCase().includes(s) ||
+      user.providers?.some(provider => provider.toLowerCase().includes(s));
 
     const matchesRole = roleFilter === 'all' || (user.role || 'student') === roleFilter;
 
     return matchesSearch && matchesRole;
   });
+  const visibleUsers = filteredUsers.slice(0, visibleUserCount);
 
   const formatDate = (timestamp: any) => {
     if (!timestamp) return 'N/A';
@@ -281,7 +276,12 @@ export function UsersManagement() {
       <div className="mb-6">
         <h1 className="text-3xl font-semibold text-[#E5E5E5] mb-2">Users Management</h1>
         <div className="flex items-center gap-3">
-          <span className="text-sm text-[#AAA]">{totalUsers} Firestore profiles (loaded {users.length})</span>
+          <span className="text-sm text-[#AAA]">{totalUsers} Firebase Auth accounts · {profileCount} profiles</span>
+          {missingProfileCount > 0 && (
+            <span className="text-xs text-amber-300">
+              {missingProfileCount} account{missingProfileCount === 1 ? '' : 's'} missing profile data
+            </span>
+          )}
           {roleFilter !== 'all' && <span className="text-xs bg-primary/20 text-primary px-2 py-0.5 rounded-full capitalize">{roleFilter}s only</span>}
           <button
             onClick={handleRefreshUsers}
@@ -301,6 +301,7 @@ export function UsersManagement() {
 
       {/* Analytics Overview Section */}
       {analyticsError && <p className="mb-4 text-sm text-red-400" role="status">{analyticsError}</p>}
+      {directoryError && <p className="mb-4 text-sm text-red-400" role="alert">{directoryError}</p>}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl p-5">
           <div className="text-[#AAA] text-xs font-bold uppercase tracking-widest mb-1">New Today</div>
@@ -408,12 +409,12 @@ export function UsersManagement() {
             />
           </div>
 
-          <div className="flex gap-2">
+          <div className="flex flex-col items-start gap-2">
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setIsRoleMenuOpen(open => !open)}
-                onBlur={() => window.setTimeout(() => setIsRoleMenuOpen(false), 120)}
+                onBlur={() => window.setTimeout(() => setIsRoleMenuOpen(false), 180)}
                 aria-expanded={isRoleMenuOpen}
                 className="h-11 px-4 bg-[#0F1115] border border-[#333] rounded-lg text-[#AAA] hover:text-[#E5E5E5] hover:border-[#4F46E5] transition-colors flex items-center gap-2"
               >
@@ -421,7 +422,7 @@ export function UsersManagement() {
                 <ChevronDown className="w-4 h-4" strokeWidth={1.5} />
               </button>
               {isRoleMenuOpen && (
-              <div className="absolute right-0 top-full mt-2 w-40 bg-[#1A1A1F] border border-[#333] rounded-lg shadow-xl z-20 overflow-hidden">
+              <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-40 max-h-[min(50vh,16rem)] overflow-y-auto bg-[#1A1A1F] border border-[#333] rounded-lg shadow-xl z-50">
                 {['all', 'student', 'contributor', 'admin'].map(r => (
                   <button
                     key={r}
@@ -438,8 +439,8 @@ export function UsersManagement() {
               </div>
               )}
             </div>
-            <p className="mt-3 text-xs text-[#777]">
-              Search and role filters apply to loaded pages. Load more records to search further through the profile collection.
+            <p className="text-xs text-[#777]">
+              Search checks every account, including Google sign-ins and accounts missing a profile.
             </p>
           </div>
         </div>
@@ -468,7 +469,7 @@ export function UsersManagement() {
                   <td colSpan={6} className="px-4 py-8 text-center text-[#666]">No users found for this filter.</td>
                 </tr>
               ) : (
-                filteredUsers.map((user, index) => (
+                visibleUsers.map((user, index) => (
                   <motion.tr
                     key={user.id}
                     initial={{ opacity: 0 }}
@@ -476,8 +477,14 @@ export function UsersManagement() {
                     transition={{ delay: index * 0.05 }}
                     className="hover:bg-[#222227] transition-colors"
                   >
-                    <td className="px-4 py-4 text-sm font-medium text-[#E5E5E5]">{user.name || 'Unknown'}</td>
-                    <td className="px-4 py-4 text-sm text-[#AAA]">{user.email}</td>
+                    <td className="px-4 py-4 text-sm font-medium text-[#E5E5E5]">
+                      <div>{user.name || 'Unknown'}</div>
+                      {!user.hasProfile && <span className="text-[10px] text-amber-300">Profile missing</span>}
+                    </td>
+                    <td className="px-4 py-4 text-sm text-[#AAA]">
+                      <div>{user.email || 'No email'}</div>
+                      {user.providers?.includes('google.com') && <span className="text-[10px] text-[#777]">Google account</span>}
+                    </td>
                     <td className="px-4 py-4">
                       <span
                         className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium ${user.role === 'admin'
@@ -501,7 +508,9 @@ export function UsersManagement() {
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center justify-end gap-2">
-                        {(!user.role || user.role === 'student') ? (
+                        {!user.hasProfile ? (
+                          <span className="text-[10px] text-amber-300">Profile needed</span>
+                        ) : (!user.role || user.role === 'student') ? (
                           <button
                             onClick={() => {
                               setSelectedUser(user);
@@ -560,7 +569,7 @@ export function UsersManagement() {
         ) : filteredUsers.length === 0 ? (
           <div className="p-8 text-center text-[#666]">No users found.</div>
         ) : (
-          filteredUsers.map((user, index) => (
+          visibleUsers.map((user, index) => (
             <motion.div
               key={user.id}
               initial={{ opacity: 0, y: 10 }}
@@ -572,6 +581,8 @@ export function UsersManagement() {
                 <div className="flex-1 min-w-0 pr-2">
                   <h3 className="text-base font-semibold text-[#E5E5E5] truncate mb-0.5">{user.name || 'Unknown'}</h3>
                   <p className="text-xs text-[#AAA] truncate mb-2">{user.email}</p>
+                  {!user.hasProfile && <p className="text-[10px] text-amber-300 mb-2">Profile missing in Firestore</p>}
+                  {user.providers?.includes('google.com') && <p className="text-[10px] text-[#777] mb-2">Google account</p>}
                   <span
                     className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${user.role === 'admin'
                       ? 'bg-[#4F46E5]/10 text-[#4F46E5]'
@@ -596,7 +607,9 @@ export function UsersManagement() {
 
               <div className="pt-3 border-t border-[#2A2A2F] flex items-center justify-between">
                 <div className="flex gap-2">
-                  {(!user.role || user.role === 'student') ? (
+                  {!user.hasProfile ? (
+                    <span className="text-[10px] text-amber-300">Profile needed</span>
+                  ) : (!user.role || user.role === 'student') ? (
                     <button
                       onClick={() => {
                         setSelectedUser(user);
@@ -639,16 +652,13 @@ export function UsersManagement() {
         )}
       </div>
 
-      {/* Load More */}
-      {hasMore && !loading && (
+      {visibleUserCount < filteredUsers.length && !loading && (
         <div className="flex justify-center py-6">
           <button
-            onClick={() => fetchUsers(true)}
-            disabled={loadingMore}
+            onClick={() => setVisibleUserCount(count => count + PAGE_SIZE)}
             className="px-6 py-3 bg-[#1A1A1F] border border-[#2A2A2F] rounded-xl text-sm font-medium text-[#AAA] hover:text-[#E5E5E5] hover:border-primary transition-all flex items-center gap-2"
           >
-            {loadingMore ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
-            {loadingMore ? 'Loading...' : `Load More Users (${users.length} of ${totalUsers})`}
+            Load More Users ({visibleUsers.length} of {filteredUsers.length} matching)
           </button>
         </div>
       )}

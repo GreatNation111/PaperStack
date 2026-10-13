@@ -9,6 +9,9 @@ interface AuthContextType {
     loading: boolean;
     isAdmin: boolean;
     userProfile: any | null; // Placeholder for robust type
+    emailVerificationPending: boolean;
+    setEmailVerificationPending: (pending: boolean) => void;
+    refreshUserProfile: () => Promise<void>;
     logout: () => Promise<void>;
 }
 
@@ -17,6 +20,9 @@ const AuthContext = createContext<AuthContextType>({
     loading: true,
     isAdmin: false,
     userProfile: null,
+    emailVerificationPending: false,
+    setEmailVerificationPending: () => {},
+    refreshUserProfile: async () => {},
     logout: async () => { },
 });
 
@@ -27,6 +33,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [loading, setLoading] = useState(true);
     const [isAdmin, setIsAdmin] = useState(false);
     const [userProfile, setUserProfile] = useState<any | null>(null);
+    const [emailVerificationPending, setEmailVerificationPending] = useState(false);
 
     usePresence(user?.uid);
 
@@ -49,7 +56,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     ]);
 
                     if (userDoc.exists()) {
-                        setUserProfile(userDoc.data());
+                        const profile = userDoc.data();
+                        setUserProfile(profile);
+                        if (profile.requiresEmailVerification === true && !currentUser.emailVerified) {
+                            setEmailVerificationPending(true);
+                        }
                     } else {
                         // Profile creation belongs to explicit signup. Recreating a missing
                         // profile here could revive a deleted account or mask orphaned auth data.
@@ -73,6 +84,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             } else {
                 setUserProfile(null);
                 setIsAdmin(false);
+                setEmailVerificationPending(false);
                 localStorage.removeItem('paperstack_is_admin');
             }
 
@@ -87,8 +99,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         await signOut(auth);
     };
 
+    const refreshUserProfile = async () => {
+        const currentUser = auth.currentUser;
+        if (!currentUser) throw new Error('A signed-in account is required to refresh its profile.');
+        const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
+        setUserProfile(userDoc.exists() ? userDoc.data() : null);
+    };
+
     return (
-        <AuthContext.Provider value={{ user, loading, isAdmin, userProfile, logout }}>
+        <AuthContext.Provider value={{
+            user,
+            loading,
+            isAdmin,
+            userProfile,
+            emailVerificationPending,
+            setEmailVerificationPending,
+            refreshUserProfile,
+            logout,
+        }}>
             {children}
         </AuthContext.Provider>
     );

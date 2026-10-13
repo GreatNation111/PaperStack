@@ -52,6 +52,9 @@ export default async function handler(req: any, res: any) {
         });
     } catch (error: any) {
         console.error('Paystack verify error:', error);
+        if (error.code === 'auth/email-not-verified') {
+            return res.status(403).json({ error: 'Please verify your email before confirming payment.' });
+        }
         return res.status(500).json({ error: 'Could not confirm payment.' });
     }
 }

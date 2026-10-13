@@ -48,11 +48,25 @@ export function adminPresenceDatabase() {
 
 export async function verifyActiveIdToken(idToken: string) {
     const decoded = await adminAuth().verifyIdToken(idToken, true);
-    const deletedAccount = await adminDb().collection('deleted_accounts').doc(decoded.uid).get();
+    const database = adminDb();
+    const deletedAccount = await database.collection('deleted_accounts').doc(decoded.uid).get();
     if (deletedAccount.exists) {
         const error = new Error('This account is no longer active.') as Error & { code: string };
         error.code = 'auth/user-disabled';
         throw error;
     }
+
+    if (!decoded.email_verified) {
+        const [userProfile, adminProfile] = await Promise.all([
+            database.collection('users').doc(decoded.uid).get(),
+            database.collection('admins').doc(decoded.uid).get(),
+        ]);
+        if (userProfile.data()?.requiresEmailVerification === true && !adminProfile.exists) {
+            const error = new Error('Please verify your email before continuing.') as Error & { code: string };
+            error.code = 'auth/email-not-verified';
+            throw error;
+        }
+    }
+
     return decoded;
 }

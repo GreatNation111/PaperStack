@@ -127,7 +127,7 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
         </button>
         <h1 className="text-3xl font-bold mb-1">{resetMode ? 'Reset Password' : 'Welcome Back'}</h1>
         <p className="text-white/70">
-          {resetMode ? 'Enter your email and we’ll send password reset instructions if a password account is available.' : 'Sign in to continue your preparation.'}
+          {resetMode ? 'Enter the email address for your account and we’ll help you reset your password.' : 'Sign in to continue your preparation.'}
         </p>
       </div>
 
@@ -184,17 +184,17 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
           <div className="min-h-6 flex items-center justify-center" aria-live="polite">
             {error ? <p className="text-red-500 text-xs font-medium">{error}</p> : resetSent ? (
               <p className="text-emerald-700 text-xs font-medium text-center">
-                If a PaperStack password account uses this email, reset instructions are on the way. Google users can return and choose Google.
+                If an account matches this email, a reset link will arrive shortly. Check your inbox and spam folder. If you signed up with Google, choose Google on the sign-in screen.
               </p>
             ) : null}
           </div>
 
           <button
             type="submit"
-            disabled={loading || (resetMode && resetSent)}
+            disabled={loading}
             className="w-full h-14 bg-primary text-primary-foreground rounded-xl font-bold hover:opacity-95 active:scale-[0.98] transition-all mt-2 flex items-center justify-center gap-2"
           >
-            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : resetMode ? 'Send reset link' : 'Sign In'}
+            {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : resetMode ? resetSent ? 'Send another reset link' : 'Send reset link' : 'Sign In'}
           </button>
 
           {resetMode ? (
