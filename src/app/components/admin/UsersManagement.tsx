@@ -71,7 +71,7 @@ export function UsersManagement() {
       const currentUser = auth.currentUser;
       if (!currentUser) throw new Error('Administrator sign-in is required to load the user directory.');
       const response = await fetch('/api/admin-user-directory', {
-        headers: { Authorization: `****** currentUser.getIdToken()}` },
+        headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not load the user directory.');
@@ -422,7 +422,7 @@ export function UsersManagement() {
                 <ChevronDown className="w-4 h-4" strokeWidth={1.5} />
               </button>
               {isRoleMenuOpen && (
-              <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-2 w-40 max-h-[min(50vh,16rem)] overflow-y-auto bg-[#1A1A1F] border border-[#333] rounded-lg shadow-xl z-50">
+              <div className="absolute left-0 sm:left-auto sm:right-0 bottom-full mb-2 sm:bottom-auto sm:top-full sm:mt-2 sm:mb-0 w-40 max-h-[min(50vh,16rem)] overflow-y-auto bg-[#1A1A1F] border border-[#333] rounded-lg shadow-xl z-50">
                 {['all', 'student', 'contributor', 'admin'].map(r => (
                   <button
                     key={r}

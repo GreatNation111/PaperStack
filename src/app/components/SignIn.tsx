@@ -127,7 +127,7 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
         </button>
         <h1 className="text-3xl font-bold mb-1">{resetMode ? 'Reset Password' : 'Welcome Back'}</h1>
         <p className="text-white/70">
-          {resetMode ? 'Enter the email address for your account and we’ll help you reset your password.' : 'Sign in to continue your preparation.'}
+          {resetMode ? 'Enter your email and we’ll send you a link to create a new password.' : 'Sign in to continue your preparation.'}
         </p>
       </div>
 
@@ -184,7 +184,7 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
           <div className="min-h-6 flex items-center justify-center" aria-live="polite">
             {error ? <p className="text-red-500 text-xs font-medium">{error}</p> : resetSent ? (
               <p className="text-emerald-700 text-xs font-medium text-center">
-                If an account matches this email, a reset link will arrive shortly. Check your inbox and spam folder. If you signed up with Google, choose Google on the sign-in screen.
+                We’ve sent a password reset link to your email. Check your inbox and spam folder — it may take a minute to arrive.
               </p>
             ) : null}
           </div>
