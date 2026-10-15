@@ -258,7 +258,11 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                             </div>
                                             <div className="flex items-center justify-between mt-3">
                                                 <div className="flex items-center gap-1.5">
-                                                    <span className="text-xs text-secondary">{formatPaperCount(course.papers)}</span>
+                                                    <span className="text-xs text-secondary">
+                                                        {(course.paperCount && course.paperCount > 1)
+                                                            ? `${course.paperCount} papers`
+                                                            : formatPaperCount(course.papers)}
+                                                    </span>
                                                 </div>
                                                 <div className="flex gap-2">
                                                     <button
@@ -271,7 +275,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                                         onClick={(e) => { e.stopPropagation(); handleOpenCoursePapers(course); }}
                                                         className="px-3 py-1.5 bg-primary text-primary-foreground rounded-full text-xs font-medium flex items-center gap-1"
                                                     >
-                                                        <ExternalLink className="w-3 h-3" /> View
+                                                        <ExternalLink className="w-3 h-3" /> {(course.paperCount && course.paperCount > 1) ? 'View Papers' : 'View'}
                                                     </button>
                                                 </div>
                                             </div>

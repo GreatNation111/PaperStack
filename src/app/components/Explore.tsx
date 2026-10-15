@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Search, Filter, FileText, ChevronDown, ChevronRight, Award } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig, Course } from '@/hooks/useData';
+import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig, useCourseThumbnails, Course } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
@@ -132,6 +132,9 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
     }
     return [...seen.values()];
   }, [filteredCourses, hasSearchQuery, config.currentSession]);
+
+  const exploreCourseIds = useMemo(() => coursesForYou.map(c => c.id), [coursesForYou]);
+  const { thumbnails } = useCourseThumbnails(exploreCourseIds);
 
   return (
     <div className="pb-24 min-h-screen">
@@ -373,9 +376,13 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                   className="flex-shrink-0 w-72 bg-card border border-border rounded-2xl p-5 hover:border-primary transition-all text-left"
                 >
                   <div className="w-full h-32 bg-muted rounded-xl mb-4 flex items-center justify-center relative overflow-hidden group">
-                    <div className="absolute inset-0 bg-primary/5 group-hover:bg-primary/10 transition-colors" />
-                    <FileText className="w-10 h-10 text-secondary group-hover:scale-110 transition-transform" strokeWidth={1.5} />
-                    <div className="absolute top-2 right-2 px-2 py-1 bg-background/80 backdrop-blur rounded text-[10px] font-bold text-foreground">
+                    <div className="absolute inset-0 bg-primary/5 group-hover:bg-primary/10 transition-colors z-[1]" />
+                    {thumbnails[course.id] ? (
+                      <img src={thumbnails[course.id]} alt="" className="w-full h-full object-cover relative z-0 group-hover:scale-105 transition-transform duration-300" />
+                    ) : (
+                      <FileText className="w-10 h-10 text-secondary group-hover:scale-110 transition-transform" strokeWidth={1.5} />
+                    )}
+                    <div className="absolute top-2 right-2 px-2 py-1 bg-background/80 backdrop-blur rounded text-[10px] font-bold text-foreground z-[2]">
                       {course.semester === 'First' ? '1st' : '2nd'} Sem
                     </div>
                   </div>
@@ -388,7 +395,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                       <span>{course.semester === 'First' ? '1st' : '2nd'} Sem</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs text-secondary font-medium">View {course.papers === 1 ? 'Paper' : 'Papers'}</span>
+                      <span className="text-xs text-secondary font-medium">View {(course.paperCount ?? course.papers) === 1 ? 'Paper' : 'Papers'}</span>
                       <ChevronRight className="w-4 h-4 text-primary" strokeWidth={2} />
                     </div>
                   </div>

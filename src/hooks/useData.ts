@@ -38,6 +38,7 @@ export interface Course {
     academicYear?: string;
     academicYearKey?: string;
     papers?: number;
+    paperCount?: number;
     lecturer?: string;
     driveFolderUrl?: string; // MVP: Google Drive folder containing papers
 }
@@ -239,6 +240,7 @@ async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
         : query(collection(db, 'papers'));
 
     const papersSnapshot = await getDocs(papersQuery);
+    const paperCountsByCourse: Record<string, number> = {};
     const pageCountsByCourse = papersSnapshot.docs.reduce<Record<string, number>>((counts, paperDoc) => {
         const data = paperDoc.data() as any;
         const pageCount = Number(data.pageCount || 0);
@@ -246,9 +248,13 @@ async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
             ? data.courseIds.filter((id: unknown): id is string => typeof id === 'string')
             : [];
         if (typeof data.courseId === 'string') courseIds.push(data.courseId);
-        if (pageCount > 0) {
-            for (const courseId of new Set(courseIds)) {
-                if (courseId) counts[courseId] = Math.max(counts[courseId] || 0, pageCount);
+
+        for (const courseId of new Set(courseIds)) {
+            if (courseId) {
+                paperCountsByCourse[courseId] = (paperCountsByCourse[courseId] || 0) + 1;
+                if (pageCount > 0) {
+                    counts[courseId] = Math.max(counts[courseId] || 0, pageCount);
+                }
             }
         }
         return counts;
@@ -257,6 +263,7 @@ async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
     return courses.map(course => ({
         ...course,
         papers: pageCountsByCourse[course.id] ?? course.papers ?? 0,
+        paperCount: paperCountsByCourse[course.id] ?? (course.papers ? 1 : 0),
     }));
 }
 
@@ -1031,25 +1038,54 @@ export function useRecentCourses(userId: string | undefined) {
     return { courses, loading };
 }
 
-export function useCourse(courseCode: string | undefined) {
+export function useCourse(courseIdOrCode: string | undefined) {
     const [course, setCourse] = useState<Course | null>(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        if (!courseCode) {
+        if (!courseIdOrCode) {
             setCourse(null);
             setLoading(false);
             return;
         }
-        const staticCourses: Course[] = [
-            { id: '1', code: 'PHY 314', title: 'Solid State Physics', departmentId: 'physics_ed', level: '300L' },
-            { id: '2', code: 'EDU 312', title: 'Research Methods', departmentId: 'physics_ed', level: '300L' },
-            { id: '10', code: 'CSC 301', title: 'Structured Programming', departmentId: 'computer_science', level: '300L' },
-        ];
-        const found = staticCourses.find(c => c.code === courseCode);
-        setCourse(found || null);
-        setLoading(false);
-    }, [courseCode]);
+
+        let isMounted = true;
+        const fetchCourse = async () => {
+            setLoading(true);
+            try {
+                // 1. Try fetching by document ID
+                const docRef = doc(db, 'courses', courseIdOrCode);
+                const snapshot = await getDoc(docRef);
+                if (snapshot.exists()) {
+                    if (isMounted) setCourse(mapCourseDoc(snapshot));
+                    return;
+                }
+
+                // 2. Fallback: try fetching by course code
+                const q = query(
+                    collection(db, 'courses'),
+                    where('code', '==', courseIdOrCode.toUpperCase()),
+                    limit(1)
+                );
+                const codeSnap = await getDocs(q);
+                if (!codeSnap.empty) {
+                    if (isMounted) setCourse(mapCourseDoc(codeSnap.docs[0]));
+                    return;
+                }
+
+                if (isMounted) setCourse(null);
+            } catch (err) {
+                console.error('[useCourse] Error fetching course:', err);
+                if (isMounted) setCourse(null);
+            } finally {
+                if (isMounted) setLoading(false);
+            }
+        };
+
+        fetchCourse();
+        return () => { isMounted = false; };
+    }, [courseIdOrCode]);
+
     return { course, loading };
 }
 
@@ -1446,18 +1482,28 @@ export function useCourseThumbnails(courseIds: string[]) {
 
             for (const batch of batches) {
                 try {
+                    // Do not combine with inequality to avoid requiring a composite index
                     const q = query(
                         collection(db, 'papers'),
                         where('courseId', 'in', batch),
-                        where('thumbnailUrl', '!=', ''),
-                        limit(batch.length)
+                        limit(batch.length * 4)
                     );
                     const snapshot = await getDocs(q);
                     snapshot.docs.forEach(d => {
                         const data = d.data();
+                        const thumb = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
+                        if (!thumb) return;
+
                         // Only set first thumbnail per course
-                        if (data.courseId && data.thumbnailUrl && !thumbMap[data.courseId]) {
-                            thumbMap[data.courseId] = data.thumbnailUrl;
+                        if (data.courseId && !thumbMap[data.courseId]) {
+                            thumbMap[data.courseId] = thumb;
+                        }
+                        if (Array.isArray(data.courseIds)) {
+                            for (const cId of data.courseIds) {
+                                if (typeof cId === 'string' && !thumbMap[cId]) {
+                                    thumbMap[cId] = thumb;
+                                }
+                            }
                         }
                     });
                 } catch (err) {

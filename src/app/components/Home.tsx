@@ -470,7 +470,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                       </div>
 
                       <div className="flex items-center justify-between pt-1">
-                        <span className="text-xs text-primary font-semibold">{formatViewPaperLabel(course.papers)}</span>
+                        <span className="text-xs text-primary font-semibold">{formatViewPaperLabel(course.paperCount ?? course.papers)}</span>
                         <ChevronRight className="w-4 h-4 text-primary" strokeWidth={2} />
                       </div>
                     </div>
