@@ -1,7 +1,7 @@
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Department } from '@/hooks/useData';
-import { getPaperAcademicYear, normalizePaperSemester } from '@/utils/academicYear';
+import { getPaperAcademicYear, normalizeAcademicYear, normalizePaperSemester } from '@/utils/academicYear';
 
 const DEPARTMENT_ALIASES: Record<string, string[]> = {
   industrial_tech: ['ITE', 'IND'],
@@ -16,12 +16,20 @@ export function courseIdFromCode(code: string) {
   return normalizeCourseCode(code).toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
-export function courseOfferingId(code: string, departmentIds: string[], level: string, semester: string) {
+export function courseOfferingId(
+  code: string,
+  departmentIds: string[],
+  level: string,
+  semester: string,
+  academicYear?: string
+) {
   const codePart = courseIdFromCode(code);
   const departmentPart = [...new Set(departmentIds)].sort().map(encodeURIComponent).join('~');
   const levelPart = courseIdFromCode(level);
   const semesterPart = courseIdFromCode(semester);
-  return [codePart, departmentPart, levelPart, semesterPart].filter(Boolean).join('--');
+  const yearOption = normalizeAcademicYear(academicYear);
+  const yearPart = yearOption ? yearOption.key : academicYear ? courseIdFromCode(academicYear) : '';
+  return [codePart, departmentPart, levelPart, semesterPart, yearPart].filter(Boolean).join('--');
 }
 
 export function rankCourseSuggestions<T extends {
@@ -100,6 +108,8 @@ export async function findDuplicatePaper(params: {
   type: string;
   semester: string;
   excludePaperId?: string | null;
+  departmentId?: string;
+  departmentIds?: string[];
 }) {
   const targetAcademicYear = getPaperAcademicYear({
     academicYear: params.year,
@@ -107,26 +117,55 @@ export async function findDuplicatePaper(params: {
     year: params.year,
   });
   const targetSemester = normalizePaperSemester(params.semester);
+  const targetType = (params.type || 'Exam').toLowerCase();
+  const normalizedTargetCode = params.code ? normalizeCourseCode(params.code) : '';
+  const targetDeptIds = new Set([
+    params.departmentId,
+    ...(params.departmentIds || [])
+  ].filter((id): id is string => typeof id === 'string' && id.length > 0));
 
   const duplicateQueries = [
     getDocs(query(collection(db, 'papers'), where('courseId', '==', params.courseId))),
-    ...(params.code
-      ? [getDocs(query(collection(db, 'papers'), where('code', '==', normalizeCourseCode(params.code))))]
+    ...(normalizedTargetCode
+      ? [getDocs(query(collection(db, 'papers'), where('code', '==', normalizedTargetCode)))]
       : []),
   ];
   const snapshots = await Promise.all(duplicateQueries);
   const candidates = new Map(snapshots.flatMap(snapshot => snapshot.docs.map(docSnap => [docSnap.id, docSnap] as const)));
+
   const duplicate = [...candidates.values()].find(docSnap => {
     if (docSnap.id === params.excludePaperId) return false;
 
     const data = docSnap.data();
     const paperAcademicYear = getPaperAcademicYear(data);
-    const sameCourse = data.courseId === params.courseId
-      || normalizeCourseCode(data.code || data.courseCode || '') === normalizeCourseCode(params.code || '');
-    return sameCourse
-      && (data.type || 'Exam').toLowerCase() === params.type.toLowerCase()
-      && paperAcademicYear.key === targetAcademicYear.key
-      && normalizePaperSemester(data.semester) === targetSemester;
+    const paperSemester = normalizePaperSemester(data.semester);
+    const paperType = (data.type || 'Exam').toLowerCase();
+
+    // Must match the target academic year, semester, and type
+    if (paperAcademicYear.key !== targetAcademicYear.key) return false;
+    if (paperSemester !== targetSemester) return false;
+    if (paperType !== targetType) return false;
+
+    // Check course identity
+    const isSameCourseId = data.courseId === params.courseId
+      || (Array.isArray(data.courseIds) && data.courseIds.includes(params.courseId));
+    if (isSameCourseId) return true;
+
+    const normalizedPaperCode = normalizeCourseCode(data.code || data.courseCode || '');
+    if (normalizedPaperCode && normalizedPaperCode === normalizedTargetCode) {
+      const paperDeptIds = [
+        data.departmentId,
+        ...(Array.isArray(data.departmentIds) ? data.departmentIds : [])
+      ].filter((id): id is string => typeof id === 'string' && id.length > 0);
+
+      // If department information exists on either side, verify department overlap
+      if (targetDeptIds.size > 0 && paperDeptIds.length > 0) {
+        return paperDeptIds.some(deptId => targetDeptIds.has(deptId));
+      }
+      return true;
+    }
+
+    return false;
   });
   return duplicate ? { id: duplicate.id, data: duplicate.data() } : null;
 }

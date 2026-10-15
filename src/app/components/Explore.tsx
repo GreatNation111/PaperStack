@@ -1,12 +1,13 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Search, Filter, FileText, ChevronDown, ChevronRight, Award } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig } from '@/hooks/useData';
+import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig, Course } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
-import { getAcademicYearOptions, normalizeAcademicYear } from '@/utils/academicYear';
+import { getAcademicYearOptions, getAcademicYearSortValue, normalizeAcademicYear } from '@/utils/academicYear';
+import { normalizeCourseCode } from '@/utils/courseAdmin';
 
 interface ExploreProps {
   selectedDepartment?: string;
@@ -47,16 +48,12 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
     const semester = config.currentSemester === 'First' || config.currentSemester === 'Second'
       ? config.currentSemester
       : null;
-    const academicYear = normalizeAcademicYear(config.currentSession)?.key;
 
     if (!next.has('semester') && semester) {
       next.set('semester', semester);
       changed = true;
     }
-    if (!next.has('year') && academicYear) {
-      next.set('year', academicYear);
-      changed = true;
-    }
+    // Personalized course discovery does not force an academic year filter on initial load
     if (!next.has('department') && (selectedDepartment || !profileLoading)) {
       const defaultDepartment = selectedDepartment
         || (profile?.departmentId && profile.departmentId !== 'General' ? profile.departmentId : 'physics_ed');
@@ -90,9 +87,14 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const isLoadingCourseList = hasSearchQuery ? loadingAllCourses : loadingCourses;
   const needsAcademicProfile = !profile?.departmentId || profile.departmentId === 'General' || !profile?.level;
 
-  const coursesForYou = searchCourses.filter(course => {
+  const filteredCourses = searchCourses.filter(course => {
     if (hasSearchQuery) {
-      return courseMatchesSearch(course, searchQuery);
+      if (!courseMatchesSearch(course, searchQuery)) return false;
+      if (selectedAcademicYear !== 'all') {
+        const courseYear = course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key || '';
+        if (courseYear !== selectedAcademicYear) return false;
+      }
+      return true;
     }
 
     // Must match the effective level (either manually selected or user's level)
@@ -100,16 +102,36 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
     if (course.level !== effectiveLevel) return false;
 
     // Semester Filter: Only apply if we are in the default "Courses for you" view
-    if (selectedSemester !== 'all' && selectedSemester && course.semester
-      && course.semester.toLowerCase() !== selectedSemester.toLowerCase()) return false;
-
-    // Academic Year Filter
-    if (selectedAcademicYear !== 'all') {
-      if ((course.academicYearKey || '') !== selectedAcademicYear) return false;
-    }
+    const effectiveSemester = selectedSemester && selectedSemester !== 'all'
+      ? selectedSemester
+      : config.currentSemester;
+    if (effectiveSemester && course.semester
+      && course.semester.toLowerCase() !== effectiveSemester.toLowerCase()) return false;
 
     return true;
   });
+
+  const coursesForYou = useMemo(() => {
+    if (hasSearchQuery) return filteredCourses;
+    const seen = new Map<string, Course>();
+    const currentSessionKey = normalizeAcademicYear(config.currentSession)?.key;
+    for (const course of filteredCourses) {
+      const codeKey = normalizeCourseCode(course.code || '');
+      const existing = seen.get(codeKey);
+      if (!existing) {
+        seen.set(codeKey, course);
+      } else {
+        const courseKey = course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key || '';
+        const existingKey = existing.academicYearKey || normalizeAcademicYear(existing.academicYear)?.key || '';
+        if (courseKey === currentSessionKey && existingKey !== currentSessionKey) {
+          seen.set(codeKey, course);
+        } else if (getAcademicYearSortValue(courseKey) > getAcademicYearSortValue(existingKey)) {
+          seen.set(codeKey, course);
+        }
+      }
+    }
+    return [...seen.values()];
+  }, [filteredCourses, hasSearchQuery, config.currentSession]);
 
   return (
     <div className="pb-24 min-h-screen">

@@ -20,8 +20,8 @@ import {
 import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches, useDepartments } from '@/hooks/useData';
-import { courseOfferingId, courseIdFromCode, findDuplicatePaper, normalizeCourseCode, rankCourseSuggestions } from '@/utils/courseAdmin';
-import { getAcademicYearOptions, getDefaultAcademicYearOption, getPaperAcademicYear } from '@/utils/academicYear';
+import { buildCourseCodeSuggestions, courseOfferingId, courseIdFromCode, findDuplicatePaper, normalizeCourseCode, rankCourseSuggestions } from '@/utils/courseAdmin';
+import { getAcademicYearOptions, getDefaultAcademicYearOption, getPaperAcademicYear, normalizeAcademicYear } from '@/utils/academicYear';
 import { LiftableStatCard } from './LiftableStatCard';
 
 const NativeDocumentEditor = lazy(() => import('./NativeDocumentEditor').then(m => ({ default: m.NativeDocumentEditor })));
@@ -197,7 +197,8 @@ export function CoursesManagement() {
     });
     setPaperFile(null);
     setAttachedPaperId(null);
-    setPaperYear(defaultAcademicYear.label);
+    const initialYear = course.academicYear || defaultAcademicYear.label;
+    setPaperYear(initialYear);
     setFormError('');
     setDepartmentPickerOpen(false);
     setUploadMode('pdf');
@@ -207,14 +208,18 @@ export function CoursesManagement() {
 
     try {
       const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', course.id)));
-      const existingPaper = papersSnap.docs
-        .map(docSnap => ({ id: docSnap.id, ...(docSnap.data() as any) } as CoursePaper))
-        .find(paper => paper.richTextContent || paper.pdfUrl);
+      const papersList = papersSnap.docs.map(docSnap => ({ id: docSnap.id, ...(docSnap.data() as any) } as CoursePaper));
+      
+      const courseYearKey = course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key;
+      const matchingYearPaper = courseYearKey
+        ? papersList.find(paper => (paper.academicYearKey || normalizeAcademicYear(paper.academicYear || paper.year)?.key) === courseYearKey && (paper.richTextContent || paper.pdfUrl))
+        : null;
+      const existingPaper = matchingYearPaper || papersList.find(paper => paper.richTextContent || paper.pdfUrl) || papersList[0];
 
       if (existingPaper) {
         const existingAcademicYear = getPaperAcademicYear(existingPaper);
         setAttachedPaperId(existingPaper.id);
-        setPaperYear(existingAcademicYear.label);
+        setPaperYear(existingAcademicYear.label || initialYear);
         setFormData(prev => ({ ...prev, papers: existingPaper.pageCount || course.papers || 1 }));
         if (existingPaper.richTextContent) {
           setUploadMode('richtext');
@@ -245,10 +250,14 @@ export function CoursesManagement() {
         normalizedCode,
         formData.departmentIds,
         formData.level,
-        formData.semester
+        formData.semester,
+        academicYear.key
       );
-      const hasPaperContent = !!paperFile || (uploadMode === 'richtext' && !!richText && richText !== '<p><br></p>');
+
+      let targetPaperIdToUpdate = attachedPaperId;
       let createAsSeparatePaper = false;
+      const hasPaperContent = !!paperFile || (uploadMode === 'richtext' && !!richText && richText !== '<p><br></p>');
+
       if (hasPaperContent) {
         const possibleDuplicate = await findDuplicatePaper({
           courseId: targetOfferingId,
@@ -258,13 +267,20 @@ export function CoursesManagement() {
           type: 'Exam',
           semester: formData.semester,
           excludePaperId: attachedPaperId,
+          departmentIds: formData.departmentIds,
         });
         if (possibleDuplicate) {
           const conflictLabel = `${possibleDuplicate.data.title || possibleDuplicate.data.code || normalizedCode} · ${getPaperAcademicYear(possibleDuplicate.data).label} · ${possibleDuplicate.data.semester || 'semester not specified'} · ${possibleDuplicate.data.departmentId || 'department not recorded'}`;
-          if (!window.confirm(`A possible matching paper exists: ${conflictLabel}.\n\nOK: keep the existing record and create this as a separate paper.\nCancel: stop here. To edit or associate the existing paper, use Manage Papers.`)) {
+          const shouldOverride = window.confirm(
+            `A matching paper already exists for this course and academic year (${conflictLabel}).\n\n` +
+            `Click OK to override/replace the existing paper with your new content.\n` +
+            `Click Cancel to abort and leave the existing record unchanged.`
+          );
+          if (!shouldOverride) {
+            setIsSaving(false);
             return;
           }
-          createAsSeparatePaper = true;
+          targetPaperIdToUpdate = possibleDuplicate.id;
         }
       }
 
@@ -281,6 +297,7 @@ export function CoursesManagement() {
       };
 
       let customId = editingId;
+      let isOverride = false;
 
       if (isEditing && editingId) {
         // For editing, we keep the existing ID
@@ -300,6 +317,9 @@ export function CoursesManagement() {
               departmentId: primaryDepartmentId,
               departmentIds: formData.departmentIds,
               semester: formData.semester,
+              year: academicYear.label,
+              academicYear: academicYear.label,
+              academicYearKey: academicYear.key,
               pageCount: Number(formData.papers) || data.pageCount || null,
               ...(titleWasGenerated ? { title: `${normalizedCode} Past Question` } : {}),
               lastUpdated: serverTimestamp()
@@ -312,36 +332,88 @@ export function CoursesManagement() {
           normalizedCode,
           formData.departmentIds,
           formData.level,
-          formData.semester
+          formData.semester,
+          academicYear.key
         );
 
         const existingOffering = courses.find(course =>
           normalizeCourseCode(course.code) === normalizedCode
           && course.level === formData.level
           && (course.semester || 'First') === formData.semester
+          && (course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key) === academicYear.key
           && (course.departmentIds || (course.departmentId ? [course.departmentId] : [])).length === formData.departmentIds.length
           && formData.departmentIds.every(id =>
             (course.departmentIds || (course.departmentId ? [course.departmentId] : [])).includes(id)
           )
         );
+
         if (existingOffering) {
-          setFormError(`This offering already exists (${existingOffering.code}, ${existingOffering.level}, ${existingOffering.semester}). Select it from course suggestions to edit it instead of creating a duplicate.`);
-          return;
+          const confirmOverride = window.confirm(
+            `A course offering for ${normalizedCode} (${formData.level}, ${formData.semester} Semester, ${academicYear.label}) already exists.\n\n` +
+            `Click OK to override/update this existing offering.\n` +
+            `Click Cancel to abort and leave the existing record unchanged.`
+          );
+          if (!confirmOverride) {
+            setIsSaving(false);
+            return;
+          }
+          customId = existingOffering.id;
+          isOverride = true;
         }
 
-        // Offerings use a composite ID so the same course can exist across departments and levels.
         const offeringRef = doc(db, 'courses', customId);
-        const existingOfferingDoc = await getDoc(offeringRef);
-        if (existingOfferingDoc.exists()) {
-          setFormError(`An offering with this composite identity already exists (${existingOfferingDoc.data().code || normalizedCode}). It was not overwritten; select it from suggestions to edit it.`);
-          return;
+        if (!isOverride) {
+          const existingOfferingDoc = await getDoc(offeringRef);
+          if (existingOfferingDoc.exists()) {
+            const confirmOverrideDoc = window.confirm(
+              `An offering with identity ${customId} already exists.\n\n` +
+              `Click OK to override/update this existing offering.\n` +
+              `Click Cancel to abort and leave the existing record unchanged.`
+            );
+            if (!confirmOverrideDoc) {
+              setIsSaving(false);
+              return;
+            }
+            isOverride = true;
+          }
         }
-        await setDoc(offeringRef, {
-          ...payload,
-          id: customId,
-          papers: Number(formData.papers) || 1,
-          createdAt: serverTimestamp()
-        });
+
+        if (isOverride) {
+          await updateDoc(offeringRef, {
+            ...payload,
+            id: customId,
+            papers: Number(formData.papers) || 1,
+            lastUpdated: serverTimestamp()
+          });
+          const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', customId)));
+          if (!papersSnap.empty) {
+            const batch = writeBatch(db);
+            papersSnap.docs.forEach(paperDoc => {
+              const data = paperDoc.data() as any;
+              const titleWasGenerated = !data.title || data.title === `${data.code || data.courseCode || ''} Past Question`;
+              batch.update(paperDoc.ref, {
+                code: normalizedCode,
+                departmentId: primaryDepartmentId,
+                departmentIds: formData.departmentIds,
+                semester: formData.semester,
+                year: academicYear.label,
+                academicYear: academicYear.label,
+                academicYearKey: academicYear.key,
+                pageCount: Number(formData.papers) || data.pageCount || null,
+                ...(titleWasGenerated ? { title: `${normalizedCode} Past Question` } : {}),
+                lastUpdated: serverTimestamp()
+              });
+            });
+            await batch.commit();
+          }
+        } else {
+          await setDoc(offeringRef, {
+            ...payload,
+            id: customId,
+            papers: Number(formData.papers) || 1,
+            createdAt: serverTimestamp()
+          });
+        }
       }
 
       const paperPayload = {
@@ -363,13 +435,21 @@ export function CoursesManagement() {
         const snapshot = await uploadBytes(storageRef, paperFile);
         const downloadUrl = await getDownloadURL(snapshot.ref);
 
-        const targetPaperId = attachedPaperId && !createAsSeparatePaper ? attachedPaperId : null;
+        let targetPaperId = targetPaperIdToUpdate && !createAsSeparatePaper ? targetPaperIdToUpdate : null;
+        if (!targetPaperId && (isEditing || isOverride)) {
+          const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', customId)));
+          if (!papersSnap.empty) {
+            targetPaperId = papersSnap.docs[0].id;
+          }
+        }
+
         const nextPaperPayload = {
           ...paperPayload,
           pdfUrl: downloadUrl,
-          pageCount: attachedPdfPageCount,
+          pageCount: attachedPdfPageCount || Number(formData.papers) || null,
           richTextContent: '',
           ...(!targetPaperId ? { createdAt: serverTimestamp(), downloads: 0 } : {}),
+          lastUpdated: serverTimestamp(),
         };
         if (targetPaperId) {
           await updateDoc(doc(db, 'papers', targetPaperId), nextPaperPayload);
@@ -380,12 +460,19 @@ export function CoursesManagement() {
 
       // If native doc was written, save it as a paper
       if (uploadMode === 'richtext' && richText && richText !== '<p><br></p>' && customId) {
-        const targetPaperId = attachedPaperId && !createAsSeparatePaper ? attachedPaperId : null;
+        let targetPaperId = targetPaperIdToUpdate && !createAsSeparatePaper ? targetPaperIdToUpdate : null;
+        if (!targetPaperId && (isEditing || isOverride)) {
+          const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', customId)));
+          if (!papersSnap.empty) {
+            targetPaperId = papersSnap.docs[0].id;
+          }
+        }
         const nextPaperPayload = {
           ...paperPayload,
           richTextContent: richText,
           pdfUrl: '',
           ...(!targetPaperId ? { createdAt: serverTimestamp(), downloads: 0 } : {}),
+          lastUpdated: serverTimestamp(),
         };
         if (targetPaperId) {
           await updateDoc(doc(db, 'papers', targetPaperId), nextPaperPayload);
@@ -516,6 +603,19 @@ export function CoursesManagement() {
     });
   };
 
+  const handleCodeChange = (value: string) => {
+    const upperValue = value.toUpperCase();
+    const suggestions = buildCourseCodeSuggestions(upperValue, departments);
+    setFormData(prev => ({
+      ...prev,
+      code: upperValue,
+      level: suggestions.level || prev.level,
+      departmentIds: suggestions.departmentId && !prev.departmentIds.includes(suggestions.departmentId) 
+        ? [...prev.departmentIds, suggestions.departmentId] 
+        : prev.departmentIds,
+    }));
+  };
+
   const courseSuggestions = [...new Map([
     ...rankCourseSuggestions(courses, formData.code),
     ...rankCourseSuggestions(courses, formData.title),
@@ -532,8 +632,6 @@ export function CoursesManagement() {
       lecturer: course.lecturer || '',
       driveFolderUrl: course.driveFolderUrl || '',
     }));
-    setEditingId(course.id);
-    setIsEditing(true);
     setSelectedSuggestionId(course.id);
   };
 
@@ -842,6 +940,9 @@ export function CoursesManagement() {
                           </span>
                           
                           <div className="flex items-center justify-end gap-2">
+                            <button onClick={() => setManagingCourse(course)} className="w-8 h-8 flex items-center justify-center text-[#AAA] hover:text-[#4F46E5] hover:bg-[#333] rounded-lg transition-colors" title="Manage papers">
+                              <BookOpen className="w-4 h-4" />
+                            </button>
                             <button onClick={() => handleOpenEdit(course)} className="w-8 h-8 flex items-center justify-center text-[#E5E5E5] hover:bg-[#333] rounded-lg transition-colors" title="Edit course">
                               <Edit3 className="w-4 h-4" />
                             </button>
@@ -891,6 +992,9 @@ export function CoursesManagement() {
                         </div>
 
                         <div className="flex items-center gap-2 pt-3 border-t border-[#2A2A2F]">
+                          <button onClick={() => setManagingCourse(course)} className="flex-1 h-9 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center justify-center gap-2 text-sm">
+                            <BookOpen className="w-4 h-4" /> Papers
+                          </button>
                           <button onClick={() => handleOpenEdit(course)} className="flex-1 h-9 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center justify-center gap-2 text-sm">
                             <Edit3 className="w-4 h-4" /> Edit
                           </button>
@@ -956,6 +1060,9 @@ export function CoursesManagement() {
                       <p className="text-xs text-[#AAA] mt-1">{course.papers || 0} page{course.papers === 1 ? '' : 's'}</p>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap lg:justify-end">
+                      <button onClick={() => setManagingCourse(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
+                        <BookOpen className="w-4 h-4" /> Papers
+                      </button>
                       <button onClick={() => handleOpenEdit(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
                         <Edit3 className="w-4 h-4" /> Edit
                       </button>
@@ -986,6 +1093,7 @@ export function CoursesManagement() {
                   <p className="text-xs text-[#AAA] mt-1">{getCourseDepartmentIds(course).map(id => getDepartmentName(id)).join(', ')}</p>
                 </div>
                 <div className="flex gap-2">
+                  <button onClick={() => setManagingCourse(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors text-sm">Papers</button>
                   <button onClick={() => handleOpenEdit(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors text-sm">Edit</button>
                 </div>
               </div>
@@ -1078,7 +1186,7 @@ export function CoursesManagement() {
                       <label className="block text-sm font-medium text-[#DDD] mb-2">Code *</label>
                       <input
                         value={formData.code}
-                        onChange={(e) => setFormData(prev => ({ ...prev, code: e.target.value }))}
+                        onChange={(e) => handleCodeChange(e.target.value)}
                         placeholder="e.g. PHY 101"
                         className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5]"
                       />
@@ -1134,17 +1242,18 @@ export function CoursesManagement() {
 
                   {selectedSuggestionId && (
                     <div className="flex flex-col gap-2 rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100 sm:flex-row sm:items-center sm:justify-between">
-                      <span>Saved offering selected. Prefilled fields remain editable; the academic year stays independent.</span>
+                      <span>Prefilled from saved offering. You are creating a new course offering (e.g. for a different academic year).</span>
                       <button
                         type="button"
                         onClick={() => {
-                          setSelectedSuggestionId(null);
-                          setEditingId(null);
-                          setIsEditing(false);
+                          const original = courses.find(c => c.id === selectedSuggestionId);
+                          if (original) {
+                            handleOpenEdit(original);
+                          }
                         }}
                         className="shrink-0 font-semibold text-sky-300 underline underline-offset-2"
                       >
-                        Save as a new offering
+                        Edit original record instead
                       </button>
                     </div>
                   )}
@@ -1354,12 +1463,12 @@ export function CoursesManagement() {
               onClick={() => setManagingCourse(null)}
               className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50"
             />
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
               <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
-                className="w-full max-w-2xl bg-[#1A1A1F] rounded-2xl border border-[#2A2A2F] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
+                className="w-full max-w-2xl bg-[#1A1A1F] rounded-2xl border border-[#2A2A2F] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden min-h-0 my-auto"
               >
                 <Suspense fallback={<div className="p-8 text-[#AAA]">Loading paper manager...</div>}>
                   <CoursePapersManager

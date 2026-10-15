@@ -415,9 +415,9 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
   const isEditing = !!editingPaper;
 
   return (
-    <div className="flex flex-col h-full bg-[#1A1A1F] text-[#E5E5E5]">
+    <div className="flex flex-col flex-1 max-h-[90vh] min-h-0 bg-[#1A1A1F] text-[#E5E5E5]">
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A2A2F]">
+      <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A2A2F] shrink-0">
         <div>
           <h2 className="text-xl font-semibold">Manage Papers</h2>
           <p className="text-sm text-[#AAA]">{courseCode} — {papers.length} paper{papers.length !== 1 ? 's' : ''}</p>
@@ -430,7 +430,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6">
+      <div className="flex-1 min-h-0 overflow-y-auto p-6 overscroll-contain">
         <AnimatePresence mode="wait">
           {!showForm ? (
             <motion.div
