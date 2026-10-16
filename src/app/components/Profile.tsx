@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { ChevronDown, ChevronRight, Edit, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone } from 'lucide-react';
+import { ChevronDown, ChevronRight, Edit, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, Check } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -77,6 +77,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const [isEditingAvatar, setIsEditingAvatar] = useState(false);
   const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [saveSuccess, setSaveSuccess] = useState('');
+  const [saveError, setSaveError] = useState('');
   const [savingNotificationSettings, setSavingNotificationSettings] = useState(false);
   const [savingAutoRenew, setSavingAutoRenew] = useState(false);
   const [subscriptionMessage, setSubscriptionMessage] = useState('');
@@ -92,16 +94,16 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     level: ''
   });
 
-  // Init form when profile loads
+  // Init form when profile loads, preserving unsaved keystrokes if currently editing
   useEffect(() => {
-    if (profile) {
+    if (profile && !isEditingDetails) {
       setFormData({
         name: profile.name || user?.displayName || '',
         departmentId: profile.departmentId || '',
         level: profile.level || ''
       });
     }
-  }, [profile]);
+  }, [profile, isEditingDetails, user?.displayName]);
 
   // Avatars - Using DiceBear API for Memoji-style avatars
   const avatarSeeds = ['Leo', 'Willow', 'Max', 'Bella', 'Charlie', 'Daisy'];
@@ -127,8 +129,9 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   };
 
   const handleSaveDetails = async () => {
-    if (!user) return;
+    if (!user || saving) return;
     setSaving(true);
+    setSaveError('');
     try {
       const trimmedName = formData.name.trim();
       const updates: Record<string, any> = {
@@ -136,29 +139,36 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         level: formData.level
       };
 
-      // Only update name if the user changed the visible display name.
-      if (trimmedName && trimmedName !== displayName) {
+      if (trimmedName) {
         updates.name = trimmedName;
-        // Also sync to Firebase Auth displayName
-        await updateProfile(user, { displayName: trimmedName });
       }
 
+      // 1. Immediately write to Firestore so local onSnapshot listeners fire instantly
       await updateUserProfile(user.uid, updates);
 
-      // Sync name to contributors collection if user is a contributor
-      if (userContributor && trimmedName && trimmedName !== displayName) {
-        try {
-          await updateDoc(doc(db, 'contributors', userContributor.id!), {
-            name: trimmedName
-          });
-        } catch (error) {
-          console.error('Error syncing contributor name:', error);
-        }
+      // 2. Concurrently sync to Firebase Auth user in background without blocking UI
+      if (trimmedName && trimmedName !== user.displayName) {
+        updateProfile(user, { displayName: trimmedName }).catch((err) => {
+          console.warn('Could not sync displayName to Firebase Auth user:', err);
+        });
       }
 
+      // 3. Concurrently sync to contributors collection if user is a contributor
+      if (userContributor?.id && trimmedName && trimmedName !== userContributor.name) {
+        updateDoc(doc(db, 'contributors', userContributor.id), {
+          name: trimmedName
+        }).catch((err) => {
+          console.warn('Could not sync contributor name:', err);
+        });
+      }
+
+      // 4. Smoothly close the edit panel and provide immediate native feedback
       setIsEditingDetails(false);
-    } catch (e) {
-      console.error(e);
+      setSaveSuccess('Profile updated successfully');
+      window.setTimeout(() => setSaveSuccess(''), 2500);
+    } catch (e: any) {
+      console.error('Error saving profile details:', e);
+      setSaveError(e.message || 'Could not save profile changes.');
     } finally {
       setSaving(false);
     }
@@ -368,6 +378,12 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                       type="text"
                       value={formData.name}
                       onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          void handleSaveDetails();
+                        }
+                      }}
                       placeholder="Your name"
                       className="w-full bg-muted/50 border border-border rounded-lg pl-9 pr-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
                     />
@@ -402,17 +418,47 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                     ))}
                   </select>
                 </div>
+                {saveError && (
+                  <p className="text-xs text-red-500 font-medium">{saveError}</p>
+                )}
                 <div className="flex gap-2 pt-2">
-                  <button onClick={() => setIsEditingDetails(false)} className="flex-1 py-2 rounded-lg border border-border text-sm font-medium hover:bg-muted">Cancel</button>
                   <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditingDetails(false);
+                      setSaveError('');
+                    }}
+                    className="flex-1 py-2 rounded-lg border border-border text-sm font-medium hover:bg-muted"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
                     onClick={handleSaveDetails}
                     disabled={saving}
-                    className="flex-1 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 flex items-center justify-center gap-2"
+                    className="flex-1 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 flex items-center justify-center gap-2 disabled:opacity-70"
                   >
                     {saving && <Loader2 className="w-3 h-3 animate-spin" />}
-                    Save Changes
+                    {saving ? 'Saving...' : 'Save Changes'}
                   </button>
                 </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Success toast notification */}
+        <AnimatePresence>
+          {saveSuccess && (
+            <motion.div
+              initial={{ opacity: 0, y: -6, height: 0 }}
+              animate={{ opacity: 1, y: 0, height: 'auto' }}
+              exit={{ opacity: 0, y: -6, height: 0 }}
+              className="mb-4 overflow-hidden"
+            >
+              <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-xl px-4 py-2.5 text-xs font-semibold flex items-center gap-2">
+                <Check className="w-4 h-4 text-emerald-500 flex-shrink-0" strokeWidth={2.5} />
+                <span>{saveSuccess}</span>
               </div>
             </motion.div>
           )}

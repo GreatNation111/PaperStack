@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { usePresence } from '@/app/hooks/usePresence';
 
@@ -34,65 +34,88 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [isAdmin, setIsAdmin] = useState(false);
     const [userProfile, setUserProfile] = useState<any | null>(null);
     const [emailVerificationPending, setEmailVerificationPending] = useState(false);
+    const activeUidRef = useRef<string | null>(null);
 
     usePresence(user?.uid);
 
     useEffect(() => {
         if (import.meta.env.DEV) console.log('[AuthContext] Setting up auth listener');
+        let unsubscribeProfile: (() => void) | null = null;
+
         const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
             if (import.meta.env.DEV) console.log('[AuthContext] Auth state changed - user:', currentUser?.uid);
 
-            // Set loading to true while we verify profile and admin status
-            setLoading(true);
+            const isSameUser = Boolean(currentUser && activeUidRef.current === currentUser.uid);
+            activeUidRef.current = currentUser ? currentUser.uid : null;
+
             setUser(currentUser);
 
-            if (currentUser) {
-                // Fetch User Profile
-                try {
-                    if (import.meta.env.DEV) console.log('[AuthContext] Fetching profile and admin status...');
-                    const [userDoc, adminDoc] = await Promise.all([
-                        getDoc(doc(db, 'users', currentUser.uid)),
-                        getDoc(doc(db, 'admins', currentUser.uid))
-                    ]);
-
-                    if (userDoc.exists()) {
-                        const profile = userDoc.data();
-                        setUserProfile(profile);
-                        if (profile.requiresEmailVerification === true && !currentUser.emailVerified) {
-                            setEmailVerificationPending(true);
-                        }
-                    } else {
-                        // Profile creation belongs to explicit signup. Recreating a missing
-                        // profile here could revive a deleted account or mask orphaned auth data.
-                        setUserProfile(null);
-                    }
-
-                    const isAdminUser = adminDoc.exists();
-                    if (import.meta.env.DEV) console.log('[AuthContext] Admin status verified:', isAdminUser);
-                    setIsAdmin(isAdminUser);
-                    if (isAdminUser) {
-                        localStorage.setItem('paperstack_is_admin', 'true');
-                    } else {
-                        localStorage.removeItem('paperstack_is_admin');
-                    }
-                } catch (error: any) {
-                    console.error("[AuthContext] Error fetching extended user data:", error);
-                    setUserProfile(null);
-                    setIsAdmin(false);
-                    localStorage.removeItem('paperstack_is_admin');
+            if (!currentUser) {
+                if (unsubscribeProfile) {
+                    unsubscribeProfile();
+                    unsubscribeProfile = null;
                 }
-            } else {
                 setUserProfile(null);
                 setIsAdmin(false);
                 setEmailVerificationPending(false);
                 localStorage.removeItem('paperstack_is_admin');
+                setLoading(false);
+                return;
             }
 
-            if (import.meta.env.DEV) console.log('[AuthContext] Verification complete, setting loading to false');
-            setLoading(false);
+            // If it's the exact same authenticated user (e.g. token refresh, displayName update),
+            // do NOT set loading to true and do NOT tear down/re-attach the profile listener.
+            if (isSameUser) {
+                return;
+            }
+
+            // Clean up previous profile listener if any
+            if (unsubscribeProfile) {
+                unsubscribeProfile();
+                unsubscribeProfile = null;
+            }
+
+            // Real-time listener for user profile so changes are instantly reflected everywhere
+            unsubscribeProfile = onSnapshot(doc(db, 'users', currentUser.uid), (userDoc) => {
+                if (userDoc.exists()) {
+                    const profile = userDoc.data();
+                    setUserProfile(profile);
+                    if (profile.requiresEmailVerification === true && !currentUser.emailVerified) {
+                        setEmailVerificationPending(true);
+                    } else {
+                        setEmailVerificationPending(false);
+                    }
+                } else {
+                    setUserProfile(null);
+                }
+            }, (error) => {
+                console.error("[AuthContext] Error in profile onSnapshot:", error);
+            });
+
+            // Verify admin status
+            try {
+                const adminDoc = await getDoc(doc(db, 'admins', currentUser.uid));
+                const isAdminUser = adminDoc.exists();
+                if (import.meta.env.DEV) console.log('[AuthContext] Admin status verified:', isAdminUser);
+                setIsAdmin(isAdminUser);
+                if (isAdminUser) {
+                    localStorage.setItem('paperstack_is_admin', 'true');
+                } else {
+                    localStorage.removeItem('paperstack_is_admin');
+                }
+            } catch (error: any) {
+                console.error("[AuthContext] Error checking admin status:", error);
+                setIsAdmin(false);
+                localStorage.removeItem('paperstack_is_admin');
+            } finally {
+                setLoading(false);
+            }
         });
 
-        return () => unsubscribe();
+        return () => {
+            unsubscribe();
+            if (unsubscribeProfile) unsubscribeProfile();
+        };
     }, []);
 
     const logout = async () => {
@@ -101,9 +124,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     const refreshUserProfile = async () => {
         const currentUser = auth.currentUser;
-        if (!currentUser) throw new Error('A signed-in account is required to refresh its profile.');
-        const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
-        setUserProfile(userDoc.exists() ? userDoc.data() : null);
+        if (!currentUser) return;
+        try {
+            const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
+            if (userDoc.exists()) {
+                setUserProfile(userDoc.data());
+            }
+        } catch (error) {
+            console.error('[AuthContext] Error refreshing user profile:', error);
+        }
     };
 
     return (

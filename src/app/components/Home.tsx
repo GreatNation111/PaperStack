@@ -171,6 +171,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const filteredCourses = recentCourses.filter(course => courseMatchesSearch(course, searchQuery));
   const userDepartment = departments.find(dept => dept.id === profile?.departmentId);
   const widgetState = getTimetableWidgetState(timetable?.exams, profile?.level);
+  const currentUserName = profile?.name || user?.displayName || userName || 'Student';
 
   return (
     <div className="pb-24 min-h-screen">
@@ -178,7 +179,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
       <div className="px-6 py-8">
         <div className="flex items-start justify-between mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Hello, {userName}!</h1>
+            <h1 className="text-3xl font-bold text-foreground">Hello, {currentUserName}!</h1>
           </div>
           <div className="flex items-center gap-3">
             <button
