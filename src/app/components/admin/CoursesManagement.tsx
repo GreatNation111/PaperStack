@@ -17,7 +17,7 @@ import {
   where,
   writeBatch
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches, useDepartments } from '@/hooks/useData';
 import { buildCourseCodeSuggestions, courseOfferingId, courseIdFromCode, findDuplicatePaper, normalizeCourseCode, rankCourseSuggestions } from '@/utils/courseAdmin';
@@ -435,6 +435,18 @@ export function CoursesManagement() {
         const snapshot = await uploadBytes(storageRef, paperFile);
         const downloadUrl = await getDownloadURL(snapshot.ref);
 
+        // Generate and upload thumbnail for the PDF
+        let thumbnailUrl = '';
+        try {
+          const { generatePdfThumbnail } = await import('@/utils/pdfThumbnail');
+          const thumbBlob = await generatePdfThumbnail(paperFile);
+          const thumbRef = ref(storage, `papers/${customId}/thumbnails/${Date.now()}_thumb.png`);
+          const thumbSnap = await uploadBytes(thumbRef, thumbBlob);
+          thumbnailUrl = await getDownloadURL(thumbSnap.ref);
+        } catch (thumbErr) {
+          console.warn('Thumbnail generation failed for course PDF (non-critical):', thumbErr);
+        }
+
         let targetPaperId = targetPaperIdToUpdate && !createAsSeparatePaper ? targetPaperIdToUpdate : null;
         if (!targetPaperId && (isEditing || isOverride)) {
           const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', customId)));
@@ -446,6 +458,7 @@ export function CoursesManagement() {
         const nextPaperPayload = {
           ...paperPayload,
           pdfUrl: downloadUrl,
+          ...(thumbnailUrl ? { thumbnailUrl } : {}),
           pageCount: attachedPdfPageCount || Number(formData.papers) || null,
           richTextContent: '',
           ...(!targetPaperId ? { createdAt: serverTimestamp(), downloads: 0 } : {}),
@@ -549,8 +562,30 @@ export function CoursesManagement() {
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm('Are you sure you want to delete this course? This action cannot be undone.')) {
+    if (confirm('Are you sure you want to delete this course and all its papers? This action will permanently remove it from the database and storage.')) {
       try {
+        // Cascade delete all papers associated with this course from database & storage
+        const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', id)));
+        for (const paperDoc of papersSnap.docs) {
+          const data = paperDoc.data() as any;
+          if (data.pdfUrl && data.pdfUrl.includes('firebasestorage')) {
+            try {
+              await deleteObject(ref(storage, data.pdfUrl));
+            } catch (storageErr) {
+              console.warn('Could not delete PDF from storage:', storageErr);
+            }
+          }
+          if (data.thumbnailUrl && data.thumbnailUrl.includes('firebasestorage')) {
+            try {
+              await deleteObject(ref(storage, data.thumbnailUrl));
+            } catch (storageErr) {
+              console.warn('Could not delete thumbnail from storage:', storageErr);
+            }
+          }
+          await deleteDoc(paperDoc.ref);
+        }
+
+        // Delete the course document from database
         await deleteDoc(doc(db, 'courses', id));
         clearCourseDataCaches();
       } catch (err) {

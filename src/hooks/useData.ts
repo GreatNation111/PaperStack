@@ -849,23 +849,58 @@ export async function toggleBookmark(userId: string, courseId: string, isCurrent
     }
 }
 
-export async function recordRecentCourse(userId: string, course: Course) {
-    if (!userId || !course.id) return;
-    const ref = doc(db, 'users', userId, 'recent_courses', course.id);
-    // Store full course data for display
+export async function recordRecentCourse(userId: string, courseOrId: Course | string, paperMeta?: Partial<Paper>) {
+    if (!userId || !courseOrId) return;
+
+    let courseData: Partial<Course>;
+    let targetCourseId: string;
+
+    if (typeof courseOrId === 'string') {
+        targetCourseId = courseOrId;
+        try {
+            const courseDoc = await getDoc(doc(db, 'courses', targetCourseId));
+            if (courseDoc.exists()) {
+                courseData = { id: courseDoc.id, ...(courseDoc.data() as any) };
+            } else {
+                courseData = {
+                    id: targetCourseId,
+                    code: paperMeta?.code || '',
+                    title: paperMeta?.title || '',
+                    level: (paperMeta as any)?.level || '',
+                    semester: paperMeta?.semester || 'First',
+                    departmentId: paperMeta?.departmentId || '',
+                    departmentIds: paperMeta?.departmentIds || [],
+                };
+            }
+        } catch {
+            courseData = {
+                id: targetCourseId,
+                code: paperMeta?.code || '',
+                title: paperMeta?.title || '',
+                departmentId: paperMeta?.departmentId || '',
+            };
+        }
+    } else {
+        targetCourseId = courseOrId.id;
+        courseData = courseOrId;
+    }
+
+    if (!targetCourseId) return;
+
+    const ref = doc(db, 'users', userId, 'recent_courses', targetCourseId);
     await setDoc(ref, {
-        courseId: course.id,
-        code: course.code,
-        title: course.title,
-        level: course.level,
-        semester: course.semester,
-        lecturer: course.lecturer,
-        papers: course.papers,
-        driveFolderUrl: course.driveFolderUrl,
-        departmentId: course.departmentId || course.departmentIds?.[0] || '',
-        departmentIds: course.departmentIds?.length ? course.departmentIds : (course.departmentId ? [course.departmentId] : []),
+        courseId: targetCourseId,
+        code: courseData.code || paperMeta?.code || '',
+        title: courseData.title || paperMeta?.title || '',
+        level: courseData.level || (paperMeta as any)?.level || '',
+        semester: courseData.semester || paperMeta?.semester || '',
+        lecturer: courseData.lecturer || '',
+        papers: courseData.papers || paperMeta?.pageCount || 1,
+        driveFolderUrl: courseData.driveFolderUrl || '',
+        departmentId: courseData.departmentId || courseData.departmentIds?.[0] || paperMeta?.departmentId || '',
+        departmentIds: courseData.departmentIds?.length ? courseData.departmentIds : (courseData.departmentId ? [courseData.departmentId] : (paperMeta?.departmentIds || [])),
         viewedAt: new Date()
-    });
+    }, { merge: true });
 }
 
 export async function recordPaperDownload(userId: string, paper: Paper) {

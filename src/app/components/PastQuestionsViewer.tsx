@@ -1,6 +1,6 @@
 import { ArrowLeft, Download, Bookmark, ZoomIn, ZoomOut, Minimize2, Maximize2, Loader2, Sparkles, X, CheckCircle } from 'lucide-react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { Paper, usePaper, useBookmarks, useDownloadedPapers, useUserProfile } from '@/hooks/useData';
+import { Paper, usePaper, useBookmarks, useDownloadedPapers, useUserProfile, recordRecentCourse } from '@/hooks/useData';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
@@ -254,6 +254,18 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   
   const downloadedPaper = downloadedPapers.find(p => p.id === paperId);
   const paper = (location.state?.paper as Paper | undefined) || fetchedPaper || downloadedPaper;
+
+  // Record this course in Recently Viewed whenever a paper is opened
+  useEffect(() => {
+    if (user?.uid && paper) {
+      const targetCourseId = paper.courseId || paperId;
+      if (targetCourseId) {
+        recordRecentCourse(user.uid, targetCourseId, paper).catch(err => {
+          console.warn('[PastQuestionsViewer] Could not record recent course:', err);
+        });
+      }
+    }
+  }, [user?.uid, paper?.id, paper?.courseId, paperId]);
 
   const { bookmarkIds } = useBookmarks(user?.uid);
   const isBookmarked = paper?.courseId ? bookmarkIds.includes(paper.courseId) : false;

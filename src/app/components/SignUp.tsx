@@ -33,6 +33,10 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
     switch (code) {
       case 'auth/email-already-in-use':
         return 'This email is already registered. Please sign in instead.';
+      case 'auth/account-exists-with-different-credential':
+        return 'An account with this email already exists using email/password. Please sign in instead.';
+      case 'auth/credential-already-in-use':
+        return 'This account credential is already associated with an existing user. Please sign in instead.';
       case 'auth/invalid-email':
         return 'Please enter a valid email address.';
       case 'auth/operation-not-allowed':
@@ -113,15 +117,15 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
     } catch (err: any) {
       (window as any).__paperstack_signup_in_progress = false;
       console.error(err);
-      if (!auth.currentUser) {
-        setEmailVerificationPending(false);
-        setError(getAuthErrorMessage(err.code));
+      setEmailVerificationPending(false);
+
+      if (err.code === 'auth/email-already-in-use') {
+        setError('This email is already registered. Please sign in to your account.');
       } else if (profileCreated) {
         setVerificationPending(true);
         setVerificationMessage(`Your account was created, but setup did not finish. Please try resending the verification email. ${getAuthErrorMessage(err.code)}`);
       } else {
-        setEmailVerificationPending(false);
-        setError(`Account setup did not finish. Please try again or contact support. ${getAuthErrorMessage(err.code)}`);
+        setError(getAuthErrorMessage(err.code));
       }
     } finally {
       setLoading(false);
@@ -285,6 +289,33 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
           </div>
         ) : (
         <form onSubmit={handleSignUp} className="space-y-3.5 flex-1 flex flex-col w-full max-w-xl mx-auto">
+          {user && (
+            <div className="p-4 rounded-xl bg-primary/10 border border-primary/20 text-xs text-foreground flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-primary">Already Signed In</span>
+                <span className="text-[11px] text-secondary">{user.email}</span>
+              </div>
+              <p className="text-secondary leading-relaxed">
+                You are currently signed in with <strong className="text-foreground">{user.email || 'your account'}</strong>. If you want to use this account, please sign in or continue to Home.
+              </p>
+              <div className="flex items-center gap-2 mt-1">
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  className="px-3 py-1.5 bg-primary text-primary-foreground font-semibold rounded-lg text-xs hover:opacity-90 transition-opacity"
+                >
+                  Go to Sign In
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onComplete(user.displayName || fullName || 'Student')}
+                  className="px-3 py-1.5 bg-muted text-foreground font-semibold rounded-lg text-xs hover:bg-muted/80 transition-colors"
+                >
+                  Continue to Home
+                </button>
+              </div>
+            </div>
+          )}
           <div className="space-y-1.5">
             <label className="text-xs font-semibold text-foreground ml-1">Full Name</label>
             <div className="relative">
@@ -343,9 +374,22 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
             </div>
           </div>
 
-          <div className="h-6 flex items-center justify-center">
-            {error && <p className="text-red-500 text-xs font-medium">{error}</p>}
-          </div>
+          {error && (
+            <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-500 flex flex-col gap-2 my-2">
+              <div className="flex items-center gap-2 font-medium">
+                <span>{error}</span>
+              </div>
+              {(error.includes('already registered') || error.includes('already in use') || error.includes('sign in instead') || error.includes('Sign in instead') || error.includes('sign in to your account')) && (
+                <button
+                  type="button"
+                  onClick={onSignIn}
+                  className="self-start px-3.5 py-1.5 bg-red-600 text-white rounded-lg font-bold hover:bg-red-700 transition-colors text-xs flex items-center gap-1.5 shadow-sm"
+                >
+                  Go to Sign In
+                </button>
+              )}
+            </div>
+          )}
 
           <button
             type="submit"

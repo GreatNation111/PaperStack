@@ -14,7 +14,7 @@ import {
   Sparkles,
   CheckCircle,
 } from 'lucide-react';
-import { useCoursePapers, useCourse, useBookmarks, toggleBookmark, Paper } from '@/hooks/useData';
+import { useCoursePapers, useCourse, useBookmarks, toggleBookmark, recordRecentCourse, Paper } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 
 /**
@@ -52,6 +52,15 @@ export function CoursePapers() {
       });
     }
   }, [papersLoading, papers, navigate]);
+
+  // Record this course in Recently Viewed
+  useEffect(() => {
+    if (user?.uid && courseId) {
+      recordRecentCourse(user.uid, course || courseId, papers[0]).catch(err => {
+        console.warn('[CoursePapers] Could not record recent course:', err);
+      });
+    }
+  }, [user?.uid, courseId, course, papers]);
 
   const handleBack = () => {
     if (window.history.length > 2) {

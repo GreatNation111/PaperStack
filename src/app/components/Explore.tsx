@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Search, Filter, FileText, ChevronDown, ChevronRight, Award } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig, useCourseThumbnails, Course } from '@/hooks/useData';
+import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig, useCourseThumbnails, recordRecentCourse, Course } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
@@ -372,7 +372,14 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                   initial={{ opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: index * 0.1 }}
-                  onClick={() => navigate(`/course/${course.id}/papers`, { state: { courseCode: course.code, courseTitle: course.title } })}
+                  onClick={() => {
+                    if (user?.uid) {
+                      recordRecentCourse(user.uid, course).catch(err => {
+                        console.warn('[Explore] Could not record recent course:', err);
+                      });
+                    }
+                    navigate(`/course/${course.id}/papers`, { state: { courseCode: course.code, courseTitle: course.title } });
+                  }}
                   className="flex-shrink-0 w-72 bg-card border border-border rounded-2xl p-5 hover:border-primary transition-all text-left"
                 >
                   <div className="w-full h-32 bg-muted rounded-xl mb-4 flex items-center justify-center relative overflow-hidden group">
