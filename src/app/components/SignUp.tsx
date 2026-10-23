@@ -45,8 +45,6 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
         return 'Password should be at least 6 characters.';
       case 'auth/too-many-requests':
         return 'Too many attempts. Please wait a little while and try again.';
-      case 'auth/network-request-failed':
-        return 'Check your internet connection and try again.';
       case 'auth/unauthorized-continue-uri':
       case 'auth/invalid-continue-uri':
         return 'Email verification is not configured for this website. Please contact support.';
@@ -54,6 +52,14 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
         return 'Popup blocked by browser. Please allow popups for this site.';
       case 'auth/popup-closed-by-user':
         return 'Sign-in cancelled. Please try again.';
+      case 'auth/network-request-failed':
+        return 'The connection was interrupted. Check your network and try again.';
+      case 'auth/internal-error':
+        return 'Google sign-in could not finish. Please try again or use email sign-in.';
+      case 'auth/unauthorized-domain':
+        return 'Google sign-in is not enabled for this site yet. Please contact support.';
+      case 'auth/cancelled-popup-request':
+        return 'A sign-in window is already open. Finish it or try again.';
       default:
         return 'Something went wrong. Please try again.';
     }
@@ -202,7 +208,10 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
     setLoading(true);
     try {
       const provider = new GoogleAuthProvider();
-      const result = await signInWithPopup(auth, provider);
+      const result = await Promise.race([
+        signInWithPopup(auth, provider),
+        new Promise<never>((_, reject) => window.setTimeout(() => reject({ code: 'auth/network-request-failed' }), 45000)),
+      ]);
 
       const user = result.user;
       // Only create doc if it doesn't already exist (returning Google user)

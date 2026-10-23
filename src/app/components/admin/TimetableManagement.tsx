@@ -1,9 +1,10 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle, Pencil, X, Send } from 'lucide-react';
+import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle, Pencil, X, Send, Upload } from 'lucide-react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
-import { useDepartments, Timetable, Exam } from '@/hooks/useData';
+import { useDepartments, useAllCourses, Timetable, Exam } from '@/hooks/useData';
+import { extractTimetableExams } from '@/utils/timetableImport';
 
 const EMPTY_EXAM: Exam = {
     courseCode: '',
@@ -28,6 +29,7 @@ function serializeExam(exam: Exam) {
 
 export function TimetableManagement() {
     const { departments } = useDepartments();
+    const { courses: allCourses } = useAllCourses();
     const [selectedDeptId, setSelectedDeptId] = useState<string>('');
     const [timetable, setTimetable] = useState<Timetable | null>(null);
     const [loading, setLoading] = useState(false);
@@ -37,6 +39,9 @@ export function TimetableManagement() {
     // Form for adding/editing exams
     const [newExam, setNewExam] = useState<Exam>(EMPTY_EXAM);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
+    const [isImporting, setIsImporting] = useState(false);
+    const [importedByDepartment, setImportedByDepartment] = useState<Record<string, Exam[]>>({});
+    const [pendingDepartmentImport, setPendingDepartmentImport] = useState<Exam[] | null>(null);
 
     // --- Exam reminder state ---
     const [sendingReminders, setSendingReminders] = useState(false);
@@ -76,6 +81,15 @@ export function TimetableManagement() {
 
         return () => unsub();
     }, [selectedDeptId]);
+
+    useEffect(() => {
+        if (!timetable || !pendingDepartmentImport || timetable.departmentId !== selectedDeptId) return;
+        const existingKeys = new Set(timetable.exams.map(exam => `${exam.courseCode}|${exam.date}|${exam.time}`));
+        const fresh = pendingDepartmentImport.filter(exam => !existingKeys.has(`${exam.courseCode}|${exam.date}|${exam.time}`));
+        setTimetable({ ...timetable, exams: [...timetable.exams, ...fresh].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)) });
+        setPendingDepartmentImport(null);
+        setMessage({ type: 'success', text: `${fresh.length} imported row(s) loaded for review. Publish when ready.` });
+    }, [pendingDepartmentImport, selectedDeptId, timetable]);
 
     // Listen for latest reminder run info
     useEffect(() => {
@@ -178,11 +192,28 @@ export function TimetableManagement() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const handleRemoveExam = (index: number) => {
+    const handleRemoveExam = async (index: number) => {
         if (!timetable) return;
+        const previousTimetable = timetable;
+        const exams = timetable.exams.filter((_, i) => i !== index);
         if (editingIndex === index) resetForm();
         else if (editingIndex !== null && editingIndex > index) setEditingIndex(editingIndex - 1);
-        setTimetable({ ...timetable, exams: timetable.exams.filter((_, i) => i !== index) });
+        setTimetable({ ...timetable, exams });
+        setIsSaving(true);
+        setMessage(null);
+        try {
+            await setDoc(doc(db, 'timetables', selectedDeptId), {
+                departmentId: selectedDeptId,
+                exams: exams.map(serializeExam),
+            });
+            setMessage({ type: 'success', text: 'Exam removed from the published timetable.' });
+        } catch (error) {
+            console.error('Error removing timetable exam:', error);
+            setTimetable(previousTimetable);
+            setMessage({ type: 'error', text: 'The exam could not be removed. Your timetable was restored.' });
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     const handleSave = async () => {
@@ -209,6 +240,43 @@ export function TimetableManagement() {
         }
     };
 
+    const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+        const file = event.target.files?.[0];
+        event.target.value = '';
+        if (!file) return;
+        setIsImporting(true);
+        setMessage(null);
+        try {
+            const imported = await extractTimetableExams(file);
+            if (!imported.length) throw new Error('No complete exam rows were found. Check that each row includes a course code, date, and time.');
+            if (selectedDeptId && timetable) {
+                const existingKeys = new Set(timetable.exams.map(exam => `${exam.courseCode}|${exam.date}|${exam.time}`));
+                const fresh = imported.filter(exam => !existingKeys.has(`${exam.courseCode}|${exam.date}|${exam.time}`));
+                setTimetable({ ...timetable, exams: [...timetable.exams, ...fresh].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)) });
+                setMessage({ type: 'success', text: `${fresh.length} timetable row(s) imported for review.` });
+            } else {
+                const groups: Record<string, Exam[]> = {};
+                for (const exam of imported) {
+                    const normalized = exam.courseCode.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                    const matches = allCourses.filter(course => {
+                        const code = course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                        return normalized.includes(code) || code.includes(normalized);
+                    });
+                    const departmentIds = [...new Set(matches.flatMap(course => course.departmentIds?.length ? course.departmentIds : [course.departmentId]))];
+                    for (const departmentId of (departmentIds.length ? departmentIds : ['unmatched'])) {
+                        (groups[departmentId] ||= []).push(exam);
+                    }
+                }
+                setImportedByDepartment(groups);
+                setMessage({ type: 'success', text: `Imported ${imported.length} row(s) and grouped them for review.` });
+            }
+        } catch (error: any) {
+            setMessage({ type: 'error', text: error?.message || 'Could not read this timetable file.' });
+        } finally {
+            setIsImporting(false);
+        }
+    };
+
     return (
         <div className="p-4 lg:p-8 max-w-7xl mx-auto space-y-8 pb-32">
             {/* Header Section - Simplified */}
@@ -217,8 +285,14 @@ export function TimetableManagement() {
                     <h1 className="text-3xl font-black text-foreground tracking-tight mb-1">Timetable Manager</h1>
                     <p className="text-secondary text-xs font-bold uppercase tracking-widest opacity-60">Manage Exam Schedules by Department</p>
                 </div>
-                {timetable && (
-                    <div className="relative flex flex-col items-end gap-3 z-10">
+                <div className="relative flex flex-col items-end gap-3 z-10">
+                    <label className="h-11 px-5 border border-border text-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:border-primary/40 cursor-pointer transition-all">
+                            {isImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                            Import timetable
+                        <input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleImport} disabled={isImporting} className="sr-only" />
+                    </label>
+                    {!timetable && <span className="text-[10px] text-secondary">Upload a master timetable to group it by department</span>}
+                    {timetable && (<>
                         <button
                             onClick={handleSave}
                             disabled={isSaving}
@@ -240,8 +314,8 @@ export function TimetableManagement() {
                                 </motion.div>
                             )}
                         </AnimatePresence>
-                    </div>
-                )}
+                    </>)}
+                </div>
             </div>
 
             {/* Today's Exam Reminders */}
@@ -290,6 +364,30 @@ export function TimetableManagement() {
                     ))}
                 </select>
             </div>
+
+            {Object.keys(importedByDepartment).length > 0 && (
+                <div className="bg-card border border-primary/20 rounded-[2rem] p-8 shadow-sm space-y-4">
+                    <div>
+                        <h2 className="text-lg font-black text-foreground">Imported timetable review</h2>
+                        <p className="text-sm text-secondary mt-1">The master timetable has been grouped using the course-to-department records already in PaperStack. Open each group, review it, and publish it separately.</p>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                        {Object.entries(importedByDepartment).map(([departmentId, exams]) => {
+                            const department = departments.find(item => item.id === departmentId);
+                            const isUnmatched = departmentId === 'unmatched';
+                            return (
+                                <div key={departmentId} className="border border-border rounded-xl p-4 flex items-center justify-between gap-3">
+                                    <div className="min-w-0">
+                                        <div className="font-bold text-foreground truncate">{department?.name || (isUnmatched ? 'Needs manual assignment' : departmentId)}</div>
+                                        <div className="text-xs text-secondary">{exams.length} proposed exam row{exams.length === 1 ? '' : 's'}</div>
+                                    </div>
+                                    {!isUnmatched && <button type="button" onClick={() => { setPendingDepartmentImport(exams); setSelectedDeptId(departmentId); }} className="shrink-0 px-3 py-2 rounded-lg bg-primary/10 text-primary text-xs font-bold">Review</button>}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
 
             <AnimatePresence mode="wait">
                 {!selectedDeptId ? (

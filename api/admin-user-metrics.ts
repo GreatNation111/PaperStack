@@ -149,6 +149,8 @@ export default async function handler(req: any, res: any) {
             if (page.empty) break;
 
             for (const profile of page.docs) {
+                // Admin accounts are operational identities, not student audience.
+                if (adminIds.has(profile.id)) continue;
                 const data = profile.data();
                 if (data.role === 'contributor') contributorProfiles++;
                 const department = data.department || data.departmentId || 'Unassigned';
@@ -183,10 +185,11 @@ export default async function handler(req: any, res: any) {
             for (const installation of page.docs) {
                 const data = installation.data();
                 if (data.status !== 'confirmed' && data.status !== 'detected') continue;
+                if (typeof data.userId !== 'string' || adminIds.has(data.userId)) continue;
                 installationCount++;
                 if (data.status === 'confirmed') confirmedInstallationCount++;
                 else detectedInstallationCount++;
-                if (typeof data.userId === 'string') installedUserIds.add(data.userId);
+                installedUserIds.add(data.userId);
             }
 
             lastInstallation = page.docs[page.docs.length - 1];

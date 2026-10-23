@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { usePresence } from '@/app/hooks/usePresence';
 
@@ -102,6 +102,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     localStorage.setItem('paperstack_is_admin', 'true');
                 } else {
                     localStorage.removeItem('paperstack_is_admin');
+                }
+
+                // A successful Auth account must have a matching profile. This is
+                // deliberately idempotent and never overwrites an existing profile.
+                if (!isAdminUser && !(window as any).__paperstack_signup_in_progress) {
+                    const profileRef = doc(db, 'users', currentUser.uid);
+                    const profileSnapshot = await getDoc(profileRef);
+                    if (!profileSnapshot.exists()) {
+                        await setDoc(profileRef, {
+                            name: currentUser.displayName || 'Student',
+                            email: currentUser.email || '',
+                            departmentId: 'General',
+                            level: '100L',
+                            role: 'student',
+                            isPremium: false,
+                            bookmarks: [],
+                            readNotifications: [],
+                            recentCourses: [],
+                            downloadsCount: 0,
+                            notificationSettings: {
+                                pushEnabled: true,
+                                swipeRightAction: 'markRead',
+                                swipeLeftAction: 'delete',
+                            },
+                            requiresEmailVerification: !currentUser.emailVerified,
+                            createdAt: serverTimestamp(),
+                        });
+                    }
                 }
             } catch (error: any) {
                 console.error("[AuthContext] Error checking admin status:", error);

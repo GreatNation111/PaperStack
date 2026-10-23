@@ -13,6 +13,8 @@ interface User {
   level?: string;
   role?: 'student' | 'contributor' | 'admin';
   createdAt?: any;
+  lastSignInAt?: any;
+  lastSeenAt?: any;
   avatar?: string;
   isPremium?: boolean;
   downloadsCount?: number;
@@ -50,6 +52,7 @@ export function UsersManagement() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [showRefreshed, setShowRefreshed] = useState(false);
   const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
+  const [repairingUserId, setRepairingUserId] = useState<string | null>(null);
   const [serverAnalytics, setServerAnalytics] = useState<UserAnalytics | null>(null);
   const [analyticsError, setAnalyticsError] = useState('');
 
@@ -221,6 +224,32 @@ export function UsersManagement() {
       alert(error instanceof Error ? error.message : 'Account deletion did not complete. Retry or contact support.');
     } finally {
       setDeletingUserId(null);
+    }
+  };
+
+  const handleRepairProfile = async (user: User) => {
+    if (user.hasProfile || repairingUserId) return;
+    setRepairingUserId(user.id);
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) throw new Error('Please sign in again as an administrator.');
+      const response = await fetch('/api/admin-repair-user-profile', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${await currentUser.getIdToken()}`,
+        },
+        body: JSON.stringify({ userId: user.id }),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Could not repair this profile.');
+      await fetchUsers();
+      alert(result.message || 'Profile repaired.');
+    } catch (error) {
+      console.error('Error repairing user profile:', error);
+      alert(error instanceof Error ? error.message : 'Could not repair this profile.');
+    } finally {
+      setRepairingUserId(null);
     }
   };
 
@@ -509,7 +538,14 @@ export function UsersManagement() {
                     <td className="px-4 py-4">
                       <div className="flex items-center justify-end gap-2">
                         {!user.hasProfile ? (
-                          <span className="text-[10px] text-amber-300">Profile needed</span>
+                          <button
+                            type="button"
+                            onClick={() => void handleRepairProfile(user)}
+                            disabled={repairingUserId === user.id}
+                            className="text-[10px] text-amber-300 hover:text-amber-200 disabled:opacity-60"
+                          >
+                            {repairingUserId === user.id ? 'Repairing...' : 'Repair profile'}
+                          </button>
                         ) : (!user.role || user.role === 'student') ? (
                           <button
                             onClick={() => {
@@ -608,7 +644,14 @@ export function UsersManagement() {
               <div className="pt-3 border-t border-[#2A2A2F] flex items-center justify-between">
                 <div className="flex gap-2">
                   {!user.hasProfile ? (
-                    <span className="text-[10px] text-amber-300">Profile needed</span>
+                    <button
+                      type="button"
+                      onClick={() => void handleRepairProfile(user)}
+                      disabled={repairingUserId === user.id}
+                      className="text-[10px] text-amber-300 hover:text-amber-200 disabled:opacity-60"
+                    >
+                      {repairingUserId === user.id ? 'Repairing...' : 'Repair profile'}
+                    </button>
                   ) : (!user.role || user.role === 'student') ? (
                     <button
                       onClick={() => {
@@ -726,9 +769,13 @@ export function UsersManagement() {
                     <span className="text-[#666] font-semibold uppercase tracking-tighter">Total Downloads</span>
                     <span className="text-[#E5E5E5] font-bold">{selectedUser.downloadsCount || 0}</span>
                   </div>
-                  <div className="flex justify-between items-center text-sm">
+                  <div className="flex justify-between items-center text-sm border-b border-white/5 pb-3">
                     <span className="text-[#666] font-semibold uppercase tracking-tighter">Registered On</span>
                     <span className="text-[#AAA] font-bold">{formatDate(selectedUser.createdAt)}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-[#666] font-semibold uppercase tracking-tighter">Last sign-in</span>
+                    <span className="text-[#AAA] font-bold text-right">{selectedUser.lastSignInAt ? formatDate(selectedUser.lastSignInAt) : 'Not recorded'}</span>
                   </div>
                 </div>
               </div>

@@ -25,6 +25,7 @@ function serializeProfile(profile: QueryDocumentSnapshot<DocumentData>) {
         level: typeof data.level === 'string' ? data.level : undefined,
         role: data.role === 'admin' || data.role === 'contributor' ? data.role : 'student',
         createdAt: serializeCreatedAt(data.createdAt),
+        lastSeenAt: serializeCreatedAt(data.lastSeenAt),
         avatar: typeof data.avatar === 'string' ? data.avatar : undefined,
         isPremium: data.isPremium === true,
         downloadsCount: typeof data.downloadsCount === 'number' ? data.downloadsCount : 0,
@@ -69,6 +70,7 @@ export default async function handler(req: any, res: any) {
             name: string;
             email: string;
             createdAt: string | null;
+            lastSignInAt: string | null;
             providers: string[];
             emailVerified: boolean;
         }>();
@@ -81,6 +83,7 @@ export default async function handler(req: any, res: any) {
                     name: account.displayName || '',
                     email: account.email || '',
                     createdAt: serializeCreatedAt(account.metadata.creationTime),
+                    lastSignInAt: serializeCreatedAt(account.metadata.lastSignInTime),
                     providers: account.providerData.map(provider => provider.providerId),
                     emailVerified: account.emailVerified,
                 });
@@ -98,6 +101,7 @@ export default async function handler(req: any, res: any) {
                 name: profile.name || account?.name || '',
                 email: profile.email || account?.email || '',
                 createdAt: profile.createdAt || account?.createdAt || null,
+                lastSignInAt: account?.lastSignInAt || null,
                 providers: account?.providers || [],
                 emailVerified: account?.emailVerified ?? false,
                 hasAuthAccount: Boolean(account),

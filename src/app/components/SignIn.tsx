@@ -34,6 +34,14 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
         return 'Popup blocked by browser. Please allow popups for this site.';
       case 'auth/popup-closed-by-user':
         return 'Sign-in cancelled. Please try again.';
+      case 'auth/network-request-failed':
+        return 'The connection was interrupted. Check your network and try again.';
+      case 'auth/internal-error':
+        return 'Google sign-in could not finish. Please try again or use email sign-in.';
+      case 'auth/unauthorized-domain':
+        return 'Google sign-in is not enabled for this site yet. Please contact support.';
+      case 'auth/cancelled-popup-request':
+        return 'A sign-in window is already open. Finish it or try again.';
       default:
         return 'Something went wrong. Please try again.';
     }
@@ -105,12 +113,15 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
     setLoading(true);
     const provider = new GoogleAuthProvider();
     try {
-      const result = await signInWithPopup(auth, provider);
+      const result = await Promise.race([
+        signInWithPopup(auth, provider),
+        new Promise<never>((_, reject) => window.setTimeout(() => reject({ code: 'auth/network-request-failed' }), 45000)),
+      ]);
       if (result.user) {
         onComplete('User');
       }
     } catch (err: any) {
-      console.error('Google Sign-In Error:', err);
+      console.error('Google Sign-In Error:', err?.code || 'unknown');
       setError(getAuthErrorMessage(err.code));
       setLoading(false);
     }
