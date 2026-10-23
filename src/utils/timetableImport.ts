@@ -82,7 +82,7 @@ function parseDocxTimetableHtml(html: string): Exam[] {
         const cells = expandCells(row);
         const level = cells[0]?.textContent?.replace(/\s+/g, ' ').trim();
         const hasLevelCell = Boolean(level && /\d{3}\s*LEVEL/i.test(level));
-        if (hasLevelCell) currentLevel = level!.replace(/\s+/g, ' ');
+        if (hasLevelCell) currentLevel = `${level!.match(/\d{3}/)?.[0] || ''}L`;
         const cellOffset = hasLevelCell ? 1 : 0;
         for (let column = 1; column < columns; column += 1) {
             const date = dates[column];
@@ -99,7 +99,7 @@ function parseDocxTimetableHtml(html: string): Exam[] {
                 const courseCode = line.replace(/\s+/g, ' ').replace(/\s*\(\s*\d+\s*\)\s*$/, '').trim().toUpperCase();
                 const key = `${courseCode}|${date}|${time}|${currentLevel}`;
                 if (exams.some(item => `${item.courseCode}|${item.date}|${item.time}|${item.level}` === key)) continue;
-                exams.push({ courseCode, title: courseCode, date, time, level: currentLevel });
+                exams.push({ courseCode, title: '', date, time, level: currentLevel });
             }
         }
     }

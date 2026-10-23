@@ -41,6 +41,8 @@ export function TimetableManagement() {
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
     const [isImporting, setIsImporting] = useState(false);
     const [importedByDepartment, setImportedByDepartment] = useState<Record<string, Exam[]>>({});
+    const [unassignedImported, setUnassignedImported] = useState<Exam[]>([]);
+    const [showUnassignedReview, setShowUnassignedReview] = useState(false);
     const [pendingDepartmentImport, setPendingDepartmentImport] = useState<Exam[] | null>(null);
 
     // --- Exam reminder state ---
@@ -249,32 +251,48 @@ export function TimetableManagement() {
         try {
             const imported = await extractTimetableExams(file);
             if (!imported.length) throw new Error('No complete exam rows were found. Check that each row includes a course code, date, and time.');
+            const groups: Record<string, Exam[]> = {};
+            const unresolved: Exam[] = [];
+            for (const exam of imported) {
+                const codes = exam.courseCode.match(/[A-Z]{2,5}\s*\d{3}[A-Z]?/gi) || [exam.courseCode];
+                const matches = allCourses.filter(course => codes.some(candidate => {
+                    const importedCode = candidate.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                    const courseCode = course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                    return importedCode === courseCode;
+                }));
+                const departmentIds = [...new Set(matches.flatMap(course => course.departmentIds?.length ? course.departmentIds : [course.departmentId]))];
+                const enrichedExam = { ...exam, title: matches[0]?.title || '' };
+                if (!departmentIds.length) unresolved.push(enrichedExam);
+                else for (const departmentId of departmentIds) (groups[departmentId] ||= []).push(enrichedExam);
+            }
+            setImportedByDepartment(groups);
+            setUnassignedImported(unresolved);
+            setShowUnassignedReview(false);
+            const selectedRows = selectedDeptId ? groups[selectedDeptId] || [] : [];
             if (selectedDeptId && timetable) {
                 const existingKeys = new Set(timetable.exams.map(exam => `${exam.courseCode}|${exam.date}|${exam.time}`));
-                const fresh = imported.filter(exam => !existingKeys.has(`${exam.courseCode}|${exam.date}|${exam.time}`));
+                const fresh = selectedRows.filter(exam => !existingKeys.has(`${exam.courseCode}|${exam.date}|${exam.time}`));
                 setTimetable({ ...timetable, exams: [...timetable.exams, ...fresh].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)) });
-                setMessage({ type: 'success', text: `${fresh.length} timetable row(s) imported for review.` });
+                setMessage({ type: 'success', text: `Imported ${imported.length} source rows; ${fresh.length} entries for ${departments.find(item => item.id === selectedDeptId)?.name || 'this department'} are ready for review.` });
+            } else if (selectedDeptId) {
+                setPendingDepartmentImport(selectedRows);
+                setMessage({ type: 'success', text: `Imported ${imported.length} source rows. The selected department's entries will load when its timetable is ready.` });
             } else {
-                const groups: Record<string, Exam[]> = {};
-                for (const exam of imported) {
-                    const normalized = exam.courseCode.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                    const matches = allCourses.filter(course => {
-                        const code = course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                        return normalized.includes(code) || code.includes(normalized);
-                    });
-                    const departmentIds = [...new Set(matches.flatMap(course => course.departmentIds?.length ? course.departmentIds : [course.departmentId]))];
-                    for (const departmentId of (departmentIds.length ? departmentIds : ['unmatched'])) {
-                        (groups[departmentId] ||= []).push(exam);
-                    }
-                }
-                setImportedByDepartment(groups);
-                setMessage({ type: 'success', text: `Imported ${imported.length} row(s) and grouped them for review.` });
+                setMessage({ type: 'success', text: `Imported ${imported.length} source rows into department review groups.` });
             }
         } catch (error: any) {
             setMessage({ type: 'error', text: error?.message || 'Could not read this timetable file.' });
         } finally {
             setIsImporting(false);
         }
+    };
+
+    const handleAssignUnresolved = (index: number, departmentId: string) => {
+        const entry = unassignedImported[index];
+        if (!entry || !departmentId) return;
+        setImportedByDepartment(previous => ({ ...previous, [departmentId]: [...(previous[departmentId] || []), entry] }));
+        setUnassignedImported(previous => previous.filter((_, entryIndex) => entryIndex !== index));
+        setMessage({ type: 'success', text: `${entry.courseCode} assigned to ${departments.find(item => item.id === departmentId)?.name || departmentId}.` });
     };
 
     return (
@@ -365,11 +383,11 @@ export function TimetableManagement() {
                 </select>
             </div>
 
-            {Object.keys(importedByDepartment).length > 0 && (
+            {(Object.keys(importedByDepartment).length > 0 || unassignedImported.length > 0) && (
                 <div className="bg-card border border-primary/20 rounded-[2rem] p-8 shadow-sm space-y-4">
                     <div>
                         <h2 className="text-lg font-black text-foreground">Imported timetable review</h2>
-                        <p className="text-sm text-secondary mt-1">The master timetable has been grouped using the course-to-department records already in PaperStack. Open each group, review it, and publish it separately.</p>
+                        <p className="text-sm text-secondary mt-1">Source rows are counted once; department proposals may overlap when a course belongs to multiple departments. Review each group before publishing.</p>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                         {Object.entries(importedByDepartment).map(([departmentId, exams]) => {
@@ -385,7 +403,32 @@ export function TimetableManagement() {
                                 </div>
                             );
                         })}
+                        {unassignedImported.length > 0 && (
+                            <div className="border border-amber-500/30 bg-amber-500/5 rounded-xl p-4 flex items-center justify-between gap-3">
+                                <div>
+                                    <div className="font-bold text-foreground">Needs assignment</div>
+                                    <div className="text-xs text-secondary">{unassignedImported.length} unresolved entr{unassignedImported.length === 1 ? 'y' : 'ies'}</div>
+                                </div>
+                                <button type="button" onClick={() => setShowUnassignedReview(value => !value)} className="shrink-0 px-3 py-2 rounded-lg bg-amber-500/10 text-amber-600 text-xs font-bold">{showUnassignedReview ? 'Hide entries' : 'Review unassigned'}</button>
+                            </div>
+                        )}
                     </div>
+                    {showUnassignedReview && unassignedImported.length > 0 && (
+                        <div className="border-t border-border pt-4 space-y-3">
+                            {unassignedImported.map((exam, index) => (
+                                <div key={`${exam.courseCode}-${exam.date}-${index}`} className="flex flex-col md:flex-row md:items-center gap-3 border border-border rounded-xl p-3">
+                                    <div className="flex-1 min-w-0">
+                                        <div className="font-bold text-foreground">{exam.courseCode}</div>
+                                        <div className="text-xs text-secondary">{exam.level || 'Level not set'} · {exam.date} · {exam.time || 'Session not set'}</div>
+                                    </div>
+                                    <select defaultValue="" onChange={event => handleAssignUnresolved(index, event.target.value)} className="h-10 px-3 bg-muted/30 border border-border rounded-lg text-sm text-foreground">
+                                        <option value="" disabled>Assign department</option>
+                                        {departments.map(department => <option key={department.id} value={department.id}>{department.name}</option>)}
+                                    </select>
+                                </div>
+                            ))}
+                        </div>
+                    )}
                 </div>
             )}
 
