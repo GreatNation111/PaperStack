@@ -219,7 +219,9 @@ export function TimetableManagement() {
         });
         setEditingIndex(index);
         setShowEntryForm(true);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        window.requestAnimationFrame(() => {
+            document.getElementById('timetable-entry-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
     };
 
     const handleRemoveExam = (index: number) => {
@@ -551,7 +553,7 @@ export function TimetableManagement() {
 
                         <div className="grid grid-cols-1 xl:grid-cols-12 gap-10">
                             {/* Entry Form */}
-                            <div className={`xl:col-span-4 bg-card border border-border rounded-[2.5rem] p-8 shadow-sm ${showEntryForm || editingIndex !== null ? '' : 'hidden'}`}>
+                            <div id="timetable-entry-form" className={`xl:col-span-4 bg-card border border-border rounded-[2.5rem] p-8 shadow-sm ${showEntryForm || editingIndex !== null ? '' : 'hidden'}`}>
                                 <h3 className="text-xs font-black text-foreground uppercase tracking-widest mb-8 flex items-center gap-2">
                                     {editingIndex !== null ? <Pencil className="w-4 h-4 text-primary" /> : <Plus className="w-4 h-4 text-primary" />}
                                     {editingIndex !== null ? 'Edit exam' : 'Add exam'}
