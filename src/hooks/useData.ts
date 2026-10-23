@@ -1406,6 +1406,9 @@ export interface Exam {
 export interface Timetable {
     departmentId: string;
     exams: Exam[];
+    draftExams?: Exam[];
+    draftUpdatedAt?: any;
+    publishedAt?: any;
 }
 
 export function useTimetable(departmentId: string | undefined) {

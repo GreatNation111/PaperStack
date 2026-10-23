@@ -286,6 +286,10 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /timetable_course_departments/{courseKey} {
+      allow read, write: if isAdmin();
+    }
+
     match /repeated_questions/{deptId} {
       allow read: if isAdmin() || isCallerPremium();
       allow write: if isAdmin();

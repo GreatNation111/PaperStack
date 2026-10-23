@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle, Pencil, X, Send, Upload } from 'lucide-react';
-import { doc, onSnapshot, setDoc } from 'firebase/firestore';
+import { collection, deleteField, doc, getDocs, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { useDepartments, useAllCourses, Timetable, Exam } from '@/hooks/useData';
 import { extractTimetableExams } from '@/utils/timetableImport';
@@ -39,10 +39,14 @@ export function TimetableManagement() {
     // Form for adding/editing exams
     const [newExam, setNewExam] = useState<Exam>(EMPTY_EXAM);
     const [editingIndex, setEditingIndex] = useState<number | null>(null);
+    const [showEntryForm, setShowEntryForm] = useState(false);
     const [isImporting, setIsImporting] = useState(false);
+    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+    const [hasDraft, setHasDraft] = useState(false);
     const [importedByDepartment, setImportedByDepartment] = useState<Record<string, Exam[]>>({});
     const [unassignedImported, setUnassignedImported] = useState<Exam[]>([]);
     const [showUnassignedReview, setShowUnassignedReview] = useState(false);
+    const [confirmedMappings, setConfirmedMappings] = useState<Record<string, string[]>>({});
     const [pendingDepartmentImport, setPendingDepartmentImport] = useState<Exam[] | null>(null);
 
     // --- Exam reminder state ---
@@ -68,13 +72,19 @@ export function TimetableManagement() {
             return;
         }
 
+        setShowEntryForm(false);
+        setEditingIndex(null);
         setLoading(true);
         const unsub = onSnapshot(doc(db, 'timetables', selectedDeptId), (snap) => {
             if (snap.exists()) {
-                setTimetable(snap.data() as Timetable);
+                const data = snap.data() as Timetable;
+                setHasDraft(Array.isArray(data.draftExams));
+                setTimetable({ ...data, exams: Array.isArray(data.draftExams) ? data.draftExams : (data.exams || []) });
             } else {
                 setTimetable({ departmentId: selectedDeptId, exams: [] });
+                setHasDraft(false);
             }
+            setHasUnsavedChanges(false);
             setLoading(false);
         }, (err) => {
             console.error('Error fetching timetable:', err);
@@ -90,8 +100,23 @@ export function TimetableManagement() {
         const fresh = pendingDepartmentImport.filter(exam => !existingKeys.has(`${exam.courseCode}|${exam.date}|${exam.time}`));
         setTimetable({ ...timetable, exams: [...timetable.exams, ...fresh].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)) });
         setPendingDepartmentImport(null);
-        setMessage({ type: 'success', text: `${fresh.length} imported row(s) loaded for review. Publish when ready.` });
+        setHasUnsavedChanges(true);
+        setMessage({ type: 'success', text: `${fresh.length} imported row(s) loaded for review. Save Draft before publishing.` });
     }, [pendingDepartmentImport, selectedDeptId, timetable]);
+
+    useEffect(() => {
+        let active = true;
+        void getDocs(collection(db, 'timetable_course_departments')).then(snapshot => {
+            if (!active) return;
+            const mappings: Record<string, string[]> = {};
+            snapshot.docs.forEach(item => {
+                const departmentIds = item.data().departmentIds;
+                if (Array.isArray(departmentIds)) mappings[item.id] = departmentIds.filter(value => typeof value === 'string');
+            });
+            setConfirmedMappings(mappings);
+        }).catch(error => console.error('Could not load timetable course mappings:', error));
+        return () => { active = false; };
+    }, []);
 
     // Listen for latest reminder run info
     useEffect(() => {
@@ -140,6 +165,7 @@ export function TimetableManagement() {
     const resetForm = () => {
         setNewExam(EMPTY_EXAM);
         setEditingIndex(null);
+        setShowEntryForm(false);
     };
 
     const handleSubmitExam = () => {
@@ -168,6 +194,7 @@ export function TimetableManagement() {
             return (a.time || '').localeCompare(b.time || '');
         });
         setTimetable({ ...timetable, exams });
+        setHasUnsavedChanges(true);
         setMessage({
             type: 'success',
             text: editingIndex !== null
@@ -191,43 +218,33 @@ export function TimetableManagement() {
             ...(exam.courseId ? { courseId: exam.courseId } : {}),
         });
         setEditingIndex(index);
+        setShowEntryForm(true);
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    const handleRemoveExam = async (index: number) => {
+    const handleRemoveExam = (index: number) => {
         if (!timetable) return;
-        const previousTimetable = timetable;
         const exams = timetable.exams.filter((_, i) => i !== index);
         if (editingIndex === index) resetForm();
         else if (editingIndex !== null && editingIndex > index) setEditingIndex(editingIndex - 1);
         setTimetable({ ...timetable, exams });
-        setIsSaving(true);
-        setMessage(null);
-        try {
-            await setDoc(doc(db, 'timetables', selectedDeptId), {
-                departmentId: selectedDeptId,
-                exams: exams.map(serializeExam),
-            });
-            setMessage({ type: 'success', text: 'Exam removed from the published timetable.' });
-        } catch (error) {
-            console.error('Error removing timetable exam:', error);
-            setTimetable(previousTimetable);
-            setMessage({ type: 'error', text: 'The exam could not be removed. Your timetable was restored.' });
-        } finally {
-            setIsSaving(false);
-        }
+        setHasUnsavedChanges(true);
+        setMessage({ type: 'success', text: 'Exam removed from the draft. Save Draft to keep this change.' });
     };
 
-    const handleSave = async () => {
+    const handleSaveDraft = async () => {
         if (!selectedDeptId || !timetable) return;
         setIsSaving(true);
         setMessage(null);
         try {
             await setDoc(doc(db, 'timetables', selectedDeptId), {
                 departmentId: selectedDeptId,
-                exams: timetable.exams.map(serializeExam),
-            });
-            setMessage({ type: 'success', text: 'Timetable published successfully!' });
+                draftExams: timetable.exams.map(serializeExam),
+                draftUpdatedAt: serverTimestamp(),
+            }, { merge: true });
+            setHasDraft(true);
+            setHasUnsavedChanges(false);
+            setMessage({ type: 'success', text: 'Draft saved. It is not live to students.' });
             setTimeout(() => setMessage(null), 3000);
         } catch (error: any) {
             console.error('Error saving timetable:', error);
@@ -255,12 +272,13 @@ export function TimetableManagement() {
             const unresolved: Exam[] = [];
             for (const exam of imported) {
                 const codes = exam.courseCode.match(/[A-Z]{2,5}\s*\d{3}[A-Z]?/gi) || [exam.courseCode];
+                const mappingDepartments = codes.flatMap(code => confirmedMappings[code.replace(/[^A-Z0-9]/gi, '').toUpperCase()] || []);
                 const matches = allCourses.filter(course => codes.some(candidate => {
                     const importedCode = candidate.replace(/[^A-Z0-9]/gi, '').toUpperCase();
                     const courseCode = course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
                     return importedCode === courseCode;
                 }));
-                const departmentIds = [...new Set(matches.flatMap(course => course.departmentIds?.length ? course.departmentIds : [course.departmentId]))];
+                const departmentIds = [...new Set([...mappingDepartments, ...matches.flatMap(course => course.departmentIds?.length ? course.departmentIds : [course.departmentId])])];
                 const enrichedExam = { ...exam, title: matches[0]?.title || '' };
                 if (!departmentIds.length) unresolved.push(enrichedExam);
                 else for (const departmentId of departmentIds) (groups[departmentId] ||= []).push(enrichedExam);
@@ -273,6 +291,7 @@ export function TimetableManagement() {
                 const existingKeys = new Set(timetable.exams.map(exam => `${exam.courseCode}|${exam.date}|${exam.time}`));
                 const fresh = selectedRows.filter(exam => !existingKeys.has(`${exam.courseCode}|${exam.date}|${exam.time}`));
                 setTimetable({ ...timetable, exams: [...timetable.exams, ...fresh].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)) });
+                setHasUnsavedChanges(true);
                 setMessage({ type: 'success', text: `Imported ${imported.length} source rows; ${fresh.length} entries for ${departments.find(item => item.id === selectedDeptId)?.name || 'this department'} are ready for review.` });
             } else if (selectedDeptId) {
                 setPendingDepartmentImport(selectedRows);
@@ -287,11 +306,75 @@ export function TimetableManagement() {
         }
     };
 
-    const handleAssignUnresolved = (index: number, departmentId: string) => {
+    const handlePublish = async () => {
+        if (!selectedDeptId || !timetable) return;
+        if (hasUnsavedChanges) {
+            setMessage({ type: 'error', text: 'Save the draft successfully before publishing this timetable.' });
+            return;
+        }
+        if (unassignedImported.length > 0) {
+            setMessage({ type: 'error', text: 'Resolve unassigned imported entries before publishing.' });
+            setShowUnassignedReview(true);
+            return;
+        }
+        if (!window.confirm('Publish this timetable to eligible Pro students?')) return;
+        setIsSaving(true);
+        setMessage(null);
+        try {
+            await setDoc(doc(db, 'timetables', selectedDeptId), {
+                departmentId: selectedDeptId,
+                exams: timetable.exams.map(serializeExam),
+                publishedAt: serverTimestamp(),
+                draftExams: deleteField(),
+                draftUpdatedAt: deleteField(),
+            }, { merge: true });
+            setHasDraft(false);
+            setHasUnsavedChanges(false);
+            setMessage({ type: 'success', text: 'Timetable published. Eligible Pro students can now view it.' });
+        } catch (error: any) {
+            setMessage({ type: 'error', text: error?.message || 'Timetable publication failed. The previous published timetable is unchanged.' });
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleSaveAllDrafts = async () => {
+        const departmentGroups = Object.entries(importedByDepartment).filter(([departmentId]) => departmentId !== 'unmatched');
+        if (!departmentGroups.length) return;
+        setIsSaving(true);
+        try {
+            await Promise.all(departmentGroups.map(([departmentId, exams]) => setDoc(doc(db, 'timetables', departmentId), {
+                departmentId,
+                draftExams: exams.map(serializeExam),
+                draftUpdatedAt: serverTimestamp(),
+            }, { merge: true })));
+            setMessage({ type: 'success', text: `${departmentGroups.length} department draft(s) saved. Nothing has been published.` });
+        } catch (error: any) {
+            setMessage({ type: 'error', text: error?.message || 'Some department drafts could not be saved.' });
+        } finally {
+            setIsSaving(false);
+        }
+    };
+
+    const handleAssignUnresolved = async (index: number, departmentId: string) => {
         const entry = unassignedImported[index];
         if (!entry || !departmentId) return;
+        const codes = entry.courseCode.match(/[A-Z]{2,5}\s*\d{3}[A-Z]?/gi) || [entry.courseCode];
+        const departmentIds = [...new Set(codes.map(code => code.replace(/[^A-Z0-9]/gi, '').toUpperCase()).flatMap(code => [...(confirmedMappings[code] || []), departmentId]))];
+        try {
+            await Promise.all(codes.map(code => setDoc(doc(db, 'timetable_course_departments', code.replace(/[^A-Z0-9]/gi, '').toUpperCase()), {
+                courseCode: code.replace(/\s+/g, ' ').toUpperCase(),
+                departmentIds,
+                updatedAt: serverTimestamp(),
+            }, { merge: true })));
+        } catch (error) {
+            console.error('Could not save timetable course mapping:', error);
+            setMessage({ type: 'error', text: 'The assignment could not be saved. Please try again.' });
+            return;
+        }
         setImportedByDepartment(previous => ({ ...previous, [departmentId]: [...(previous[departmentId] || []), entry] }));
         setUnassignedImported(previous => previous.filter((_, entryIndex) => entryIndex !== index));
+        setConfirmedMappings(previous => ({ ...previous, ...Object.fromEntries(codes.map(code => [code.replace(/[^A-Z0-9]/gi, '').toUpperCase(), departmentIds])) }));
         setMessage({ type: 'success', text: `${entry.courseCode} assigned to ${departments.find(item => item.id === departmentId)?.name || departmentId}.` });
     };
 
@@ -311,13 +394,20 @@ export function TimetableManagement() {
                     </label>
                     {!timetable && <span className="text-[10px] text-secondary">Upload a master timetable to group it by department</span>}
                     {timetable && (<>
+                        <div className="flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest">
+                            <span className={hasUnsavedChanges ? 'text-amber-600' : 'text-secondary'}>{hasUnsavedChanges ? 'Unsaved changes' : hasDraft ? 'Draft saved' : 'Published version'}</span>
+                            <button type="button" onClick={handleSaveDraft} disabled={isSaving || !hasUnsavedChanges} className="h-11 px-5 border border-border text-foreground rounded-2xl flex items-center gap-2 hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed">
+                                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                                Save Draft
+                            </button>
+                        </div>
                         <button
-                            onClick={handleSave}
+                            onClick={handlePublish}
                             disabled={isSaving}
                             className="h-14 px-8 bg-primary text-primary-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-primary/90 transition-all disabled:opacity-50 shadow-lg shadow-primary/10"
                         >
                             {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-                            Publish Changes
+                            Publish Timetable
                         </button>
                         <AnimatePresence>
                             {message && (
@@ -373,7 +463,10 @@ export function TimetableManagement() {
                 </div>
                 <select
                     value={selectedDeptId}
-                    onChange={(e) => setSelectedDeptId(e.target.value)}
+                    onChange={(e) => {
+                        if (hasUnsavedChanges && !window.confirm('You have unsaved changes. Switch departments without saving?')) return;
+                        setSelectedDeptId(e.target.value);
+                    }}
                     className="w-full h-14 px-6 bg-muted/40 border-2 border-transparent focus:border-primary/40 rounded-xl text-foreground font-bold outline-none transition-all appearance-none cursor-pointer text-sm"
                 >
                     <option value="">-- Choose a Department --</option>
@@ -389,6 +482,7 @@ export function TimetableManagement() {
                         <h2 className="text-lg font-black text-foreground">Imported timetable review</h2>
                         <p className="text-sm text-secondary mt-1">Source rows are counted once; department proposals may overlap when a course belongs to multiple departments. Review each group before publishing.</p>
                     </div>
+                    <button type="button" onClick={() => void handleSaveAllDrafts()} disabled={isSaving || Object.keys(importedByDepartment).length === 0} className="h-11 px-5 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-widest disabled:opacity-50">Save All Department Drafts</button>
                     <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
                         {Object.entries(importedByDepartment).map(([departmentId, exams]) => {
                             const department = departments.find(item => item.id === departmentId);
@@ -457,7 +551,7 @@ export function TimetableManagement() {
 
                         <div className="grid grid-cols-1 xl:grid-cols-12 gap-10">
                             {/* Entry Form */}
-                            <div className="xl:col-span-4 bg-card border border-border rounded-[2.5rem] p-8 shadow-sm">
+                            <div className={`xl:col-span-4 bg-card border border-border rounded-[2.5rem] p-8 shadow-sm ${showEntryForm || editingIndex !== null ? '' : 'hidden'}`}>
                                 <h3 className="text-xs font-black text-foreground uppercase tracking-widest mb-8 flex items-center gap-2">
                                     {editingIndex !== null ? <Pencil className="w-4 h-4 text-primary" /> : <Plus className="w-4 h-4 text-primary" />}
                                     {editingIndex !== null ? 'Edit exam' : 'Add exam'}
@@ -553,7 +647,10 @@ export function TimetableManagement() {
                             {/* Exam List */}
                             <div className="xl:col-span-8 space-y-6">
                                 <div className="flex items-center justify-between px-4">
-                                    <h3 className="text-[11px] font-bold text-secondary uppercase tracking-widest opacity-60">Scheduled Exams</h3>
+                                    <div className="flex items-center gap-3">
+                                        <h3 className="text-[11px] font-bold text-secondary uppercase tracking-widest opacity-60">Scheduled Exams</h3>
+                                        <button type="button" onClick={() => { resetForm(); setShowEntryForm(true); }} className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-widest">Add Entry</button>
+                                    </div>
                                     <div className="text-[10px] font-bold text-primary bg-primary/5 border border-primary/10 px-4 py-1 rounded-full uppercase tracking-widest">
                                         {timetable?.exams.length || 0} Total
                                     </div>
