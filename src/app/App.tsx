@@ -331,6 +331,7 @@ function AppContent() {
                 <Route path="/payment/callback" element={<PaymentCallback />} />
                 <Route path="/repeated-questions" element={<RepeatedQuestions />} />
                 <Route path="/academic" element={<AcademicCalculator />} />
+                <Route path="/calculator" element={<AcademicCalculator />} />
                 <Route path="/help" element={<HelpSupport />} />
               </Route>
 

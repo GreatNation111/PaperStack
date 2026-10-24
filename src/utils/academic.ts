@@ -72,15 +72,16 @@ export function pointsFromGrade(grade: string): number | null {
 
 export function calculateSemester(courses: AcademicCourse[]): SemesterCalculation {
   const errors: string[] = [];
-  const calculations = courses.map(course => {
+  const calculations = courses.map((course, index) => {
+    const label = course.code.trim() || `Course ${index + 1}`;
     const units = typeof course.units === 'number' ? course.units : Number(course.units);
     const score = course.score === '' ? null : Number(course.score);
     const derived = score === null ? null : gradeFromScore(score);
     const providedPoints = course.grade ? pointsFromGrade(course.grade) : null;
-    if (!Number.isFinite(units) || units <= 0) errors.push(`${course.code || 'A course'} needs valid credit units.`);
-    if (score !== null && !derived) errors.push(`${course.code || 'A course'} has a score from 0 to 100.`);
-    if (derived && course.grade && derived.grade !== course.grade) errors.push(`${course.code || 'A course'} has a grade and score that do not match.`);
-    if (!derived && providedPoints === null) errors.push(`${course.code || 'A course'} needs a valid grade or score.`);
+    if (!Number.isFinite(units) || units <= 0) errors.push(`Enter credit units greater than 0 for ${label}.`);
+    if (score !== null && !derived) errors.push(`Enter a score between 0 and 100 for ${label}.`);
+    if (derived && course.grade && derived.grade !== course.grade) errors.push(`The grade and score for ${label} do not match. Select grade ${derived.grade} or update the score.`);
+    if (!derived && providedPoints === null) errors.push(`Select a grade (A–F) or enter a score (0–100) for ${label}.`);
     const points = derived?.points ?? providedPoints ?? 0;
     return { course, points, weightedPoints: Number.isFinite(units) && units > 0 ? units * points : 0, failed: points === 0 };
   });

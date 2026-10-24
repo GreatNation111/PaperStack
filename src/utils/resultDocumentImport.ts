@@ -33,10 +33,8 @@ export function readCourses(text: string, matricFilter?: string): AcademicCourse
   const rawLines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
   const normalizedMatric = matricFilter?.trim().toUpperCase();
 
-  // Extract any header course codes that appear across the sheet (useful for noticeboard broadsheets)
   const headerCodes = [...new Set([...text.matchAll(COURSE_CODE)].map(match => cleanCode(match[1])))];
 
-  // If the student provided their matric/serial number and a matching row exists in a multi-row sheet:
   if (normalizedMatric && normalizedMatric.length >= 3) {
     const matchedLine = rawLines.find(line => line.toUpperCase().includes(normalizedMatric));
     if (matchedLine) {
@@ -89,8 +87,6 @@ async function analyzeResultImage(file: File): Promise<ImageDiagnostics | undefi
       const width = img.naturalWidth || img.width;
       const height = img.naturalHeight || img.height;
       const aspectRatio = height > 0 ? width / height : 1;
-      // A cropped single student row on a broadsheet is wide & short (aspectRatio >= 2.1).
-      // A full noticeboard photo is usually portrait or standard 4:3 / 16:9 sheet (aspectRatio < 2.1).
       const isLikelyFullSheet = aspectRatio < 2.1 && height > 320;
       const isLowResolution = width < 500 || height < 120;
 
@@ -116,7 +112,6 @@ async function analyzeResultImage(file: File): Promise<ImageDiagnostics | undefi
           const mean = sum / count;
           const variance = sumSq / count - mean * mean;
           const stdDev = Math.sqrt(Math.max(0, variance));
-          // Very low stdDev or extremely dark/washed-out mean indicates poor legibility
           isLowContrastOrBlurry = stdDev < 24 || mean < 35 || mean > 245;
         }
       } catch {
@@ -143,24 +138,46 @@ export async function inspectResultDocument(file: File): Promise<ImportedResultD
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
   const isImage = file.type.startsWith('image/');
   if (!file.size) {
-    return { id, file, kind: isPdf ? 'pdf' : 'image', status: 'rejected', message: 'This file is empty.', extractedGpa: null, courses: [] };
+    return {
+      id,
+      file,
+      kind: isPdf ? 'pdf' : 'image',
+      status: 'rejected',
+      message: 'This file is empty. Choose a valid PDF or image file.',
+      extractedGpa: null,
+      courses: [],
+    };
   }
   if (file.size > MAX_FILE_SIZE) {
-    return { id, file, kind: isPdf ? 'pdf' : 'image', status: 'rejected', message: 'Use a result document smaller than 10 MB.', extractedGpa: null, courses: [] };
+    return {
+      id,
+      file,
+      kind: isPdf ? 'pdf' : 'image',
+      status: 'rejected',
+      message: 'This file is larger than 10 MB. Choose a smaller PDF or image.',
+      extractedGpa: null,
+      courses: [],
+    };
   }
   if (!isPdf && !isImage) {
-    return { id, file, kind: 'image', status: 'rejected', message: 'Choose a PDF, JPG, PNG, or WEBP result document.', extractedGpa: null, courses: [] };
+    return {
+      id,
+      file,
+      kind: 'image',
+      status: 'rejected',
+      message: 'Unsupported file type. Choose a PDF, JPG, PNG, or WEBP file.',
+      extractedGpa: null,
+      courses: [],
+    };
   }
 
   if (isImage) {
     const diagnostics = await analyzeResultImage(file);
-    let message = 'Photo ready. Isolate your exact result row below and enter your grades while viewing it side-by-side.';
+    let message = 'Photo loaded. Check your courses and grades below before using this result.';
     if (diagnostics?.isLowResolution || diagnostics?.isLowContrastOrBlurry) {
-      message = 'This photo looks slightly dim or low-resolution. Use the row zoom tool below and double-check each grade.';
+      message = 'This photo looks dim or blurry. Zoom in below and check each course grade carefully.';
     } else if (diagnostics?.isLikelyFullSheet) {
-      message = 'This looks like a full noticeboard sheet with multiple rows. Use the "Isolate My Row" sliders below so you only read your own row.';
-    } else {
-      message = 'Nice cropped strip! Your result row is pinned below so you can quickly confirm your courses and grades.';
+      message = 'This photo looks like a full page of results. Use the row slider below to focus on your own row.';
     }
     return {
       id,
@@ -190,9 +207,10 @@ export async function inspectResultDocument(file: File): Promise<ImportedResultD
       file,
       kind: 'pdf',
       status: hasGpa || courses.length ? 'needs-review' : 'rejected',
-      message: hasGpa || courses.length
-        ? 'Review every detail before using this result. Extracted values are not verified.'
-        : 'No usable GPA or complete course result was found. Add the missing details manually or choose another document.',
+      message:
+        hasGpa || courses.length
+          ? 'Check the extracted courses and GPA below. Fix any mistakes before using this result.'
+          : 'Could not find any courses or GPA in this PDF. Enter the details manually or choose another file.',
       extractedGpa: hasGpa ? extractedGpa : null,
       courses,
       extractedText: text,
@@ -203,7 +221,8 @@ export async function inspectResultDocument(file: File): Promise<ImportedResultD
       file,
       kind: 'pdf',
       status: 'rejected',
-      message: 'This PDF could not be read. It may be corrupted, password protected, or image-only. You can still enter the result manually.',
+      message:
+        'Could not read this PDF. It may be scanned as an image, password-protected, or damaged. You can still enter your grades manually.',
       extractedGpa: null,
       courses: [],
     };

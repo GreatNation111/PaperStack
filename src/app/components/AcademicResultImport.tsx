@@ -43,10 +43,9 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
   const [reviewCourses, setReviewCourses] = useState<AcademicCourse[]>([]);
   const [photoConfirmed, setPhotoConfirmed] = useState(false);
 
-  // Interactive Noticeboard Row Focus / Crop state
   const [rowFocusEnabled, setRowFocusEnabled] = useState(true);
-  const [rowCenterY, setRowCenterY] = useState(50); // 0 to 100% vertical position on sheet
-  const [rowHeightPct, setRowHeightPct] = useState(18); // Height of isolated strip
+  const [rowCenterY, setRowCenterY] = useState(50);
+  const [rowHeightPct, setRowHeightPct] = useState(18);
   const [peekingHeaders, setPeekingHeaders] = useState(false);
   const [enhanceContrast, setEnhanceContrast] = useState(false);
   const [zoomLevel, setZoomLevel] = useState<1 | 1.5 | 2>(1);
@@ -71,7 +70,6 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
     setZoomLevel(1);
   };
 
-  // Re-filter PDF text when student types their Matric Number on a multi-student broadsheet PDF
   useEffect(() => {
     if (!selected || selected.kind !== 'pdf' || !selected.extractedText || !matricAnchor.trim()) return;
     const matched = readCourses(selected.extractedText, matricAnchor);
@@ -130,31 +128,30 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
         onChange={event => void addFiles(event.target.files)}
       />
 
-      {/* Visual Pre-Import Guide: Noticeboard Reality Check */}
+      {/* Clear Noticeboard Photo Instructions */}
       <div className="rounded-2xl border border-border bg-card p-4 shadow-sm">
         <div className="flex items-start gap-3">
           <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
             <ScanLine className="h-5 w-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-black uppercase tracking-wider text-primary">Snapping a School Noticeboard?</p>
+            <p className="text-xs font-black uppercase tracking-wider text-primary">Before you upload a photo</p>
             <h3 className="mt-0.5 text-sm font-black text-foreground">
-              How to import when 100 students are on one sheet
+              Uploading a photo of a school noticeboard?
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-secondary">
-              Department broadsheets paste dozens of students together. To make sure another student&apos;s grades never mix with yours:
+              School noticeboards often list many students on one page. Crop your photo to show only your own row, or use the row slider below after uploading so another student&apos;s grades do not mix with yours.
             </p>
           </div>
         </div>
 
-        {/* Visual Do vs Avoid comparison cards */}
         <div className="mt-3.5 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-700 dark:text-emerald-300">
-                <Check className="h-3 w-3" strokeWidth={3} /> Best · Crop to your row
+                <Check className="h-3 w-3" strokeWidth={3} /> Best: One student row
               </span>
-              <span className="text-[10px] font-bold text-emerald-700/80 dark:text-emerald-300/80">1 Student</span>
+              <span className="text-[10px] font-bold text-emerald-700/80 dark:text-emerald-300/80">1 student</span>
             </div>
             <div className="mt-2 rounded-lg border border-emerald-500/30 bg-background px-2.5 py-2 font-mono text-[10px] text-foreground shadow-sm">
               <div className="flex items-center justify-between gap-2 text-[9px] font-bold text-secondary">
@@ -173,16 +170,16 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
               </div>
             </div>
             <p className="mt-2 text-[11px] leading-snug text-secondary">
-              Crop closely to <b>your Matric No. row</b> (or upload the full photo and use our built-in <b>Row Isolator</b> below).
+              Shows only your matric number, course scores, and GPA.
             </p>
           </div>
 
           <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.05] p-3">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300">
-                <AlertTriangle className="h-3 w-3" strokeWidth={2.5} /> Watch out · Uncropped wall
+                <AlertTriangle className="h-3 w-3" strokeWidth={2.5} /> Avoid: Full noticeboard page
               </span>
-              <span className="text-[10px] font-bold text-amber-800/80 dark:text-amber-300/80">100+ Rows</span>
+              <span className="text-[10px] font-bold text-amber-800/80 dark:text-amber-300/80">Many rows</span>
             </div>
             <div className="mt-2 space-y-1 rounded-lg border border-amber-500/20 bg-background/80 px-2.5 py-1.5 font-mono text-[9px] text-secondary/60">
               <div className="flex justify-between blur-[0.4px]"><span>22/0479</span><span>51 C</span><span>45 D</span><span>60 B</span><span>3.10</span></div>
@@ -190,13 +187,13 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
               <div className="flex justify-between blur-[0.4px]"><span>22/0481</span><span>74 A</span><span>65 B</span><span>70 A</span><span>4.50</span></div>
             </div>
             <p className="mt-2 text-[11px] leading-snug text-secondary">
-              On a crowded sheet, eyes easily drift to the row above or below. Always lock onto your row and check clarity first.
+              Harder to read and easy to confuse with the row above or below yours.
             </p>
           </div>
         </div>
       </div>
 
-      {/* Upload Dropzone */}
+      {/* Upload Button */}
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
@@ -210,14 +207,14 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
           </div>
         )}
         <span className="mt-2.5 text-sm font-black text-foreground">
-          {documents.length > 0 ? 'Add another result photo or PDF' : 'Select result photo or PDF'}
+          {documents.length > 0 ? 'Choose another result PDF or photo' : 'Choose result PDF or photo'}
         </span>
         <span className="mt-1 text-xs text-secondary">
-          Cropped noticeboard row, portal screenshot, or PDF · up to 10 MB
+          PDF, JPG, PNG, or WEBP · up to 10 MB
         </span>
       </button>
 
-      {/* Uploaded Document Switcher */}
+      {/* Uploaded Document List */}
       {documents.length > 0 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {documents.map(item => (
@@ -243,20 +240,19 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                 }`}
               >
                 {item.status === 'rejected'
-                  ? 'Needs another file'
+                  ? 'Cannot use this file'
                   : item.imageDiagnostics?.isLikelyFullSheet
-                  ? 'Full sheet · Isolate row'
-                  : 'Ready to review'}
+                  ? 'Full page · Focus on your row'
+                  : 'Ready to check'}
               </p>
             </button>
           ))}
         </div>
       )}
 
-      {/* Active Document Review Workspace */}
+      {/* Selected Document Review */}
       {selected && (
         <section className="space-y-4 rounded-2xl border border-border bg-card p-4 shadow-sm">
-          {/* Status & Clarity Diagnostics Banner */}
           <div
             className={`flex items-start gap-2.5 rounded-xl border p-3 text-xs ${
               selected.status === 'rejected'
@@ -269,28 +265,18 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
             <div className="min-w-0 flex-1">
               <p className="font-bold">{selected.message}</p>
-              {selected.imageDiagnostics && (
-                <p className="mt-0.5 text-[11px] opacity-80">
-                  Image size: {selected.imageDiagnostics.width}×{selected.imageDiagnostics.height}px ·{' '}
-                  {selected.imageDiagnostics.isLikelyFullSheet
-                    ? 'Multi-row sheet format detected'
-                    : 'Cropped horizontal row format detected'}
-                </p>
-              )}
             </div>
           </div>
 
           {selected.status !== 'rejected' && (
             <>
-              {/* Interactive Noticeboard Row Isolator & Header Peek Tool (for Photos) */}
+              {/* Photo Row Focus Tool */}
               {selected.kind === 'image' && selected.imageDiagnostics?.previewUrl && (
                 <div className="rounded-2xl border border-border bg-muted/30 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <Crop className="h-4 w-4 text-primary" />
-                      <span className="text-xs font-black text-foreground">
-                        {rowFocusEnabled ? 'Pinned Noticeboard Row View' : 'Result Photo View'}
-                      </span>
+                      <span className="text-xs font-black text-foreground">Photo preview</span>
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
                       <button
@@ -306,7 +292,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                         }`}
                       >
                         <SlidersHorizontal className="h-3 w-3" />
-                        {rowFocusEnabled ? 'Row Locked' : 'Isolate My Row'}
+                        {rowFocusEnabled ? 'Showing one row' : 'Focus on one row'}
                       </button>
 
                       {rowFocusEnabled && (
@@ -318,10 +304,9 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                               ? 'border-amber-500 bg-amber-500 text-white'
                               : 'border-border bg-background text-secondary hover:text-foreground'
                           }`}
-                          title="Temporarily look at the top of the noticeboard sheet to check course codes"
                         >
                           <Eye className="h-3 w-3" />
-                          {peekingHeaders ? 'Viewing Top Headers' : 'Peek Course Headers'}
+                          {peekingHeaders ? 'Back to my row' : 'View top course headers'}
                         </button>
                       )}
 
@@ -333,10 +318,9 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                             ? 'border-primary/40 bg-primary/15 text-primary'
                             : 'border-border bg-background text-secondary hover:text-foreground'
                         }`}
-                        title="Boost contrast for faded or shadowy noticeboard printouts"
                       >
                         <Sparkles className="h-3 w-3" />
-                        Sharpen Ink
+                        Increase contrast
                       </button>
 
                       <button
@@ -350,7 +334,6 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                     </div>
                   </div>
 
-                  {/* Cropped Strip / Full Image Viewport */}
                   <div className="mt-3 overflow-x-auto rounded-xl border border-border bg-black/90">
                     {rowFocusEnabled ? (
                       <div
@@ -361,7 +344,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                       >
                         <img
                           src={selected.imageDiagnostics.previewUrl}
-                          alt="Isolated result row"
+                          alt="Selected result row"
                           className="w-full select-none object-cover"
                           style={{
                             transform: `scale(${zoomLevel})`,
@@ -371,14 +354,13 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                             filter: enhanceContrast ? 'contrast(1.4) brightness(1.06) saturate(0.85)' : undefined,
                           }}
                         />
-                        {/* Horizontal reading ruler line so eyes never drift to adjacent student rows */}
                         <div className="pointer-events-none absolute inset-x-0 top-1/2 -translate-y-1/2 border-y-2 border-emerald-400/80 bg-emerald-400/10 py-3" />
                         <div className="pointer-events-none absolute left-2 top-1.5 rounded bg-black/75 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-emerald-300">
                           {peekingHeaders
-                            ? 'Top of Sheet · Course Code Headers'
+                            ? 'Top of sheet (Course codes)'
                             : matricAnchor.trim()
-                            ? `Locked Row · ${matricAnchor.trim()}`
-                            : 'Locked Student Row'}
+                            ? `Your row · ${matricAnchor.trim()}`
+                            : 'Your selected row'}
                         </div>
                       </div>
                     ) : (
@@ -397,11 +379,10 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                     )}
                   </div>
 
-                  {/* Row Position & Band Thickness Sliders when Row Focus is active */}
                   {rowFocusEnabled && !peekingHeaders && (
                     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                       <label className="block text-[11px] font-bold text-secondary">
-                        Slide up/down to your row ({rowCenterY}%)
+                        Move up or down to your row ({rowCenterY}%)
                         <input
                           type="range"
                           min={5}
@@ -415,7 +396,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                         />
                       </label>
                       <label className="block text-[11px] font-bold text-secondary">
-                        Row strip height ({rowHeightPct}%)
+                        Row height ({rowHeightPct}%)
                         <input
                           type="range"
                           min={10}
@@ -430,20 +411,20 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                 </div>
               )}
 
-              {/* Row Identification & Ownership Confirmation */}
+              {/* Row Number & Confirmation */}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="rounded-xl border border-border bg-muted/30 p-3">
                   <label className="block text-xs font-black text-foreground">
-                    Your Matric No. or Serial # <span className="font-normal text-secondary">(recommended)</span>
+                    Matric number or row number <span className="font-normal text-secondary">(optional)</span>
                     <input
                       value={matricAnchor}
                       onChange={event => setMatricAnchor(event.target.value.toUpperCase())}
                       className="mt-1.5 h-9 w-full rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
-                      placeholder="e.g. 22/0481 or Row #34"
+                      placeholder="e.g. 22/0481"
                     />
                   </label>
                   <p className="mt-1 text-[11px] text-secondary">
-                    Anchors your row on multi-student sheets so you only transcribe your own scores.
+                    Helps you keep track of your row when reading a crowded result sheet.
                   </p>
                 </div>
 
@@ -466,17 +447,17 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                     </span>
                     <span>
                       <span className="block text-xs font-black text-foreground">
-                        I have isolated &amp; verified my own result row
+                        This photo shows my result row clearly
                       </span>
                       <span className="mt-1 block text-[11px] leading-relaxed text-secondary">
-                        Confirm that the grades below belong to your row ({matricAnchor.trim() || 'your Matric No.'}) and are legible.
+                        I have checked that the grades below belong to my own result.
                       </span>
                     </span>
                   </button>
                 )}
               </div>
 
-              {/* Semester Metadata */}
+              {/* Semester Details */}
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={level}
@@ -500,20 +481,20 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                   value={academicYear}
                   onChange={event => setAcademicYear(event.target.value)}
                   className="col-span-2 h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                  placeholder="Academic session (optional), e.g. 2025/2026"
+                  placeholder="Academic session (optional, e.g. 2025/2026)"
                 />
               </div>
 
               {possibleDuplicate && (
                 <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                  A semester labeled <b>{label}</b> already exists in your record. You can still load it to review before replacing.
+                  You already have a semester named <b>{label}</b>. Check the details carefully before saving.
                 </p>
               )}
 
-              {/* Optional Reported GPA */}
+              {/* Reported GPA */}
               <div className="rounded-xl bg-muted/50 p-3">
                 <label className="text-xs font-bold text-secondary">
-                  GPA printed on sheet <span className="font-normal">(optional — leave blank to calculate from courses)</span>
+                  Semester GPA on result sheet <span className="font-normal">(optional)</span>
                   <input
                     value={reportedGpa}
                     type="number"
@@ -527,15 +508,15 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                 </label>
               </div>
 
-              {/* Course-by-Course Review Table */}
+              {/* Courses and Grades */}
               <div>
                 <div className="flex items-center justify-between">
                   <div>
                     <p className="text-sm font-black text-foreground">
-                      Courses on your row {matricAnchor.trim() ? `(${matricAnchor.trim()})` : ''}
+                      Courses and grades {matricAnchor.trim() ? `(${matricAnchor.trim()})` : ''}
                     </p>
                     <p className="text-xs text-secondary">
-                      Enter a score (0–100) to auto-fill the grade, or pick the letter grade directly.
+                      Enter your courses, credit units, and grades. Entering a score (0–100) fills in the grade automatically.
                     </p>
                   </div>
                   <button
@@ -543,7 +524,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                     onClick={addCourse}
                     className="flex h-9 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
                   >
-                    <Plus className="h-3.5 w-3.5" /> Add Course
+                    <Plus className="h-3.5 w-3.5" /> Add course
                   </button>
                 </div>
 
@@ -604,10 +585,10 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
 
               <div className="flex items-center gap-2 text-[11px] text-secondary">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
-                Your noticeboard photo is processed on your device first — other students&apos; rows are never stored.
+                Your result file stays private and is checked on your device before anything is saved.
               </div>
 
-              {/* Dual Action Buttons: Free Calculator Load vs Pro Direct Transcript Save */}
+              {/* Action Buttons */}
               <div className="space-y-2.5 pt-1">
                 <button
                   type="button"
@@ -622,7 +603,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                   }
                   className="h-11 w-full rounded-xl bg-primary text-xs font-black uppercase tracking-wider text-primary-foreground transition hover:opacity-95 disabled:opacity-40"
                 >
-                  Load into GPA Calculator
+                  Open in GPA Calculator
                 </button>
 
                 <button
@@ -630,7 +611,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                   disabled={!canUse && isPremium}
                   onClick={() => {
                     if (!isPremium) {
-                      onUpgradeClick?.('Save imported results permanently to your multi-semester transcript');
+                      onUpgradeClick?.('Save your imported semester results with Pro.');
                       return;
                     }
                     if (!canUse) return;
@@ -645,7 +626,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                 >
                   <Crown className="h-4 w-4" />
                   <span>
-                    {isPremium ? 'Save Directly to Academic Record' : 'Save to Permanent Transcript · Pro'}
+                    {isPremium ? 'Save to Academic Space' : 'Save to Academic Space (Pro)'}
                   </span>
                 </button>
               </div>
