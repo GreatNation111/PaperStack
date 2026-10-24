@@ -25,6 +25,7 @@
     "build": "vite build",
     "dev": "vite",
     "test:reminders": "node scripts/test-exam-reminders.mjs"
+    ,"test:academic": "node --experimental-strip-types scripts/test-academic.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",

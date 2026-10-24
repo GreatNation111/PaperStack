@@ -1,6 +1,6 @@
 
 import { useState, useEffect } from 'react';
-import { ChevronDown, ChevronRight, Edit, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, Check } from 'lucide-react';
+import { ChevronDown, ChevronRight, Edit, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, Check, GraduationCap } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -478,6 +478,23 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               <ChevronRight className="w-5 h-5 text-secondary" strokeWidth={2} />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={() => navigate('/academic')}
+            className="w-full bg-card border border-border rounded-xl p-4 flex items-center justify-between gap-4 text-left hover:border-primary transition-all"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <GraduationCap className="w-5 h-5 text-primary" strokeWidth={2} />
+              </div>
+              <div className="min-w-0">
+                <span className="font-medium text-foreground block">Academic Space</span>
+                <span className="text-xs text-secondary">Results, GPA, CGPA, and study progress</span>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-secondary flex-shrink-0" strokeWidth={2} />
+          </button>
 
           <div className="w-full bg-card border border-border rounded-xl p-4 flex items-center justify-between">
             <div className="flex items-center gap-3">

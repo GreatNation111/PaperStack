@@ -286,6 +286,16 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Academic history is private to its owner. It is never exposed through admin collections.
+    match /academic_records/{userId} {
+      // Records remain stored when Pro ends, but access resumes only with an active entitlement.
+      allow read, create, update, delete: if isCallerPremium() && request.auth.uid == userId;
+    }
+
+    match /academic_planner_usage/{usageId} {
+      allow read, write: if false;
+    }
+
     match /timetable_course_departments/{courseKey} {
       allow read, write: if isAdmin();
     }

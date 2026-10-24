@@ -32,6 +32,7 @@ const Notifications = lazy(() => import('@/app/components/Notifications').then(m
 const PastQuestions = lazy(() => import('@/app/components/PastQuestions').then(m => ({ default: m.PastQuestions })));
 const Timetable = lazy(() => import('@/app/components/Timetable').then(m => ({ default: m.Timetable })));
 const RepeatedQuestions = lazy(() => import('@/app/components/RepeatedQuestions').then(m => ({ default: m.RepeatedQuestions })));
+const AcademicCalculator = lazy(() => import('@/app/components/AcademicCalculator').then(m => ({ default: m.AcademicCalculator })));
 const CoursePapers = lazy(() => import('@/app/components/CoursePapers').then(m => ({ default: m.CoursePapers })));
 const PremiumPlans = lazy(() => import('@/app/components/PremiumPlans').then(m => ({ default: m.PremiumPlans })));
 const PaymentCallback = lazy(() => import('@/app/components/PaymentCallback').then(m => ({ default: m.PaymentCallback })));
@@ -329,6 +330,7 @@ function AppContent() {
                 <Route path="/premium" element={<PremiumPlans />} />
                 <Route path="/payment/callback" element={<PaymentCallback />} />
                 <Route path="/repeated-questions" element={<RepeatedQuestions />} />
+                <Route path="/academic" element={<AcademicCalculator />} />
                 <Route path="/help" element={<HelpSupport />} />
               </Route>
 

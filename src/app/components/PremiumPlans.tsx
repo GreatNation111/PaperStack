@@ -46,6 +46,24 @@ const comparisonRows: { feature: string; description: string; free: PlanValue; p
         free: { kind: 'text', text: '3' },
         pro: { kind: 'text', text: 'Unlimited' },
     },
+    {
+        feature: 'Academic calculator',
+        description: 'Calculate GPA, CGPA, and review result details',
+        free: { kind: 'yes' },
+        pro: { kind: 'yes' },
+    },
+    {
+        feature: 'Academic record',
+        description: 'Keep semesters, trends, and carryovers together',
+        free: { kind: 'no' },
+        pro: { kind: 'yes' },
+    },
+    {
+        feature: 'Academic planning',
+        description: 'Explore the CGPA needed for future semesters',
+        free: { kind: 'text', text: '3 / month' },
+        pro: { kind: 'text', text: 'Unlimited' },
+    },
 ];
 
 function PlanCell({ value, emphasize }: { value: PlanValue; emphasize?: boolean }) {
@@ -197,6 +215,11 @@ export function PremiumPlans() {
                             icon: '🔁',
                             title: 'Questions worth revising',
                             body: 'See which topics and questions have appeared repeatedly across past papers. Pattern recognition, not prediction.',
+                        },
+                        {
+                            icon: '🎓',
+                            title: 'Your 100L–400L transcript & CGPA standing',
+                            body: 'Save every semester permanently, track how close you are to First Class or 2:1, monitor carryovers, and run unlimited CGPA target plans.',
                         },
                     ].map((card) => (
                         <div key={card.title} className="flex items-start gap-4 bg-card border border-border rounded-2xl p-4">
