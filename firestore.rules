@@ -296,6 +296,14 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /academic_feature_usage/{userId} {
+      allow read: if isAdmin() || (isAuthenticated() && request.auth.uid == userId);
+      allow create, update: if isAuthenticated()
+        && request.auth.uid == userId
+        && request.resource.data.userId == request.auth.uid;
+      allow delete: if isAdmin();
+    }
+
     match /timetable_course_departments/{courseKey} {
       allow read, write: if isAdmin();
     }

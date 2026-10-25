@@ -36,7 +36,6 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
   const [loading, setLoading] = useState(false);
   const [level, setLevel] = useState('100L');
   const [semester, setSemester] = useState('First semester');
-  const [academicYear, setAcademicYear] = useState('');
   const [matricAnchor, setMatricAnchor] = useState('');
   const [reportedGpa, setReportedGpa] = useState('');
   const selected = documents.find(item => item.id === selectedId) || null;
@@ -110,7 +109,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
   const removeCourse = (id: string) =>
     setReviewCourses(previous => (previous.length > 1 ? previous.filter(course => course.id !== id) : previous));
 
-  const label = `${level} · ${semester}${academicYear.trim() ? ` · ${academicYear.trim()}` : ''}`;
+  const label = `${level} · ${semester}`;
   const possibleDuplicate = existingLabels.some(item => item.trim().toLowerCase() === label.trim().toLowerCase());
   const gpa = Number(reportedGpa);
   const validCoursesCount = reviewCourses.filter(course => course.grade && course.units !== '' && Number(course.units) > 0).length;
@@ -457,32 +456,32 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                 )}
               </div>
 
-              {/* Semester Details */}
+              {/* Semester Details (Dropdown selection only) */}
               <div className="grid grid-cols-2 gap-2">
-                <select
-                  value={level}
-                  onChange={event => setLevel(event.target.value)}
-                  className="h-10 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground"
-                >
-                  <option>100L</option>
-                  <option>200L</option>
-                  <option>300L</option>
-                  <option>400L</option>
-                </select>
-                <select
-                  value={semester}
-                  onChange={event => setSemester(event.target.value)}
-                  className="h-10 rounded-lg border border-border bg-background px-3 text-xs font-semibold text-foreground"
-                >
-                  <option>First semester</option>
-                  <option>Second semester</option>
-                </select>
-                <input
-                  value={academicYear}
-                  onChange={event => setAcademicYear(event.target.value)}
-                  className="col-span-2 h-10 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                  placeholder="Academic session (optional, e.g. 2025/2026)"
-                />
+                <label className="text-xs font-bold text-secondary">
+                  Level
+                  <select
+                    value={level}
+                    onChange={event => setLevel(event.target.value)}
+                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
+                  >
+                    <option value="100L">100L</option>
+                    <option value="200L">200L</option>
+                    <option value="300L">300L</option>
+                    <option value="400L">400L</option>
+                  </select>
+                </label>
+                <label className="text-xs font-bold text-secondary">
+                  Semester
+                  <select
+                    value={semester}
+                    onChange={event => setSemester(event.target.value)}
+                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
+                  >
+                    <option value="First semester">First semester</option>
+                    <option value="Second semester">Second semester</option>
+                  </select>
+                </label>
               </div>
 
               {possibleDuplicate && (

@@ -196,6 +196,88 @@ export default async function handler(req: any, res: any) {
             if (page.size < PAGE_SIZE) break;
         }
 
+        // Aggregate privacy-safe Academic Features adoption metrics
+        const academicActiveUsers = new Set<string>();
+        let cgpaUsers = 0;
+        let cgpaTotalUses = 0;
+        let semesterGpaUsers = 0;
+        let semesterGpaTotalUses = 0;
+        let resultImportUsers = 0;
+        let resultImportTotalUses = 0;
+        const plannerUserSet = new Set<string>();
+        let plannerTotalUses = 0;
+        let academicSpaceUsers = 0;
+        let academicSpaceTotalViews = 0;
+        let savedRecordUsers = 0;
+
+        try {
+            const [usageSnap, plannerSnap, recordsSnap] = await Promise.all([
+                database.collection('academic_feature_usage').get(),
+                database.collection('academic_planner_usage').select('uid', 'used').get(),
+                database.collection('academic_records').select().get(),
+            ]);
+
+            for (const docSnap of usageSnap.docs) {
+                if (adminIds.has(docSnap.id)) continue;
+                const d = docSnap.data();
+                academicActiveUsers.add(docSnap.id);
+
+                const cgpaCount = Number(d.cgpaCalculations) || 0;
+                if (cgpaCount > 0) {
+                    cgpaUsers++;
+                    cgpaTotalUses += cgpaCount;
+                }
+
+                const semCount = Number(d.semesterGpaCalculations) || 0;
+                if (semCount > 0) {
+                    semesterGpaUsers++;
+                    semesterGpaTotalUses += semCount;
+                }
+
+                const impCount = Number(d.resultImports) || 0;
+                if (impCount > 0) {
+                    resultImportUsers++;
+                    resultImportTotalUses += impCount;
+                }
+
+                const planCount = Number(d.targetPlannerRuns) || 0;
+                if (planCount > 0) {
+                    plannerUserSet.add(docSnap.id);
+                    plannerTotalUses += planCount;
+                }
+
+                const spaceCount = Number(d.academicSpaceViews) || 0;
+                if (spaceCount > 0) {
+                    academicSpaceUsers++;
+                    academicSpaceTotalViews += spaceCount;
+                }
+            }
+
+            let serverPlannerTotal = 0;
+            for (const docSnap of plannerSnap.docs) {
+                const d = docSnap.data();
+                const uid = typeof d.uid === 'string' ? d.uid : docSnap.id.split('_')[0];
+                if (!uid || adminIds.has(uid)) continue;
+                const usedCount = Number(d.used) || 0;
+                if (usedCount > 0) {
+                    academicActiveUsers.add(uid);
+                    plannerUserSet.add(uid);
+                    serverPlannerTotal += usedCount;
+                }
+            }
+            if (serverPlannerTotal > plannerTotalUses) {
+                plannerTotalUses = serverPlannerTotal;
+            }
+
+            for (const docSnap of recordsSnap.docs) {
+                if (adminIds.has(docSnap.id)) continue;
+                academicActiveUsers.add(docSnap.id);
+                savedRecordUsers++;
+            }
+        } catch (academicMetricsError) {
+            console.warn('Could not read academic feature usage metrics:', academicMetricsError);
+        }
+
         const profileCount = (await profileCountPromise).data().count;
         return res.status(200).json({
             authenticationAccounts: authAccountCount,
@@ -233,6 +315,21 @@ export default async function handler(req: any, res: any) {
                 totalRecorded: installationCount,
                 confirmed: confirmedInstallationCount,
                 detected: detectedInstallationCount,
+            },
+            academicMetrics: {
+                uniqueActiveUsers: academicActiveUsers.size,
+                totalInteractions:
+                    cgpaTotalUses +
+                    semesterGpaTotalUses +
+                    resultImportTotalUses +
+                    plannerTotalUses +
+                    academicSpaceTotalViews,
+                cgpaCalculator: { uniqueUsers: cgpaUsers, totalUses: cgpaTotalUses },
+                semesterGpaCalculator: { uniqueUsers: semesterGpaUsers, totalUses: semesterGpaTotalUses },
+                resultImport: { uniqueUsers: resultImportUsers, totalUses: resultImportTotalUses },
+                targetPlanner: { uniqueUsers: plannerUserSet.size, totalUses: plannerTotalUses },
+                academicSpace: { uniqueUsers: academicSpaceUsers, totalViews: academicSpaceTotalViews },
+                savedRecordsUsers: savedRecordUsers,
             },
         });
     } catch (error: any) {

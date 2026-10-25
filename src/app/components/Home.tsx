@@ -31,6 +31,7 @@ import {
   RadioTower,
   Leaf,
   PenTool,
+  RefreshCw,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useDepartments, useRecentCourses, useNotifications, useUserProfile, useTimetable, useCourseThumbnails } from '@/hooks/useData';
@@ -41,6 +42,7 @@ import { requestNotificationPermissionAndSaveToken } from '@/services/messaging'
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
 import { formatExamDateLabel, formatExamTimeRange, getTimetableWidgetState } from '@/utils/timetable';
+import { useAppUpdater } from '@/utils/pwaUpdater';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
@@ -57,6 +59,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const { departments, loading: loadingDepts } = useDepartments();
   const { courses: recentCourses, loading: loadingCourses } = useRecentCourses(user?.uid);
   const { unreadCount } = useNotifications(user?.uid);
+  const { updateAvailable, isUpdating, applyAppUpdate } = useAppUpdater();
   const { timetable, } = useTimetable(profile?.departmentId);
   const [searchQuery, setSearchQuery] = useState('');
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
@@ -182,6 +185,24 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
             <h1 className="text-3xl font-bold text-foreground">Hello, {currentUserName}!</h1>
           </div>
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => void applyAppUpdate()}
+              disabled={isUpdating}
+              title={updateAvailable ? 'New update ready — tap to refresh' : 'Force refresh app with latest updates'}
+              aria-label="Refresh app with latest updates"
+              className={`h-11 rounded-full px-3.5 flex items-center gap-1.5 text-xs font-bold transition-all relative ${
+                updateAvailable
+                  ? 'bg-primary text-primary-foreground shadow-md shadow-primary/20'
+                  : 'bg-muted text-foreground hover:bg-muted/80'
+              }`}
+            >
+              <RefreshCw className={`w-4 h-4 ${isUpdating ? 'animate-spin' : ''}`} strokeWidth={2.2} />
+              <span className="hidden sm:inline">{updateAvailable ? 'Update Ready' : 'Refresh App'}</span>
+              {updateAvailable && (
+                <span className="w-2 h-2 bg-emerald-400 rounded-full animate-pulse" />
+              )}
+            </button>
             <button
               onClick={onNotifications}
               className="w-11 h-11 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-all relative"

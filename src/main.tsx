@@ -2,10 +2,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./app/App.tsx";
 import "./styles/index.css";
-import { registerSW } from 'virtual:pwa-register'
+import { initPwaUpdater } from "./utils/pwaUpdater";
 
-// Register PWA service worker for auto-updates
-registerSW({ immediate: true })
+// Initialize PWA service worker and live deployment version watcher
+initPwaUpdater();
 
 import { HelmetProvider } from 'react-helmet-async';
 

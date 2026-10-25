@@ -7,6 +7,7 @@ import { OnboardingTour } from '@/app/components/OnboardingTour';
 import { Forbidden } from '@/app/components/Forbidden';
 import { MaintenanceGate } from '@/app/components/MaintenanceGate';
 import { SEO } from '@/app/components/SEO';
+import { AppUpdateBanner } from '@/app/components/AppUpdateBanner';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
 import {
   AlertDialog,
@@ -378,6 +379,7 @@ function AppContent() {
 
         <EngagementPrompts enabled={!!user && !isAdminRoute && !authLoading} />
 
+        <AppUpdateBanner />
         <OfflineBanner isOffline={isOffline} showBackOnline={showBackOnline} isAdminRoute={isAdminRoute} />
       </div>
     </div>

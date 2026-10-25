@@ -1,9 +1,34 @@
-import { defineConfig, loadEnv } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { vercelApiDevPlugin } from './vite.api-plugin'
+
+function versionManifestPlugin(buildId: string): Plugin {
+  const payload = JSON.stringify({
+    buildId,
+    builtAt: new Date().toISOString(),
+  })
+
+  return {
+    name: 'paperstack-version-manifest',
+    configureServer(server) {
+      server.middlewares.use('/version.json', (_req, res) => {
+        res.setHeader('Content-Type', 'application/json')
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+        res.end(payload)
+      })
+    },
+    generateBundle() {
+      this.emitFile({
+        type: 'asset',
+        fileName: 'version.json',
+        source: payload,
+      })
+    },
+  }
+}
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
@@ -13,8 +38,14 @@ export default defineConfig(({ mode }) => {
     }
   }
 
+  const buildId = String(Date.now())
+
   return {
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(buildId),
+  },
   plugins: [
+    versionManifestPlugin(buildId),
     vercelApiDevPlugin(),
     react(),
     tailwindcss(),
@@ -57,10 +88,18 @@ export default defineConfig(({ mode }) => {
         cleanupOutdatedCaches: true,
         // Include .mjs files (pdf.js worker) in precache – this is THE fix for offline PDF rendering
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2}'],
+        globIgnores: ['**/version.json'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB – pdf.worker.min.mjs is ~1.5MB
         // Do not apply SPA navigation fallback to auth handlers
-        navigateFallbackDenylist: [/^\/__\/auth\//, /^\/api\//],
+        navigateFallbackDenylist: [/^\/__\/auth\//, /^\/api\//, /^\/version\.json$/],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname === '/version.json',
+            handler: 'NetworkOnly',
+            options: {
+              cacheName: 'version-check-bypass',
+            },
+          },
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),
             handler: 'NetworkOnly',

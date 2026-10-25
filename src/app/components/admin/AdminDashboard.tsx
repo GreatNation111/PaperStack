@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle, Shield, Smartphone } from 'lucide-react';
+import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle, Shield, Smartphone, Calculator, Target, FileUp, Award } from 'lucide-react';
 import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { seedDatabase } from '@/utils/seed';
@@ -7,6 +7,17 @@ import { LiftableStatCard } from './LiftableStatCard';
 
 interface AdminDashboardProps {
   onNavigate: (page: string) => void;
+}
+
+interface AcademicUsageSummary {
+  uniqueActiveUsers: number;
+  totalInteractions: number;
+  cgpaCalculator: { uniqueUsers: number; totalUses: number };
+  semesterGpaCalculator: { uniqueUsers: number; totalUses: number };
+  resultImport: { uniqueUsers: number; totalUses: number };
+  targetPlanner: { uniqueUsers: number; totalUses: number };
+  academicSpace: { uniqueUsers: number; totalViews: number };
+  savedRecordsUsers: number;
 }
 
 interface UserMetrics {
@@ -37,6 +48,7 @@ interface UserMetrics {
     confirmed: number;
     detected: number;
   };
+  academicMetrics?: AcademicUsageSummary;
 }
 
 
@@ -104,6 +116,16 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
   const [seeding, setSeeding] = useState(false);
   const [seedStatus, setSeedStatus] = useState<'idle' | 'success' | 'error'>('idle');
   const [userMetrics, setUserMetrics] = useState<UserMetrics | null>(null);
+  const [academicUsage, setAcademicUsage] = useState<AcademicUsageSummary>({
+    uniqueActiveUsers: 0,
+    totalInteractions: 0,
+    cgpaCalculator: { uniqueUsers: 0, totalUses: 0 },
+    semesterGpaCalculator: { uniqueUsers: 0, totalUses: 0 },
+    resultImport: { uniqueUsers: 0, totalUses: 0 },
+    targetPlanner: { uniqueUsers: 0, totalUses: 0 },
+    academicSpace: { uniqueUsers: 0, totalViews: 0 },
+    savedRecordsUsers: 0,
+  });
   const [userMetricsError, setUserMetricsError] = useState('');
 
   const fetchCounts = useCallback(async () => {
@@ -111,12 +133,13 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     try {
       const currentUser = auth.currentUser;
       if (!currentUser) throw new Error('Administrator sign-in is required to load user metrics.');
-      const [depts, courses, contribs, requests, notifs, metricsResponse] = await Promise.all([
+      const [depts, courses, contribs, requests, notifs, academicSnap, metricsResponse] = await Promise.all([
         getCountFromServer(collection(db, 'departments')),
         getCountFromServer(collection(db, 'courses')),
         getCountFromServer(collection(db, 'contributors')),
         getDocs(collection(db, 'feature_interest')),
         getCountFromServer(collection(db, 'notifications')),
+        getDocs(collection(db, 'academic_feature_usage')).catch(() => null),
         fetch('/api/admin-user-metrics', {
           headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
         }),
@@ -126,6 +149,40 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
         throw new Error(metricsResult.error || 'Could not load account metrics.');
       }
       const metrics = metricsResult as UserMetrics;
+
+      // Combine client-side Firestore snapshot with server-side metrics (which also includes academic_planner_usage & academic_records counts)
+      if (metrics.academicMetrics) {
+        setAcademicUsage(metrics.academicMetrics);
+      } else if (academicSnap) {
+        let cgpaUsers = 0, cgpaUses = 0;
+        let semUsers = 0, semUses = 0;
+        let impUsers = 0, impUses = 0;
+        let planUsers = 0, planUses = 0;
+        let spaceUsers = 0, spaceViews = 0;
+        academicSnap.docs.forEach(docSnap => {
+          const d = docSnap.data();
+          const c = Number(d.cgpaCalculations) || 0;
+          if (c > 0) { cgpaUsers++; cgpaUses += c; }
+          const s = Number(d.semesterGpaCalculations) || 0;
+          if (s > 0) { semUsers++; semUses += s; }
+          const i = Number(d.resultImports) || 0;
+          if (i > 0) { impUsers++; impUses += i; }
+          const p = Number(d.targetPlannerRuns) || 0;
+          if (p > 0) { planUsers++; planUses += p; }
+          const a = Number(d.academicSpaceViews) || 0;
+          if (a > 0) { spaceUsers++; spaceViews += a; }
+        });
+        setAcademicUsage({
+          uniqueActiveUsers: academicSnap.size,
+          totalInteractions: cgpaUses + semUses + impUses + planUses + spaceViews,
+          cgpaCalculator: { uniqueUsers: cgpaUsers, totalUses: cgpaUses },
+          semesterGpaCalculator: { uniqueUsers: semUsers, totalUses: semUses },
+          resultImport: { uniqueUsers: impUsers, totalUses: impUses },
+          targetPlanner: { uniqueUsers: planUsers, totalUses: planUses },
+          academicSpace: { uniqueUsers: spaceUsers, totalViews: spaceViews },
+          savedRecordsUsers: 0,
+        });
+      }
       const uniqueFeatureRequests = new Set(requests.docs.map(requestDoc => {
         const data = requestDoc.data();
         return `${data.feature || 'unknown'}:${data.userId || data.userEmail || requestDoc.id}`;
@@ -337,6 +394,70 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             </p>
           </div>
         )}
+      </div>
+
+      {/* Academic Features Usage & Adoption */}
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-4">
+          <div className="flex items-center gap-3">
+            <h3 className="text-xs font-black text-secondary uppercase tracking-[0.3em] opacity-60">
+              Academic Features Adoption &amp; Usage
+            </h3>
+            <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+              Live Feature Telemetry
+            </span>
+          </div>
+          <div className="h-px flex-1 bg-border/50 hidden sm:block" />
+          <span className="text-xs font-bold text-secondary">
+            {academicUsage.uniqueActiveUsers} unique {academicUsage.uniqueActiveUsers === 1 ? 'student' : 'students'} ·{' '}
+            {academicUsage.totalInteractions} total actions recorded
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-5">
+          <StatCard
+            label="Active Academic Users"
+            value={academicUsage.uniqueActiveUsers.toString()}
+            icon={Users}
+            color="#10B981"
+            description={`${academicUsage.totalInteractions} total calculations, imports, and planner runs across all students.`}
+          />
+          <StatCard
+            label="CGPA Calculator"
+            value={academicUsage.cgpaCalculator.uniqueUsers.toString()}
+            icon={Calculator}
+            color="#0EA5E9"
+            description={`${academicUsage.cgpaCalculator.totalUses} total CGPA calculations performed by ${academicUsage.cgpaCalculator.uniqueUsers} ${academicUsage.cgpaCalculator.uniqueUsers === 1 ? 'student' : 'students'}.`}
+          />
+          <StatCard
+            label="Semester GPA Tool"
+            value={academicUsage.semesterGpaCalculator.uniqueUsers.toString()}
+            icon={BookOpen}
+            color="#8B5CF6"
+            description={`${academicUsage.semesterGpaCalculator.totalUses} course-level GPA calculations by ${academicUsage.semesterGpaCalculator.uniqueUsers} ${academicUsage.semesterGpaCalculator.uniqueUsers === 1 ? 'student' : 'students'}.`}
+          />
+          <StatCard
+            label="Result PDF / Photo Import"
+            value={academicUsage.resultImport.uniqueUsers.toString()}
+            icon={FileUp}
+            color="#F59E0B"
+            description={`${academicUsage.resultImport.totalUses} result sheets imported by ${academicUsage.resultImport.uniqueUsers} ${academicUsage.resultImport.uniqueUsers === 1 ? 'student' : 'students'}.`}
+          />
+          <StatCard
+            label="Target Planner Runs"
+            value={academicUsage.targetPlanner.uniqueUsers.toString()}
+            icon={Target}
+            color="#EC4899"
+            description={`${academicUsage.targetPlanner.totalUses} target GPA plans calculated by ${academicUsage.targetPlanner.uniqueUsers} ${academicUsage.targetPlanner.uniqueUsers === 1 ? 'student' : 'students'}.`}
+          />
+          <StatCard
+            label="Saved Academic Records"
+            value={academicUsage.savedRecordsUsers.toString()}
+            icon={Award}
+            color="#14B8A6"
+            description={`${academicUsage.savedRecordsUsers} Pro ${academicUsage.savedRecordsUsers === 1 ? 'student has' : 'students have'} saved semester records (${academicUsage.academicSpace.uniqueUsers} visited Academic Space).`}
+          />
+        </div>
       </div>
 
       {/* Command Center */}
