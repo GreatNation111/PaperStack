@@ -358,7 +358,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
             style={{ backgroundImage: 'linear-gradient(135deg, rgba(18, 107, 98, 0.12), rgba(18, 107, 98, 0.68)), url(/feature-art/calculator-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
           >
             <div className="w-16 h-16 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10"><img src="/feature-art/calculator-icon.svg" alt="" className="w-12 h-12 object-contain" /></div>
-            <div className="text-center z-10"><div className="font-semibold text-white mb-1">GPA Calculator</div><div className="text-xs text-white/70">Calculate GPA &amp; CGPA</div></div>
+            <div className="text-center z-10"><div className="font-semibold text-white mb-1">CGPA Calculator</div><div className="text-xs text-white/70">Calculate your CGPA &amp; GPA</div></div>
           </motion.button>
         </div>
 

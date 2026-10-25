@@ -49,15 +49,270 @@ export interface SemesterGpaRecord {
   source: 'calculated' | 'reported';
 }
 
-export function calculateCaExam(caScore: number, examScore: number) {
-  const valid = Number.isFinite(caScore) && Number.isFinite(examScore) && caScore >= 0 && caScore <= 100 && examScore >= 0 && examScore <= 100;
-  return { valid, total: valid ? (caScore * 0.3) + (examScore * 0.7) : null, grade: valid ? gradeFromScore((caScore * 0.3) + (examScore * 0.7))?.grade || null : null };
+export interface TargetGpaCalculation {
+  currentAverage: number | null;
+  completedSemesters: number;
+  requiredFutureGpa: number | null;
+  achievable: boolean;
+  maxAchievableCgpa: number | null;
 }
 
-export function calculateTargetGpa(currentGpas: number[], target: number, futureSemesters: number) {
+export interface PlannedCourseInput {
+  id: string;
+  code: string;
+  units: number | '';
+}
+
+export interface PlannedCourseCombinationItem {
+  id: string;
+  code: string;
+  units: number;
+  suggestedGrade: LetterGrade;
+  points: number;
+  weightedPoints: number;
+  minScoreRequired: number;
+}
+
+export interface TargetSemesterPlanResult {
+  totalUnits: number;
+  hasIncompleteUnits: boolean;
+  targetGpa: number | null;
+  requiredWeightedPoints: number | null;
+  achievable: boolean;
+  projectedGpa: number | null;
+  projectedPoints: number;
+  courses: PlannedCourseCombinationItem[];
+}
+
+export interface ExamScoreTargetRow {
+  grade: LetterGrade;
+  points: number;
+  minFinalScore: number;
+  requiredExamOutOf70: number;
+  requiredExamPercent: number;
+  achievable: boolean;
+}
+
+export function calculateCaExam(caScore: number, examScore: number) {
+  const valid =
+    Number.isFinite(caScore) &&
+    Number.isFinite(examScore) &&
+    caScore >= 0 &&
+    caScore <= 100 &&
+    examScore >= 0 &&
+    examScore <= 100;
+  const total = valid ? caScore * 0.3 + examScore * 0.7 : null;
+  return {
+    valid,
+    total,
+    grade: total !== null ? gradeFromScore(total)?.grade || null : null,
+  };
+}
+
+/**
+ * Calculates required exam scores for each grade band under a 30% CA / 70% Exam structure.
+ * Supports entering CA either out of 30 marks (mode = 'marks30') or as a percentage 0–100 (mode = 'percent100').
+ */
+export function calculateRequiredExamScores(
+  caValue: number,
+  mode: 'marks30' | 'percent100' = 'marks30'
+): { valid: boolean; caContribution: number | null; error?: string; targets: ExamScoreTargetRow[] } {
+  const maxCa = mode === 'marks30' ? 30 : 100;
+  if (!Number.isFinite(caValue) || caValue < 0 || caValue > maxCa) {
+    return {
+      valid: false,
+      caContribution: null,
+      error: mode === 'marks30' ? 'Enter a CA score between 0 and 30.' : 'Enter a CA percentage between 0 and 100.',
+      targets: [],
+    };
+  }
+
+  const caContribution = mode === 'marks30' ? caValue : caValue * 0.3;
+  const targets: ExamScoreTargetRow[] = INITIAL_GRADING_SCALE.filter(band => band.grade !== 'F').map(band => {
+    const rawNeededFromExam70 = Math.max(0, band.min - caContribution);
+    // Round upward to whole number so the student meets or exceeds the grade threshold
+    const requiredExamOutOf70 = Math.ceil(rawNeededFromExam70);
+    const requiredExamPercent = Math.ceil((rawNeededFromExam70 / 70) * 100);
+    const achievable = rawNeededFromExam70 <= 70;
+    return {
+      grade: band.grade,
+      points: band.points,
+      minFinalScore: band.min,
+      requiredExamOutOf70,
+      requiredExamPercent,
+      achievable,
+    };
+  });
+
+  return { valid: true, caContribution, targets };
+}
+
+export function calculateTargetGpa(
+  currentGpas: number[],
+  target: number,
+  futureSemesters: number
+): TargetGpaCalculation {
   const validGpas = currentGpas.filter(gpa => Number.isFinite(gpa) && gpa >= 0 && gpa <= 5);
-  const requiredFutureGpa = futureSemesters > 0 ? (target * (validGpas.length + futureSemesters) - validGpas.reduce((sum, gpa) => sum + gpa, 0)) / futureSemesters : null;
-  return { currentAverage: validGpas.length ? validGpas.reduce((sum, gpa) => sum + gpa, 0) / validGpas.length : null, requiredFutureGpa, achievable: requiredFutureGpa !== null && requiredFutureGpa >= 0 && requiredFutureGpa <= 5 };
+  const completedSemesters = validGpas.length;
+  const sumCompleted = validGpas.reduce((sum, gpa) => sum + gpa, 0);
+  const currentAverage = completedSemesters ? sumCompleted / completedSemesters : null;
+  const validTarget = Number.isFinite(target) && target >= 0 && target <= 5;
+  const validFuture = Number.isFinite(futureSemesters) && futureSemesters > 0;
+
+  const requiredFutureGpa =
+    validTarget && validFuture
+      ? (target * (completedSemesters + futureSemesters) - sumCompleted) / futureSemesters
+      : null;
+
+  const maxAchievableCgpa =
+    validFuture && completedSemesters + futureSemesters > 0
+      ? (sumCompleted + 5 * futureSemesters) / (completedSemesters + futureSemesters)
+      : null;
+
+  return {
+    currentAverage,
+    completedSemesters,
+    requiredFutureGpa,
+    achievable: requiredFutureGpa !== null && requiredFutureGpa >= 0 && requiredFutureGpa <= 5,
+    maxAchievableCgpa,
+  };
+}
+
+/**
+ * Calculates required future average GPA directly from a known current CGPA and completed semester count
+ * using the institution's arithmetic-average CGPA rule.
+ */
+export function calculateTargetCgpaFromSummary(
+  currentCgpa: number,
+  completedSemesters: number,
+  targetCgpa: number,
+  futureSemesters: number
+): TargetGpaCalculation {
+  const validCurrent = Number.isFinite(currentCgpa) && currentCgpa >= 0 && currentCgpa <= 5;
+  const validCompleted = Number.isInteger(completedSemesters) && completedSemesters >= 0;
+  const validTarget = Number.isFinite(targetCgpa) && targetCgpa >= 0 && targetCgpa <= 5;
+  const validFuture = Number.isInteger(futureSemesters) && futureSemesters > 0;
+
+  if (!validCurrent || !validCompleted || !validTarget || !validFuture) {
+    return {
+      currentAverage: validCurrent ? currentCgpa : null,
+      completedSemesters: validCompleted ? completedSemesters : 0,
+      requiredFutureGpa: null,
+      achievable: false,
+      maxAchievableCgpa: null,
+    };
+  }
+
+  const totalSemesters = completedSemesters + futureSemesters;
+  const completedSum = currentCgpa * completedSemesters;
+  const requiredFutureGpa = (targetCgpa * totalSemesters - completedSum) / futureSemesters;
+  const maxAchievableCgpa = (completedSum + 5 * futureSemesters) / totalSemesters;
+
+  return {
+    currentAverage: completedSemesters > 0 ? currentCgpa : null,
+    completedSemesters,
+    requiredFutureGpa,
+    achievable: requiredFutureGpa >= 0 && requiredFutureGpa <= 5,
+    maxAchievableCgpa,
+  };
+}
+
+/**
+ * Builds a feasible course grade combination that meets or exceeds a target semester GPA.
+ */
+export function calculateTargetSemesterPlan(
+  courses: PlannedCourseInput[],
+  targetGpa: number
+): TargetSemesterPlanResult {
+  const validTarget = Number.isFinite(targetGpa) && targetGpa >= 0 && targetGpa <= 5 ? targetGpa : null;
+  const hasIncompleteUnits = courses.some(c => {
+    const u = typeof c.units === 'number' ? c.units : Number(c.units);
+    return !Number.isFinite(u) || u <= 0;
+  });
+
+  const validCourses = courses
+    .map((c, idx) => ({
+      id: c.id,
+      code: c.code.trim() || `Course ${idx + 1}`,
+      units: typeof c.units === 'number' ? c.units : Number(c.units),
+    }))
+    .filter(c => Number.isFinite(c.units) && c.units > 0);
+
+  const totalUnits = validCourses.reduce((sum, c) => sum + c.units, 0);
+  if (validTarget === null || totalUnits <= 0) {
+    return {
+      totalUnits,
+      hasIncompleteUnits,
+      targetGpa: validTarget,
+      requiredWeightedPoints: null,
+      achievable: false,
+      projectedGpa: null,
+      projectedPoints: 0,
+      courses: [],
+    };
+  }
+
+  const requiredWeightedPoints = validTarget * totalUnits;
+  const achievable = validTarget <= 5 && validTarget >= 0;
+
+  // Start all courses at the highest grade ('A' = 5 pts) if achievable, then step down courses
+  // while keeping total weighted points >= requiredWeightedPoints so the combination is realistic.
+  const ladder: { grade: LetterGrade; points: number; minScore: number }[] = [
+    { grade: 'A', points: 5, minScore: 70 },
+    { grade: 'B', points: 4, minScore: 60 },
+    { grade: 'C', points: 3, minScore: 50 },
+    { grade: 'D', points: 2, minScore: 45 },
+    { grade: 'E', points: 1, minScore: 40 },
+    { grade: 'F', points: 0, minScore: 0 },
+  ];
+
+  const assignedIndices = validCourses.map(() => 0); // start at 'A' (index 0)
+  let currentPoints = validCourses.reduce((sum, c) => sum + c.units * 5, 0);
+
+  if (achievable) {
+    // Greedily lower grades one step at a time in round-robin order as long as we still meet requiredWeightedPoints
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (let i = validCourses.length - 1; i >= 0; i -= 1) {
+        const currentIdx = assignedIndices[i];
+        if (currentIdx < ladder.length - 2) {
+          // Don't suggest 'F' unless target is 0
+          const nextIdx = currentIdx + 1;
+          const pointDrop = validCourses[i].units * (ladder[currentIdx].points - ladder[nextIdx].points);
+          if (currentPoints - pointDrop + 1e-9 >= requiredWeightedPoints) {
+            assignedIndices[i] = nextIdx;
+            currentPoints -= pointDrop;
+            changed = true;
+          }
+        }
+      }
+    }
+  }
+
+  const plannedCourses: PlannedCourseCombinationItem[] = validCourses.map((c, idx) => {
+    const chosen = ladder[assignedIndices[idx]];
+    return {
+      id: c.id,
+      code: c.code,
+      units: c.units,
+      suggestedGrade: chosen.grade,
+      points: chosen.points,
+      weightedPoints: c.units * chosen.points,
+      minScoreRequired: chosen.minScore,
+    };
+  });
+
+  return {
+    totalUnits,
+    hasIncompleteUnits,
+    targetGpa: validTarget,
+    requiredWeightedPoints,
+    achievable,
+    projectedGpa: achievable ? currentPoints / totalUnits : null,
+    projectedPoints: currentPoints,
+    courses: plannedCourses,
+  };
 }
 
 export function gradeFromScore(score: number): GradeBand | null {
@@ -80,24 +335,60 @@ export function calculateSemester(courses: AcademicCourse[]): SemesterCalculatio
     const providedPoints = course.grade ? pointsFromGrade(course.grade) : null;
     if (!Number.isFinite(units) || units <= 0) errors.push(`Enter credit units greater than 0 for ${label}.`);
     if (score !== null && !derived) errors.push(`Enter a score between 0 and 100 for ${label}.`);
-    if (derived && course.grade && derived.grade !== course.grade) errors.push(`The grade and score for ${label} do not match. Select grade ${derived.grade} or update the score.`);
+    if (derived && course.grade && derived.grade !== course.grade) {
+      errors.push(`The grade and score for ${label} do not match. Select grade ${derived.grade} or update the score.`);
+    }
     if (!derived && providedPoints === null) errors.push(`Select a grade (A–F) or enter a score (0–100) for ${label}.`);
     const points = derived?.points ?? providedPoints ?? 0;
-    return { course, points, weightedPoints: Number.isFinite(units) && units > 0 ? units * points : 0, failed: points === 0 };
+    return {
+      course,
+      points,
+      weightedPoints: Number.isFinite(units) && units > 0 ? units * points : 0,
+      failed: points === 0,
+    };
   });
-  const valid = calculations.filter(item => Number.isFinite(Number(item.course.units)) && Number(item.course.units) > 0 && (pointsFromGrade(item.course.grade) !== null || gradeFromScore(Number(item.course.score)) !== null));
+  const valid = calculations.filter(
+    item =>
+      Number.isFinite(Number(item.course.units)) &&
+      Number(item.course.units) > 0 &&
+      (pointsFromGrade(item.course.grade) !== null || gradeFromScore(Number(item.course.score)) !== null)
+  );
   const totalUnits = valid.reduce((sum, item) => sum + Number(item.course.units), 0);
   const totalWeightedPoints = valid.reduce((sum, item) => sum + item.weightedPoints, 0);
-  return { courses: calculations, totalUnits, totalWeightedPoints, gpa: totalUnits > 0 && errors.length === 0 ? totalWeightedPoints / totalUnits : null, errors, failedCourses: calculations.filter(item => item.failed) };
+  return {
+    courses: calculations,
+    totalUnits,
+    totalWeightedPoints,
+    gpa: totalUnits > 0 && errors.length === 0 ? totalWeightedPoints / totalUnits : null,
+    errors,
+    failedCourses: calculations.filter(item => item.failed),
+  };
 }
 
-export function calculateCgpa(semesters: SemesterGpaRecord[]) {
-  const unique = new Map(semesters.filter(item => Number.isFinite(item.gpa) && item.gpa >= 0 && item.gpa <= 5).map(item => [item.id, item]));
+export function calculateCgpa(semesters: SemesterGpaRecord[], expectedSemesters?: number) {
+  const unique = new Map(
+    semesters
+      .filter(item => Number.isFinite(item.gpa) && item.gpa >= 0 && item.gpa <= 5)
+      .map(item => [item.id, item])
+  );
   const values = [...unique.values()];
-  return { value: values.length ? values.reduce((sum, item) => sum + item.gpa, 0) / values.length : null, semesters: values };
+  const sum = values.reduce((acc, item) => acc + item.gpa, 0);
+  const expected =
+    typeof expectedSemesters === 'number' && Number.isInteger(expectedSemesters) && expectedSemesters > 0
+      ? expectedSemesters
+      : null;
+  const missingSemesters = expected !== null ? Math.max(0, expected - values.length) : 0;
+  return {
+    value: values.length ? sum / values.length : null,
+    sum,
+    semesters: values,
+    expectedSemesters: expected,
+    missingSemesters,
+    isPartialHistory: expected !== null ? values.length > 0 && values.length < expected : false,
+  };
 }
 
-export const formatAcademicNumber = (value: number | null) => value === null ? '--' : value.toFixed(2);
+export const formatAcademicNumber = (value: number | null) => (value === null ? '--' : value.toFixed(2));
 
 export function createEmptyCourse(index: number): AcademicCourse {
   return { id: `course-${Date.now()}-${index}`, code: '', title: '', units: '', grade: '', score: '' };

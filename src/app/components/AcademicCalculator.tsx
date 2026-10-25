@@ -27,22 +27,25 @@ import { AcademicResultImport } from '@/app/components/AcademicResultImport';
 import { PremiumLock } from '@/app/components/PremiumLock';
 import {
   type AcademicCourse,
-  calculateCaExam,
   calculateCgpa,
+  calculateRequiredExamScores,
   calculateSemester,
-  calculateTargetGpa,
+  calculateTargetCgpaFromSummary,
+  calculateTargetSemesterPlan,
   createEmptyCourse,
   formatAcademicNumber,
   gradeFromScore,
   type LetterGrade,
+  type PlannedCourseInput,
 } from '@/utils/academic';
 
 type View = 'overview' | 'semester' | 'import' | 'planner';
 type AcademicSpaceTab = Exclude<View, 'semester'>;
-type SemesterItem = {
+
+type EditableSemesterRow = {
   id: string;
   label: string;
-  gpa: number;
+  gpaInput: string;
   source: 'calculated' | 'reported';
   courses?: AcademicCourse[];
 };
@@ -66,29 +69,38 @@ function getDegreeStanding(cgpaValue: number | null) {
   return { current, nextClass, gapToNext, percentage: Math.min(100, Math.max(6, (effective / 5) * 100)) };
 }
 
-const PREVIEW_SEMESTERS: SemesterItem[] = [
+function defaultExpectedSemestersForLevel(level?: string): number | undefined {
+  if (!level) return undefined;
+  if (level.startsWith('100')) return 2;
+  if (level.startsWith('200')) return 4;
+  if (level.startsWith('300')) return 6;
+  if (level.startsWith('400')) return 8;
+  return undefined;
+}
+
+const PREVIEW_SEMESTERS = [
   {
     id: 'preview-100-1',
     label: '100L · First semester',
     gpa: 4.12,
-    source: 'calculated',
+    source: 'calculated' as const,
     courses: [
-      { id: 'p1', code: 'CSC 101', title: 'Introduction to Computer Science', units: 3, grade: 'A', score: 76 },
-      { id: 'p2', code: 'MTH 101', title: 'Elementary Mathematics I', units: 3, grade: 'B', score: 65 },
-      { id: 'p3', code: 'PHY 101', title: 'General Physics I', units: 3, grade: 'A', score: 72 },
-      { id: 'p4', code: 'GST 101', title: 'Use of English', units: 2, grade: 'B', score: 63 },
+      { id: 'p1', code: 'CSC 101', title: 'Introduction to Computer Science', units: 3, grade: 'A' as LetterGrade, score: 76 },
+      { id: 'p2', code: 'MTH 101', title: 'Elementary Mathematics I', units: 3, grade: 'B' as LetterGrade, score: 65 },
+      { id: 'p3', code: 'PHY 101', title: 'General Physics I', units: 3, grade: 'A' as LetterGrade, score: 72 },
+      { id: 'p4', code: 'GST 101', title: 'Use of English', units: 2, grade: 'B' as LetterGrade, score: 63 },
     ],
   },
   {
     id: 'preview-100-2',
     label: '100L · Second semester',
     gpa: 4.52,
-    source: 'calculated',
+    source: 'calculated' as const,
     courses: [
-      { id: 'p5', code: 'CSC 102', title: 'Problem Solving', units: 3, grade: 'A', score: 81 },
-      { id: 'p6', code: 'MTH 102', title: 'Calculus', units: 3, grade: 'A', score: 74 },
-      { id: 'p7', code: 'CHM 102', title: 'General Chemistry II', units: 3, grade: 'A', score: 70 },
-      { id: 'p8', code: 'GST 102', title: 'Philosophy and Logic', units: 2, grade: 'B', score: 66 },
+      { id: 'p5', code: 'CSC 102', title: 'Problem Solving', units: 3, grade: 'A' as LetterGrade, score: 81 },
+      { id: 'p6', code: 'MTH 102', title: 'Calculus', units: 3, grade: 'A' as LetterGrade, score: 74 },
+      { id: 'p7', code: 'CHM 102', title: 'General Chemistry II', units: 3, grade: 'A' as LetterGrade, score: 70 },
+      { id: 'p8', code: 'GST 102', title: 'Philosophy and Logic', units: 2, grade: 'B' as LetterGrade, score: 66 },
     ],
   },
 ];
@@ -114,37 +126,101 @@ export function AcademicCalculator() {
   const [view, setView] = useState<View>(resolveView);
   const [enteredCalculatorFromAcademicSpace, setEnteredCalculatorFromAcademicSpace] = useState(false);
 
-  const [label, setLabel] = useState('Current semester');
+  // Standalone CGPA Calculator: editable semester GPA rows
+  const [semesterRows, setSemesterRows] = useState<EditableSemesterRow[]>([
+    { id: 'sem-1', label: '100L · First semester', gpaInput: '', source: 'reported' },
+    { id: 'sem-2', label: '100L · Second semester', gpaInput: '', source: 'reported' },
+  ]);
+  const [expectedSemestersInput, setExpectedSemestersInput] = useState<string>('');
+  const [showCgpaBreakdown, setShowCgpaBreakdown] = useState(true);
+
+  // Supporting tools inside standalone calculator
+  const [showCourseGpaTool, setShowCourseGpaTool] = useState(false);
+  const [showImportToolInCalculator, setShowImportToolInCalculator] = useState(false);
+
+  // Supporting Semester GPA Calculator state
+  const [label, setLabel] = useState('200L · First semester');
   const [courses, setCourses] = useState<AcademicCourse[]>([
     createEmptyCourse(0),
     createEmptyCourse(1),
     createEmptyCourse(2),
   ]);
-  const [temporary, setTemporary] = useState<SemesterItem[]>([]);
   const [showBreakdown, setShowBreakdown] = useState(false);
-  const [reportedLabel, setReportedLabel] = useState('Previous semester');
-  const [reportedGpa, setReportedGpa] = useState('');
 
-  const [caInput, setCaInput] = useState('22');
-  const [examInput, setExamInput] = useState('52');
-
+  // Target Planner state (Section 8.1, 8.2, 8.3)
+  const [plannerCurrentCgpa, setPlannerCurrentCgpa] = useState('');
+  const [plannerCompletedSemesters, setPlannerCompletedSemesters] = useState('');
+  const [plannerHasCustomSummary, setPlannerHasCustomSummary] = useState(false);
   const [target, setTarget] = useState('4.50');
   const [futureSemesters, setFutureSemesters] = useState('2');
   const [plannerResult, setPlannerResult] = useState<{
+    currentAverage: number | null;
+    completedSemesters: number;
     requiredFutureGpa: number;
     achievable: boolean;
+    maxAchievableCgpa: number | null;
     used: number | null;
     limit: number | null;
   } | null>(null);
   const [plannerMessage, setPlannerMessage] = useState('');
   const [plannerLoading, setPlannerLoading] = useState(false);
-  const [notice, setNotice] = useState('');
 
+  // Target Semester GPA & Course Grade Combination state (Section 8.1)
+  const [targetSemesterGpaInput, setTargetSemesterGpaInput] = useState('4.20');
+  const [plannedCourses, setPlannedCourses] = useState<PlannedCourseInput[]>([
+    { id: 'plan-1', code: 'Course 1', units: 3 },
+    { id: 'plan-2', code: 'Course 2', units: 3 },
+    { id: 'plan-3', code: 'Course 3', units: 2 },
+    { id: 'plan-4', code: 'Course 4', units: 2 },
+  ]);
+
+  // Target Course Exam Score state (Section 8.3)
+  const [caScoreForTarget, setCaScoreForTarget] = useState('20');
+  const [caInputMode, setCaInputMode] = useState<'marks30' | 'percent100'>('marks30');
+
+  const [notice, setNotice] = useState('');
   const [proPromptFeature, setProPromptFeature] = useState<string | null>(null);
 
   useEffect(() => {
     setView(resolveView());
   }, [location.pathname, searchParams]);
+
+  // Initialize expected semesters from user's profile level if not manually changed
+  useEffect(() => {
+    if (expectedSemestersInput === '' && profile?.level) {
+      const suggested = defaultExpectedSemestersForLevel(profile.level);
+      if (suggested) setExpectedSemestersInput(String(suggested));
+    }
+  }, [profile?.level, expectedSemestersInput]);
+
+  // Sync saved Pro records into the editable semester rows if the user hasn't entered custom values yet
+  useEffect(() => {
+    if (records.semesters.length > 0) {
+      setSemesterRows(previous => {
+        const hasAnyInput = previous.some(row => row.gpaInput.trim() !== '');
+        if (hasAnyInput) {
+          const existingIds = new Set(previous.map(r => r.id));
+          const missingSaved = records.semesters
+            .filter(saved => !existingIds.has(saved.id))
+            .map(saved => ({
+              id: saved.id,
+              label: saved.label,
+              gpaInput: String(saved.gpa),
+              source: saved.source,
+              courses: saved.courses,
+            }));
+          return missingSaved.length ? [...missingSaved, ...previous] : previous;
+        }
+        return records.semesters.map(saved => ({
+          id: saved.id,
+          label: saved.label,
+          gpaInput: String(saved.gpa),
+          source: saved.source,
+          courses: saved.courses,
+        }));
+      });
+    }
+  }, [records.semesters]);
 
   const switchAcademicSpaceTab = (nextTab: AcademicSpaceTab) => {
     setEnteredCalculatorFromAcademicSpace(false);
@@ -176,20 +252,67 @@ export function AcademicCalculator() {
     }
   };
 
-  const calculation = useMemo(() => calculateSemester(courses), [courses]);
-  const semesterItems = useMemo<SemesterItem[]>(
-    () => [...records.semesters, ...temporary.filter(temp => !records.semesters.some(saved => saved.id === temp.id))],
-    [records.semesters, temporary]
-  );
-  const cgpa = useMemo(() => calculateCgpa(semesterItems), [semesterItems]);
-  const latest = semesterItems[semesterItems.length - 1];
+  // Validate and parse semester GPA rows for CGPA calculation
+  const parsedSemesterEntries = useMemo(() => {
+    const validItems: { id: string; label: string; gpa: number; source: 'calculated' | 'reported'; courses?: AcademicCourse[] }[] = [];
+    const invalidRows: { id: string; label: string; reason: string }[] = [];
+    const emptyRows: { id: string; label: string }[] = [];
 
-  const displaySemestersForRecord = useMemo<SemesterItem[]>(() => {
+    semesterRows.forEach((row, index) => {
+      const displayLabel = row.label.trim() || `Semester ${index + 1}`;
+      const trimmedGpa = row.gpaInput.trim();
+      if (trimmedGpa === '') {
+        emptyRows.push({ id: row.id, label: displayLabel });
+        return;
+      }
+      const numericGpa = Number(trimmedGpa);
+      if (!Number.isFinite(numericGpa) || numericGpa < 0 || numericGpa > 5) {
+        invalidRows.push({
+          id: row.id,
+          label: displayLabel,
+          reason: `Enter a valid GPA between 0.00 and 5.00 for ${displayLabel}.`,
+        });
+        return;
+      }
+      validItems.push({
+        id: row.id,
+        label: displayLabel,
+        gpa: numericGpa,
+        source: row.source,
+        courses: row.courses,
+      });
+    });
+
+    return { validItems, invalidRows, emptyRows };
+  }, [semesterRows]);
+
+  const expectedSemestersNumber = useMemo(() => {
+    const num = Number(expectedSemestersInput);
+    return expectedSemestersInput.trim() !== '' && Number.isInteger(num) && num > 0 ? num : undefined;
+  }, [expectedSemestersInput]);
+
+  const cgpa = useMemo(
+    () => calculateCgpa(parsedSemesterEntries.validItems, expectedSemestersNumber),
+    [parsedSemesterEntries.validItems, expectedSemestersNumber]
+  );
+
+  const calculation = useMemo(() => calculateSemester(courses), [courses]);
+  const latest = cgpa.semesters[cgpa.semesters.length - 1];
+
+  // Sync default current CGPA & completed semesters into Target Planner when user hasn't typed custom values
+  useEffect(() => {
+    if (!plannerHasCustomSummary) {
+      setPlannerCurrentCgpa(cgpa.value !== null ? cgpa.value.toFixed(2) : '');
+      setPlannerCompletedSemesters(String(cgpa.semesters.length));
+    }
+  }, [cgpa.value, cgpa.semesters.length, plannerHasCustomSummary]);
+
+  const displaySemestersForRecord = useMemo(() => {
     if (isPremium) return records.semesters;
-    if (semesterItems.length >= 2) return semesterItems;
-    if (semesterItems.length === 1) return [PREVIEW_SEMESTERS[0], semesterItems[0]];
+    if (cgpa.semesters.length >= 2) return cgpa.semesters;
+    if (cgpa.semesters.length === 1) return [PREVIEW_SEMESTERS[0], cgpa.semesters[0]];
     return PREVIEW_SEMESTERS;
-  }, [isPremium, records.semesters, semesterItems]);
+  }, [isPremium, records.semesters, cgpa.semesters]);
 
   const displayCgpaForRecord = useMemo(() => calculateCgpa(displaySemestersForRecord), [displaySemestersForRecord]);
   const standing = useMemo(
@@ -214,22 +337,69 @@ export function AcademicCalculator() {
     [records.attempts, records.semesters]
   );
 
-  const caExamPreview = useMemo(() => {
-    const caNormalized = Math.min(100, Math.max(0, (Number(caInput) / 30) * 100));
-    const examNormalized = Math.min(100, Math.max(0, (Number(examInput) / 70) * 100));
-    return calculateCaExam(caNormalized, examNormalized);
-  }, [caInput, examInput]);
-
-  const instantTargetPreview = useMemo(
-    () =>
-      calculateTargetGpa(
-        cgpa.semesters.length ? cgpa.semesters.map(item => item.gpa) : [4.12],
-        Number(target) || 4.5,
-        Number(futureSemesters) || 2
-      ),
-    [cgpa.semesters, futureSemesters, target]
+  // Target Semester GPA & Course Grade Combination calculation (Section 8.1)
+  const semesterTargetPlan = useMemo(
+    () => calculateTargetSemesterPlan(plannedCourses, Number(targetSemesterGpaInput)),
+    [plannedCourses, targetSemesterGpaInput]
   );
 
+  // Target Course Exam Score calculation (Section 8.3)
+  const examScoreTargets = useMemo(() => {
+    if (caScoreForTarget.trim() === '') {
+      return {
+        valid: false,
+        caContribution: null,
+        error: 'Enter your CA score to calculate the exam mark you need.',
+        targets: [],
+      };
+    }
+    return calculateRequiredExamScores(Number(caScoreForTarget), caInputMode);
+  }, [caScoreForTarget, caInputMode]);
+
+  // Local preview for Target CGPA so explanations are always accurate
+  const localTargetCgpaPreview = useMemo(() => {
+    const currentVal = plannerCurrentCgpa.trim() === '' ? 0 : Number(plannerCurrentCgpa);
+    const completedVal = plannerCompletedSemesters.trim() === '' ? 0 : Number(plannerCompletedSemesters);
+    return calculateTargetCgpaFromSummary(currentVal, completedVal, Number(target), Number(futureSemesters));
+  }, [plannerCurrentCgpa, plannerCompletedSemesters, target, futureSemesters]);
+
+  // Handlers for Semester GPA rows in CGPA Calculator
+  const updateSemesterRow = (id: string, key: 'label' | 'gpaInput', value: string) => {
+    setSemesterRows(previous =>
+      previous.map(row => (row.id === id ? { ...row, [key]: value, ...(key === 'gpaInput' ? { source: 'reported' } : {}) } : row))
+    );
+  };
+
+  const addSemesterRow = () => {
+    setSemesterRows(previous => {
+      const nextNum = previous.length + 1;
+      const levelNum = Math.min(4, Math.ceil(nextNum / 2)) * 100;
+      const semName = nextNum % 2 === 1 ? 'First semester' : 'Second semester';
+      return [
+        ...previous,
+        {
+          id: `sem-${Date.now()}-${nextNum}`,
+          label: `${levelNum}L · ${semName}`,
+          gpaInput: '',
+          source: 'reported',
+        },
+      ];
+    });
+  };
+
+  const removeSemesterRow = (id: string) => {
+    const isSavedInFirestore = isPremium && records.semesters.some(item => item.id === id);
+    if (isSavedInFirestore) {
+      void records.deleteSemester(id);
+    }
+    setSemesterRows(previous =>
+      previous.length > 1
+        ? previous.filter(row => row.id !== id)
+        : [{ id: `sem-${Date.now()}`, label: '100L · First semester', gpaInput: '', source: 'reported' }]
+    );
+  };
+
+  // Handlers for Course-level Semester GPA Calculator
   const updateCourse = (id: string, key: keyof AcademicCourse, value: string) =>
     setCourses(previous =>
       previous.map(course => {
@@ -249,58 +419,51 @@ export function AcademicCalculator() {
   const removeCourse = (id: string) =>
     setCourses(previous => (previous.length > 1 ? previous.filter(course => course.id !== id) : previous));
 
-  const addCalculatedSemesterToCgpa = () => {
+  const useCalculatedSemesterInCgpa = () => {
     if (calculation.gpa === null) return;
-    const item = {
-      id: label.trim() || `semester-${Date.now()}`,
-      label: label.trim() || 'Calculated semester',
-      gpa: calculation.gpa,
-      source: 'calculated' as const,
-      courses,
-    };
-    setTemporary(previous => [...previous.filter(record => record.id !== item.id), item]);
-    setNotice(`Added "${item.label}" (${item.gpa.toFixed(2)} GPA) to the CGPA calculation below.`);
+    const targetLabel = label.trim() || `Semester ${semesterRows.length + 1}`;
+    const formattedGpa = calculation.gpa.toFixed(2);
+    setSemesterRows(previous => {
+      const existingIndex = previous.findIndex(
+        row => row.label.trim().toLowerCase() === targetLabel.toLowerCase() || row.gpaInput.trim() === ''
+      );
+      if (existingIndex >= 0) {
+        return previous.map((row, idx) =>
+          idx === existingIndex
+            ? { ...row, label: targetLabel, gpaInput: formattedGpa, source: 'calculated', courses }
+            : row
+        );
+      }
+      return [
+        ...previous,
+        {
+          id: `calc-${Date.now()}`,
+          label: targetLabel,
+          gpaInput: formattedGpa,
+          source: 'calculated',
+          courses,
+        },
+      ];
+    });
+    setNotice(`Added "${targetLabel}" (${formattedGpa} GPA) to your CGPA calculation.`);
   };
 
-  const saveCalculationToAccount = () => {
-    if (calculation.gpa === null) return;
+  const saveAllEnteredSemestersToAccount = async () => {
     if (!isPremium) {
       setProPromptFeature('Save your semester results with Pro');
       return;
     }
-    const item = {
-      id: label.trim() || `semester-${Date.now()}`,
-      label: label.trim() || 'Semester result',
-      gpa: calculation.gpa,
-      source: 'calculated' as const,
-      courses,
-    };
-    void records
-      .saveSemester(item)
-      .then(() => {
-        setNotice(`Saved "${item.label}" to your Academic Space records.`);
-      })
-      .catch(() => setNotice('Could not save this semester. Please try again.'));
-  };
-
-  const addReported = () => {
-    const gpa = Number(reportedGpa);
-    if (!reportedLabel.trim() || !Number.isFinite(gpa) || gpa < 0 || gpa > 5) {
-      setNotice('Enter a semester name and a GPA between 0.00 and 5.00.');
+    if (parsedSemesterEntries.validItems.length === 0) {
+      setNotice('Enter at least one valid semester GPA before saving.');
       return;
     }
-    const item = { id: reportedLabel.trim(), label: reportedLabel.trim(), gpa, source: 'reported' as const };
-    setTemporary(previous => [...previous.filter(record => record.id !== item.id), item]);
-    setReportedGpa('');
-    setNotice(`Added "${item.label}" (${item.gpa.toFixed(2)} GPA) to your CGPA calculation.`);
-  };
-
-  const removeSemesterFromCgpa = (id: string) => {
-    const isSavedRecord = records.semesters.some(item => item.id === id);
-    if (isSavedRecord && isPremium) {
-      void records.deleteSemester(id);
-    } else {
-      setTemporary(previous => previous.filter(item => item.id !== id));
+    try {
+      for (const item of parsedSemesterEntries.validItems) {
+        await records.saveSemester(item);
+      }
+      setNotice('Saved your semester results to Academic Space.');
+    } catch {
+      setNotice('Could not save your semester results. Please try again.');
     }
   };
 
@@ -315,10 +478,34 @@ export function AcademicCalculator() {
     reportedGpa: number | null;
     saveToRecord?: boolean;
   }) => {
-    setLabel(nextLabel);
-    setCourses(nextCourses);
     const calculatedFromImport = calculateSemester(nextCourses);
-    const effectiveGpa = calculatedFromImport.gpa ?? importedGpa;
+    const derivedGpa = calculatedFromImport.gpa;
+    const effectiveGpa = importedGpa ?? derivedGpa;
+    const effectiveSource: 'reported' | 'calculated' =
+      importedGpa !== null ? 'reported' : 'calculated';
+
+    if ( nextCourses.some(c => c.code || c.grade || c.units !== '') ) {
+      setLabel(nextLabel);
+      setCourses(nextCourses);
+    }
+
+    if (effectiveGpa !== null) {
+      setSemesterRows(previous => {
+        const filtered = previous.filter(
+          row => row.label.trim().toLowerCase() !== nextLabel.trim().toLowerCase() && row.gpaInput.trim() !== ''
+        );
+        return [
+          ...filtered,
+          {
+            id: nextLabel,
+            label: nextLabel,
+            gpaInput: effectiveGpa.toFixed(2),
+            source: effectiveSource,
+            courses: nextCourses,
+          },
+        ];
+      });
+    }
 
     if (saveToRecord && isPremium && effectiveGpa !== null) {
       void records
@@ -326,36 +513,78 @@ export function AcademicCalculator() {
           id: nextLabel,
           label: nextLabel,
           gpa: effectiveGpa,
-          source: calculatedFromImport.gpa !== null ? 'calculated' : 'reported',
+          source: effectiveSource,
           courses: nextCourses,
         })
         .then(() => {
-          setNotice(`Saved "${nextLabel}" to your Academic Space.`);
-          switchAcademicSpaceTab('overview');
+          setNotice(`Saved "${nextLabel}" (${effectiveGpa.toFixed(2)} GPA) to your Academic Space.`);
+          if (view === 'import') switchAcademicSpaceTab('overview');
         })
         .catch(() => {
-          setNotice('Opened in the GPA Calculator. Check the courses below and save when ready.');
-          openCalculatorFromAcademicSpace();
+          setNotice('Loaded imported result into the calculator.');
         });
       return;
     }
 
-    if (importedGpa !== null) {
-      setTemporary(previous => [
-        ...previous.filter(item => item.id !== nextLabel),
-        { id: nextLabel, label: nextLabel, gpa: importedGpa, source: 'reported', courses: nextCourses },
-      ]);
+    setShowImportToolInCalculator(false);
+    if (effectiveGpa !== null) {
+      setNotice(
+        importedGpa !== null
+          ? `Added reported GPA (${importedGpa.toFixed(2)}) for "${nextLabel}" to your CGPA calculation.`
+          : `Calculated ${effectiveGpa.toFixed(2)} GPA from imported courses for "${nextLabel}" and added it to your CGPA calculation.`
+      );
+    } else {
+      setShowCourseGpaTool(true);
+      setNotice('Imported courses loaded. Enter any missing credit units or grades below to calculate the semester GPA.');
     }
-    setNotice(
-      importedGpa !== null
-        ? 'GPA added. Check the courses below to calculate your full semester breakdown.'
-        : 'Courses loaded into the GPA Calculator. Check the details below.'
-    );
-    openCalculatorFromAcademicSpace();
+    if (view === 'import') {
+      openCalculatorFromAcademicSpace();
+    }
   };
 
+  // Handlers for Target Semester GPA course rows (Section 8.1)
+  const updatePlannedCourse = (id: string, key: 'code' | 'units', value: string) => {
+    setPlannedCourses(previous =>
+      previous.map(item =>
+        item.id === id ? { ...item, [key]: key === 'units' ? (value === '' ? '' : Number(value)) : value } : item
+      )
+    );
+  };
+
+  const addPlannedCourse = () =>
+    setPlannedCourses(previous => [
+      ...previous,
+      { id: `plan-${Date.now()}-${previous.length + 1}`, code: `Course ${previous.length + 1}`, units: 3 },
+    ]);
+
+  const removePlannedCourse = (id: string) =>
+    setPlannedCourses(previous => (previous.length > 1 ? previous.filter(item => item.id !== id) : previous));
+
+  // Run Target CGPA calculation via backend API (preserving Free monthly limit & Pro entitlement)
   const runPlanner = async () => {
     if (!user) return;
+    const currentNum = plannerCurrentCgpa.trim() === '' ? 0 : Number(plannerCurrentCgpa);
+    const completedNum = plannerCompletedSemesters.trim() === '' ? 0 : Number(plannerCompletedSemesters);
+    const targetNum = Number(target);
+    const futureNum = Number(futureSemesters);
+
+    if (!Number.isFinite(currentNum) || currentNum < 0 || currentNum > 5) {
+      setPlannerMessage('Enter a current CGPA between 0.00 and 5.00.');
+      return;
+    }
+    if (!Number.isInteger(completedNum) || completedNum < 0 || completedNum > 20) {
+      setPlannerMessage('Enter the number of completed semesters (0 to 20).');
+      return;
+    }
+    if (!Number.isFinite(targetNum) || targetNum < 0 || targetNum > 5) {
+      setPlannerMessage('Enter a target CGPA between 0.00 and 5.00.');
+      return;
+    }
+    if (!Number.isInteger(futureNum) || futureNum < 1 || futureNum > 20) {
+      setPlannerMessage('Enter at least 1 future semester.');
+      return;
+    }
+
     setPlannerLoading(true);
     setPlannerMessage('');
     setPlannerResult(null);
@@ -365,14 +594,19 @@ export function AcademicCalculator() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
-          target: Number(target),
-          futureSemesters: Number(futureSemesters),
+          currentCgpa: currentNum,
+          completedSemesters: completedNum,
+          target: targetNum,
+          futureSemesters: futureNum,
           semesterGpas: cgpa.semesters.map(item => item.gpa),
         }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Could not calculate that target plan.');
       setPlannerResult(data);
+      if (data.achievable && typeof data.requiredFutureGpa === 'number') {
+        setTargetSemesterGpaInput(data.requiredFutureGpa.toFixed(2));
+      }
     } catch (error: any) {
       setPlannerMessage(error.message);
     } finally {
@@ -382,15 +616,15 @@ export function AcademicCalculator() {
 
   const academicSpaceTabs: { id: AcademicSpaceTab; label: string; icon: typeof BarChart3 }[] = [
     { id: 'overview', label: 'Overview', icon: BarChart3 },
+    { id: 'planner', label: 'Target Planner', icon: Target },
     { id: 'import', label: 'Import Result', icon: FileUp },
-    { id: 'planner', label: 'Target Plan', icon: Target },
   ];
 
   const isStandaloneCalculator = view === 'semester';
 
   return (
     <div className="min-h-screen bg-background pb-28">
-      {/* Header: Standalone Calculator vs Academic Space */}
+      {/* Header */}
       <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <button
@@ -403,10 +637,10 @@ export function AcademicCalculator() {
           </button>
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-black uppercase tracking-[.16em] text-primary">
-              {isStandaloneCalculator ? 'GPA Calculator' : 'Academic Space'}
+              {isStandaloneCalculator ? 'CGPA Calculator' : 'Academic Space'}
             </p>
             <h1 className="truncate text-lg font-black text-foreground">
-              {isStandaloneCalculator ? 'Calculate GPA & CGPA' : 'Your Academic Records'}
+              {isStandaloneCalculator ? 'Calculate your CGPA' : 'Your Academic Records'}
             </h1>
           </div>
 
@@ -419,7 +653,7 @@ export function AcademicCalculator() {
               }}
               className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:border-primary"
             >
-              Saved results
+              View saved results
             </button>
           ) : isPremium ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-primary">
@@ -436,7 +670,7 @@ export function AcademicCalculator() {
           )}
         </div>
 
-        {/* Academic Space Navigation Tabs ONLY appear in Academic Space, NEVER in the standalone GPA Calculator */}
+        {/* Academic Space Navigation Tabs ONLY appear in Academic Space, NEVER in the standalone CGPA Calculator */}
         {!isStandaloneCalculator && (
           <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-4 pb-3 scrollbar-hide">
             {academicSpaceTabs.map(tab => {
@@ -473,294 +707,410 @@ export function AcademicCalculator() {
           </div>
         )}
 
-        {/* ==================== STANDALONE GPA & CGPA CALCULATOR ==================== */}
+        {/* ==================== STANDALONE CGPA CALCULATOR (EXPLORE) ==================== */}
         {isStandaloneCalculator && (
           <div className="space-y-5">
-            {/* Step 1: Semester GPA Calculator */}
+            {/* Primary Section: Enter Semester GPAs to Calculate CGPA */}
             <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-base font-black text-foreground">1. Calculate Semester GPA</h2>
+                  <h2 className="text-base font-black text-foreground">Enter your semester GPAs</h2>
                   <p className="mt-0.5 text-xs text-secondary">
-                    Enter your courses, credit units, and grades to calculate your GPA for one semester.
+                    Enter the semester GPAs from your result sheets to calculate your cumulative GPA.
                   </p>
                 </div>
                 <button
                   type="button"
-                  onClick={addCourse}
+                  onClick={addSemesterRow}
                   className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
                 >
-                  <Plus className="h-3.5 w-3.5" /> Add course
+                  <Plus className="h-3.5 w-3.5" /> Add semester GPA
                 </button>
               </div>
 
-              <div className="mt-4">
-                <label className="block text-xs font-bold text-secondary">
-                  Semester name (optional)
-                  <input
-                    value={label}
-                    onChange={event => setLabel(event.target.value)}
-                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
-                    placeholder="e.g. 200L First semester"
-                  />
+              {/* Expected Semesters Context Selector (for accurate incomplete-history feedback) */}
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/40 px-3 py-2.5">
+                <label htmlFor="expected-semesters-select" className="text-xs font-semibold text-secondary">
+                  Semesters completed in school so far:
                 </label>
+                <select
+                  id="expected-semesters-select"
+                  value={expectedSemestersInput}
+                  onChange={event => setExpectedSemestersInput(event.target.value)}
+                  className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground"
+                >
+                  <option value="">Not specified</option>
+                  <option value="1">1 semester (100L 1st)</option>
+                  <option value="2">2 semesters (End of 100L)</option>
+                  <option value="3">3 semesters (200L 1st)</option>
+                  <option value="4">4 semesters (End of 200L)</option>
+                  <option value="5">5 semesters (300L 1st)</option>
+                  <option value="6">6 semesters (End of 300L)</option>
+                  <option value="7">7 semesters (400L 1st)</option>
+                  <option value="8">8 semesters (End of 400L)</option>
+                </select>
               </div>
 
+              {/* Editable Semester Rows */}
               <div className="mt-4 space-y-2.5">
-                {courses.map((course, index) => (
-                  <div key={course.id} className="rounded-xl bg-muted/50 p-3">
-                    <div className="grid grid-cols-[1.2fr_.55fr_.65fr_auto] gap-2">
+                {semesterRows.map((row, index) => (
+                  <div key={row.id} className="rounded-xl bg-muted/50 p-3">
+                    <div className="grid grid-cols-[1.2fr_.65fr_auto] items-center gap-2">
                       <input
-                        value={course.code}
-                        onChange={event => updateCourse(course.id, 'code', event.target.value.toUpperCase())}
+                        value={row.label}
+                        onChange={event => updateSemesterRow(row.id, 'label', event.target.value)}
                         className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
-                        placeholder="Course code"
+                        placeholder={`Semester ${index + 1} (e.g. 100L · First semester)`}
                       />
                       <input
                         type="number"
-                        min="1"
-                        max="10"
-                        value={course.units}
-                        onChange={event => updateCourse(course.id, 'units', event.target.value)}
-                        className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                        placeholder="Units"
+                        min="0"
+                        max="5"
+                        step="0.01"
+                        value={row.gpaInput}
+                        onChange={event => updateSemesterRow(row.id, 'gpaInput', event.target.value)}
+                        className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
+                        placeholder="GPA (0.00–5.00)"
                       />
-                      <select
-                        value={course.grade}
-                        onChange={event => updateCourse(course.id, 'grade', event.target.value)}
-                        className="h-10 min-w-0 rounded-lg border border-border bg-background px-2 text-xs font-bold text-foreground"
-                      >
-                        <option value="">Grade</option>
-                        {grades.map(grade => (
-                          <option key={grade}>{grade}</option>
-                        ))}
-                      </select>
                       <button
                         type="button"
-                        onClick={() => removeCourse(course.id)}
-                        className="h-10 w-10 rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
-                        aria-label={`Remove course ${index + 1}`}
+                        onClick={() => removeSemesterRow(row.id)}
+                        className="grid h-10 w-10 place-items-center rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
+                        aria-label={`Remove ${row.label || `Semester ${index + 1}`}`}
                       >
-                        <Trash2 className="mx-auto h-4 w-4" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     </div>
-                    <details className="mt-2">
-                      <summary className="cursor-pointer text-[11px] font-bold text-secondary">
-                        Add course title or score (0–100)
-                      </summary>
-                      <div className="mt-2 grid grid-cols-[1fr_.7fr] gap-2">
-                        <input
-                          value={course.title}
-                          onChange={event => updateCourse(course.id, 'title', event.target.value)}
-                          className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                          placeholder="Course title (optional)"
-                        />
-                        <input
-                          type="number"
-                          min="0"
-                          max="100"
-                          value={course.score}
-                          onChange={event => updateCourse(course.id, 'score', event.target.value)}
-                          className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                          placeholder="Score (0–100)"
-                        />
-                      </div>
-                    </details>
+                    {row.gpaInput.trim() !== '' && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-secondary">
+                        {row.source === 'calculated'
+                          ? 'Calculated from course grades and credit units'
+                          : 'Entered semester GPA'}
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
 
-              {calculation.errors.length > 0 && (
-                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                  {[...new Set(calculation.errors)].slice(0, 3).map(error => (
-                    <p key={error}>{error}</p>
+              {/* Validation errors for invalid GPA inputs */}
+              {parsedSemesterEntries.invalidRows.length > 0 && (
+                <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-800 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                  {parsedSemesterEntries.invalidRows.map(item => (
+                    <p key={item.id}>{item.reason}</p>
                   ))}
                 </div>
               )}
 
-              {/* Semester GPA Result & Breakdown */}
+              {/* CGPA Calculation Result & Transparency Box */}
               <div className="mt-4 rounded-2xl bg-foreground p-4 text-background">
-                <div className="flex items-end justify-between">
+                <div className="flex items-start justify-between gap-3">
                   <div>
-                    <p className="text-xs font-bold text-background/70">Semester GPA</p>
-                    <p className="mt-1 text-4xl font-black">{formatAcademicNumber(calculation.gpa)}</p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-bold text-background/70">Calculated CGPA</p>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                          cgpa.isPartialHistory
+                            ? 'bg-amber-400/20 text-amber-300'
+                            : 'bg-white/15 text-background/90'
+                        }`}
+                      >
+                        {cgpa.semesters.length === 0
+                          ? 'Enter semester GPAs above'
+                          : cgpa.isPartialHistory
+                          ? `Based on ${cgpa.semesters.length} of ${cgpa.expectedSemesters} semesters`
+                          : `Based on ${cgpa.semesters.length} entered ${cgpa.semesters.length === 1 ? 'semester' : 'semesters'}`}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-4xl font-black">{formatAcademicNumber(cgpa.value)}</p>
                   </div>
-                  <p className="text-right text-xs text-background/70">
-                    {calculation.totalUnits} credit units
-                    <br />
-                    {calculation.totalWeightedPoints.toFixed(2)} grade points
-                  </p>
-                </div>
-
-                <div className="mt-4 space-y-2">
-                  <button
-                    type="button"
-                    disabled={calculation.gpa === null}
-                    onClick={addCalculatedSemesterToCgpa}
-                    className="h-11 w-full rounded-xl bg-primary text-xs font-black uppercase tracking-wider text-primary-foreground disabled:opacity-40"
-                  >
-                    Add semester to CGPA below
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={calculation.gpa === null && isPremium}
-                    onClick={saveCalculationToAccount}
-                    className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/20 bg-white/10 px-4 text-xs font-black uppercase tracking-wider text-background transition hover:bg-white/15 disabled:opacity-40"
-                  >
-                    <Crown className="h-4 w-4 text-primary" />
-                    <span>
-                      {isPremium ? 'Save semester to Academic Space' : 'Save semester results with Pro'}
-                    </span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setShowBreakdown(value => !value)}
-                  className="mt-2 flex h-10 w-full items-center justify-center gap-2 text-xs font-bold text-background/80"
-                >
-                  {showBreakdown ? 'Hide calculation breakdown' : 'Show calculation breakdown'}
-                  <ChevronDown className={`h-4 w-4 transition-transform ${showBreakdown ? 'rotate-180' : ''}`} />
-                </button>
-                {showBreakdown && (
-                  <div className="mt-3 border-t border-white/15 pt-3 text-xs">
-                    <p className="mb-2 text-[11px] text-background/70">
-                      Formula: Total grade points ({calculation.totalWeightedPoints.toFixed(2)}) ÷ Total credit units ({calculation.totalUnits})
+                  {cgpa.semesters.length > 0 && (
+                    <p className="text-right text-xs text-background/75">
+                      {cgpa.semesters.length} {cgpa.semesters.length === 1 ? 'semester' : 'semesters'} included
+                      <br />
+                      Sum of GPAs: {cgpa.sum.toFixed(2)}
                     </p>
-                    {calculation.courses.map((item, idx) => (
-                      <div key={item.course.id} className="flex justify-between py-1">
-                        <span>
-                          {item.course.code || `Course ${idx + 1}`} · {item.course.units || 0} units × {item.points} pts ({item.course.grade || '—'})
-                        </span>
-                        <span>{item.weightedPoints.toFixed(2)} pts</span>
+                  )}
+                </div>
+
+                {/* Incomplete History / Missing Semester Notice */}
+                {(cgpa.missingSemesters > 0 || (cgpa.semesters.length > 0 && parsedSemesterEntries.emptyRows.length > 0)) && (
+                  <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2.5 text-xs text-amber-200">
+                    {cgpa.missingSemesters > 0 && (
+                      <p className="font-semibold">
+                        Some semester results are missing: this result is calculated from {cgpa.semesters.length} entered{' '}
+                        {cgpa.semesters.length === 1 ? 'semester' : 'semesters'} out of {cgpa.expectedSemesters} expected. Missing semesters are not counted as zero.
+                      </p>
+                    )}
+                    {parsedSemesterEntries.emptyRows.length > 0 && (
+                      <p className={cgpa.missingSemesters > 0 ? 'mt-1' : ''}>
+                        Excluded blank {parsedSemesterEntries.emptyRows.length === 1 ? 'entry' : 'entries'}:{' '}
+                        {parsedSemesterEntries.emptyRows.map(r => r.label).join(', ')}.
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {/* Calculation Breakdown Toggle */}
+                {cgpa.semesters.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowCgpaBreakdown(value => !value)}
+                      className="mt-3 flex h-9 w-full items-center justify-center gap-1.5 border-t border-white/15 pt-2 text-xs font-bold text-background/80"
+                    >
+                      {showCgpaBreakdown ? 'Hide calculation breakdown' : 'Show calculation breakdown'}
+                      <ChevronDown className={`h-4 w-4 transition-transform ${showCgpaBreakdown ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {showCgpaBreakdown && (
+                      <div className="mt-2.5 space-y-1.5 text-xs text-background/85">
+                        <p className="text-[11px] text-background/70">
+                          Method: Average of included semester GPAs ({cgpa.sum.toFixed(2)} ÷ {cgpa.semesters.length} ={' '}
+                          {formatAcademicNumber(cgpa.value)})
+                        </p>
+                        {cgpa.semesters.map(item => (
+                          <div key={item.id} className="flex items-center justify-between py-0.5">
+                            <span>
+                              {item.label}{' '}
+                              <span className="text-[10px] text-background/60">
+                                ({item.source === 'calculated' ? 'Calculated from courses' : 'Entered GPA'})
+                              </span>
+                            </span>
+                            <span className="font-bold">{item.gpa.toFixed(2)}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {/* Optional Save / Plan Actions */}
+                <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => void saveAllEnteredSemestersToAccount()}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-black text-primary-foreground"
+                  >
+                    <Crown className="h-3.5 w-3.5" />
+                    <span>{isPremium ? 'Save results to Academic Space' : 'Save your semester results with Pro'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEnteredCalculatorFromAcademicSpace(false);
+                      navigate('/academic?view=planner');
+                    }}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/10 px-3 text-xs font-bold text-background hover:bg-white/15"
+                  >
+                    <Target className="h-3.5 w-3.5" />
+                    <span>Plan your target GPA</span>
+                  </button>
+                </div>
+              </div>
+            </section>
+
+            {/* Supporting Tool 1: Semester GPA Calculator from Courses */}
+            <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <button
+                type="button"
+                onClick={() => setShowCourseGpaTool(value => !value)}
+                className="flex w-full items-center justify-between gap-3 text-left"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Calculator className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-black text-foreground">
+                      Calculate or verify a semester GPA from courses
+                    </h2>
+                    <p className="mt-0.5 text-xs text-secondary">
+                      Use this if you do not have your semester GPA yet or want to calculate it from individual course grades and credit units.
+                    </p>
+                  </div>
+                </div>
+                <ChevronDown
+                  className={`h-5 w-5 shrink-0 text-secondary transition-transform ${showCourseGpaTool ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {showCourseGpaTool && (
+                <div className="mt-4 border-t border-border pt-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="flex-1 text-xs font-bold text-secondary">
+                      Semester name
+                      <input
+                        value={label}
+                        onChange={event => setLabel(event.target.value)}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
+                        placeholder="e.g. 200L · First semester"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={addCourse}
+                      className="mt-5 flex h-10 shrink-0 items-center gap-1 rounded-xl bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add course
+                    </button>
+                  </div>
+
+                  <div className="mt-3 space-y-2">
+                    {courses.map((course, index) => (
+                      <div key={course.id} className="rounded-xl bg-muted/50 p-3">
+                        <div className="grid grid-cols-[1.2fr_.55fr_.65fr_auto] gap-2">
+                          <input
+                            value={course.code}
+                            onChange={event => updateCourse(course.id, 'code', event.target.value.toUpperCase())}
+                            className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
+                            placeholder="Course code"
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            max="10"
+                            value={course.units}
+                            onChange={event => updateCourse(course.id, 'units', event.target.value)}
+                            className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                            placeholder="Units"
+                          />
+                          <select
+                            value={course.grade}
+                            onChange={event => updateCourse(course.id, 'grade', event.target.value)}
+                            className="h-10 min-w-0 rounded-lg border border-border bg-background px-2 text-xs font-bold text-foreground"
+                          >
+                            <option value="">Grade</option>
+                            {grades.map(grade => (
+                              <option key={grade}>{grade}</option>
+                            ))}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => removeCourse(course.id)}
+                            className="h-10 w-10 rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
+                            aria-label={`Remove course ${index + 1}`}
+                          >
+                            <Trash2 className="mx-auto h-4 w-4" />
+                          </button>
+                        </div>
+                        <details className="mt-2">
+                          <summary className="cursor-pointer text-[11px] font-bold text-secondary">
+                            Add course title or score (0–100)
+                          </summary>
+                          <div className="mt-2 grid grid-cols-[1fr_.7fr] gap-2">
+                            <input
+                              value={course.title}
+                              onChange={event => updateCourse(course.id, 'title', event.target.value)}
+                              className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                              placeholder="Course title (optional)"
+                            />
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              value={course.score}
+                              onChange={event => updateCourse(course.id, 'score', event.target.value)}
+                              className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
+                              placeholder="Score (0–100)"
+                            />
+                          </div>
+                        </details>
                       </div>
                     ))}
                   </div>
-                )}
-              </div>
-            </section>
 
-            {/* Step 2: Overall CGPA Calculator (Right on the same page!) */}
-            <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2 className="text-base font-black text-foreground">2. Calculate Overall CGPA</h2>
-                  <p className="mt-0.5 text-xs text-secondary">
-                    Add two or more semester GPAs to calculate your cumulative GPA.
-                  </p>
-                </div>
-                <div className="rounded-xl bg-primary/10 px-3.5 py-2 text-right">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-primary">Overall CGPA</p>
-                  <p className="text-2xl font-black text-primary">{formatAcademicNumber(cgpa.value)}</p>
-                </div>
-              </div>
-
-              {cgpa.semesters.length > 0 ? (
-                <div className="mt-4 space-y-2">
-                  <p className="text-xs font-bold text-secondary">
-                    Included semesters ({cgpa.semesters.length}) · Average of semester GPAs:
-                  </p>
-                  {cgpa.semesters.map(item => (
-                    <div
-                      key={item.id}
-                      className="flex items-center justify-between rounded-xl bg-muted/50 px-3.5 py-2.5"
-                    >
-                      <div>
-                        <p className="text-xs font-bold text-foreground">{item.label}</p>
-                        <p className="text-[10px] font-semibold text-secondary">
-                          {item.source === 'calculated' ? 'Calculated from courses' : 'Entered GPA'}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm font-black text-primary">{item.gpa.toFixed(2)}</span>
-                        <button
-                          type="button"
-                          onClick={() => removeSemesterFromCgpa(item.id)}
-                          className="text-secondary hover:text-rose-600"
-                          aria-label={`Remove ${item.label}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
+                  {calculation.errors.length > 0 && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                      {[...new Set(calculation.errors)].slice(0, 3).map(error => (
+                        <p key={error}>{error}</p>
+                      ))}
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="mt-4 rounded-xl bg-muted/50 px-3.5 py-3 text-xs text-secondary">
-                  No semesters added yet. Calculate a semester above or enter a past semester GPA below to calculate your CGPA.
-                </p>
-              )}
+                  )}
 
-              <div className="mt-4 border-t border-border pt-4">
-                <p className="text-xs font-bold text-foreground">Add another semester GPA</p>
-                <p className="mt-0.5 text-xs text-secondary">
-                  Enter a semester GPA you already know without typing every course.
-                </p>
-                <div className="mt-2.5 grid grid-cols-[1fr_.6fr_auto] gap-2">
-                  <input
-                    value={reportedLabel}
-                    onChange={event => setReportedLabel(event.target.value)}
-                    className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                    placeholder="e.g. 100L First semester"
-                  />
-                  <input
-                    value={reportedGpa}
-                    onChange={event => setReportedGpa(event.target.value)}
-                    type="number"
-                    min="0"
-                    max="5"
-                    step="0.01"
-                    className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                    placeholder="GPA (0–5)"
-                  />
-                  <button
-                    type="button"
-                    onClick={addReported}
-                    className="h-10 rounded-lg bg-primary px-3.5 text-xs font-black text-primary-foreground"
-                  >
-                    Add semester
-                  </button>
+                  <div className="mt-4 rounded-xl bg-muted p-3.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <p className="text-xs font-bold text-secondary">Calculated Semester GPA</p>
+                        <p className="text-2xl font-black text-foreground">{formatAcademicNumber(calculation.gpa)}</p>
+                      </div>
+                      <p className="text-right text-xs text-secondary">
+                        {calculation.totalUnits} credit units
+                        <br />
+                        {calculation.totalWeightedPoints.toFixed(2)} grade points
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={calculation.gpa === null}
+                      onClick={useCalculatedSemesterInCgpa}
+                      className="mt-3 h-10 w-full rounded-xl bg-primary text-xs font-black text-primary-foreground disabled:opacity-40"
+                    >
+                      Use this semester GPA in CGPA calculation above
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShowBreakdown(value => !value)}
+                      className="mt-2 flex h-8 w-full items-center justify-center gap-1 text-xs font-bold text-secondary"
+                    >
+                      {showBreakdown ? 'Hide course breakdown' : 'Show course breakdown'}
+                      <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showBreakdown ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {showBreakdown && (
+                      <div className="mt-2 border-t border-border pt-2 text-xs text-secondary">
+                        <p className="mb-1.5 text-[11px]">
+                          Method: Sum of (credit units × grade point) ÷ Total credit units ({calculation.totalWeightedPoints.toFixed(2)} ÷ {calculation.totalUnits})
+                        </p>
+                        {calculation.courses.map((item, idx) => (
+                          <div key={item.course.id} className="flex justify-between py-0.5 text-foreground">
+                            <span>
+                              {item.course.code || `Course ${idx + 1}`} · {item.course.units || 0} units × {item.points} pts ({item.course.grade || '—'})
+                            </span>
+                            <span>{item.weightedPoints.toFixed(2)} pts</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </section>
 
-            {/* Step 3: CA & Exam Score Calculator */}
+            {/* Supporting Tool 2: Import Result PDF or Photo */}
             <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-              <h2 className="text-sm font-black text-foreground">CA &amp; Exam Score Calculator (30 / 70)</h2>
-              <p className="mt-0.5 text-xs text-secondary">
-                Enter your CA score (out of 30) and Exam score (out of 70) to see your total score and grade.
-              </p>
-              <div className="mt-3 grid grid-cols-3 items-center gap-2.5">
-                <label className="text-[11px] font-bold text-secondary">
-                  CA score (/30)
-                  <input
-                    type="number"
-                    min="0"
-                    max="30"
-                    value={caInput}
-                    onChange={event => setCaInput(event.target.value)}
-                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
-                  />
-                </label>
-                <label className="text-[11px] font-bold text-secondary">
-                  Exam score (/70)
-                  <input
-                    type="number"
-                    min="0"
-                    max="70"
-                    value={examInput}
-                    onChange={event => setExamInput(event.target.value)}
-                    className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
-                  />
-                </label>
-                <div className="rounded-xl bg-primary/10 px-3 py-2 text-center">
-                  <p className="text-[10px] font-bold uppercase text-secondary">Total &amp; Grade</p>
-                  <p className="text-base font-black text-primary">
-                    {caExamPreview.total !== null ? `${Math.round(caExamPreview.total)}% · ${caExamPreview.grade || 'F'}` : '--'}
-                  </p>
+              <button
+                type="button"
+                onClick={() => setShowImportToolInCalculator(value => !value)}
+                className="flex w-full items-center justify-between gap-3 text-left"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <FileUp className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-black text-foreground">Import your result PDF or photo</h2>
+                    <p className="mt-0.5 text-xs text-secondary">
+                      Upload a result sheet to review and add its semester GPA or courses to your calculation.
+                    </p>
+                  </div>
                 </div>
-              </div>
+                <ChevronDown
+                  className={`h-5 w-5 shrink-0 text-secondary transition-transform ${showImportToolInCalculator ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              {showImportToolInCalculator && (
+                <div className="mt-4 border-t border-border pt-4">
+                  <AcademicResultImport
+                    onUse={useImportedResult}
+                    existingLabels={cgpa.semesters.map(item => item.label)}
+                    isPremium={isPremium}
+                    onUpgradeClick={reason => setProPromptFeature(reason || 'Save your semester results with Pro')}
+                  />
+                </div>
+              )}
             </section>
           </div>
         )}
@@ -768,7 +1118,7 @@ export function AcademicCalculator() {
         {/* ==================== ACADEMIC SPACE: OVERVIEW TAB ==================== */}
         {view === 'overview' && (
           <div className="space-y-5">
-            {/* Summary Card */}
+            {/* Academic Summary */}
             <section
               className="relative overflow-hidden rounded-3xl bg-primary p-5 text-primary-foreground shadow-sm"
               style={{
@@ -779,25 +1129,27 @@ export function AcademicCalculator() {
             >
               <div className="relative z-10">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs font-bold text-primary-foreground/80">Current CGPA</p>
+                  <p className="text-xs font-bold text-primary-foreground/80">Academic Summary</p>
                   <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
-                    {isPremium ? 'Saved to account' : 'Free preview'}
+                    {isPremium ? 'Saved record' : 'Current session'}
                   </span>
                 </div>
 
                 <div className="mt-3 flex items-end justify-between gap-4">
                   <div>
                     <p className="text-4xl font-black tracking-tight">{formatAcademicNumber(cgpa.value)}</p>
-                    <p className="mt-1 text-xs text-primary-foreground/80">
+                    <p className="mt-1 text-xs text-primary-foreground/85">
                       {cgpa.semesters.length > 0
-                        ? `Calculated from ${cgpa.semesters.length} ${cgpa.semesters.length === 1 ? 'semester' : 'semesters'}`
-                        : 'No semesters added yet'}
+                        ? cgpa.isPartialHistory
+                          ? `Based on ${cgpa.semesters.length} of ${cgpa.expectedSemesters} expected semesters`
+                          : `Based on ${cgpa.semesters.length} ${cgpa.semesters.length === 1 ? 'semester' : 'semesters'}`
+                        : 'No semester results added yet'}
                     </p>
                   </div>
                   {latest && (
                     <div className="rounded-2xl bg-white/15 px-3.5 py-2 text-right backdrop-blur-sm">
                       <p className="text-[10px] font-bold uppercase tracking-wider text-primary-foreground/75">
-                        Latest GPA
+                        Latest semester GPA
                       </p>
                       <p className="text-lg font-black">{latest.gpa.toFixed(2)}</p>
                     </div>
@@ -806,13 +1158,13 @@ export function AcademicCalculator() {
 
                 <p className="mt-3 text-xs text-primary-foreground/80">
                   {isPremium
-                    ? 'Your saved semester results, GPA progress, and carryover courses.'
-                    : 'Calculate your GPA for free anytime. Save your semester results with Pro.'}
+                    ? 'View your saved semester results, carryover courses, and target plans.'
+                    : 'Calculate your CGPA for free anytime. Save your semester results and track carryovers with Pro.'}
                 </p>
               </div>
             </section>
 
-            {/* Academic Space Action Cards */}
+            {/* Primary Actions */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <button
                 type="button"
@@ -827,8 +1179,25 @@ export function AcademicCalculator() {
                     Free
                   </span>
                 </div>
-                <p className="mt-3 text-sm font-black text-foreground">Open GPA Calculator</p>
-                <p className="mt-0.5 text-xs text-secondary">Enter courses and grades to calculate GPA or CGPA</p>
+                <p className="mt-3 text-sm font-black text-foreground">Calculate your CGPA</p>
+                <p className="mt-0.5 text-xs text-secondary">Enter semester GPAs or calculate from course grades</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => switchAcademicSpaceTab('planner')}
+                className="rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary"
+              >
+                <div className="flex items-center justify-between">
+                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary">
+                    <Target className="h-5 w-5" />
+                  </div>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-primary">
+                    <Crown className="h-3 w-3" /> {isPremium ? 'Pro' : '3 Free · Pro'}
+                  </span>
+                </div>
+                <p className="mt-3 text-sm font-black text-foreground">Plan your target GPA</p>
+                <p className="mt-0.5 text-xs text-secondary">Calculate the GPA and exam scores you need next</p>
               </button>
 
               <button
@@ -841,67 +1210,19 @@ export function AcademicCalculator() {
                     <FileUp className="h-5 w-5" />
                   </div>
                 </div>
-                <p className="mt-3 text-sm font-black text-foreground">Import Result</p>
-                <p className="mt-0.5 text-xs text-secondary">Import your result PDF or a photo of your result row</p>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => switchAcademicSpaceTab('planner')}
-                className="rounded-2xl border border-border bg-card p-4 text-left transition hover:border-primary"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary">
-                    <Target className="h-5 w-5" />
-                  </div>
-                </div>
-                <p className="mt-3 text-sm font-black text-foreground">Plan Target CGPA</p>
-                <p className="mt-0.5 text-xs text-secondary">Plan the GPA you need in future semesters</p>
+                <p className="mt-3 text-sm font-black text-foreground">Import result PDF or photo</p>
+                <p className="mt-0.5 text-xs text-secondary">Review and extract results from a document or photo</p>
               </button>
             </div>
 
-            {/* Unsaved Session Results (Free users) */}
-            {!isPremium && temporary.length > 0 && (
-              <section className="rounded-2xl border border-border bg-card p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <p className="text-sm font-black text-foreground">Semesters from this session</p>
-                    <p className="text-xs text-secondary">
-                      These results are only stored for this session. Save them to your account with Pro.
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setProPromptFeature('Save your semester results with Pro')}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-primary/10 px-3 py-2 text-xs font-black text-primary hover:bg-primary/15"
-                  >
-                    <Crown className="h-3.5 w-3.5" /> Save with Pro
-                  </button>
-                </div>
-                <div className="mt-3 space-y-2">
-                  {temporary.map(item => (
-                    <div key={item.id} className="flex items-center justify-between rounded-xl bg-muted/50 px-3.5 py-2.5">
-                      <div>
-                        <p className="text-xs font-bold text-foreground">{item.label}</p>
-                        <p className="text-[10px] font-semibold text-secondary">
-                          {item.source === 'calculated' ? 'Calculated from courses' : 'Entered GPA'} · Not saved to account
-                        </p>
-                      </div>
-                      <span className="text-base font-black text-primary">{item.gpa.toFixed(2)}</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
-
-            {/* Saved Academic Records & Carryover Tracking */}
+            {/* Saved Results, Progress & Carryover Courses */}
             <div>
               {!isPremium && (
                 <div className="mb-2.5 flex items-center justify-between px-1">
                   <div className="flex items-center gap-1.5">
                     <Crown className="h-4 w-4 text-primary" />
                     <span className="text-xs font-black uppercase tracking-wider text-foreground">
-                      Included with PaperStack Pro
+                      Saved Academic History (Pro)
                     </span>
                   </div>
                   <span className="text-[11px] font-semibold text-secondary">Preview</span>
@@ -910,7 +1231,7 @@ export function AcademicCalculator() {
 
               <PremiumLock
                 isPremium={isPremium}
-                featureName="Save your semester results and track carryover courses with Pro"
+                featureName="Save your semester results and track your academic progress across semesters with Pro"
                 onAction={() => navigate('/premium')}
               >
                 <div className="space-y-4">
@@ -921,7 +1242,7 @@ export function AcademicCalculator() {
                         <div className="flex items-center gap-1.5">
                           <Award className="h-4 w-4 text-primary" />
                           <p className="text-xs font-black uppercase tracking-wider text-secondary">
-                            Degree Class
+                            Degree Class Standing
                           </p>
                         </div>
                         <h3 className={`mt-1 text-base font-black ${standing.current.color}`}>
@@ -972,7 +1293,7 @@ export function AcademicCalculator() {
                       <div>
                         <p className="text-sm font-black text-foreground">Saved Semester Results</p>
                         <p className="mt-0.5 text-xs text-secondary">
-                          View your saved semesters, course grades, and GPA changes over time.
+                          Your recorded semester GPAs, sources, and GPA changes between semesters.
                         </p>
                       </div>
                       <BookOpen className="h-5 w-5 text-primary" />
@@ -998,6 +1319,9 @@ export function AcademicCalculator() {
                                   </button>
                                 )}
                               </div>
+                              <p className="mt-0.5 text-[10px] font-semibold text-secondary">
+                                {item.source === 'calculated' ? 'Calculated from courses' : 'Reported semester GPA'}
+                              </p>
                               <div className="mt-1.5 flex items-baseline justify-between">
                                 <p className="text-xl font-black text-primary">{item.gpa.toFixed(2)} GPA</p>
                                 {diff !== null && (
@@ -1033,7 +1357,7 @@ export function AcademicCalculator() {
                       <div className="mt-4 rounded-xl bg-muted/50 px-4 py-5 text-center">
                         <p className="text-sm font-bold text-foreground">No saved semester results yet</p>
                         <p className="mt-1 text-xs text-secondary">
-                          Open the GPA Calculator or Import Result to save your first semester.
+                          Use the CGPA Calculator or Import Result to save your semester results.
                         </p>
                       </div>
                     )}
@@ -1044,10 +1368,10 @@ export function AcademicCalculator() {
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="text-sm font-black text-rose-900 dark:text-rose-200">
-                          Carryover Courses
+                          Track Carryover Courses
                         </p>
                         <p className="text-xs text-rose-800/80 dark:text-rose-300/80">
-                          Lists any course with grade F and tracks when you pass it in a later semester.
+                          Lists any course with grade F from your saved semesters and shows if a later attempt was recorded.
                         </p>
                       </div>
                       <Flame className="h-5 w-5 text-rose-600 dark:text-rose-400" />
@@ -1069,7 +1393,7 @@ export function AcademicCalculator() {
                               </div>
                               {course.resolved ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
-                                  <CheckCircle2 className="h-3 w-3" /> Passed in later attempt
+                                  <CheckCircle2 className="h-3 w-3" /> Later attempt recorded
                                 </span>
                               ) : (
                                 <button
@@ -1079,12 +1403,12 @@ export function AcademicCalculator() {
                                       id: `retake-${course.code}`,
                                       courseCode: course.code,
                                       grade: 'C',
-                                      semesterLabel: 'Passed retake',
+                                      semesterLabel: 'Later attempt recorded',
                                     })
                                   }
                                   className="rounded-lg bg-rose-600 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-white hover:bg-rose-700"
                                 >
-                                  Mark as passed
+                                  Record later pass
                                 </button>
                               )}
                             </div>
@@ -1093,7 +1417,7 @@ export function AcademicCalculator() {
                       ) : (
                         <div className="mt-3 flex items-center gap-2 rounded-xl bg-background/80 px-3 py-2.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
                           <CheckCircle2 className="h-4 w-4 shrink-0" />
-                          <span>No carryover courses recorded.</span>
+                          <span>No carryover courses recorded in your saved semesters.</span>
                         </div>
                       )
                     ) : (
@@ -1104,7 +1428,7 @@ export function AcademicCalculator() {
                             <span className="ml-2 text-secondary">3 units · 100L First semester</span>
                           </span>
                           <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-700 dark:text-rose-300">
-                            Needs retake
+                            Still outstanding
                           </span>
                         </div>
                         <div className="flex items-center justify-between rounded-xl bg-background/90 px-3 py-2 text-xs">
@@ -1113,7 +1437,7 @@ export function AcademicCalculator() {
                             <span className="ml-2 text-secondary">2 units · 100L First semester</span>
                           </span>
                           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
-                            Passed in 200L (B)
+                            Later attempt recorded
                           </span>
                         </div>
                       </div>
@@ -1129,33 +1453,39 @@ export function AcademicCalculator() {
         {view === 'import' && (
           <div>
             <div className="mb-4">
-              <h2 className="text-xl font-black text-foreground">Import a Result PDF or Photo</h2>
+              <h2 className="text-xl font-black text-foreground">Review your imported results before saving</h2>
               <p className="mt-1 text-xs leading-relaxed text-secondary">
-                Upload a result PDF or a photo of your result row. Check all extracted courses and grades before calculating or saving.
+                Upload a result PDF or a cropped photo of your result row. Check all extracted details before using or saving them.
               </p>
             </div>
             <AcademicResultImport
               onUse={useImportedResult}
-              existingLabels={semesterItems.map(item => item.label)}
+              existingLabels={cgpa.semesters.map(item => item.label)}
               isPremium={isPremium}
               onUpgradeClick={reason =>
-                setProPromptFeature(reason || 'Save your imported semester results with Pro')
+                setProPromptFeature(reason || 'Save your semester results with Pro')
               }
             />
           </div>
         )}
 
-        {/* ==================== ACADEMIC SPACE: TARGET PLAN TAB ==================== */}
+        {/* ==================== ACADEMIC SPACE: TARGET PLANNER TAB (MAIN PRO VALUE) ==================== */}
         {view === 'planner' && (
-          <div className="space-y-4">
+          <div className="space-y-5">
+            {/* Distinction Notice: Projected Plans vs Actual Results */}
+            <div className="rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs text-foreground">
+              <b>Planning mode:</b> Calculations on this page are projected targets based on your assumptions. They are never saved as actual semester results.
+            </div>
+
+            {/* 8.2 Target CGPA Planner */}
             <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-black text-foreground">Plan Your Target CGPA</p>
+                  <h2 className="text-base font-black text-foreground">1. Plan your target CGPA</h2>
                   <p className="mt-1 text-xs leading-5 text-secondary">
                     {isPremium
-                      ? 'Enter the CGPA you want to reach and the number of semesters you have left.'
-                      : 'Enter the CGPA you want to reach and the number of semesters you have left. Free users get 3 target plans per month. Pro users get unlimited plans.'}
+                      ? 'Enter your current CGPA, completed semesters, and target CGPA to calculate the semester GPA you need.'
+                      : 'Enter your current CGPA, completed semesters, and target CGPA. Free includes 3 target plans per month; Pro gives you unlimited target planning.'}
                   </p>
                 </div>
                 <Target className="h-5 w-5 shrink-0 text-primary" />
@@ -1185,6 +1515,37 @@ export function AcademicCalculator() {
 
               <div className="mt-4 grid grid-cols-2 gap-3">
                 <label className="text-xs font-bold text-secondary">
+                  Current CGPA (0.00–5.00)
+                  <input
+                    value={plannerCurrentCgpa}
+                    onChange={event => {
+                      setPlannerHasCustomSummary(true);
+                      setPlannerCurrentCgpa(event.target.value);
+                    }}
+                    type="number"
+                    min="0"
+                    max="5"
+                    step="0.01"
+                    placeholder="e.g. 3.75"
+                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
+                  />
+                </label>
+                <label className="text-xs font-bold text-secondary">
+                  Completed semesters
+                  <input
+                    value={plannerCompletedSemesters}
+                    onChange={event => {
+                      setPlannerHasCustomSummary(true);
+                      setPlannerCompletedSemesters(event.target.value);
+                    }}
+                    type="number"
+                    min="0"
+                    max="20"
+                    placeholder="e.g. 2"
+                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
+                  />
+                </label>
+                <label className="text-xs font-bold text-secondary">
                   Target CGPA (0.00–5.00)
                   <input
                     value={target}
@@ -1193,18 +1554,18 @@ export function AcademicCalculator() {
                     min="0"
                     max="5"
                     step="0.01"
-                    className="mt-2 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-bold text-foreground"
+                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
                   />
                 </label>
                 <label className="text-xs font-bold text-secondary">
-                  Semesters remaining
+                  Future semesters in plan
                   <input
                     value={futureSemesters}
                     onChange={event => setFutureSemesters(event.target.value)}
                     type="number"
                     min="1"
                     max="20"
-                    className="mt-2 h-11 w-full rounded-xl border border-border bg-background px-3 text-sm font-bold text-foreground"
+                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
                   />
                 </label>
               </div>
@@ -1212,13 +1573,26 @@ export function AcademicCalculator() {
               <button
                 type="button"
                 disabled={plannerLoading}
-                onClick={runPlanner}
-                className="mt-4 h-11 w-full rounded-xl bg-primary text-sm font-black text-primary-foreground disabled:opacity-50"
+                onClick={() => void runPlanner()}
+                className="mt-4 h-11 w-full rounded-xl bg-primary text-xs font-black uppercase tracking-wider text-primary-foreground disabled:opacity-50"
               >
-                {plannerLoading ? 'Calculating…' : 'Calculate required GPA'}
+                {plannerLoading ? 'Calculating target plan…' : 'Calculate required semester GPA'}
               </button>
 
-              {plannerMessage && <p className="mt-3 text-xs font-semibold text-rose-600">{plannerMessage}</p>}
+              {plannerMessage && (
+                <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs font-semibold text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-200">
+                  <p>{plannerMessage}</p>
+                  {!isPremium && plannerMessage.toLowerCase().includes('pro') && (
+                    <button
+                      type="button"
+                      onClick={() => navigate('/premium')}
+                      className="mt-2 inline-flex items-center gap-1 rounded-lg bg-primary px-3 py-1.5 text-[11px] font-black text-primary-foreground"
+                    >
+                      <Crown className="h-3.5 w-3.5" /> Get Pro to continue creating target plans
+                    </button>
+                  )}
+                </div>
+              )}
 
               {plannerResult && (
                 <div
@@ -1230,15 +1604,36 @@ export function AcademicCalculator() {
                 >
                   <p className="text-sm font-black">
                     {plannerResult.achievable
-                      ? `You need an average GPA of ${plannerResult.requiredFutureGpa.toFixed(2)} across your next ${futureSemesters} semester${
-                          Number(futureSemesters) === 1 ? '' : 's'
-                        } to reach a ${Number(target).toFixed(2)} CGPA.`
-                      : `To reach ${Number(target).toFixed(2)} in ${futureSemesters} semester${
-                          Number(futureSemesters) === 1 ? '' : 's'
-                        }, you would need a GPA of ${plannerResult.requiredFutureGpa.toFixed(2)}, which is above the 5.00 maximum. Try adding more semesters or lowering your target CGPA.`}
+                      ? Number(futureSemesters) === 1
+                        ? `You need a semester GPA of ${plannerResult.requiredFutureGpa.toFixed(2)} to reach your target.`
+                        : `You need an average semester GPA of ${plannerResult.requiredFutureGpa.toFixed(2)} across the next ${futureSemesters} semesters to reach your target.`
+                      : `This target exceeds the maximum GPA possible in ${futureSemesters} ${
+                          Number(futureSemesters) === 1 ? 'semester' : 'semesters'
+                        }.`}
+                  </p>
+                  <p className="mt-1 text-xs">
+                    {plannerResult.achievable
+                      ? `This target is achievable within the next ${futureSemesters} ${
+                          Number(futureSemesters) === 1 ? 'semester' : 'semesters'
+                        }.`
+                      : `Reaching ${Number(target).toFixed(2)} would require an average GPA of ${plannerResult.requiredFutureGpa.toFixed(
+                          2
+                        )} (maximum is 5.00). ${
+                          plannerResult.maxAchievableCgpa !== null
+                            ? `With a 5.00 GPA over the next ${futureSemesters} ${
+                                Number(futureSemesters) === 1 ? 'semester' : 'semesters'
+                              }, the highest CGPA you can reach is ${plannerResult.maxAchievableCgpa.toFixed(2)}.`
+                            : ''
+                        }`}
+                  </p>
+                  <p className="mt-2 text-[11px] opacity-80">
+                    Assumptions: Arithmetic-average CGPA based on {plannerResult.completedSemesters} completed{' '}
+                    {plannerResult.completedSemesters === 1 ? 'semester' : 'semesters'} at{' '}
+                    {plannerResult.currentAverage !== null ? plannerResult.currentAverage.toFixed(2) : '0.00'} CGPA and{' '}
+                    {futureSemesters} future {Number(futureSemesters) === 1 ? 'semester' : 'semesters'}.
                   </p>
                   {plannerResult.limit && (
-                    <p className="mt-1.5 text-xs opacity-80">
+                    <p className="mt-1.5 text-xs font-semibold">
                       {plannerResult.used} of {plannerResult.limit} free target plans used this month.
                     </p>
                   )}
@@ -1246,37 +1641,257 @@ export function AcademicCalculator() {
               )}
             </section>
 
-            {/* Unlimited Target Plans with Pro */}
-            <PremiumLock
-              isPremium={isPremium}
-              compact={true}
-              featureName="Run unlimited CGPA target plans with Pro"
-              onAction={() => navigate('/premium')}
-            >
-              <section className="rounded-2xl border border-border bg-card p-4">
-                <p className="text-xs font-black uppercase tracking-wider text-primary">Semester-by-Semester Target</p>
-                <h4 className="mt-0.5 text-sm font-black text-foreground">
-                  Required GPA for Your Next Semesters
-                </h4>
-                <div className="mt-3 grid grid-cols-3 gap-2">
-                  {[1, 2, 3].map(semNum => {
-                    const req =
-                      instantTargetPreview.requiredFutureGpa !== null
-                        ? Math.min(5, Math.max(0, instantTargetPreview.requiredFutureGpa))
-                        : 4.45;
-                    return (
-                      <div key={semNum} className="rounded-xl bg-muted/50 p-2.5">
-                        <p className="text-[10px] font-bold text-secondary">Semester {semNum}</p>
-                        <p className="mt-1 text-base font-black text-foreground">{req.toFixed(2)} GPA</p>
-                        <p className="text-[10px] font-semibold text-primary">
-                          {req >= 4.5 ? 'Mostly A grades' : req >= 3.8 ? 'A and B grades' : 'B and C grades'}
-                        </p>
-                      </div>
-                    );
-                  })}
+            {/* 8.1 Target Semester GPA & Feasible Course Grade Combinations */}
+            <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-black text-foreground">
+                    2. Plan course grades for your target semester GPA
+                  </h2>
+                  <p className="mt-0.5 text-xs text-secondary">
+                    Enter your courses and credit units to see the grade points and course grades needed to reach your target semester GPA.
+                  </p>
                 </div>
-              </section>
-            </PremiumLock>
+                <button
+                  type="button"
+                  onClick={addPlannedCourse}
+                  className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                >
+                  <Plus className="h-3.5 w-3.5" /> Add course
+                </button>
+              </div>
+
+              <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <label className="text-xs font-bold text-secondary">
+                  Target semester GPA (0.00–5.00)
+                  <input
+                    type="number"
+                    min="0"
+                    max="5"
+                    step="0.01"
+                    value={targetSemesterGpaInput}
+                    onChange={event => setTargetSemesterGpaInput(event.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
+                  />
+                </label>
+                <div className="rounded-xl bg-muted/50 px-3.5 py-2.5">
+                  <p className="text-[11px] font-bold text-secondary">Grade points required</p>
+                  <p className="mt-0.5 text-base font-black text-foreground">
+                    {semesterTargetPlan.requiredWeightedPoints !== null
+                      ? `${semesterTargetPlan.requiredWeightedPoints.toFixed(2)} pts across ${semesterTargetPlan.totalUnits} units`
+                      : 'Enter valid units & target GPA'}
+                  </p>
+                </div>
+              </div>
+
+              {semesterTargetPlan.hasIncompleteUnits && (
+                <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+                  Your course credit units are incomplete, so this plan may not be accurate.
+                </div>
+              )}
+
+              <div className="mt-3 space-y-2">
+                {plannedCourses.map((course, idx) => {
+                  const suggested = semesterTargetPlan.courses.find(item => item.id === course.id);
+                  return (
+                    <div
+                      key={course.id}
+                      className="grid grid-cols-[1.1fr_.65fr_1fr_auto] items-center gap-2 rounded-xl bg-muted/40 p-2.5"
+                    >
+                      <input
+                        value={course.code}
+                        onChange={event => updatePlannedCourse(course.id, 'code', event.target.value.toUpperCase())}
+                        className="h-9 min-w-0 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground"
+                        placeholder={`Course ${idx + 1}`}
+                      />
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        value={course.units}
+                        onChange={event => updatePlannedCourse(course.id, 'units', event.target.value)}
+                        className="h-9 min-w-0 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
+                        placeholder="Enter units"
+                      />
+                      <div className="rounded-lg bg-background px-2.5 py-1.5 text-xs">
+                        {suggested && semesterTargetPlan.achievable ? (
+                          <span className="font-bold text-foreground">
+                            Aim for <b>{suggested.suggestedGrade}</b> ({suggested.minScoreRequired}+ score · {suggested.weightedPoints} pts)
+                          </span>
+                        ) : (
+                          <span className="text-secondary">—</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removePlannedCourse(course.id)}
+                        className="grid h-9 w-9 place-items-center rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
+                        aria-label={`Remove ${course.code}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {semesterTargetPlan.targetGpa !== null && semesterTargetPlan.totalUnits > 0 && (
+                <div className="mt-3 rounded-xl bg-muted/60 px-3.5 py-3 text-xs">
+                  {semesterTargetPlan.achievable && semesterTargetPlan.projectedGpa !== null ? (
+                    <p className="font-semibold text-foreground">
+                      Projected outcome: The suggested grades above produce{' '}
+                      <b>{semesterTargetPlan.projectedPoints.toFixed(2)} grade points</b> ({semesterTargetPlan.totalUnits} units) ={' '}
+                      <b>{semesterTargetPlan.projectedGpa.toFixed(2)} projected semester GPA</b>.
+                    </p>
+                  ) : (
+                    <p className="font-semibold text-amber-800 dark:text-amber-300">
+                      This target exceeds the maximum GPA possible in one semester (5.00).
+                    </p>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
+                <span className="text-xs text-secondary">
+                  {isPremium
+                    ? 'Pro active: Unlimited target planning enabled.'
+                    : 'Save planning scenarios and compare your targets with Pro.'}
+                </span>
+                {!isPremium && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setProPromptFeature('Save planning scenarios and compare your targets with Pro')
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-black text-primary hover:bg-primary/15"
+                  >
+                    <Crown className="h-3.5 w-3.5" /> Save plan with Pro
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {/* 8.3 Target Course Scores: Calculate the Exam Score You Need */}
+            <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-base font-black text-foreground">
+                    3. Calculate the exam score you need
+                  </h2>
+                  <p className="mt-0.5 text-xs text-secondary">
+                    Based on 30% Continuous Assessment (30 marks) and 70% Examination (70 marks). Confirm that your course uses this assessment structure.
+                  </p>
+                </div>
+                <div className="flex rounded-lg border border-border bg-muted/40 p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCaInputMode('marks30');
+                      setCaScoreForTarget('20');
+                    }}
+                    className={`rounded-md px-2.5 py-1 transition ${
+                      caInputMode === 'marks30' ? 'bg-primary text-primary-foreground' : 'text-secondary'
+                    }`}
+                  >
+                    CA out of 30
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCaInputMode('percent100');
+                      setCaScoreForTarget('67');
+                    }}
+                    className={`rounded-md px-2.5 py-1 transition ${
+                      caInputMode === 'percent100' ? 'bg-primary text-primary-foreground' : 'text-secondary'
+                    }`}
+                  >
+                    CA out of 100%
+                  </button>
+                </div>
+              </div>
+
+              <div className="mt-3 max-w-xs">
+                <label className="block text-xs font-bold text-secondary">
+                  {caInputMode === 'marks30' ? 'Enter your CA score (0 – 30)' : 'Enter your CA percentage (0 – 100)'}
+                  <input
+                    type="number"
+                    min="0"
+                    max={caInputMode === 'marks30' ? '30' : '100'}
+                    value={caScoreForTarget}
+                    onChange={event => setCaScoreForTarget(event.target.value)}
+                    placeholder={caInputMode === 'marks30' ? 'e.g. 20' : 'e.g. 65'}
+                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
+                  />
+                </label>
+              </div>
+
+              {!examScoreTargets.valid ? (
+                <p className="mt-3 rounded-xl bg-muted/50 px-3 py-2.5 text-xs font-semibold text-secondary">
+                  {examScoreTargets.error}
+                </p>
+              ) : (
+                <div className="mt-3 overflow-hidden rounded-xl border border-border">
+                  <div className="grid grid-cols-3 bg-muted/60 px-3 py-2 text-[11px] font-black text-secondary">
+                    <span>Target Grade (Final /100)</span>
+                    <span>Exam Mark Needed (/70)</span>
+                    <span>Exam % Needed (/100%)</span>
+                  </div>
+                  <div className="divide-y divide-border text-xs">
+                    {examScoreTargets.targets.map(row => (
+                      <div key={row.grade} className="grid grid-cols-3 items-center px-3 py-2.5">
+                        <span className="font-black text-foreground">
+                          Grade {row.grade} ({row.minFinalScore}+ total)
+                        </span>
+                        {row.achievable ? (
+                          <>
+                            <span className="font-bold text-primary">{row.requiredExamOutOf70} / 70 marks</span>
+                            <span className="text-secondary">{row.requiredExamPercent}% in exam</span>
+                          </>
+                        ) : (
+                          <span className="col-span-2 font-semibold text-rose-600 dark:text-rose-400">
+                            Cannot be reached with remaining 70 exam marks (needs {row.requiredExamOutOf70}/70)
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </section>
+
+            {/* Pro Multi-Semester Comparison Preview */}
+            {!isPremium && (
+              <PremiumLock
+                isPremium={isPremium}
+                compact={true}
+                featureName="Get Pro to continue creating target plans and save your scenarios"
+                onAction={() => navigate('/premium')}
+              >
+                <section className="rounded-2xl border border-border bg-card p-4">
+                  <p className="text-xs font-black uppercase tracking-wider text-primary">Saved Target Scenarios</p>
+                  <h4 className="mt-0.5 text-sm font-black text-foreground">
+                    Multi-Semester Target Comparison
+                  </h4>
+                  <div className="mt-3 grid grid-cols-3 gap-2">
+                    {[1, 2, 3].map(semNum => {
+                      const req =
+                        localTargetCgpaPreview.requiredFutureGpa !== null
+                          ? Math.min(5, Math.max(0, localTargetCgpaPreview.requiredFutureGpa))
+                          : 4.25;
+                      return (
+                        <div key={semNum} className="rounded-xl bg-muted/50 p-2.5">
+                          <p className="text-[10px] font-bold text-secondary">Future Semester {semNum}</p>
+                          <p className="mt-1 text-base font-black text-foreground">{req.toFixed(2)} GPA</p>
+                          <p className="text-[10px] font-semibold text-primary">
+                            {req >= 4.5 ? 'Mostly A grades' : req >= 3.8 ? 'A and B grades' : 'B and C grades'}
+                          </p>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              </PremiumLock>
+            )}
           </div>
         )}
       </main>
@@ -1310,22 +1925,22 @@ export function AcademicCalculator() {
               </span>
               <h3 className="mt-2 text-lg font-black text-foreground">{proPromptFeature}</h3>
               <p className="mt-1.5 text-xs leading-relaxed text-secondary">
-                Calculating your GPA and CGPA is free. Saving semester results to your account requires PaperStack Pro.
+                Basic CGPA and semester GPA calculations are free. Upgrade to PaperStack Pro to save your academic records and run unlimited target plans.
               </p>
             </div>
 
             <div className="mt-4 space-y-2 rounded-2xl bg-muted/50 p-3.5 text-xs">
               <div className="flex items-center gap-2.5 font-bold text-foreground">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                <span>Save and view your semester results from 100L to 400L</span>
+                <span>Save your semester results with Pro</span>
               </div>
               <div className="flex items-center gap-2.5 font-bold text-foreground">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                <span>Track your carryover courses and GPA progress</span>
+                <span>Track your academic progress and carryover courses across semesters</span>
               </div>
               <div className="flex items-center gap-2.5 font-bold text-foreground">
                 <CheckCircle2 className="h-4 w-4 shrink-0 text-primary" />
-                <span>Run unlimited CGPA target plans</span>
+                <span>Save planning scenarios and create unlimited target plans</span>
               </div>
             </div>
 
