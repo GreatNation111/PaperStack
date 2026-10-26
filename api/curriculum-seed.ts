@@ -1,5 +1,82 @@
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
-import { curriculumCatalog } from '../src/data/curriculum.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+type SourceRow = {
+  department?: string;
+  programme_years?: number | null;
+  level?: number | null;
+  semester?: number | null;
+  option?: string | null;
+  code?: string;
+  title?: string;
+  units?: number | null;
+  page?: number | string | null;
+  is_duplicate?: boolean;
+  flags?: string[];
+};
+
+function loadRawCurriculumSource(): { source: string; courses: SourceRow[] } {
+  const cwdCandidate = path.resolve(process.cwd(), 'YABATECH UNN courses.json');
+  if (existsSync(cwdCandidate)) {
+    return JSON.parse(readFileSync(cwdCandidate, 'utf8'));
+  }
+  return JSON.parse(readFileSync(new URL('../YABATECH UNN courses.json', import.meta.url), 'utf8'));
+}
+
+const rawSource = loadRawCurriculumSource();
+const unsafeFlag = /(review|unreadable|doubtful|assumed|inferred|partly_cut|not_printed)/i;
+const imageVerifiedFlag = /verified_against_scan_image/i;
+
+function normalize(value: unknown) {
+  return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+}
+
+function courseId(row: SourceRow) {
+  return `course_${normalize(row.code).toLowerCase()}_${normalize(row.title).toLowerCase()}`;
+}
+
+function associationId(row: SourceRow, id: string) {
+  return ['assoc', id, normalize(row.department), normalize(row.programme_years ? `${row.programme_years}-year` : 'general'), normalize(row.level), normalize(row.semester), normalize(row.option || 'general')].join('_').toLowerCase();
+}
+
+function isVerified(row: SourceRow) {
+  return Boolean(
+    !row.is_duplicate && row.code?.trim() && row.title?.trim() && row.department?.trim() && row.units &&
+    !(row.flags || []).some(flag => unsafeFlag.test(flag)) &&
+    (row.flags || []).some(flag => imageVerifiedFlag.test(flag))
+  );
+}
+
+function buildVerifiedCatalog() {
+  const courses = new Map<string, { id: string; code: string; title: string; verifiedUnits: number }>();
+  const associations = new Map<string, Record<string, unknown>>();
+  const reviewRows: Array<{ courseId: string; department: string; page: number | string | null; reasons: string[] }> = [];
+
+  for (const row of rawSource.courses || []) {
+    const id = courseId(row);
+    if (!isVerified(row)) {
+      reviewRows.push({ courseId: id, department: row.department || '', page: row.page ?? null, reasons: row.flags || [] });
+      continue;
+    }
+    courses.set(id, { id, code: row.code!.trim().toUpperCase(), title: row.title!.trim(), verifiedUnits: Number(row.units) });
+    const assocId = associationId(row, id);
+    associations.set(assocId, {
+      courseId: id,
+      departmentName: row.department!.trim(),
+      programme: row.programme_years ? `${row.programme_years}-year` : null,
+      level: row.level ?? null,
+      semester: row.semester === 1 ? 'First' : row.semester === 2 ? 'Second' : null,
+      option: row.option?.trim() || null,
+      units: row.units,
+      scope: row.option ? 'option-specific' : 'general',
+      sourcePage: row.page ?? null,
+    });
+  }
+  return { courses: [...courses.values()], associations: [...associations.entries()].map(([id, value]) => ({ id, ...value })), reviewRows };
+}
+
+const curriculumCatalog = buildVerifiedCatalog();
 
 async function requireAdmin(req: any) {
   const header = String(req.headers?.authorization || '');
@@ -18,12 +95,12 @@ async function createPreview() {
   ]);
   const existingCourseIds = new Set(courseSnap.docs.map(item => item.id));
   const existingAssociationIds = new Set(associationSnap.docs.map(item => item.id));
-  const verifiedCourses = curriculumCatalog.courses.filter(item => item.verificationStatus === 'verified');
-  const verifiedAssociations = curriculumCatalog.associations.filter(item => item.verificationStatus === 'verified');
+  const verifiedCourses = curriculumCatalog.courses;
+  const verifiedAssociations = curriculumCatalog.associations;
 
   return {
-    source: curriculumCatalog.source,
-    sourceRows: curriculumCatalog.sourceRows,
+    source: rawSource.source,
+    sourceRows: rawSource.courses.length,
     verifiedCourses: verifiedCourses.length,
     verifiedAssociations: verifiedAssociations.length,
     reviewRows: curriculumCatalog.reviewRows.length,
@@ -32,10 +109,10 @@ async function createPreview() {
     newAssociations: verifiedAssociations.filter(item => !existingAssociationIds.has(item.id)).length,
     preservedAssociations: verifiedAssociations.filter(item => existingAssociationIds.has(item.id)).length,
     reviewSample: curriculumCatalog.reviewRows.slice(0, 12).map(item => ({
-      code: curriculumCatalog.courses.find(course => course.id === item.courseId)?.code || item.courseId,
-      department: item.departmentName,
-      page: item.sourcePage,
-      reasons: item.reviewReasons,
+      code: item.courseId,
+      department: item.department,
+      page: item.page,
+      reasons: item.reasons,
     })),
   };
 }
@@ -57,7 +134,7 @@ export default async function handler(req: any, res: any) {
     let createdAssociations = 0;
     let preservedAssociations = 0;
 
-    for (const course of curriculumCatalog.courses.filter(item => item.verificationStatus === 'verified')) {
+    for (const course of curriculumCatalog.courses) {
       if (courseRefs.has(course.id)) {
         reusedCourses++;
         continue;
@@ -69,7 +146,7 @@ export default async function handler(req: any, res: any) {
           title: course.title,
           verifiedUnits: course.verifiedUnits,
           verificationStatus: 'verified',
-          source: curriculumCatalog.source,
+          source: rawSource.source,
           createdAt: new Date(),
           createdByOperation: operationId,
         },
@@ -77,7 +154,7 @@ export default async function handler(req: any, res: any) {
       createdCourses++;
     }
 
-    for (const association of curriculumCatalog.associations.filter(item => item.verificationStatus === 'verified')) {
+    for (const association of curriculumCatalog.associations) {
       if (associationRefs.has(association.id)) {
         preservedAssociations++;
         continue;
@@ -95,7 +172,7 @@ export default async function handler(req: any, res: any) {
           scope: association.scope,
           verificationStatus: 'verified',
           sourcePage: association.sourcePage,
-          source: curriculumCatalog.source,
+          source: rawSource.source,
           createdAt: new Date(),
           createdByOperation: operationId,
         },
@@ -124,7 +201,7 @@ export default async function handler(req: any, res: any) {
       createdAt: new Date(),
       operationId,
       result,
-      source: curriculumCatalog.source,
+      source: rawSource.source,
     });
     return res.status(200).json({ result });
   } catch (error: any) {
