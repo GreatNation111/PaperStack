@@ -16,15 +16,34 @@ export function examDateKey(date: string | undefined): string {
     return (date || '').slice(0, 10);
 }
 
+export interface StudentTimetableContext {
+    level?: string;
+    programme?: string | null;
+    option?: string | null;
+    semester?: string | null;
+}
+
+function normalizeAcademicValue(value?: string | null) {
+    return String(value || '').trim().toLowerCase();
+}
+
 export function examMatchesLevel(exam: Exam, userLevel?: string): boolean {
     if (!exam.level || exam.level === 'all') return true;
     if (!userLevel) return true;
     return exam.level === userLevel;
 }
 
-export function getPersonalizedExams(exams: Exam[] | undefined, userLevel?: string): Exam[] {
+export function getPersonalizedExams(exams: Exam[] | undefined, context: StudentTimetableContext | string | undefined): Exam[] {
     if (!exams?.length) return [];
-    return exams.filter(exam => examMatchesLevel(exam, userLevel));
+    const profile = typeof context === 'string' ? { level: context } : (context || {});
+    return exams.filter(exam => {
+        if (!examMatchesLevel(exam, profile.level)) return false;
+        if (exam.programme && normalizeAcademicValue(profile.programme) !== normalizeAcademicValue(exam.programme)) return false;
+        if (exam.semester && profile.semester && normalizeAcademicValue(exam.semester) !== normalizeAcademicValue(profile.semester)) return false;
+        // A general departmental course intentionally has no option restriction.
+        if (exam.option && normalizeAcademicValue(profile.option) !== normalizeAcademicValue(exam.option)) return false;
+        return true;
+    });
 }
 
 function compareExamTime(a: Exam, b: Exam): number {
@@ -67,9 +86,9 @@ export type TimetableWidgetState =
 
 export function getTimetableWidgetState(
     exams: Exam[] | undefined,
-    userLevel?: string
+    context: StudentTimetableContext | string | undefined
 ): TimetableWidgetState {
-    const days = groupExamsByDate(getPersonalizedExams(exams, userLevel));
+    const days = groupExamsByDate(getPersonalizedExams(exams, context));
     const today = days.find(day => day.isToday);
     if (today) {
         return { kind: 'today', date: today.date, exams: today.exams, daysLeft: 0 };

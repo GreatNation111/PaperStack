@@ -28,7 +28,7 @@ export function AdminSettings() {
   }, [config, loading]);
 
   useEffect(() => {
-    if (!pricingLoading) {
+    if (!pricingLoading && pricingConfig) {
       setLocalPricingConfig(pricingConfig);
     }
   }, [pricingConfig, pricingLoading]);

@@ -34,7 +34,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { useDepartments, useRecentCourses, useNotifications, useUserProfile, useTimetable, useCourseThumbnails } from '@/hooks/useData';
+import { useDepartments, useRecentCourses, useNotifications, useUserProfile, useTimetable, useCourseThumbnails, useGlobalConfig } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 import { PremiumLock } from './PremiumLock';
 import { useNavigate } from 'react-router-dom';
@@ -61,6 +61,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const { unreadCount } = useNotifications(user?.uid);
   const { updateAvailable, isUpdating, applyAppUpdate } = useAppUpdater();
   const { timetable, } = useTimetable(profile?.departmentId);
+  const { config } = useGlobalConfig();
   const [searchQuery, setSearchQuery] = useState('');
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
   const [examPaperCounts, setExamPaperCounts] = useState<Record<string, number>>({});
@@ -173,7 +174,12 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
 
   const filteredCourses = recentCourses.filter(course => courseMatchesSearch(course, searchQuery));
   const userDepartment = departments.find(dept => dept.id === profile?.departmentId);
-  const widgetState = getTimetableWidgetState(timetable?.exams, profile?.level);
+  const widgetState = getTimetableWidgetState(timetable?.exams, {
+    level: profile?.level,
+    programme: profile?.programme,
+    option: profile?.option,
+    semester: config.currentSemester,
+  });
   const currentUserName = profile?.name || user?.displayName || userName || 'Student';
 
   return (

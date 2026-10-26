@@ -92,6 +92,8 @@ export interface UserProfile {
     email?: string;
     departmentId?: string;
     level?: string;
+    programme?: string;
+    option?: string;
     avatar?: string;
     notificationSettings?: NotificationSettings;
     savedPapers?: string[]; // Array of paper IDs
@@ -1308,22 +1310,22 @@ export interface PricingConfig {
 export const DEFAULT_PRO_PRICE = 1500;
 
 export const DEFAULT_PRICING_CONFIG: PricingConfig = {
-    amount: DEFAULT_PRO_PRICE,
-    label: `\u20A6${DEFAULT_PRO_PRICE.toLocaleString('en-NG')} for 3 months`,
+    amount: 0,
+    label: '',
     title: 'PaperStack Pro',
     description: 'See your exam days, get a reminder on the morning of each paper, and save as many courses as you need.',
 };
 
-export function resolvePricingConfig(data?: Partial<PricingConfig> | null): PricingConfig {
-    const amount = Number(data?.amount) || Number(data?.options?.[0]?.amount) || DEFAULT_PRO_PRICE;
-    const safeAmount = amount > 0 ? amount : DEFAULT_PRO_PRICE;
+export function resolvePricingConfig(data?: Partial<PricingConfig> | null): PricingConfig | null {
+    const amount = Number(data?.amount) || Number(data?.options?.[0]?.amount);
+    if (!Number.isFinite(amount) || amount <= 0) return null;
     const rawTitle = data?.title?.trim() || '';
     const rawDescription = data?.description?.trim() || '';
     const legacyCopy = `${rawTitle} ${rawDescription}`.toLowerCase();
     const isOldVoteCopy = legacyCopy.includes('fair price') || legacyCopy.includes('vote') || legacyCopy.includes('next semester');
     return {
-        amount: safeAmount,
-        label: data?.label?.trim() || `\u20A6${safeAmount.toLocaleString('en-NG')} for 3 months`,
+        amount,
+        label: data?.label?.trim() || `\u20A6${amount.toLocaleString('en-NG')} for 3 months`,
         title: !rawTitle || isOldVoteCopy ? DEFAULT_PRICING_CONFIG.title : rawTitle,
         description: !rawDescription || isOldVoteCopy ? DEFAULT_PRICING_CONFIG.description : rawDescription,
     };
@@ -1368,39 +1370,50 @@ export function useGlobalConfig() {
 }
 
 export function usePricingConfig() {
-    const [pricingConfig, setPricingConfig] = useState<PricingConfig>(DEFAULT_PRICING_CONFIG);
+    const [pricingConfig, setPricingConfig] = useState<PricingConfig | null>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         const unsubscribe = onSnapshot(doc(db, 'config', 'pricing'), (docSnap) => {
             if (docSnap.exists()) {
-                setPricingConfig(resolvePricingConfig(docSnap.data() as Partial<PricingConfig>));
+                const resolved = resolvePricingConfig(docSnap.data() as Partial<PricingConfig>);
+                setPricingConfig(resolved);
+                setError(resolved ? null : 'Pro pricing has not been configured yet.');
             } else {
-                setPricingConfig(DEFAULT_PRICING_CONFIG);
+                setPricingConfig(null);
+                setError('Pro pricing has not been configured yet.');
             }
             setLoading(false);
         }, (err) => {
             console.error('Error fetching pricing config:', err);
-            setPricingConfig(DEFAULT_PRICING_CONFIG);
+            setPricingConfig(null);
+            setError('Pro pricing is unavailable right now.');
             setLoading(false);
         });
 
         return () => unsubscribe();
     }, []);
 
-    return { pricingConfig, loading };
+    return { pricingConfig, loading, error };
 }
 
 // PREMIUM ARCHITECTURE HOOKS & FUNCTIONS
 
 export interface Exam {
     courseId?: string;
+    catalogCourseId?: string;
     courseCode: string;
     title: string;
     date: string;
     time: string;
     endTime?: string;
     level?: string;
+    departmentIds?: string[];
+    programme?: string | null;
+    option?: string | null;
+    semester?: string | null;
+    scope?: 'general' | 'option-specific';
 }
 
 export interface Timetable {
@@ -1409,6 +1422,52 @@ export interface Timetable {
     draftExams?: Exam[];
     draftUpdatedAt?: any;
     publishedAt?: any;
+}
+
+export interface CatalogCourse {
+    id: string;
+    code: string;
+    title: string;
+    verifiedUnits?: number | null;
+    verificationStatus?: 'verified' | 'derived' | 'review';
+}
+
+export interface CurriculumAssociationRecord {
+    id: string;
+    courseId: string;
+    departmentName: string;
+    programme?: string | null;
+    level?: number | null;
+    semester?: string | null;
+    option?: string | null;
+    units?: number | null;
+    scope?: 'general' | 'option-specific';
+    verificationStatus?: 'verified' | 'derived' | 'review';
+}
+
+export function useCurriculumCatalog() {
+    const [courses, setCourses] = useState<CatalogCourse[]>([]);
+    const [associations, setAssociations] = useState<CurriculumAssociationRecord[]>([]);
+    const [loading, setLoading] = useState(true);
+
+    useEffect(() => {
+        const unsubscribeCourses = onSnapshot(collection(db, 'course_catalog'), (snapshot) => {
+            setCourses(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CatalogCourse)));
+        }, error => console.error('Could not load the curriculum catalogue:', error));
+        const unsubscribeAssociations = onSnapshot(collection(db, 'curriculum_associations'), (snapshot) => {
+            setAssociations(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CurriculumAssociationRecord)));
+            setLoading(false);
+        }, error => {
+            console.error('Could not load curriculum associations:', error);
+            setLoading(false);
+        });
+        return () => {
+            unsubscribeCourses();
+            unsubscribeAssociations();
+        };
+    }, []);
+
+    return { courses, associations, loading };
 }
 
 export function useTimetable(departmentId: string | undefined) {

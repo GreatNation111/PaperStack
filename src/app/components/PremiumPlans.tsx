@@ -87,7 +87,7 @@ function PlanCell({ value, emphasize }: { value: PlanValue; emphasize?: boolean 
 export function PremiumPlans() {
     const { user } = useAuth();
     const { profile } = useUserProfile(user?.uid);
-    const { pricingConfig, loading: pricingLoading } = usePricingConfig();
+    const { pricingConfig, loading: pricingLoading, error: pricingError } = usePricingConfig();
     const navigate = useNavigate();
     const [autoRenew, setAutoRenew] = useState(false);
     const [isPaying, setIsPaying] = useState(false);
@@ -273,6 +273,11 @@ export function PremiumPlans() {
                         {pricingLoading ? (
                             <motion.div key="loading" className="py-8 flex justify-center">
                                 <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                            </motion.div>
+                        ) : pricingError || !pricingConfig ? (
+                            <motion.div key="unavailable" initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="py-8 text-center">
+                                <h4 className="text-lg font-black text-foreground">Pro is temporarily unavailable</h4>
+                                <p className="mt-2 text-sm font-medium leading-relaxed text-secondary">{pricingError || 'Please try again shortly.'}</p>
                             </motion.div>
                         ) : success ? (
                             <motion.div key="thanks" initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="text-center py-6">

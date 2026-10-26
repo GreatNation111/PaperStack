@@ -37,6 +37,8 @@ service cloud.firestore {
         'email',
         'departmentId',
         'level',
+        'programme',
+        'option',
         'role',
         'isPremium',
         'bookmarks',
@@ -52,7 +54,7 @@ service cloud.firestore {
     }
 
     function userSelfUpdateFields() {
-      return ['name', 'departmentId', 'level', 'avatar', 'fcmTokens', 'downloadsCount', 'notificationSettings', 'autoRenew'];
+      return ['name', 'departmentId', 'level', 'programme', 'option', 'avatar', 'fcmTokens', 'downloadsCount', 'notificationSettings', 'autoRenew'];
     }
 
     function callerUser() {
@@ -212,7 +214,8 @@ service cloud.firestore {
     }
 
     match /admin_logs/{logId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // --- DATA COLLECTIONS ---
@@ -284,6 +287,18 @@ service cloud.firestore {
     match /timetables/{deptId} {
       allow read: if isAdmin() || isCallerPremium();
       allow write: if isAdmin();
+    }
+
+    // The academic catalogue is a separate source of truth from uploaded past-question courses.
+    // Only trusted server operations seed or amend it; students may read it for personalization.
+    match /course_catalog/{courseId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    match /curriculum_associations/{associationId} {
+      allow read: if true;
+      allow write: if false;
     }
 
     // Academic history is private to its owner. It is never exposed through admin collections.

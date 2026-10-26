@@ -18,7 +18,12 @@ export function Timetable({ onBack }: TimetableProps) {
     const { departments } = useDepartments();
     const { timetable, loading } = useTimetable(profile?.departmentId);
     const departmentName = departments.find(dept => dept.id === profile?.departmentId)?.name;
-    const examDays = groupExamsByDate(getPersonalizedExams(timetable?.exams, profile?.level));
+    const examDays = groupExamsByDate(getPersonalizedExams(timetable?.exams, {
+        level: profile?.level,
+        programme: profile?.programme,
+        option: profile?.option,
+        semester: config.currentSemester,
+    }));
     const upcomingDays = examDays.filter(day => !day.isPast || day.isToday);
     const pastDays = examDays.filter(day => day.isPast && !day.isToday);
 

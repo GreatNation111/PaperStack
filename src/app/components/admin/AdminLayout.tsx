@@ -18,6 +18,7 @@ import {
   Sun,
   Moon,
   Crown,
+  ClipboardList,
 } from 'lucide-react';
 import { collection, onSnapshot, getDocs, addDoc, deleteDoc, doc, query, where, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
@@ -143,6 +144,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'pro-users', label: 'Pro students', icon: Crown },
     { id: 'reports', label: 'Feature Requests', icon: Flag, badge: featureRequestCount },
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText, badge: feedbackCount },
+    { id: 'activity', label: 'Activity Log', icon: ClipboardList },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 

@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { isPremiumActive, useUserProfile } from '@/hooks/useData';
+import { isPremiumActive, useDepartments, useGlobalConfig, useUserProfile } from '@/hooks/useData';
 import { useAcademicRecords } from '@/hooks/useAcademicRecords';
 import { AcademicResultImport } from '@/app/components/AcademicResultImport';
 import { PremiumLock } from '@/app/components/PremiumLock';
@@ -39,6 +39,7 @@ import {
   type PlannedCourseInput,
 } from '@/utils/academic';
 import { trackAcademicFeatureUsage } from '@/utils/academicAnalytics';
+import { getStudentCurriculumCourses } from '@/data/curriculum';
 
 type View = 'overview' | 'semester' | 'planner';
 type AcademicSpaceTab = Exclude<View, 'semester'>;
@@ -146,6 +147,8 @@ export function AcademicCalculator() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const { profile } = useUserProfile(user?.uid);
+  const { departments } = useDepartments();
+  const { config } = useGlobalConfig();
   const isPremium = isPremiumActive(profile);
   const records = useAcademicRecords(user?.uid, isPremium);
 
@@ -299,9 +302,7 @@ export function AcademicCalculator() {
 
   const handleBack = () => {
     if (view === 'semester' && enteredCalculatorFromAcademicSpace) {
-      setEnteredCalculatorFromAcademicSpace(false);
-      setView('overview');
-      setSearchParams({}, { replace: true });
+      navigate('/profile', { replace: true });
       return;
     }
     if (window.history.length > 2) {
@@ -499,6 +500,53 @@ export function AcademicCalculator() {
     );
 
   const addCourse = () => setCourses(previous => [...previous, createEmptyCourse(previous.length)]);
+
+  const loadMySemesterCourses = () => {
+    const departmentName = departments.find(department => department.id === profile?.departmentId)?.name;
+    const rows = getStudentCurriculumCourses({
+      departmentName,
+      programme: profile?.programme,
+      level: profile?.level,
+      option: profile?.option,
+      semester: config.currentSemester,
+    });
+    if (rows.length === 0) {
+      setNotice('Set your department, level, and programme in Profile before loading a verified course list.');
+      return;
+    }
+    const selectedLabel = `${profile?.level || rows[0].association.level + 'L'} Â· ${config.currentSemester} semester`;
+    setLabel(selectedLabel);
+    setCourses(rows.map((item, index) => ({
+      id: `catalog-${item.course.id}-${index}`,
+      code: item.course.code,
+      title: item.course.title,
+      units: String(item.association.units || item.course.verifiedUnits || ''),
+      grade: '',
+      score: '',
+    })));
+    setNotice(`Loaded ${rows.length} verified courses for your active semester.`);
+  };
+
+  const loadMySemesterPlan = () => {
+    const departmentName = departments.find(department => department.id === profile?.departmentId)?.name;
+    const rows = getStudentCurriculumCourses({
+      departmentName,
+      programme: profile?.programme,
+      level: profile?.level,
+      option: profile?.option,
+      semester: config.currentSemester,
+    });
+    if (!rows.length) {
+      setPlannerMessage('Set your department, level, and programme in Profile before loading your verified course list.');
+      return;
+    }
+    setPlannedCourses(rows.map((item, index) => ({
+      id: `catalog-plan-${item.course.id}-${index}`,
+      code: item.course.code,
+      units: Number(item.association.units || item.course.verifiedUnits || 0),
+    })));
+    setPlannerMessage(`Loaded ${rows.length} courses for your active semester.`);
+  };
   const removeCourse = (id: string) =>
     setCourses(previous => (previous.length > 1 ? previous.filter(course => course.id !== id) : previous));
 
@@ -684,8 +732,16 @@ export function AcademicCalculator() {
           semesterGpas: cgpa.semesters.map(item => item.gpa),
         }),
       });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Could not calculate that target plan.');
+      const responseText = await response.text();
+      let data: any = null;
+      try {
+        data = responseText ? JSON.parse(responseText) : null;
+      } catch {
+        if (!response.ok) throw new Error('The planning service is unavailable right now. Please try again shortly.');
+        throw new Error('The planning service returned an unreadable response. Please try again.');
+      }
+      if (!response.ok) throw new Error(data?.error || 'Could not calculate that target plan.');
+      if (!data || typeof data.requiredFutureGpa !== 'number') throw new Error('The planning result was incomplete. Please try again.');
       setPlannerResult(data);
       void trackAcademicFeatureUsage(user.uid, 'target_planner_used', {
         userLevel: profile?.level,
@@ -1038,7 +1094,7 @@ export function AcademicCalculator() {
 
               {showCourseGpaTool && (
                 <div className="mt-4 border-t border-border pt-4">
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <label className="flex-1 text-xs font-bold text-secondary">
                       Level &amp; semester
                       <select
@@ -1055,13 +1111,22 @@ export function AcademicCalculator() {
                         ))}
                       </select>
                     </label>
-                    <button
-                      type="button"
-                      onClick={addCourse}
-                      className="mt-5 flex h-10 shrink-0 items-center gap-1 rounded-xl bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
-                    >
-                      <Plus className="h-3.5 w-3.5" /> Add course
-                    </button>
+                    <div className="mt-5 flex shrink-0 gap-2">
+                      <button
+                        type="button"
+                        onClick={loadMySemesterCourses}
+                        className="flex h-10 items-center gap-1 rounded-xl border border-primary/25 px-3 text-xs font-bold text-primary hover:bg-primary/10"
+                      >
+                        <BookOpen className="h-3.5 w-3.5" /> My courses
+                      </button>
+                      <button
+                        type="button"
+                        onClick={addCourse}
+                        className="flex h-10 items-center gap-1 rounded-xl bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                      >
+                        <Plus className="h-3.5 w-3.5" /> Add course
+                      </button>
+                    </div>
                   </div>
 
                   <div className="mt-3 space-y-2">
@@ -1749,13 +1814,22 @@ export function AcademicCalculator() {
                     Enter your courses and credit units to see the grade points and course grades needed to reach your target semester GPA.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={addPlannedCourse}
-                  className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add course
-                </button>
+                <div className="flex shrink-0 gap-2">
+                  <button
+                    type="button"
+                    onClick={loadMySemesterPlan}
+                    className="flex h-9 items-center gap-1 rounded-lg border border-primary/25 px-3 text-xs font-bold text-primary hover:bg-primary/10"
+                  >
+                    <BookOpen className="h-3.5 w-3.5" /> My courses
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addPlannedCourse}
+                    className="flex h-9 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add course
+                  </button>
+                </div>
               </div>
 
               <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">

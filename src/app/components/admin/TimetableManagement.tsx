@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle, Pencil, X, Send, Upload } from 'lucide-react';
 import { collection, deleteField, doc, getDocs, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
-import { useDepartments, useAllCourses, Timetable, Exam } from '@/hooks/useData';
+import { useDepartments, useAllCourses, useCurriculumCatalog, Timetable, Exam } from '@/hooks/useData';
 import { extractTimetableExams } from '@/utils/timetableImport';
 
 const EMPTY_EXAM: Exam = {
@@ -15,7 +15,7 @@ const EMPTY_EXAM: Exam = {
 };
 
 function serializeExam(exam: Exam) {
-    const payload: Record<string, string> = {
+    const payload: Record<string, unknown> = {
         courseCode: (exam.courseCode || '').trim(),
         title: (exam.title || '').trim(),
         date: exam.date || '',
@@ -24,12 +24,19 @@ function serializeExam(exam: Exam) {
     };
     if (exam.endTime) payload.endTime = exam.endTime;
     if (exam.courseId) payload.courseId = exam.courseId;
+    if (exam.catalogCourseId) payload.catalogCourseId = exam.catalogCourseId;
+    if (exam.departmentIds?.length) payload.departmentIds = exam.departmentIds;
+    if (exam.programme) payload.programme = exam.programme;
+    if (exam.option) payload.option = exam.option;
+    if (exam.semester) payload.semester = exam.semester;
+    if (exam.scope) payload.scope = exam.scope;
     return payload;
 }
 
 export function TimetableManagement() {
     const { departments } = useDepartments();
     const { courses: allCourses } = useAllCourses();
+    const { courses: catalogCourses, associations: curriculumAssociations } = useCurriculumCatalog();
     const [selectedDeptId, setSelectedDeptId] = useState<string>('');
     const [timetable, setTimetable] = useState<Timetable | null>(null);
     const [loading, setLoading] = useState(false);
@@ -48,6 +55,37 @@ export function TimetableManagement() {
     const [showUnassignedReview, setShowUnassignedReview] = useState(false);
     const [confirmedMappings, setConfirmedMappings] = useState<Record<string, string[]>>({});
     const [pendingDepartmentImport, setPendingDepartmentImport] = useState<Exam[] | null>(null);
+
+    const selectedDepartmentName = departments.find(department => department.id === selectedDeptId)?.name || '';
+    const catalogSuggestions = useMemo(() => {
+        const query = newExam.courseCode.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+        if (query.length < 2) return [];
+        return catalogCourses.filter(course => course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase().includes(query)).slice(0, 6);
+    }, [catalogCourses, newExam.courseCode]);
+
+    const applyCatalogCourse = (courseId: string) => {
+        const course = catalogCourses.find(item => item.id === courseId);
+        if (!course) return;
+        const relevant = curriculumAssociations.filter(item => item.courseId === course.id && (!selectedDepartmentName || item.departmentName === selectedDepartmentName));
+        const allRelevant = relevant.length ? relevant : curriculumAssociations.filter(item => item.courseId === course.id);
+        const matchingDepartmentIds = [...new Set(allRelevant
+            .map(item => departments.find(department => department.name === item.departmentName)?.id)
+            .filter((value): value is string => Boolean(value)))];
+        const levels = [...new Set(allRelevant.map(item => item.level).filter((value): value is number => typeof value === 'number'))];
+        const selectedAssociation = allRelevant[0];
+        setNewExam(previous => ({
+            ...previous,
+            courseCode: course.code,
+            title: course.title,
+            catalogCourseId: course.id,
+            departmentIds: matchingDepartmentIds,
+            level: levels.length === 1 ? `${levels[0]}L` : previous.level || 'all',
+            programme: selectedAssociation?.programme || null,
+            option: selectedAssociation?.option || null,
+            semester: selectedAssociation?.semester || null,
+            scope: selectedAssociation?.scope || 'general',
+        }));
+    };
 
     // --- Exam reminder state ---
     const [sendingReminders, setSendingReminders] = useState(false);
@@ -179,6 +217,12 @@ export function TimetableManagement() {
             ...(newExam.endTime ? { endTime: newExam.endTime } : {}),
             level: newExam.level || 'all',
             ...(newExam.courseId ? { courseId: newExam.courseId } : {}),
+            ...(newExam.catalogCourseId ? { catalogCourseId: newExam.catalogCourseId } : {}),
+            ...(newExam.departmentIds?.length ? { departmentIds: newExam.departmentIds } : {}),
+            ...(newExam.programme ? { programme: newExam.programme } : {}),
+            ...(newExam.option ? { option: newExam.option } : {}),
+            ...(newExam.semester ? { semester: newExam.semester } : {}),
+            ...(newExam.scope ? { scope: newExam.scope } : {}),
         };
 
         const exams = [...timetable.exams];
@@ -216,6 +260,12 @@ export function TimetableManagement() {
             endTime: exam.endTime || '',
             level: exam.level || 'all',
             ...(exam.courseId ? { courseId: exam.courseId } : {}),
+            ...(exam.catalogCourseId ? { catalogCourseId: exam.catalogCourseId } : {}),
+            ...(exam.departmentIds?.length ? { departmentIds: exam.departmentIds } : {}),
+            ...(exam.programme ? { programme: exam.programme } : {}),
+            ...(exam.option ? { option: exam.option } : {}),
+            ...(exam.semester ? { semester: exam.semester } : {}),
+            ...(exam.scope ? { scope: exam.scope } : {}),
         });
         setEditingIndex(index);
         setShowEntryForm(true);
@@ -232,6 +282,12 @@ export function TimetableManagement() {
         setTimetable({ ...timetable, exams });
         setHasUnsavedChanges(true);
         setMessage({ type: 'success', text: 'Exam removed from the draft. Save Draft to keep this change.' });
+    };
+
+    const closeEntryForm = () => {
+        const hasFormValues = Boolean(newExam.courseCode || newExam.title || newExam.date || newExam.time || newExam.endTime);
+        if (hasFormValues && !window.confirm('Discard the unsaved exam details?')) return;
+        resetForm();
     };
 
     const handleSaveDraft = async () => {
@@ -275,13 +331,33 @@ export function TimetableManagement() {
             for (const exam of imported) {
                 const codes = exam.courseCode.match(/[A-Z]{2,5}\s*\d{3}[A-Z]?/gi) || [exam.courseCode];
                 const mappingDepartments = codes.flatMap(code => confirmedMappings[code.replace(/[^A-Z0-9]/gi, '').toUpperCase()] || []);
+                const catalogMatches = catalogCourses.filter(course => codes.some(candidate => {
+                    const importedCode = candidate.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                    const courseCode = course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+                    return importedCode === courseCode;
+                }));
+                const catalogueAssociations = curriculumAssociations.filter(association => catalogMatches.some(course => course.id === association.courseId));
+                const catalogueDepartmentIds = catalogueAssociations
+                    .map(association => departments.find(department => department.name === association.departmentName)?.id)
+                    .filter((value): value is string => Boolean(value));
                 const matches = allCourses.filter(course => codes.some(candidate => {
                     const importedCode = candidate.replace(/[^A-Z0-9]/gi, '').toUpperCase();
                     const courseCode = course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
                     return importedCode === courseCode;
                 }));
-                const departmentIds = [...new Set([...mappingDepartments, ...matches.flatMap(course => course.departmentIds?.length ? course.departmentIds : [course.departmentId])])];
-                const enrichedExam = { ...exam, title: matches[0]?.title || '' };
+                const departmentIds = [...new Set([...mappingDepartments, ...catalogueDepartmentIds, ...matches.flatMap(course => course.departmentIds?.length ? course.departmentIds : [course.departmentId])])];
+                const matchedAssociation = catalogueAssociations[0];
+                const enrichedExam = {
+                    ...exam,
+                    title: catalogMatches[0]?.title || matches[0]?.title || '',
+                    ...(catalogMatches[0] ? { catalogCourseId: catalogMatches[0].id } : {}),
+                    ...(departmentIds.length ? { departmentIds } : {}),
+                    ...(matchedAssociation?.programme ? { programme: matchedAssociation.programme } : {}),
+                    ...(matchedAssociation?.option ? { option: matchedAssociation.option } : {}),
+                    ...(matchedAssociation?.semester ? { semester: matchedAssociation.semester } : {}),
+                    ...(matchedAssociation?.scope ? { scope: matchedAssociation.scope } : {}),
+                    ...(matchedAssociation?.level ? { level: `${matchedAssociation.level}L` } : {}),
+                };
                 if (!departmentIds.length) unresolved.push(enrichedExam);
                 else for (const departmentId of departmentIds) (groups[departmentId] ||= []).push(enrichedExam);
             }
@@ -564,9 +640,30 @@ export function TimetableManagement() {
                                         <input
                                             placeholder="PHY 101"
                                             value={newExam.courseCode}
-                                            onChange={(e) => setNewExam({ ...newExam, courseCode: e.target.value.toUpperCase() })}
+                                            onChange={(e) => setNewExam({ ...newExam, courseCode: e.target.value.toUpperCase(), catalogCourseId: undefined })}
                                             className="w-full h-12 px-5 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all"
                                         />
+                                        {catalogSuggestions.length > 0 && !newExam.catalogCourseId && (
+                                            <div className="overflow-hidden rounded-xl border border-border bg-muted/20">
+                                                {catalogSuggestions.map(course => {
+                                                    const contexts = curriculumAssociations.filter(item => item.courseId === course.id && (!selectedDepartmentName || item.departmentName === selectedDepartmentName));
+                                                    return (
+                                                        <button
+                                                            key={course.id}
+                                                            type="button"
+                                                            onClick={() => applyCatalogCourse(course.id)}
+                                                            className="flex w-full items-start justify-between gap-3 border-b border-border/70 px-3 py-2.5 text-left last:border-b-0 hover:bg-primary/10"
+                                                        >
+                                                            <span><strong className="block text-xs text-foreground">{course.code}</strong><span className="block text-[11px] text-secondary">{course.title}</span></span>
+                                                            <span className="shrink-0 text-[10px] font-bold text-primary">{contexts.length ? `${contexts.length} match${contexts.length === 1 ? '' : 'es'}` : 'Catalogue'}</span>
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        )}
+                                        {newExam.catalogCourseId && (
+                                            <p className="text-[10px] font-semibold text-emerald-500">Verified title and academic scope loaded from the curriculum catalogue.</p>
+                                        )}
                                     </div>
                                     <div className="space-y-2">
                                         <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Course Title</label>
@@ -633,16 +730,14 @@ export function TimetableManagement() {
                                         {editingIndex !== null ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
                                         {editingIndex !== null ? 'Save changes' : 'Add to list'}
                                     </button>
-                                    {editingIndex !== null && (
-                                        <button
-                                            type="button"
-                                            onClick={resetForm}
-                                            className="w-full h-11 rounded-xl border border-border text-secondary font-bold text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 hover:text-foreground"
-                                        >
-                                            <X className="w-4 h-4" />
-                                            Cancel edit
-                                        </button>
-                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={closeEntryForm}
+                                        className="w-full h-11 rounded-xl border border-border text-secondary font-bold text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 hover:text-foreground"
+                                    >
+                                        <X className="w-4 h-4" />
+                                        Cancel
+                                    </button>
                                 </div>
                             </div>
 

@@ -10,6 +10,7 @@ import { requestNotificationPermissionAndSaveToken } from '@/services/messaging'
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
+import { getDepartmentOptions } from '@/data/curriculum';
 
 interface ProfileProps {
   userName: string;
@@ -91,7 +92,9 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const [formData, setFormData] = useState({
     name: '',
     departmentId: '',
-    level: ''
+    level: '',
+    programme: '',
+    option: '',
   });
 
   // Init form when profile loads, preserving unsaved keystrokes if currently editing
@@ -100,7 +103,9 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
       setFormData({
         name: profile.name || user?.displayName || '',
         departmentId: profile.departmentId || '',
-        level: profile.level || ''
+        level: profile.level || '',
+        programme: profile.programme || '',
+        option: profile.option || '',
       });
     }
   }, [profile, isEditingDetails, user?.displayName]);
@@ -136,7 +141,9 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
       const trimmedName = formData.name.trim();
       const updates: Record<string, any> = {
         departmentId: formData.departmentId,
-        level: formData.level
+        level: formData.level,
+        programme: formData.programme || '',
+        option: formData.option || '',
       };
 
       if (trimmedName) {
@@ -175,6 +182,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   };
 
   const currentDepartmentName = departments.find(d => d.id === profile?.departmentId)?.name || 'Select Department';
+  const selectedDepartmentName = departments.find(d => d.id === formData.departmentId)?.name;
+  const curriculumChoices = getDepartmentOptions(selectedDepartmentName, formData.programme || null);
   const displayName = profile?.name || user?.displayName || initialName;
   const notificationSettings = {
     pushEnabled: profile?.notificationSettings?.pushEnabled !== false,
@@ -396,7 +405,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                   <label className="text-xs font-semibold text-secondary mb-1.5 block">Department</label>
                   <select
                     value={formData.departmentId}
-                    onChange={(e) => setFormData({ ...formData, departmentId: e.target.value })}
+                    onChange={(e) => setFormData({ ...formData, departmentId: e.target.value, programme: '', option: '' })}
                     className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
                   >
                     <option value="">Select Department</option>
@@ -405,6 +414,19 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                     ))}
                   </select>
                 </div>
+                {curriculumChoices.programmes.length > 1 && (
+                  <div>
+                    <label className="text-xs font-semibold text-secondary mb-1.5 block">Programme</label>
+                    <select
+                      value={formData.programme}
+                      onChange={(e) => setFormData({ ...formData, programme: e.target.value, option: '' })}
+                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                    >
+                      <option value="">Select programme</option>
+                      {curriculumChoices.programmes.map(programme => <option key={programme} value={programme}>{programme}</option>)}
+                    </select>
+                  </div>
+                )}
                 <div>
                   <label className="text-xs font-semibold text-secondary mb-1.5 block">Level</label>
                   <select
@@ -418,6 +440,20 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                     ))}
                   </select>
                 </div>
+                {curriculumChoices.options.length > 0 && (
+                  <div>
+                    <label className="text-xs font-semibold text-secondary mb-1.5 block">Option</label>
+                    <select
+                      value={formData.option}
+                      onChange={(e) => setFormData({ ...formData, option: e.target.value })}
+                      className="w-full bg-muted/50 border border-border rounded-lg px-3 py-2 text-sm text-foreground focus:outline-none focus:border-primary"
+                    >
+                      <option value="">Select option</option>
+                      {curriculumChoices.options.map(option => <option key={option} value={option}>{option}</option>)}
+                    </select>
+                    <p className="mt-1 text-[11px] text-secondary">Only choose an option if it applies to your programme.</p>
+                  </div>
+                )}
                 {saveError && (
                   <p className="text-xs text-red-500 font-medium">{saveError}</p>
                 )}

@@ -2,8 +2,6 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { adminDb } from './firebaseAdmin.js';
 
 export const PREMIUM_DURATION_DAYS = 90;
-export const DEFAULT_PRO_PRICE = 1500;
-
 export function isPremiumActive(data: { isPremium?: boolean; premiumExpiresAt?: { toDate?: () => Date } } | undefined): boolean {
     if (!data?.isPremium) return false;
     const expiry = data.premiumExpiresAt?.toDate?.();
@@ -13,9 +11,11 @@ export function isPremiumActive(data: { isPremium?: boolean; premiumExpiresAt?: 
 
 export async function getProPriceAmount(): Promise<number> {
     const snap = await adminDb().doc('config/pricing').get();
+    if (!snap.exists) throw new Error('Pro pricing is not configured.');
     const data = snap.data() || {};
-    const amount = Number(data.amount) || Number(data.options?.[0]?.amount) || DEFAULT_PRO_PRICE;
-    return amount > 0 ? amount : DEFAULT_PRO_PRICE;
+    const amount = Number(data.amount) || Number(data.options?.[0]?.amount);
+    if (!Number.isFinite(amount) || amount <= 0) throw new Error('Pro pricing is invalid.');
+    return amount;
 }
 
 export function resolvePaystackPlanPayment(data: {

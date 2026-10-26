@@ -23,6 +23,7 @@ import { clearCourseDataCaches, useDepartments } from '@/hooks/useData';
 import { buildCourseCodeSuggestions, courseOfferingId, courseIdFromCode, findDuplicatePaper, normalizeCourseCode, rankCourseSuggestions } from '@/utils/courseAdmin';
 import { getAcademicYearOptions, getDefaultAcademicYearOption, getPaperAcademicYear, normalizeAcademicYear } from '@/utils/academicYear';
 import { LiftableStatCard } from './LiftableStatCard';
+import { CurriculumSeedPanel } from './CurriculumSeedPanel';
 
 const NativeDocumentEditor = lazy(() => import('./NativeDocumentEditor').then(m => ({ default: m.NativeDocumentEditor })));
 const CoursePapersManager = lazy(() => import('./CoursePapersManager').then(m => ({ default: m.CoursePapersManager })));
@@ -793,6 +794,8 @@ export function CoursesManagement() {
           <span className="hidden sm:inline">Add Course</span>
         </button>
       </div>
+
+      <CurriculumSeedPanel />
 
       {/* Search Bar & Filters */}
       <div className="mb-6 space-y-4">
