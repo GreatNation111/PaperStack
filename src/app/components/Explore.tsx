@@ -87,13 +87,17 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const isLoadingCourseList = hasSearchQuery ? loadingAllCourses : loadingCourses;
   const needsAcademicProfile = !profile?.departmentId || profile.departmentId === 'General' || !profile?.level;
 
+  const matchesSelectedPaperYear = (course: Course, yearKey: string) => {
+    if (!yearKey || yearKey === 'all') return true;
+    if (course.paperAcademicYearKeys?.includes(yearKey)) return true;
+    const fallbackYear = course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key || '';
+    return Boolean((course.papers || 0) > 0 && fallbackYear === yearKey);
+  };
+
   const filteredCourses = searchCourses.filter(course => {
     if (hasSearchQuery) {
       if (!courseMatchesSearch(course, searchQuery)) return false;
-      if (selectedAcademicYear !== 'all') {
-        const courseYear = course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key || '';
-        if (courseYear !== selectedAcademicYear) return false;
-      }
+      if (!matchesSelectedPaperYear(course, selectedAcademicYear)) return false;
       return true;
     }
 
@@ -108,6 +112,8 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
     if (effectiveSemester && course.semester
       && course.semester.toLowerCase() !== effectiveSemester.toLowerCase()) return false;
 
+    if (!matchesSelectedPaperYear(course, selectedAcademicYear)) return false;
+
     return true;
   });
 
@@ -121,8 +127,14 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
       if (!existing) {
         seen.set(codeKey, course);
       } else {
-        const courseKey = course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key || '';
-        const existingKey = existing.academicYearKey || normalizeAcademicYear(existing.academicYear)?.key || '';
+        const coursePapers = (course.paperCount || 0) + (course.papers || 0);
+        const existingPapers = (existing.paperCount || 0) + (existing.papers || 0);
+        if (coursePapers > existingPapers) {
+          seen.set(codeKey, course);
+          continue;
+        }
+        const courseKey = course.paperAcademicYearKeys?.[0] || course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key || '';
+        const existingKey = existing.paperAcademicYearKeys?.[0] || existing.academicYearKey || normalizeAcademicYear(existing.academicYear)?.key || '';
         if (courseKey === currentSessionKey && existingKey !== currentSessionKey) {
           seen.set(codeKey, course);
         } else if (getAcademicYearSortValue(courseKey) > getAcademicYearSortValue(existingKey)) {
@@ -192,7 +204,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                   }}
                   className="px-4 py-2 text-sm font-medium rounded-full bg-card border border-border text-foreground hover:bg-muted outline-none focus:border-primary"
                 >
-                  <option value="all">All Years</option>
+                  <option value="all">All Sessions</option>
                   {yearOptions.map(option => (
                     <option key={option.key} value={option.key}>{option.label}</option>
                   ))}
@@ -218,7 +230,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                     : 'physics_ed';
                   setSearchParams({
                     department: nextDepartment,
-                    year: normalizeAcademicYear(config.currentSession)?.key || 'all',
+                    year: 'all',
                     semester: config.currentSemester || 'all',
                   });
                 }}
@@ -382,7 +394,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                   key={course.id}
                   initial={{ opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
-                  transition={{ delay: index * 0.1 }}
+                  transition={{ delay: Math.min(index * 0.05, 0.25) }}
                   onClick={() => {
                     if (user?.uid) {
                       recordRecentCourse(user.uid, course).catch(err => {

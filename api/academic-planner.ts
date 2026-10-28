@@ -1,6 +1,79 @@
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { isPremiumActive } from '../lib/premium.js';
-import { calculateTargetCgpaFromSummary, calculateTargetGpa } from '../src/utils/academic.ts';
+
+interface TargetGpaCalculation {
+  currentAverage: number | null;
+  completedSemesters: number;
+  requiredFutureGpa: number | null;
+  achievable: boolean;
+  maxAchievableCgpa: number | null;
+}
+
+function calculateTargetGpa(
+  currentGpas: number[],
+  target: number,
+  futureSemesters: number
+): TargetGpaCalculation {
+  const validGpas = currentGpas.filter(gpa => Number.isFinite(gpa) && gpa >= 0 && gpa <= 5);
+  const completedSemesters = validGpas.length;
+  const sumCompleted = validGpas.reduce((sum, gpa) => sum + gpa, 0);
+  const currentAverage = completedSemesters ? sumCompleted / completedSemesters : null;
+  const validTarget = Number.isFinite(target) && target >= 0 && target <= 5;
+  const validFuture = Number.isFinite(futureSemesters) && futureSemesters > 0;
+
+  const requiredFutureGpa =
+    validTarget && validFuture
+      ? (target * (completedSemesters + futureSemesters) - sumCompleted) / futureSemesters
+      : null;
+
+  const maxAchievableCgpa =
+    validFuture && completedSemesters + futureSemesters > 0
+      ? (sumCompleted + 5 * futureSemesters) / (completedSemesters + futureSemesters)
+      : null;
+
+  return {
+    currentAverage,
+    completedSemesters,
+    requiredFutureGpa,
+    achievable: requiredFutureGpa !== null && requiredFutureGpa >= 0 && requiredFutureGpa <= 5,
+    maxAchievableCgpa,
+  };
+}
+
+function calculateTargetCgpaFromSummary(
+  currentCgpa: number,
+  completedSemesters: number,
+  targetCgpa: number,
+  futureSemesters: number
+): TargetGpaCalculation {
+  const validCurrent = Number.isFinite(currentCgpa) && currentCgpa >= 0 && currentCgpa <= 5;
+  const validCompleted = Number.isInteger(completedSemesters) && completedSemesters >= 0;
+  const validTarget = Number.isFinite(targetCgpa) && targetCgpa >= 0 && targetCgpa <= 5;
+  const validFuture = Number.isInteger(futureSemesters) && futureSemesters > 0;
+
+  if (!validCurrent || !validCompleted || !validTarget || !validFuture) {
+    return {
+      currentAverage: validCurrent ? currentCgpa : null,
+      completedSemesters: validCompleted ? completedSemesters : 0,
+      requiredFutureGpa: null,
+      achievable: false,
+      maxAchievableCgpa: null,
+    };
+  }
+
+  const totalSemesters = completedSemesters + futureSemesters;
+  const completedSum = currentCgpa * completedSemesters;
+  const requiredFutureGpa = (targetCgpa * totalSemesters - completedSum) / futureSemesters;
+  const maxAchievableCgpa = (completedSum + 5 * futureSemesters) / totalSemesters;
+
+  return {
+    currentAverage: completedSemesters > 0 ? currentCgpa : null,
+    completedSemesters,
+    requiredFutureGpa,
+    achievable: requiredFutureGpa >= 0 && requiredFutureGpa <= 5,
+    maxAchievableCgpa,
+  };
+}
 
 export default async function handler(req: any, res: any) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });

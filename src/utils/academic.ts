@@ -22,6 +22,8 @@ export interface AcademicCourse {
   code: string;
   title: string;
   units: number | '';
+  unitsVerified?: boolean;
+  option?: string | null;
   grade: LetterGrade | '';
   score: number | '';
 }
@@ -60,7 +62,9 @@ export interface TargetGpaCalculation {
 export interface PlannedCourseInput {
   id: string;
   code: string;
+  title?: string;
   units: number | '';
+  unitsVerified?: boolean;
 }
 
 export interface PlannedCourseCombinationItem {
@@ -89,11 +93,15 @@ export interface ExamScoreTargetRow {
   points: number;
   minFinalScore: number;
   requiredExamOutOf70: number;
+  requiredExamOutOfMax: number;
+  examMaxMarks: number;
   requiredExamPercent: number;
   achievable: boolean;
 }
 
-export function calculateCaExam(caScore: number, examScore: number) {
+export function calculateCaExam(caScore: number, examScore: number, caWeight = 30, examWeight = 70) {
+  const safeCaWeight = Number.isFinite(caWeight) && caWeight > 0 && caWeight < 100 ? caWeight : 30;
+  const safeExamWeight = Number.isFinite(examWeight) && examWeight > 0 && examWeight < 100 ? examWeight : 100 - safeCaWeight;
   const valid =
     Number.isFinite(caScore) &&
     Number.isFinite(examScore) &&
@@ -101,7 +109,7 @@ export function calculateCaExam(caScore: number, examScore: number) {
     caScore <= 100 &&
     examScore >= 0 &&
     examScore <= 100;
-  const total = valid ? caScore * 0.3 + examScore * 0.7 : null;
+  const total = valid ? caScore * (safeCaWeight / 100) + examScore * (safeExamWeight / 100) : null;
   return {
     valid,
     total,
@@ -110,41 +118,69 @@ export function calculateCaExam(caScore: number, examScore: number) {
 }
 
 /**
- * Calculates required exam scores for each grade band under a 30% CA / 70% Exam structure.
- * Supports entering CA either out of 30 marks (mode = 'marks30') or as a percentage 0–100 (mode = 'percent100').
+ * Calculates required exam scores for each grade band under a configurable CA / Exam structure
+ * (defaults to 30% CA / 70% Exam).
+ * Supports entering CA either out of caWeight marks (mode = 'marks30') or as a percentage 0–100 (mode = 'percent100').
  */
 export function calculateRequiredExamScores(
   caValue: number,
-  mode: 'marks30' | 'percent100' = 'marks30'
-): { valid: boolean; caContribution: number | null; error?: string; targets: ExamScoreTargetRow[] } {
-  const maxCa = mode === 'marks30' ? 30 : 100;
+  mode: 'marks30' | 'percent100' = 'marks30',
+  caWeight = 30,
+  examWeight = 70
+): {
+  valid: boolean;
+  caContribution: number | null;
+  caWeight: number;
+  examWeight: number;
+  error?: string;
+  targets: ExamScoreTargetRow[];
+} {
+  const safeCaWeight = Number.isFinite(caWeight) && caWeight >= 10 && caWeight <= 90 ? Math.round(caWeight) : 30;
+  const safeExamWeight =
+    Number.isFinite(examWeight) && Math.round(safeCaWeight + examWeight) === 100
+      ? Math.round(examWeight)
+      : 100 - safeCaWeight;
+  const maxCa = mode === 'marks30' ? safeCaWeight : 100;
   if (!Number.isFinite(caValue) || caValue < 0 || caValue > maxCa) {
     return {
       valid: false,
       caContribution: null,
-      error: mode === 'marks30' ? 'Enter a CA score between 0 and 30.' : 'Enter a CA percentage between 0 and 100.',
+      caWeight: safeCaWeight,
+      examWeight: safeExamWeight,
+      error:
+        mode === 'marks30'
+          ? `Enter a CA score between 0 and ${safeCaWeight}.`
+          : 'Enter a CA percentage between 0 and 100.',
       targets: [],
     };
   }
 
-  const caContribution = mode === 'marks30' ? caValue : caValue * 0.3;
+  const caContribution = mode === 'marks30' ? caValue : caValue * (safeCaWeight / 100);
   const targets: ExamScoreTargetRow[] = INITIAL_GRADING_SCALE.filter(band => band.grade !== 'F').map(band => {
-    const rawNeededFromExam70 = Math.max(0, band.min - caContribution);
+    const rawNeededFromExam = Math.max(0, band.min - caContribution);
     // Round upward to whole number so the student meets or exceeds the grade threshold
-    const requiredExamOutOf70 = Math.ceil(rawNeededFromExam70);
-    const requiredExamPercent = Math.ceil((rawNeededFromExam70 / 70) * 100);
-    const achievable = rawNeededFromExam70 <= 70;
+    const requiredExamOutOfMax = Math.ceil(rawNeededFromExam);
+    const requiredExamPercent = Math.ceil((rawNeededFromExam / safeExamWeight) * 100);
+    const achievable = rawNeededFromExam <= safeExamWeight;
     return {
       grade: band.grade,
       points: band.points,
       minFinalScore: band.min,
-      requiredExamOutOf70,
+      requiredExamOutOf70: requiredExamOutOfMax,
+      requiredExamOutOfMax,
+      examMaxMarks: safeExamWeight,
       requiredExamPercent,
       achievable,
     };
   });
 
-  return { valid: true, caContribution, targets };
+  return {
+    valid: true,
+    caContribution,
+    caWeight: safeCaWeight,
+    examWeight: safeExamWeight,
+    targets,
+  };
 }
 
 export function calculateTargetGpa(
@@ -326,6 +362,16 @@ export function pointsFromGrade(grade: string): number | null {
 }
 
 export function calculateSemester(courses: AcademicCourse[]): SemesterCalculation {
+  if (!courses.length) {
+    return {
+      courses: [],
+      totalUnits: 0,
+      totalWeightedPoints: 0,
+      gpa: null,
+      errors: ['Add at least one course to calculate your semester GPA.'],
+      failedCourses: [],
+    };
+  }
   const errors: string[] = [];
   const calculations = courses.map((course, index) => {
     const label = course.code.trim() || `Course ${index + 1}`;
@@ -333,7 +379,13 @@ export function calculateSemester(courses: AcademicCourse[]): SemesterCalculatio
     const score = course.score === '' ? null : Number(course.score);
     const derived = score === null ? null : gradeFromScore(score);
     const providedPoints = course.grade ? pointsFromGrade(course.grade) : null;
-    if (!Number.isFinite(units) || units <= 0) errors.push(`Enter credit units greater than 0 for ${label}.`);
+    if (!Number.isFinite(units) || units <= 0) {
+      if (course.unitsVerified === false) {
+        errors.push(`Confirm credit units for ${label} before calculating your GPA.`);
+      } else {
+        errors.push(`Enter credit units greater than 0 for ${label}.`);
+      }
+    }
     if (score !== null && !derived) errors.push(`Enter a score between 0 and 100 for ${label}.`);
     if (derived && course.grade && derived.grade !== course.grade) {
       errors.push(`The grade and score for ${label} do not match. Select grade ${derived.grade} or update the score.`);
@@ -391,5 +443,13 @@ export function calculateCgpa(semesters: SemesterGpaRecord[], expectedSemesters?
 export const formatAcademicNumber = (value: number | null) => (value === null ? '--' : value.toFixed(2));
 
 export function createEmptyCourse(index: number): AcademicCourse {
-  return { id: `course-${Date.now()}-${index}`, code: '', title: '', units: '', grade: '', score: '' };
+  return {
+    id: `course-${Date.now()}-${index}`,
+    code: '',
+    title: '',
+    units: '',
+    unitsVerified: true,
+    grade: '',
+    score: '',
+  };
 }

@@ -1,816 +1,1234 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useRef } from 'react';
+import {
+  Calendar,
+  Plus,
+  Trash2,
+  Loader2,
+  CheckCircle2,
+  AlertCircle,
+  Clock,
+  Upload,
+  Sparkles,
+  FileText,
+  Edit2,
+  MapPin,
+  Check,
+  X,
+} from 'lucide-react';
+import {
+  useDepartments,
+  useAllCourses,
+  useCurriculumCatalog,
+  Exam,
+} from '@/hooks/useData';
+import {
+  doc,
+  getDocs,
+  collection,
+  writeBatch,
+  query,
+  where,
+  updateDoc,
+} from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Trash2, Calendar, Clock, Save, Loader2, AlertCircle, CheckCircle, Pencil, X, Send, Upload } from 'lucide-react';
-import { collection, deleteField, doc, getDocs, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db } from '@/lib/firebase';
-import { useDepartments, useAllCourses, useCurriculumCatalog, Timetable, Exam } from '@/hooks/useData';
-import { extractTimetableExams } from '@/utils/timetableImport';
+import { formatExamTimeRange, isValidTimeRange, getExamKey } from '@/utils/timetable';
+import { extractExamTimetableFromFile } from '@/utils/documentImport';
+import { formatOptionDisplay, getDepartmentOptions } from '@/data/curriculum';
 
-const EMPTY_EXAM: Exam = {
-    courseCode: '',
-    title: '',
-    date: '',
-    time: '',
-    level: 'all',
-};
+function normalizeCodeKey(code: string) {
+  return code.trim().toUpperCase().replace(/\s+/g, ' ');
+}
 
-function serializeExam(exam: Exam) {
-    const payload: Record<string, unknown> = {
-        courseCode: (exam.courseCode || '').trim(),
-        title: (exam.title || '').trim(),
-        date: exam.date || '',
-            time: exam.time || '',
-        level: exam.level || 'all',
-    };
-    if (exam.endTime) payload.endTime = exam.endTime;
-    if (exam.courseId) payload.courseId = exam.courseId;
-    if (exam.catalogCourseId) payload.catalogCourseId = exam.catalogCourseId;
-    if (exam.departmentIds?.length) payload.departmentIds = exam.departmentIds;
-    if (exam.programme) payload.programme = exam.programme;
-    if (exam.option) payload.option = exam.option;
-    if (exam.semester) payload.semester = exam.semester;
-    if (exam.scope) payload.scope = exam.scope;
-    return payload;
+function getExamSharedDepartments(exam: Exam, fallbackDepartmentId: string) {
+  const list = Array.isArray(exam.departmentIds)
+    ? exam.departmentIds.filter((id): id is string => typeof id === 'string' && id.trim().length > 0)
+    : [];
+  const merged = list.includes(fallbackDepartmentId) ? list : [fallbackDepartmentId, ...list];
+  return Array.from(new Set(merged));
+}
+
+function sortExams(list: Exam[]) {
+  return [...list].sort((a, b) => {
+    const dateCompare = (a.date || '').localeCompare(b.date || '');
+    if (dateCompare !== 0) return dateCompare;
+    const timeCompare = (a.time || '').localeCompare(b.time || '');
+    if (timeCompare !== 0) return timeCompare;
+    return (a.courseCode || '').localeCompare(b.courseCode || '');
+  });
 }
 
 export function TimetableManagement() {
-    const { departments } = useDepartments();
-    const { courses: allCourses } = useAllCourses();
-    const { courses: catalogCourses, associations: curriculumAssociations } = useCurriculumCatalog();
-    const [selectedDeptId, setSelectedDeptId] = useState<string>('');
-    const [timetable, setTimetable] = useState<Timetable | null>(null);
-    const [loading, setLoading] = useState(false);
-    const [isSaving, setIsSaving] = useState(false);
-    const [message, setMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null);
+  const { departments } = useDepartments();
+  const { courses: allCourses } = useAllCourses();
+  const { courses: catalogCourses, associations: catalogAssociations } = useCurriculumCatalog();
+  const [selectedDept, setSelectedDept] = useState<string>('');
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [publishedCount, setPublishedCount] = useState<number>(0);
+  const [loading, setLoading] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [hasUnpublishedDraft, setHasUnpublishedDraft] = useState(false);
+  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [extracting, setExtracting] = useState(false);
+  const [importedExams, setImportedExams] = useState<Exam[] | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-    // Form for adding/editing exams
-    const [newExam, setNewExam] = useState<Exam>(EMPTY_EXAM);
-    const [editingIndex, setEditingIndex] = useState<number | null>(null);
-    const [showEntryForm, setShowEntryForm] = useState(false);
-    const [isImporting, setIsImporting] = useState(false);
-    const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-    const [hasDraft, setHasDraft] = useState(false);
-    const [importedByDepartment, setImportedByDepartment] = useState<Record<string, Exam[]>>({});
-    const [unassignedImported, setUnassignedImported] = useState<Exam[]>([]);
-    const [showUnassignedReview, setShowUnassignedReview] = useState(false);
-    const [confirmedMappings, setConfirmedMappings] = useState<Record<string, string[]>>({});
-    const [pendingDepartmentImport, setPendingDepartmentImport] = useState<Exam[] | null>(null);
+  // Student-submitted timetable corrections queue
+  const [correctionReports, setCorrectionReports] = useState<any[]>([]);
 
-    const selectedDepartmentName = departments.find(department => department.id === selectedDeptId)?.name || '';
-    const catalogSuggestions = useMemo(() => {
-        const query = newExam.courseCode.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-        if (query.length < 2) return [];
-        return catalogCourses.filter(course => course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase().includes(query)).slice(0, 6);
-    }, [catalogCourses, newExam.courseCode]);
+  // Form state for new / edited exam
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editingExamId, setEditingExamId] = useState<string | null>(null);
+  const [selectedCourseId, setSelectedCourseId] = useState('');
+  const [selectedCatalogCourseId, setSelectedCatalogCourseId] = useState('');
+  const [courseCode, setCourseCode] = useState('');
+  const [title, setTitle] = useState('');
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('09:00');
+  const [endTime, setEndTime] = useState('');
+  const [venue, setVenue] = useState('');
+  const [level, setLevel] = useState('100L');
+  const [programme, setProgramme] = useState<string | null>(null);
+  const [option, setOption] = useState<string | null>(null);
+  const [semester, setSemester] = useState<string | null>(null);
+  const [scope, setScope] = useState<'general' | 'option-specific'>('general');
+  const [sharedDepartmentIds, setSharedDepartmentIds] = useState<string[]>([]);
+  const [rememberedDepartmentsByCourse, setRememberedDepartmentsByCourse] = useState<Record<string, string[]>>({});
+  const [timetablesByDepartment, setTimetablesByDepartment] = useState<Record<string, Exam[]>>({});
+  const [publishedTimetablesByDepartment, setPublishedTimetablesByDepartment] = useState<Record<string, Exam[]>>({});
 
-    const applyCatalogCourse = (courseId: string) => {
-        const course = catalogCourses.find(item => item.id === courseId);
-        if (!course) return;
-        const relevant = curriculumAssociations.filter(item => item.courseId === course.id && (!selectedDepartmentName || item.departmentName === selectedDepartmentName));
-        const allRelevant = relevant.length ? relevant : curriculumAssociations.filter(item => item.courseId === course.id);
-        const matchingDepartmentIds = [...new Set(allRelevant
-            .map(item => departments.find(department => department.name === item.departmentName)?.id)
-            .filter((value): value is string => Boolean(value)))];
-        const levels = [...new Set(allRelevant.map(item => item.level).filter((value): value is number => typeof value === 'number'))];
-        const selectedAssociation = allRelevant[0];
-        setNewExam(previous => ({
-            ...previous,
-            courseCode: course.code,
-            title: course.title,
-            catalogCourseId: course.id,
-            departmentIds: matchingDepartmentIds,
-            level: levels.length === 1 ? `${levels[0]}L` : previous.level || 'all',
-            programme: selectedAssociation?.programme || null,
-            option: selectedAssociation?.option || null,
-            semester: selectedAssociation?.semester || null,
-            scope: selectedAssociation?.scope || 'general',
-        }));
+  useEffect(() => {
+    if (departments.length > 0 && !selectedDept) {
+      setSelectedDept(departments[0].id);
+    }
+  }, [departments, selectedDept]);
+
+  useEffect(() => {
+    if (!selectedDept) return;
+    setSharedDepartmentIds(prev => (prev.length > 0 ? prev : [selectedDept]));
+  }, [selectedDept]);
+
+  const selectedDepartmentName = departments.find(dept => dept.id === selectedDept)?.name || '';
+  const availableDepartmentOptions = getDepartmentOptions(selectedDept || selectedDepartmentName);
+
+  // Merge catalog courses + permanent Firestore courses (including admin corrections)
+  const departmentCatalogCourses = (() => {
+    const fromCatalog = catalogCourses
+      .map(course => {
+        const matchingAssociations = catalogAssociations.filter(
+          item =>
+            item.courseId === course.id &&
+            item.departmentName.toLowerCase() === selectedDepartmentName.toLowerCase()
+        );
+        return matchingAssociations.length ? { course, associations: matchingAssociations } : null;
+      })
+      .filter(Boolean) as Array<{
+      course: (typeof catalogCourses)[number];
+      associations: typeof catalogAssociations;
+    }>;
+
+    const seenCodes = new Set(fromCatalog.map(item => normalizeCodeKey(item.course.code)));
+    const fromSavedCourses = allCourses
+      .filter(
+        c =>
+          (c.departmentId === selectedDept || c.departmentIds?.includes(selectedDept)) &&
+          c.code &&
+          !seenCodes.has(normalizeCodeKey(c.code))
+      )
+      .map(c => ({
+        course: {
+          id: c.id,
+          code: c.code,
+          title: c.title,
+          verifiedUnits: c.units ?? null,
+        },
+        associations: [
+          {
+            id: `assoc_${c.id}`,
+            courseId: c.id,
+            departmentName: selectedDepartmentName,
+            programme: c.programme || null,
+            level: Number(String(c.level || '100').replace(/\D/g, '')) || 100,
+            semester: c.semester || 'First',
+            option: c.option || null,
+            units: c.units ?? null,
+            scope: c.option ? ('option-specific' as const) : ('general' as const),
+          },
+        ],
+      }));
+
+    return [...fromCatalog, ...fromSavedCourses];
+  })();
+
+  const matchingCatalogItems = courseCode.trim()
+    ? departmentCatalogCourses
+        .filter(
+          item =>
+            item.course.code.toLowerCase().includes(courseCode.trim().toLowerCase()) ||
+            item.course.title.toLowerCase().includes(courseCode.trim().toLowerCase())
+        )
+        .slice(0, 6)
+    : [];
+
+  useEffect(() => {
+    const fetchAllTimetablesAndMemory = async () => {
+      setLoading(true);
+      try {
+        const [timetablesSnap, memorySnap, submissionsSnap] = await Promise.all([
+          getDocs(collection(db, 'timetables')),
+          getDocs(collection(db, 'timetable_course_departments')),
+          getDocs(query(collection(db, 'admin_submissions'), where('type', '==', 'timetable_correction'))),
+        ]);
+
+        const nextTimetables: Record<string, Exam[]> = {};
+        const nextPublished: Record<string, Exam[]> = {};
+        timetablesSnap.docs.forEach(docSnap => {
+          const data = docSnap.data() as any;
+          const deptId = data.departmentId || docSnap.id;
+          const pubList = Array.isArray(data.exams) ? data.exams : [];
+          const draftList = Array.isArray(data.draftExams) ? data.draftExams : pubList;
+          nextPublished[deptId] = pubList;
+          nextTimetables[deptId] = draftList;
+        });
+        setPublishedTimetablesByDepartment(nextPublished);
+        setTimetablesByDepartment(nextTimetables);
+
+        const nextMemory: Record<string, string[]> = {};
+        memorySnap.docs.forEach(docSnap => {
+          const data = docSnap.data() as any;
+          if (data.courseKey && Array.isArray(data.departmentIds)) {
+            nextMemory[data.courseKey] = data.departmentIds.filter((id: unknown): id is string => typeof id === 'string');
+          }
+        });
+        setRememberedDepartmentsByCourse(nextMemory);
+
+        const pendingReports = submissionsSnap.docs
+          .map(d => ({ id: d.id, ...(d.data() as any) }))
+          .filter(r => r.status === 'pending');
+        setCorrectionReports(pendingReports);
+      } catch (err) {
+        console.error('Error loading timetables:', err);
+      } finally {
+        setLoading(false);
+      }
     };
 
-    // --- Exam reminder state ---
-    const [sendingReminders, setSendingReminders] = useState(false);
-    const [reminderStatus, setReminderStatus] = useState('');
-    const [lastReminderRun, setLastReminderRun] = useState<{
-        lastRunAt?: any;
-        date?: string;
-        success?: boolean;
-        timetableCount?: number;
-        departmentsNotified?: number;
-        usersNotified?: number;
-        pushesSent?: number;
-        examDates?: string[];
-        error?: string;
-    } | null>(null);
+    void fetchAllTimetablesAndMemory();
+  }, []);
 
-    useEffect(() => {
-        if (!selectedDeptId) {
-            setTimetable(null);
-            setEditingIndex(null);
-            setNewExam(EMPTY_EXAM);
-            return;
-        }
+  useEffect(() => {
+    if (!selectedDept) return;
+    const deptDraft = timetablesByDepartment[selectedDept] || [];
+    const deptPublished = publishedTimetablesByDepartment[selectedDept] || [];
+    setExams(deptDraft);
+    setPublishedCount(deptPublished.length);
+    setHasUnsavedChanges(false);
+    setHasUnpublishedDraft(JSON.stringify(deptDraft) !== JSON.stringify(deptPublished));
+    setEditingIndex(null);
+    setEditingExamId(null);
+  }, [selectedDept, timetablesByDepartment, publishedTimetablesByDepartment]);
 
-        setShowEntryForm(false);
-        setEditingIndex(null);
-        setLoading(true);
-        const unsub = onSnapshot(doc(db, 'timetables', selectedDeptId), (snap) => {
-            if (snap.exists()) {
-                const data = snap.data() as Timetable;
-                setHasDraft(Array.isArray(data.draftExams));
-                setTimetable({ ...data, exams: Array.isArray(data.draftExams) ? data.draftExams : (data.exams || []) });
-            } else {
-                setTimetable({ departmentId: selectedDeptId, exams: [] });
-                setHasDraft(false);
-            }
-            setHasUnsavedChanges(false);
-            setLoading(false);
-        }, (err) => {
-            console.error('Error fetching timetable:', err);
-            setLoading(false);
-        });
+  const resolveSuggestedDepartmentsForCode = (rawCode: string, explicitCourseId?: string) => {
+    const codeKey = normalizeCodeKey(rawCode);
+    if (!codeKey) return selectedDept ? [selectedDept] : [];
 
-        return () => unsub();
-    }, [selectedDeptId]);
+    const matchedCourses = allCourses.filter(course =>
+      explicitCourseId ? course.id === explicitCourseId : normalizeCodeKey(course.code || '') === codeKey
+    );
 
-    useEffect(() => {
-        if (!timetable || !pendingDepartmentImport || timetable.departmentId !== selectedDeptId) return;
-        const existingKeys = new Set(timetable.exams.map(exam => `${exam.courseCode}|${exam.date}|${exam.time}`));
-        const fresh = pendingDepartmentImport.filter(exam => !existingKeys.has(`${exam.courseCode}|${exam.date}|${exam.time}`));
-        setTimetable({ ...timetable, exams: [...timetable.exams, ...fresh].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)) });
-        setPendingDepartmentImport(null);
-        setHasUnsavedChanges(true);
-        setMessage({ type: 'success', text: `${fresh.length} imported row(s) loaded for review. Save Draft before publishing.` });
-    }, [pendingDepartmentImport, selectedDeptId, timetable]);
+    const fromCourses = matchedCourses.flatMap(course =>
+      course.departmentIds?.length ? course.departmentIds : course.departmentId ? [course.departmentId] : []
+    );
+    const fromMemory = rememberedDepartmentsByCourse[codeKey] || [];
+    const combined = Array.from(new Set([...(selectedDept ? [selectedDept] : []), ...fromCourses, ...fromMemory]));
+    return combined.length > 0 ? combined : selectedDept ? [selectedDept] : [];
+  };
 
-    useEffect(() => {
-        let active = true;
-        void getDocs(collection(db, 'timetable_course_departments')).then(snapshot => {
-            if (!active) return;
-            const mappings: Record<string, string[]> = {};
-            snapshot.docs.forEach(item => {
-                const departmentIds = item.data().departmentIds;
-                if (Array.isArray(departmentIds)) mappings[item.id] = departmentIds.filter(value => typeof value === 'string');
-            });
-            setConfirmedMappings(mappings);
-        }).catch(error => console.error('Could not load timetable course mappings:', error));
-        return () => { active = false; };
-    }, []);
+  const applyCatalogCourse = (catalogCourseId: string) => {
+    const match = departmentCatalogCourses.find(item => item.course.id === catalogCourseId);
+    if (!match) return;
+    const association = match.associations[0];
+    const firestoreCourse = allCourses.find(
+      course => normalizeCodeKey(course.code || '') === normalizeCodeKey(match.course.code)
+    );
+    setSelectedCatalogCourseId(match.course.id);
+    setSelectedCourseId(firestoreCourse?.id || '');
+    setCourseCode(match.course.code);
+    setTitle(firestoreCourse?.title || match.course.title);
+    if (association?.level) setLevel(`${association.level}L`);
+    setProgramme(association?.programme || null);
+    setOption(association?.option || null);
+    setSemester(association?.semester || null);
+    setScope(association?.option ? 'option-specific' : 'general');
+    setSharedDepartmentIds(resolveSuggestedDepartmentsForCode(match.course.code, firestoreCourse?.id));
+  };
 
-    // Listen for latest reminder run info
-    useEffect(() => {
-        const unsub = onSnapshot(doc(db, 'config', 'examReminders'), (snap) => {
-            setLastReminderRun(snap.exists() ? snap.data() : null);
-        });
-        return () => unsub();
-    }, []);
+  const resetForm = () => {
+    setEditingIndex(null);
+    setEditingExamId(null);
+    setSelectedCourseId('');
+    setSelectedCatalogCourseId('');
+    setCourseCode('');
+    setTitle('');
+    setDate('');
+    setTime('09:00');
+    setEndTime('');
+    setVenue('');
+    setProgramme(null);
+    setOption(null);
+    setSemester(null);
+    setScope('general');
+    setSharedDepartmentIds(selectedDept ? [selectedDept] : []);
+  };
 
-    const handleSendTodaysReminders = async () => {
-        if (sendingReminders) return;
-        setSendingReminders(true);
-        setReminderStatus('');
-        try {
-            const token = await auth.currentUser?.getIdToken();
-            if (!token) throw new Error('Sign in as admin first.');
-            const response = await fetch('/api/exam-reminders?force=1', {
-                method: 'POST',
-                headers: { Authorization: `Bearer ${token}` },
-            });
-            const payload = await response.json().catch(() => ({}));
-            if (!response.ok) {
-                throw new Error(payload?.error || `Could not send reminders (${response.status})`);
-            }
-            const examCount = payload.departmentsNotified || 0;
-            const pushCount = payload.pushesSent || 0;
-            if (!examCount) {
-                setReminderStatus(
-                    `Ran for ${payload.date}. No exams are dated today. Published dates: ${(payload.examDates || []).join(', ') || 'none'}.`
-                );
-            } else {
-                setReminderStatus(
-                    `Sent for ${payload.date}: ${examCount} department(s), ${payload.usersNotified || 0} Pro student(s), ${pushCount} push(es).`
-                );
-            }
-        } catch (error: any) {
-            console.error(error);
-            setReminderStatus(error?.message || 'Could not send reminders.');
-        } finally {
-            setSendingReminders(false);
-        }
+  const handleSaveExamEntry = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!courseCode.trim() || !title.trim() || !date || !time) return;
+    if (!isValidTimeRange(time, endTime)) {
+      setMessage({ type: 'error', text: 'End time must be later than the start time.' });
+      return;
+    }
+
+    const normalizedCode = normalizeCodeKey(courseCode);
+    const targetDepartments = Array.from(
+      new Set(sharedDepartmentIds.length > 0 ? sharedDepartmentIds : selectedDept ? [selectedDept] : [])
+    );
+    const matchedCourse =
+      allCourses.find(course => course.id === selectedCourseId) ||
+      allCourses.find(course => normalizeCodeKey(course.code || '') === normalizedCode);
+
+    const trimmedOption = option && option.trim() ? option.trim() : null;
+    const examId =
+      editingExamId ||
+      `exam_${normalizedCode.replace(/\s+/g, '_')}_${date}_${time.replace(':', '')}_${Math.random()
+        .toString(36)
+        .slice(2, 6)}`;
+
+    const newExam: Exam = {
+      id: examId,
+      ...(matchedCourse?.id || selectedCourseId ? { courseId: matchedCourse?.id || selectedCourseId } : {}),
+      ...(selectedCatalogCourseId ? { catalogCourseId: selectedCatalogCourseId } : {}),
+      courseCode: normalizedCode,
+      title: title.trim(),
+      date,
+      time,
+      ...(endTime ? { endTime } : {}),
+      ...(venue.trim() ? { venue: venue.trim() } : {}),
+      level,
+      departmentIds: targetDepartments,
+      programme: programme || null,
+      option: trimmedOption,
+      semester: semester || null,
+      scope: trimmedOption ? 'option-specific' : scope,
+      updatedAt: new Date().toISOString(),
     };
 
-    const canSubmitExam = Boolean(newExam.courseCode.trim() && newExam.date && newExam.time);
+    const previousExam = editingIndex !== null ? exams[editingIndex] : null;
 
-    const resetForm = () => {
-        setNewExam(EMPTY_EXAM);
-        setEditingIndex(null);
-        setShowEntryForm(false);
-    };
+    setTimetablesByDepartment(prev => {
+      const next = { ...prev };
+      const previousDepts = previousExam ? getExamSharedDepartments(previousExam, selectedDept) : [];
+      const affectedDepts = Array.from(new Set([...previousDepts, ...targetDepartments, selectedDept]));
 
-    const handleSubmitExam = () => {
-        if (!canSubmitExam || !timetable) return;
-
-        const exam: Exam = {
-            courseCode: newExam.courseCode.trim().toUpperCase(),
-            title: newExam.title.trim(),
-            date: newExam.date,
-            time: newExam.time,
-            ...(newExam.endTime ? { endTime: newExam.endTime } : {}),
-            level: newExam.level || 'all',
-            ...(newExam.courseId ? { courseId: newExam.courseId } : {}),
-            ...(newExam.catalogCourseId ? { catalogCourseId: newExam.catalogCourseId } : {}),
-            ...(newExam.departmentIds?.length ? { departmentIds: newExam.departmentIds } : {}),
-            ...(newExam.programme ? { programme: newExam.programme } : {}),
-            ...(newExam.option ? { option: newExam.option } : {}),
-            ...(newExam.semester ? { semester: newExam.semester } : {}),
-            ...(newExam.scope ? { scope: newExam.scope } : {}),
-        };
-
-        const exams = [...timetable.exams];
-        if (editingIndex !== null) {
-            exams[editingIndex] = exam;
-        } else {
-            exams.push(exam);
+      for (const deptId of affectedDepts) {
+        const currentList = [...(next[deptId] || [])];
+        if (previousExam) {
+          const prevKey = getExamKey(previousExam);
+          const filtered = currentList.filter((item, idx) => {
+            if (deptId === selectedDept && idx === editingIndex) return false;
+            if (previousExam.id && item.id === previousExam.id) return false;
+            return getExamKey(item) !== prevKey;
+          });
+          if (targetDepartments.includes(deptId)) {
+            filtered.push(newExam);
+          }
+          next[deptId] = sortExams(filtered);
+        } else if (targetDepartments.includes(deptId)) {
+          // Ensure adding a second exam on the same day never overwrites a different course on that day!
+          const newKey = getExamKey(newExam);
+          const withoutExactDuplicate = currentList.filter(item => getExamKey(item) !== newKey);
+          withoutExactDuplicate.push(newExam);
+          next[deptId] = sortExams(withoutExactDuplicate);
         }
+      }
 
-        exams.sort((a, b) => {
-            const byDate = (a.date || '').localeCompare(b.date || '');
-            if (byDate !== 0) return byDate;
-            return (a.time || '').localeCompare(b.time || '');
+      if (next[selectedDept]) {
+        setExams(next[selectedDept]);
+      }
+      return next;
+    });
+
+    setRememberedDepartmentsByCourse(prev => ({
+      ...prev,
+      [normalizedCode]: targetDepartments,
+    }));
+
+    setHasUnsavedChanges(true);
+    setHasUnpublishedDraft(true);
+    setMessage({
+      type: 'success',
+      text:
+        editingIndex !== null
+          ? `Updated ${normalizedCode} (${date} at ${time}). Click "Publish Timetable" to make it live for students.`
+          : `Added ${normalizedCode} (${date} at ${time}). Click "Publish Timetable" to make it live for students.`,
+    });
+    resetForm();
+  };
+
+  const handleEditExam = (index: number) => {
+    const target = exams[index];
+    if (!target) return;
+    setEditingIndex(index);
+    setEditingExamId(target.id || getExamKey(target, index));
+    setSelectedCourseId(target.courseId || '');
+    setSelectedCatalogCourseId(target.catalogCourseId || '');
+    setCourseCode(target.courseCode || '');
+    setTitle(target.title || '');
+    setDate(target.date || '');
+    setTime(target.time || '09:00');
+    setEndTime(target.endTime || '');
+    setVenue(target.venue || '');
+    setLevel(target.level || '100L');
+    setProgramme(target.programme || null);
+    setOption(target.option || null);
+    setSemester(target.semester || null);
+    setScope(target.option ? 'option-specific' : target.scope || 'general');
+    setSharedDepartmentIds(getExamSharedDepartments(target, selectedDept));
+  };
+
+  const handleRemoveExam = (index: number) => {
+    const target = exams[index];
+    if (!target) return;
+    const targetKey = getExamKey(target, index);
+
+    setTimetablesByDepartment(prev => {
+      const next = { ...prev };
+      const depts = getExamSharedDepartments(target, selectedDept);
+      for (const deptId of depts) {
+        const list = next[deptId] || [];
+        next[deptId] = list.filter((item, idx) => {
+          if (deptId === selectedDept && idx === index) return false;
+          if (target.id && item.id === target.id) return false;
+          return getExamKey(item, idx) !== targetKey;
         });
-        setTimetable({ ...timetable, exams });
-        setHasUnsavedChanges(true);
+      }
+      if (next[selectedDept]) {
+        setExams(next[selectedDept]);
+      }
+      return next;
+    });
+
+    if (editingIndex === index) {
+      resetForm();
+    }
+    setHasUnsavedChanges(true);
+    setHasUnpublishedDraft(true);
+  };
+
+  const persistTimetablesToFirestore = async (publishLive: boolean) => {
+    if (!selectedDept) return;
+    const batch = writeBatch(db);
+    const deptsToSave = new Set<string>([selectedDept, ...Object.keys(timetablesByDepartment)]);
+
+    for (const deptId of deptsToSave) {
+      const deptExams = sortExams(deptId === selectedDept ? exams : timetablesByDepartment[deptId] || []);
+      if (deptId !== selectedDept && !(deptId in timetablesByDepartment)) continue;
+
+      if (publishLive) {
+        batch.set(
+          doc(db, 'timetables', deptId),
+          {
+            departmentId: deptId,
+            exams: deptExams,
+            draftExams: deptExams,
+            draftUpdatedAt: new Date(),
+            publishedAt: new Date(),
+          },
+          { merge: true }
+        );
+      } else {
+        batch.set(
+          doc(db, 'timetables', deptId),
+          {
+            departmentId: deptId,
+            draftExams: deptExams,
+            draftUpdatedAt: new Date(),
+          },
+          { merge: true }
+        );
+      }
+    }
+
+    for (const [courseKey, deptIds] of Object.entries(rememberedDepartmentsByCourse)) {
+      if (!courseKey || deptIds.length === 0) continue;
+      const safeDocId = courseKey.replace(/[^A-Z0-9_-]/gi, '_');
+      batch.set(
+        doc(db, 'timetable_course_departments', safeDocId),
+        {
+          courseKey,
+          departmentIds: deptIds,
+          updatedAt: new Date(),
+        },
+        { merge: true }
+      );
+    }
+
+    await batch.commit();
+  };
+
+  const handleSaveDraft = async () => {
+    if (!selectedDept) return;
+    setSavingDraft(true);
+    setMessage(null);
+    try {
+      await persistTimetablesToFirestore(false);
+      setHasUnsavedChanges(false);
+      setHasUnpublishedDraft(true);
+      setMessage({
+        type: 'success',
+        text: 'Draft saved. Click "Publish Timetable" when you are ready for students to see these changes.',
+      });
+      setTimeout(() => setMessage(null), 4000);
+    } catch (err) {
+      console.error(err);
+      setMessage({ type: 'error', text: 'Failed to save draft timetable.' });
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  // Publish immediately writes both draftExams AND live exams — never blocks on hasUnsavedChanges!
+  const handlePublish = async () => {
+    if (!selectedDept) return;
+    setPublishing(true);
+    setMessage(null);
+    try {
+      await persistTimetablesToFirestore(true);
+      setPublishedTimetablesByDepartment(prev => ({
+        ...prev,
+        [selectedDept]: sortExams(exams),
+      }));
+      setPublishedCount(exams.length);
+      setHasUnsavedChanges(false);
+      setHasUnpublishedDraft(false);
+      setMessage({
+        type: 'success',
+        text: `Published ${exams.length} ${exams.length === 1 ? 'exam' : 'exams'} live to students!`,
+      });
+      setTimeout(() => setMessage(null), 4000);
+    } catch (err) {
+      console.error(err);
+      setMessage({ type: 'error', text: 'Failed to publish timetable.' });
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleApplyStudentCorrection = async (report: any) => {
+    const deptId = report.departmentId || selectedDept;
+    const deptList = [...(timetablesByDepartment[deptId] || [])];
+    const idx = deptList.findIndex(
+      e => getExamKey(e) === report.examKey || normalizeCodeKey(e.courseCode) === normalizeCodeKey(report.courseCode)
+    );
+    if (idx >= 0) {
+      deptList[idx] = {
+        ...deptList[idx],
+        title: report.proposedTitle || deptList[idx].title,
+        date: report.proposedDate || deptList[idx].date,
+        time: report.proposedTime || deptList[idx].time,
+        ...(report.proposedEndTime !== undefined ? { endTime: report.proposedEndTime } : {}),
+        ...(report.proposedVenue !== undefined ? { venue: report.proposedVenue } : {}),
+        updatedAt: new Date().toISOString(),
+      };
+      const sorted = sortExams(deptList);
+      setTimetablesByDepartment(prev => ({ ...prev, [deptId]: sorted }));
+      if (deptId === selectedDept) {
+        setExams(sorted);
+      }
+      setHasUnsavedChanges(true);
+      setHasUnpublishedDraft(true);
+    }
+    try {
+      await updateDoc(doc(db, 'admin_submissions', report.id), {
+        status: 'resolved',
+        resolvedAt: new Date(),
+      });
+      setCorrectionReports(prev => prev.filter(r => r.id !== report.id));
+      setMessage({
+        type: 'success',
+        text: `Applied correction for ${report.courseCode}. Click "Publish Timetable" to publish the update.`,
+      });
+    } catch (err) {
+      console.error('Could not update correction status:', err);
+    }
+  };
+
+  const handleDismissStudentCorrection = async (reportId: string) => {
+    try {
+      await updateDoc(doc(db, 'admin_submissions', reportId), {
+        status: 'dismissed',
+        resolvedAt: new Date(),
+      });
+      setCorrectionReports(prev => prev.filter(r => r.id !== reportId));
+    } catch (err) {
+      console.error('Could not dismiss correction report:', err);
+    }
+  };
+
+  const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setExtracting(true);
+    setMessage(null);
+    try {
+      const extracted = await extractExamTimetableFromFile(file);
+      const valid = extracted
+        .filter(item => isValidTimeRange(item.time, item.endTime))
+        .map((item, idx) => {
+          const normalizedCode = normalizeCodeKey(item.courseCode);
+          const catalogItem = departmentCatalogCourses.find(
+            entry => normalizeCodeKey(entry.course.code) === normalizedCode
+          );
+          const association = catalogItem?.associations[0];
+          const matchedCourse = allCourses.find(
+            course => normalizeCodeKey(course.code || '') === normalizedCode
+          );
+          return {
+            id: `import_${normalizedCode.replace(/\s+/g, '_')}_${item.date}_${item.time.replace(':', '')}_${idx}`,
+            ...item,
+            courseCode: normalizedCode,
+            title: matchedCourse?.title || catalogItem?.course.title || item.title,
+            ...(matchedCourse?.id ? { courseId: matchedCourse.id } : {}),
+            ...(catalogItem?.course.id ? { catalogCourseId: catalogItem.course.id } : {}),
+            level: association?.level ? `${association.level}L` : item.level,
+            programme: association?.programme || null,
+            option: association?.option || null,
+            semester: association?.semester || null,
+            scope: association?.option ? ('option-specific' as const) : ('general' as const),
+            departmentIds: resolveSuggestedDepartmentsForCode(normalizedCode, matchedCourse?.id),
+          };
+        });
+      if (!valid.length) {
         setMessage({
-            type: 'success',
-            text: editingIndex !== null
-                ? `${exam.courseCode} updated. Publish to save.`
-                : `${exam.courseCode} added. Publish to save.`,
+          type: 'error',
+          text: 'No valid exam rows were found. You can still add exams manually below.',
         });
-        resetForm();
-        setTimeout(() => setMessage(null), 4000);
-    };
+      } else {
+        setImportedExams(valid);
+      }
+    } catch (err: any) {
+      setMessage({ type: 'error', text: err.message || 'Could not extract timetable rows.' });
+    } finally {
+      setExtracting(false);
+      event.target.value = '';
+    }
+  };
 
-    const handleEditExam = (index: number) => {
-        const exam = timetable?.exams[index];
-        if (!exam) return;
-        setNewExam({
-            courseCode: exam.courseCode || '',
-            title: exam.title || '',
-            date: exam.date || '',
-            time: exam.time || '',
-            endTime: exam.endTime || '',
-            level: exam.level || 'all',
-            ...(exam.courseId ? { courseId: exam.courseId } : {}),
-            ...(exam.catalogCourseId ? { catalogCourseId: exam.catalogCourseId } : {}),
-            ...(exam.departmentIds?.length ? { departmentIds: exam.departmentIds } : {}),
-            ...(exam.programme ? { programme: exam.programme } : {}),
-            ...(exam.option ? { option: exam.option } : {}),
-            ...(exam.semester ? { semester: exam.semester } : {}),
-            ...(exam.scope ? { scope: exam.scope } : {}),
-        });
-        setEditingIndex(index);
-        setShowEntryForm(true);
-        window.requestAnimationFrame(() => {
-            document.getElementById('timetable-entry-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        });
-    };
-
-    const handleRemoveExam = (index: number) => {
-        if (!timetable) return;
-        const exams = timetable.exams.filter((_, i) => i !== index);
-        if (editingIndex === index) resetForm();
-        else if (editingIndex !== null && editingIndex > index) setEditingIndex(editingIndex - 1);
-        setTimetable({ ...timetable, exams });
-        setHasUnsavedChanges(true);
-        setMessage({ type: 'success', text: 'Exam removed from the draft. Save Draft to keep this change.' });
-    };
-
-    const closeEntryForm = () => {
-        const hasFormValues = Boolean(newExam.courseCode || newExam.title || newExam.date || newExam.time || newExam.endTime);
-        if (hasFormValues && !window.confirm('Discard the unsaved exam details?')) return;
-        resetForm();
-    };
-
-    const handleSaveDraft = async () => {
-        if (!selectedDeptId || !timetable) return;
-        setIsSaving(true);
-        setMessage(null);
-        try {
-            await setDoc(doc(db, 'timetables', selectedDeptId), {
-                departmentId: selectedDeptId,
-                draftExams: timetable.exams.map(serializeExam),
-                draftUpdatedAt: serverTimestamp(),
-            }, { merge: true });
-            setHasDraft(true);
-            setHasUnsavedChanges(false);
-            setMessage({ type: 'success', text: 'Draft saved. It is not live to students.' });
-            setTimeout(() => setMessage(null), 3000);
-        } catch (error: any) {
-            console.error('Error saving timetable:', error);
-            setMessage({
-                type: 'error',
-                text: error?.code === 'permission-denied'
-                    ? 'Could not publish. Sign in again as admin and retry.'
-                    : 'Could not publish timetable. Check the fields and try again.',
-            });
-        } finally {
-            setIsSaving(false);
+  const applyImportedExams = () => {
+    if (!importedExams?.length) return;
+    setTimetablesByDepartment(prev => {
+      const next = { ...prev };
+      for (const exam of importedExams) {
+        const depts = getExamSharedDepartments(exam, selectedDept);
+        for (const deptId of depts) {
+          const current = [...(next[deptId] || [])];
+          const examKey = getExamKey(exam);
+          const filtered = current.filter(existing => getExamKey(existing) !== examKey);
+          filtered.push(exam);
+          next[deptId] = sortExams(filtered);
         }
-    };
+      }
+      if (next[selectedDept]) {
+        setExams(next[selectedDept]);
+      }
+      return next;
+    });
+    setImportedExams(null);
+    setHasUnsavedChanges(true);
+    setHasUnpublishedDraft(true);
+    setMessage({
+      type: 'success',
+      text: 'Imported exams added to schedule. Click "Publish Timetable" to make them live for students.',
+    });
+  };
 
-    const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        event.target.value = '';
-        if (!file) return;
-        setIsImporting(true);
-        setMessage(null);
-        try {
-            const imported = await extractTimetableExams(file);
-            if (!imported.length) throw new Error('No complete exam rows were found. Check that each row includes a course code, date, and time.');
-            const groups: Record<string, Exam[]> = {};
-            const unresolved: Exam[] = [];
-            for (const exam of imported) {
-                const codes = exam.courseCode.match(/[A-Z]{2,5}\s*\d{3}[A-Z]?/gi) || [exam.courseCode];
-                const mappingDepartments = codes.flatMap(code => confirmedMappings[code.replace(/[^A-Z0-9]/gi, '').toUpperCase()] || []);
-                const catalogMatches = catalogCourses.filter(course => codes.some(candidate => {
-                    const importedCode = candidate.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                    const courseCode = course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                    return importedCode === courseCode;
-                }));
-                const catalogueAssociations = curriculumAssociations.filter(association => catalogMatches.some(course => course.id === association.courseId));
-                const catalogueDepartmentIds = catalogueAssociations
-                    .map(association => departments.find(department => department.name === association.departmentName)?.id)
-                    .filter((value): value is string => Boolean(value));
-                const matches = allCourses.filter(course => codes.some(candidate => {
-                    const importedCode = candidate.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                    const courseCode = course.code.replace(/[^A-Z0-9]/gi, '').toUpperCase();
-                    return importedCode === courseCode;
-                }));
-                const departmentIds = [...new Set([...mappingDepartments, ...catalogueDepartmentIds, ...matches.flatMap(course => course.departmentIds?.length ? course.departmentIds : [course.departmentId])])];
-                const matchedAssociation = catalogueAssociations[0];
-                const enrichedExam = {
-                    ...exam,
-                    title: catalogMatches[0]?.title || matches[0]?.title || '',
-                    ...(catalogMatches[0] ? { catalogCourseId: catalogMatches[0].id } : {}),
-                    ...(departmentIds.length ? { departmentIds } : {}),
-                    ...(matchedAssociation?.programme ? { programme: matchedAssociation.programme } : {}),
-                    ...(matchedAssociation?.option ? { option: matchedAssociation.option } : {}),
-                    ...(matchedAssociation?.semester ? { semester: matchedAssociation.semester } : {}),
-                    ...(matchedAssociation?.scope ? { scope: matchedAssociation.scope } : {}),
-                    ...(matchedAssociation?.level ? { level: `${matchedAssociation.level}L` } : {}),
-                };
-                if (!departmentIds.length) unresolved.push(enrichedExam);
-                else for (const departmentId of departmentIds) (groups[departmentId] ||= []).push(enrichedExam);
-            }
-            setImportedByDepartment(groups);
-            setUnassignedImported(unresolved);
-            setShowUnassignedReview(false);
-            const selectedRows = selectedDeptId ? groups[selectedDeptId] || [] : [];
-            if (selectedDeptId && timetable) {
-                const existingKeys = new Set(timetable.exams.map(exam => `${exam.courseCode}|${exam.date}|${exam.time}`));
-                const fresh = selectedRows.filter(exam => !existingKeys.has(`${exam.courseCode}|${exam.date}|${exam.time}`));
-                setTimetable({ ...timetable, exams: [...timetable.exams, ...fresh].sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)) });
-                setHasUnsavedChanges(true);
-                setMessage({ type: 'success', text: `Imported ${imported.length} source rows; ${fresh.length} entries for ${departments.find(item => item.id === selectedDeptId)?.name || 'this department'} are ready for review.` });
-            } else if (selectedDeptId) {
-                setPendingDepartmentImport(selectedRows);
-                setMessage({ type: 'success', text: `Imported ${imported.length} source rows. The selected department's entries will load when its timetable is ready.` });
-            } else {
-                setMessage({ type: 'success', text: `Imported ${imported.length} source rows into department review groups.` });
-            }
-        } catch (error: any) {
-            setMessage({ type: 'error', text: error?.message || 'Could not read this timetable file.' });
-        } finally {
-            setIsImporting(false);
-        }
-    };
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-black text-foreground tracking-tight">Exam Timetables</h1>
+          <p className="text-secondary text-sm font-medium">
+            Schedule department exams, multiple same-day papers, venues, and options for Pro students
+          </p>
+        </div>
 
-    const handlePublish = async () => {
-        if (!selectedDeptId || !timetable) return;
-        if (hasUnsavedChanges) {
-            setMessage({ type: 'error', text: 'Save the draft successfully before publishing this timetable.' });
-            return;
-        }
-        if (unassignedImported.length > 0) {
-            setMessage({ type: 'error', text: 'Resolve unassigned imported entries before publishing.' });
-            setShowUnassignedReview(true);
-            return;
-        }
-        if (!window.confirm('Publish this timetable to eligible Pro students?')) return;
-        setIsSaving(true);
-        setMessage(null);
-        try {
-            await setDoc(doc(db, 'timetables', selectedDeptId), {
-                departmentId: selectedDeptId,
-                exams: timetable.exams.map(serializeExam),
-                publishedAt: serverTimestamp(),
-                draftExams: deleteField(),
-                draftUpdatedAt: deleteField(),
-            }, { merge: true });
-            setHasDraft(false);
-            setHasUnsavedChanges(false);
-            setMessage({ type: 'success', text: 'Timetable published. Eligible Pro students can now view it.' });
-        } catch (error: any) {
-            setMessage({ type: 'error', text: error?.message || 'Timetable publication failed. The previous published timetable is unchanged.' });
-        } finally {
-            setIsSaving(false);
-        }
-    };
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,image/*"
+            onChange={handleImport}
+            className="hidden"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={extracting || !selectedDept}
+            className="h-12 px-5 bg-card border border-border text-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:border-primary transition-colors disabled:opacity-50"
+          >
+            {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4 text-primary" />}
+            {extracting ? 'Reading...' : 'Import PDF/Image'}
+          </button>
+          <select
+            value={selectedDept}
+            onChange={e => setSelectedDept(e.target.value)}
+            className="h-12 px-4 bg-card border border-border rounded-xl text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          >
+            {departments.map(dept => (
+              <option key={dept.id} value={dept.id}>
+                {dept.name}
+              </option>
+            ))}
+          </select>
 
-    const handleSaveAllDrafts = async () => {
-        const departmentGroups = Object.entries(importedByDepartment).filter(([departmentId]) => departmentId !== 'unmatched');
-        if (!departmentGroups.length) return;
-        setIsSaving(true);
-        try {
-            await Promise.all(departmentGroups.map(([departmentId, exams]) => setDoc(doc(db, 'timetables', departmentId), {
-                departmentId,
-                draftExams: exams.map(serializeExam),
-                draftUpdatedAt: serverTimestamp(),
-            }, { merge: true })));
-            setMessage({ type: 'success', text: `${departmentGroups.length} department draft(s) saved. Nothing has been published.` });
-        } catch (error: any) {
-            setMessage({ type: 'error', text: error?.message || 'Some department drafts could not be saved.' });
-        } finally {
-            setIsSaving(false);
-        }
-    };
+          <button
+            onClick={handleSaveDraft}
+            disabled={savingDraft || publishing || !selectedDept}
+            className="h-12 px-5 bg-card border border-border text-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:border-primary disabled:opacity-50"
+          >
+            {savingDraft ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4 text-primary" />}
+            Save Draft
+          </button>
+          <button
+            onClick={handlePublish}
+            disabled={publishing || savingDraft || !selectedDept}
+            className="h-12 px-6 bg-primary text-primary-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 shadow-lg shadow-primary/20 hover:scale-[1.02] transition-transform disabled:opacity-50"
+          >
+            {publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+            {hasUnsavedChanges || hasUnpublishedDraft ? 'Save & Publish Live' : 'Publish Timetable'}
+          </button>
+        </div>
+      </div>
 
-    const handleAssignUnresolved = async (index: number, departmentId: string) => {
-        const entry = unassignedImported[index];
-        if (!entry || !departmentId) return;
-        const codes = entry.courseCode.match(/[A-Z]{2,5}\s*\d{3}[A-Z]?/gi) || [entry.courseCode];
-        const departmentIds = [...new Set(codes.map(code => code.replace(/[^A-Z0-9]/gi, '').toUpperCase()).flatMap(code => [...(confirmedMappings[code] || []), departmentId]))];
-        try {
-            await Promise.all(codes.map(code => setDoc(doc(db, 'timetable_course_departments', code.replace(/[^A-Z0-9]/gi, '').toUpperCase()), {
-                courseCode: code.replace(/\s+/g, ' ').toUpperCase(),
-                departmentIds,
-                updatedAt: serverTimestamp(),
-            }, { merge: true })));
-        } catch (error) {
-            console.error('Could not save timetable course mapping:', error);
-            setMessage({ type: 'error', text: 'The assignment could not be saved. Please try again.' });
-            return;
-        }
-        setImportedByDepartment(previous => ({ ...previous, [departmentId]: [...(previous[departmentId] || []), entry] }));
-        setUnassignedImported(previous => previous.filter((_, entryIndex) => entryIndex !== index));
-        setConfirmedMappings(previous => ({ ...previous, ...Object.fromEntries(codes.map(code => [code.replace(/[^A-Z0-9]/gi, '').toUpperCase(), departmentIds])) }));
-        setMessage({ type: 'success', text: `${entry.courseCode} assigned to ${departments.find(item => item.id === departmentId)?.name || departmentId}.` });
-    };
+      {/* Live vs Draft Status Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-card px-5 py-3.5 text-xs">
+        <div className="flex items-center gap-2.5">
+          <span
+            className={`inline-block h-2.5 w-2.5 rounded-full ${
+              hasUnsavedChanges || hasUnpublishedDraft ? 'bg-amber-500 animate-pulse' : 'bg-emerald-500'
+            }`}
+          />
+          <span className="font-bold text-foreground">
+            {hasUnsavedChanges
+              ? 'You have unsaved timetable edits — click "Save & Publish Live" to push immediately to students.'
+              : hasUnpublishedDraft
+              ? 'Draft saved but not yet published — click "Save & Publish Live" so students see your updates.'
+              : `Live & synced (${publishedCount} ${publishedCount === 1 ? 'exam' : 'exams'} published for this department).`}
+          </span>
+        </div>
+      </div>
 
-    return (
-        <div className="p-4 lg:p-8 max-w-7xl mx-auto space-y-8 pb-32">
-            {/* Header Section - Simplified */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 bg-card border border-border p-8 rounded-[2.5rem] shadow-sm relative overflow-hidden">
-                <div className="relative z-10">
-                    <h1 className="text-3xl font-black text-foreground tracking-tight mb-1">Timetable Manager</h1>
-                    <p className="text-secondary text-xs font-bold uppercase tracking-widest opacity-60">Manage Exam Schedules by Department</p>
+      {/* Student Timetable Correction Reports */}
+      {correctionReports.length > 0 && (
+        <div className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-6 space-y-3">
+          <div className="flex items-center justify-between">
+            <h3 className="text-sm font-black uppercase tracking-widest text-amber-600 dark:text-amber-400">
+              Student Schedule Correction Reports ({correctionReports.length})
+            </h3>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            {correctionReports.map(report => (
+              <div key={report.id} className="rounded-2xl border border-border bg-card p-4 text-xs space-y-2">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="font-black text-foreground">{report.courseCode}</span>
+                    <span className="ml-2 text-secondary">
+                      ({report.level || 'All'} · {report.userName || 'Student'})
+                    </span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleApplyStudentCorrection(report)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[10px] font-black uppercase text-white hover:bg-emerald-700"
+                    >
+                      <Check className="h-3 w-3" /> Apply
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDismissStudentCorrection(report.id)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-muted px-2 py-1 text-[10px] font-bold text-secondary hover:text-foreground"
+                    >
+                      <X className="h-3 w-3" /> Dismiss
+                    </button>
+                  </div>
                 </div>
-                <div className="relative flex flex-col items-end gap-3 z-10">
-                    <label className="h-11 px-5 border border-border text-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 hover:border-primary/40 cursor-pointer transition-all">
-                            {isImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
-                            Import timetable
-                        <input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={handleImport} disabled={isImporting} className="sr-only" />
-                    </label>
-                    {!timetable && <span className="text-[10px] text-secondary">Upload a master timetable to group it by department</span>}
-                    {timetable && (<>
-                        <div className="flex items-center gap-3 text-[10px] font-bold uppercase tracking-widest">
-                            <span className={hasUnsavedChanges ? 'text-amber-600' : 'text-secondary'}>{hasUnsavedChanges ? 'Unsaved changes' : hasDraft ? 'Draft saved' : 'Published version'}</span>
-                            <button type="button" onClick={handleSaveDraft} disabled={isSaving || !hasUnsavedChanges} className="h-11 px-5 border border-border text-foreground rounded-2xl flex items-center gap-2 hover:border-primary/40 disabled:opacity-40 disabled:cursor-not-allowed">
-                                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-                                Save Draft
-                            </button>
-                        </div>
-                        <button
-                            onClick={handlePublish}
-                            disabled={isSaving}
-                            className="h-14 px-8 bg-primary text-primary-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-3 hover:bg-primary/90 transition-all disabled:opacity-50 shadow-lg shadow-primary/10"
-                        >
-                            {isSaving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
-                            Publish Timetable
-                        </button>
-                        <AnimatePresence>
-                            {message && (
-                                <motion.div
-                                    initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                                    animate={{ opacity: 1, height: 'auto', marginTop: 8 }}
-                                    exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                                    className={`px-4 py-2.5 rounded-xl border flex items-center gap-2 shadow-sm overflow-hidden ${message.type === 'success' ? 'bg-[#10B981]/10 border-[#10B981]/20 text-[#10B981]' : 'bg-[#EF4444]/10 border-[#EF4444]/20 text-[#EF4444]'}`}
-                                >
-                                    {message.type === 'success' ? <CheckCircle className="w-4 h-4 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
-                                    <span className="font-bold text-[10px] uppercase tracking-widest">{message.text}</span>
-                                </motion.div>
-                            )}
-                        </AnimatePresence>
-                    </>)}
-                </div>
+                <p className="text-secondary">
+                  Proposed: <b>{report.proposedDate || report.originalDate}</b> at{' '}
+                  <b>{report.proposedTime || report.originalTime}</b>
+                  {report.proposedVenue ? ` · Venue: ${report.proposedVenue}` : ''}
+                </p>
+                {report.reason && <p className="italic text-foreground">"{report.reason}"</p>}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {message && (
+        <motion.div
+          initial={{ opacity: 0, y: -10 }}
+          animate={{ opacity: 1, y: 0 }}
+          className={`p-4 rounded-2xl flex items-center gap-3 border ${
+            message.type === 'success'
+              ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+              : 'bg-destructive/10 border-destructive/20 text-destructive'
+          }`}
+        >
+          {message.type === 'success' ? (
+            <CheckCircle2 className="w-5 h-5" />
+          ) : (
+            <AlertCircle className="w-5 h-5" />
+          )}
+          <span className="text-xs font-bold uppercase tracking-wider">{message.text}</span>
+        </motion.div>
+      )}
+
+      {importedExams && (
+        <div className="bg-card border border-primary/25 rounded-[2rem] p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
+                <Sparkles className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black uppercase tracking-widest text-foreground">
+                  Review Imported Timetable
+                </h3>
+                <p className="text-xs text-secondary">
+                  Confirm the extracted rows before adding them to the schedule.
+                </p>
+              </div>
             </div>
-
-            {/* Today's Exam Reminders */}
-            <div className="bg-card border border-border rounded-[2.5rem] p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={applyImportedExams}
+                className="h-10 px-4 bg-primary text-primary-foreground rounded-xl text-xs font-black uppercase tracking-widest"
+              >
+                Use {importedExams.length} Rows
+              </button>
+              <button
+                type="button"
+                onClick={() => setImportedExams(null)}
+                className="h-10 px-4 bg-muted text-secondary rounded-xl text-xs font-black uppercase tracking-widest"
+              >
+                Dismiss
+              </button>
+            </div>
+          </div>
+          <div className="grid gap-2 md:grid-cols-2">
+            {importedExams.map((exam, index) => (
+              <div
+                key={`${exam.courseCode}-${exam.date}-${exam.time}-${index}`}
+                className="rounded-2xl bg-muted/40 p-3 flex items-center justify-between gap-3"
+              >
                 <div>
-                    <h2 className="text-xl font-black text-foreground mb-2">Today's exam reminders</h2>
-                    <p className="text-secondary text-sm font-medium leading-relaxed max-w-xl">
-                        The automatic send is 6:00 AM Nigeria time. If nothing went out, tap this to send now. It only notifies departments that have an exam dated today.
-                    </p>
-                    {lastReminderRun?.date && (
-                        <p className="text-xs text-secondary mt-3 font-medium">
-                            Last run: {lastReminderRun.date}
-                            {typeof lastReminderRun.departmentsNotified === 'number' ? ` · ${lastReminderRun.departmentsNotified} dept(s)` : ''}
-                            {typeof lastReminderRun.pushesSent === 'number' ? ` · ${lastReminderRun.pushesSent} push` : ''}
-                            {lastReminderRun.error ? ` · ${lastReminderRun.error}` : ''}
-                        </p>
-                    )}
-                    {reminderStatus && (
-                        <p className="text-xs text-primary font-bold mt-2">{reminderStatus}</p>
-                    )}
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black text-foreground">{exam.courseCode}</span>
+                    <span className="text-[10px] font-bold text-primary">{exam.level}</span>
+                  </div>
+                  <p className="text-xs text-secondary line-clamp-1">{exam.title}</p>
                 </div>
+                <div className="text-right text-[11px] font-bold text-secondary">
+                  <div>{exam.date}</div>
+                  <div>{formatExamTimeRange(exam)}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Add / Edit Exam Form */}
+        <div className="lg:col-span-1">
+          <form
+            onSubmit={handleSaveExamEntry}
+            className="bg-card border border-border rounded-[2rem] p-8 space-y-5 sticky top-8"
+          >
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <h3 className="text-lg font-black text-foreground flex items-center gap-2">
+                {editingIndex !== null ? (
+                  <>
+                    <Edit2 className="w-5 h-5 text-primary" /> Edit Exam
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-5 h-5 text-primary" /> Add New Exam
+                  </>
+                )}
+              </h3>
+              {editingIndex !== null && (
                 <button
-                    onClick={() => void handleSendTodaysReminders()}
-                    disabled={sendingReminders}
-                    className="h-14 px-6 bg-primary text-primary-foreground rounded-2xl font-bold text-xs uppercase tracking-widest flex items-center justify-center gap-2 disabled:opacity-50 shrink-0"
+                  type="button"
+                  onClick={resetForm}
+                  className="text-xs font-bold text-secondary hover:text-foreground"
                 >
-                    {sendingReminders ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                    Send today's reminders
+                  Cancel edit
                 </button>
+              )}
             </div>
 
-            {/* Department Selection */}
-            <div className="bg-card border border-border rounded-[2rem] p-8 shadow-sm">
-                <div className="flex items-center gap-3 mb-6">
-                    <Calendar className="w-5 h-5 text-secondary opacity-60" />
-                    <label className="text-[11px] font-bold text-secondary uppercase tracking-widest">Select Department</label>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                Pick from Curriculum or Saved Courses (Optional)
+              </label>
+              <select
+                value={selectedCatalogCourseId}
+                onChange={e => {
+                  const id = e.target.value;
+                  setSelectedCatalogCourseId(id);
+                  if (!id) {
+                    setSelectedCourseId('');
+                    return;
+                  }
+                  applyCatalogCourse(id);
+                }}
+                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold text-foreground focus:outline-none focus:border-primary"
+              >
+                <option value="">-- Manual Entry or Select Course --</option>
+                {departmentCatalogCourses.map(({ course, associations }) => (
+                  <option key={course.id} value={course.id}>
+                    {course.code} — {course.title} (
+                    {associations
+                      .map(item =>
+                        [
+                          item.level ? `${item.level}L` : null,
+                          item.option ? formatOptionDisplay(item.option) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')
+                      )
+                      .filter(Boolean)
+                      .join(', ')}
+                    )
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                Course Code
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. IT 112 or IT 434"
+                value={courseCode}
+                onChange={e => {
+                  const nextCode = e.target.value;
+                  setCourseCode(nextCode);
+                  const exact = departmentCatalogCourses.find(
+                    item => normalizeCodeKey(item.course.code) === normalizeCodeKey(nextCode)
+                  );
+                  if (exact) {
+                    applyCatalogCourse(exact.course.id);
+                    return;
+                  }
+                  const suggested = resolveSuggestedDepartmentsForCode(nextCode);
+                  if (suggested.length > 0) {
+                    setSharedDepartmentIds(suggested);
+                  }
+                }}
+                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                required
+              />
+              {matchingCatalogItems.length > 0 && (
+                <div className="rounded-xl border border-border bg-background p-1.5 space-y-1">
+                  {matchingCatalogItems.map(({ course, associations }) => (
+                    <button
+                      key={course.id}
+                      type="button"
+                      onClick={() => applyCatalogCourse(course.id)}
+                      className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-muted transition-colors"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-black text-foreground">{course.code}</span>
+                        <span className="text-[10px] font-bold text-primary">
+                          {associations[0]?.level ? `${associations[0].level}L` : ''}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-secondary truncate">{course.title}</p>
+                    </button>
+                  ))}
                 </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                Course Title
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. Industrial Safety or Electrical Workshop"
+                value={title}
+                onChange={e => setTitle(e.target.value)}
+                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Level
+                </label>
                 <select
-                    value={selectedDeptId}
-                    onChange={(e) => {
-                        if (hasUnsavedChanges && !window.confirm('You have unsaved changes. Switch departments without saving?')) return;
-                        setSelectedDeptId(e.target.value);
-                    }}
-                    className="w-full h-14 px-6 bg-muted/40 border-2 border-transparent focus:border-primary/40 rounded-xl text-foreground font-bold outline-none transition-all appearance-none cursor-pointer text-sm"
+                  value={level}
+                  onChange={e => setLevel(e.target.value)}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
                 >
-                    <option value="">-- Choose a Department --</option>
-                    {departments.map((dept) => (
-                        <option key={dept.id} value={dept.id}>{dept.name}</option>
-                    ))}
+                  {['100L', '200L', '300L', '400L'].map(l => (
+                    <option key={l} value={l}>
+                      {l}
+                    </option>
+                  ))}
                 </select>
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Exam Date
+                </label>
+                <input
+                  type="date"
+                  value={date}
+                  onChange={e => setDate(e.target.value)}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  required
+                />
+              </div>
             </div>
 
-            {(Object.keys(importedByDepartment).length > 0 || unassignedImported.length > 0) && (
-                <div className="bg-card border border-primary/20 rounded-[2rem] p-8 shadow-sm space-y-4">
-                    <div>
-                        <h2 className="text-lg font-black text-foreground">Imported timetable review</h2>
-                        <p className="text-sm text-secondary mt-1">Source rows are counted once; department proposals may overlap when a course belongs to multiple departments. Review each group before publishing.</p>
-                    </div>
-                    <button type="button" onClick={() => void handleSaveAllDrafts()} disabled={isSaving || Object.keys(importedByDepartment).length === 0} className="h-11 px-5 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-widest disabled:opacity-50">Save All Department Drafts</button>
-                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
-                        {Object.entries(importedByDepartment).map(([departmentId, exams]) => {
-                            const department = departments.find(item => item.id === departmentId);
-                            const isUnmatched = departmentId === 'unmatched';
-                            return (
-                                <div key={departmentId} className="border border-border rounded-xl p-4 flex items-center justify-between gap-3">
-                                    <div className="min-w-0">
-                                        <div className="font-bold text-foreground truncate">{department?.name || (isUnmatched ? 'Needs manual assignment' : departmentId)}</div>
-                                        <div className="text-xs text-secondary">{exams.length} proposed exam row{exams.length === 1 ? '' : 's'}</div>
-                                    </div>
-                                    {!isUnmatched && <button type="button" onClick={() => { setPendingDepartmentImport(exams); setSelectedDeptId(departmentId); }} className="shrink-0 px-3 py-2 rounded-lg bg-primary/10 text-primary text-xs font-bold">Review</button>}
-                                </div>
-                            );
-                        })}
-                        {unassignedImported.length > 0 && (
-                            <div className="border border-amber-500/30 bg-amber-500/5 rounded-xl p-4 flex items-center justify-between gap-3">
-                                <div>
-                                    <div className="font-bold text-foreground">Needs assignment</div>
-                                    <div className="text-xs text-secondary">{unassignedImported.length} unresolved entr{unassignedImported.length === 1 ? 'y' : 'ies'}</div>
-                                </div>
-                                <button type="button" onClick={() => setShowUnassignedReview(value => !value)} className="shrink-0 px-3 py-2 rounded-lg bg-amber-500/10 text-amber-600 text-xs font-bold">{showUnassignedReview ? 'Hide entries' : 'Review unassigned'}</button>
-                            </div>
-                        )}
-                    </div>
-                    {showUnassignedReview && unassignedImported.length > 0 && (
-                        <div className="border-t border-border pt-4 space-y-3">
-                            {unassignedImported.map((exam, index) => (
-                                <div key={`${exam.courseCode}-${exam.date}-${index}`} className="flex flex-col md:flex-row md:items-center gap-3 border border-border rounded-xl p-3">
-                                    <div className="flex-1 min-w-0">
-                                        <div className="font-bold text-foreground">{exam.courseCode}</div>
-                                        <div className="text-xs text-secondary">{exam.level || 'Level not set'} · {exam.date} · {exam.time || 'Session not set'}</div>
-                                    </div>
-                                    <select defaultValue="" onChange={event => handleAssignUnresolved(index, event.target.value)} className="h-10 px-3 bg-muted/30 border border-border rounded-lg text-sm text-foreground">
-                                        <option value="" disabled>Assign department</option>
-                                        {departments.map(department => <option key={department.id} value={department.id}>{department.name}</option>)}
-                                    </select>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Start Time
+                </label>
+                <input
+                  type="time"
+                  value={time}
+                  onChange={e => setTime(e.target.value)}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  End Time (Optional)
+                </label>
+                <input
+                  type="time"
+                  value={endTime}
+                  onChange={e => setEndTime(e.target.value)}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                Exam Venue / Hall (Optional)
+              </label>
+              <input
+                type="text"
+                placeholder="e.g. ETF Hall, CBT Centre, or Dept Lab"
+                value={venue}
+                onChange={e => setVenue(e.target.value)}
+                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+              />
+            </div>
+
+            {availableDepartmentOptions.length > 0 && (
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Specialisation Option (Leave "General" if for all students)
+                </label>
+                <select
+                  value={option || ''}
+                  onChange={e => {
+                    const val = e.target.value || null;
+                    setOption(val);
+                    setScope(val ? 'option-specific' : 'general');
+                  }}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                >
+                  <option value="">General (All options in level)</option>
+                  {availableDepartmentOptions.map(opt => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
             )}
 
-            <AnimatePresence mode="wait">
-                {!selectedDeptId ? (
-                    <motion.div
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        className="py-32 text-center bg-muted/5 rounded-[3rem] border-2 border-dashed border-border/30"
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                Shared Departments ({sharedDepartmentIds.length})
+              </label>
+              <p className="text-[11px] text-secondary px-1">
+                Select all departments taking this exam so it appears on each department's timetable automatically.
+              </p>
+              <div className="max-h-36 overflow-y-auto rounded-xl border border-border bg-muted/30 p-2.5 space-y-1.5">
+                {departments.map(dept => {
+                  const checked = sharedDepartmentIds.includes(dept.id);
+                  return (
+                    <label
+                      key={dept.id}
+                      className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-xs font-bold text-foreground cursor-pointer hover:bg-muted/60"
                     >
-                        <Calendar className="w-16 h-16 text-secondary/10 mx-auto mb-6" />
-                        <h2 className="text-xl font-bold text-secondary/40 uppercase tracking-widest">Waiting for Selection</h2>
-                        <p className="text-secondary/30 text-[11px] font-bold uppercase tracking-widest mt-2">Pick a department to manage its exam timetable</p>
-                    </motion.div>
-                ) : loading ? (
-                    <div className="flex flex-col items-center justify-center py-40 space-y-4">
-                        <Loader2 className="w-10 h-10 text-primary animate-spin" />
-                        <span className="text-[11px] font-bold text-secondary uppercase tracking-widest opacity-60">Loading Schedule...</span>
-                    </div>
-                ) : (
-                    <motion.div
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className="space-y-8"
-                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => {
+                          setSharedDepartmentIds(prev => {
+                            if (prev.includes(dept.id)) {
+                              const next = prev.filter(id => id !== dept.id);
+                              return next.length > 0 ? next : [selectedDept];
+                            }
+                            return [...prev, dept.id];
+                          });
+                        }}
+                        className="rounded border-border text-primary focus:ring-primary"
+                      />
+                      <span className="truncate">{dept.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
 
-                        <div className="grid grid-cols-1 xl:grid-cols-12 gap-10">
-                            {/* Entry Form */}
-                            <div id="timetable-entry-form" className={`xl:col-span-4 bg-card border border-border rounded-[2.5rem] p-8 shadow-sm ${showEntryForm || editingIndex !== null ? '' : 'hidden'}`}>
-                                <h3 className="text-xs font-black text-foreground uppercase tracking-widest mb-8 flex items-center gap-2">
-                                    {editingIndex !== null ? <Pencil className="w-4 h-4 text-primary" /> : <Plus className="w-4 h-4 text-primary" />}
-                                    {editingIndex !== null ? 'Edit exam' : 'Add exam'}
-                                </h3>
-                                <div className="space-y-6">
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Course Code</label>
-                                        <input
-                                            placeholder="PHY 101"
-                                            value={newExam.courseCode}
-                                            onChange={(e) => setNewExam({ ...newExam, courseCode: e.target.value.toUpperCase(), catalogCourseId: undefined })}
-                                            className="w-full h-12 px-5 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all"
-                                        />
-                                        {catalogSuggestions.length > 0 && !newExam.catalogCourseId && (
-                                            <div className="overflow-hidden rounded-xl border border-border bg-muted/20">
-                                                {catalogSuggestions.map(course => {
-                                                    const contexts = curriculumAssociations.filter(item => item.courseId === course.id && (!selectedDepartmentName || item.departmentName === selectedDepartmentName));
-                                                    return (
-                                                        <button
-                                                            key={course.id}
-                                                            type="button"
-                                                            onClick={() => applyCatalogCourse(course.id)}
-                                                            className="flex w-full items-start justify-between gap-3 border-b border-border/70 px-3 py-2.5 text-left last:border-b-0 hover:bg-primary/10"
-                                                        >
-                                                            <span><strong className="block text-xs text-foreground">{course.code}</strong><span className="block text-[11px] text-secondary">{course.title}</span></span>
-                                                            <span className="shrink-0 text-[10px] font-bold text-primary">{contexts.length ? `${contexts.length} match${contexts.length === 1 ? '' : 'es'}` : 'Catalogue'}</span>
-                                                        </button>
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-                                        {newExam.catalogCourseId && (
-                                            <p className="text-[10px] font-semibold text-emerald-500">Verified title and academic scope loaded from the curriculum catalogue.</p>
-                                        )}
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Course Title</label>
-                                        <input
-                                            placeholder="Introduction to Physics"
-                                            value={newExam.title}
-                                            onChange={(e) => setNewExam({ ...newExam, title: e.target.value })}
-                                            className="w-full h-12 px-5 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all"
-                                        />
-                                    </div>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div className="space-y-2">
-                                            <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Date</label>
-                                            <input
-                                                type="date"
-                                                value={newExam.date}
-                                                onChange={(e) => setNewExam({ ...newExam, date: e.target.value })}
-                                                className="w-full h-12 px-4 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all"
-                                            />
-                                        </div>
-                                        <div className="space-y-2">
-                                            <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Starts</label>
-                                            <input
-                                                type="time"
-                                                value={newExam.time}
-                                                onChange={(e) => setNewExam({ ...newExam, time: e.target.value })}
-                                                className="w-full h-12 px-4 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Ends (optional)</label>
-                                        <input
-                                            type="time"
-                                            value={newExam.endTime || ''}
-                                            onChange={(e) => setNewExam({ ...newExam, endTime: e.target.value })}
-                                            className="w-full h-12 px-4 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all"
-                                        />
-                                        <p className="text-[10px] text-secondary font-medium ml-1">Use this when a student has more than one paper the same day.</p>
-                                    </div>
-                                    <div className="space-y-2">
-                                        <label className="text-[10px] font-bold text-secondary uppercase tracking-widest ml-1">Level</label>
-                                        <select
-                                            value={newExam.level || 'all'}
-                                            onChange={(e) => setNewExam({ ...newExam, level: e.target.value })}
-                                            className="w-full h-12 px-4 bg-muted/30 border border-border focus:border-primary/40 rounded-xl text-sm font-bold outline-none transition-all appearance-none"
-                                        >
-                                            <option value="all">All levels</option>
-                                            <option value="100L">100L</option>
-                                            <option value="200L">200L</option>
-                                            <option value="300L">300L</option>
-                                            <option value="400L">400L</option>
-                                        </select>
-                                    </div>
-                                    <button
-                                        onClick={handleSubmitExam}
-                                        disabled={!canSubmitExam}
-                                        className={`w-full h-14 rounded-xl font-bold text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 transition-all ${
-                                            canSubmitExam
-                                                ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/15'
-                                                : 'bg-muted text-secondary/50 cursor-not-allowed'
-                                        }`}
-                                    >
-                                        {editingIndex !== null ? <Save className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-                                        {editingIndex !== null ? 'Save changes' : 'Add to list'}
-                                    </button>
-                                    <button
-                                        type="button"
-                                        onClick={closeEntryForm}
-                                        className="w-full h-11 rounded-xl border border-border text-secondary font-bold text-[11px] uppercase tracking-widest flex items-center justify-center gap-2 hover:text-foreground"
-                                    >
-                                        <X className="w-4 h-4" />
-                                        Cancel
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* Exam List */}
-                            <div className="xl:col-span-8 space-y-6">
-                                <div className="flex items-center justify-between px-4">
-                                    <div className="flex items-center gap-3">
-                                        <h3 className="text-[11px] font-bold text-secondary uppercase tracking-widest opacity-60">Scheduled Exams</h3>
-                                        <button type="button" onClick={() => { resetForm(); setShowEntryForm(true); }} className="px-3 py-1.5 rounded-lg bg-primary/10 text-primary text-[10px] font-bold uppercase tracking-widest">Add Entry</button>
-                                    </div>
-                                    <div className="text-[10px] font-bold text-primary bg-primary/5 border border-primary/10 px-4 py-1 rounded-full uppercase tracking-widest">
-                                        {timetable?.exams.length || 0} Total
-                                    </div>
-                                </div>
-
-                                <div className="space-y-4 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
-                                    {timetable?.exams.length === 0 ? (
-                                        <div className="py-20 text-center bg-muted/5 rounded-[2.5rem] border border-dashed border-border">
-                                            <p className="text-secondary/40 font-bold uppercase tracking-widest text-xs">No exams added yet</p>
-                                        </div>
-                                    ) : (
-                                        timetable?.exams.map((exam, idx) => (
-                                            <motion.div
-                                                layout
-                                                key={`${exam.courseCode}-${idx}`}
-                                                className={`bg-card border rounded-2xl p-6 flex flex-col md:flex-row items-center gap-6 group transition-all ${
-                                                    editingIndex === idx ? 'border-primary ring-1 ring-primary/20' : 'border-border hover:border-primary/20'
-                                                }`}
-                                            >
-                                                <div className="w-14 h-14 rounded-xl bg-muted/50 flex items-center justify-center flex-shrink-0 group-hover:bg-primary/10 transition-colors">
-                                                    <Calendar className="w-7 h-7 text-primary/30 group-hover:text-primary transition-colors" />
-                                                </div>
-                                                <div className="flex-1 grid grid-cols-1 md:grid-cols-2 gap-4 w-full">
-                                                    <div>
-                                                        <div className="font-black text-foreground text-xl tracking-tight uppercase leading-tight">{exam.courseCode}</div>
-                                                        <div className="text-[10px] font-bold text-secondary uppercase tracking-widest opacity-60 truncate">
-                                                            {exam.title}{exam.level && exam.level !== 'all' ? ` · ${exam.level}` : ' · All levels'}
-                                                        </div>
-                                                    </div>
-                                                    <div className="flex items-center md:justify-end gap-3">
-                                                        <div className="flex items-center gap-2 px-4 py-2 bg-muted/30 rounded-xl border border-transparent group-hover:border-primary/10 transition-all text-xs font-bold text-foreground italic">
-                                                            <Clock className="w-3.5 h-3.5 text-primary" />
-                                                            {exam.date} • {exam.time}{exam.endTime ? `–${exam.endTime}` : ''}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                                <div className="flex items-center gap-2">
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleEditExam(idx)}
-                                                        className="h-10 px-3 flex items-center gap-2 text-foreground bg-muted hover:bg-primary/10 hover:text-primary rounded-xl transition-all text-[11px] font-bold uppercase tracking-widest"
-                                                    >
-                                                        <Pencil className="w-4 h-4" />
-                                                        Edit
-                                                    </button>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => handleRemoveExam(idx)}
-                                                        className="h-10 px-3 flex items-center gap-2 text-red-600 bg-red-500/10 hover:bg-red-500/20 rounded-xl transition-all text-[11px] font-bold uppercase tracking-widest"
-                                                    >
-                                                        <Trash2 className="w-4 h-4" />
-                                                        Delete
-                                                    </button>
-                                                </div>
-                                            </motion.div>
-                                        ))
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            <button
+              type="submit"
+              className="w-full h-14 bg-foreground text-background rounded-2xl font-black text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity mt-2"
+            >
+              {editingIndex !== null ? 'Update Exam in Schedule' : 'Add to Schedule'}
+            </button>
+          </form>
         </div>
-    );
+
+        {/* Timetable List */}
+        <div className="lg:col-span-2">
+          <div className="bg-card border border-border rounded-[2rem] p-8">
+            <h3 className="text-lg font-black text-foreground mb-6 flex items-center justify-between">
+              <span>Current Schedule ({exams.length})</span>
+              <span className="text-xs font-bold text-secondary uppercase tracking-widest">
+                Sorted by Date &amp; Start Time
+              </span>
+            </h3>
+
+            {loading ? (
+              <div className="py-20 flex flex-col items-center justify-center gap-4 text-secondary">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+                <span className="text-xs font-bold uppercase tracking-widest">Loading Timetable...</span>
+              </div>
+            ) : exams.length === 0 ? (
+              <div className="py-20 text-center border-2 border-dashed border-border rounded-3xl">
+                <Calendar className="w-12 h-12 text-secondary/20 mx-auto mb-4" />
+                <p className="text-secondary text-sm font-medium">
+                  No exams scheduled for this department yet.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <AnimatePresence mode="popLayout">
+                  {exams.map((exam, index) => (
+                    <motion.div
+                      key={exam.id || `${exam.courseCode}-${exam.date}-${exam.time}-${index}`}
+                      layout
+                      initial={{ opacity: 0, x: 20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={{ opacity: 0, x: -20 }}
+                      className={`flex items-center justify-between p-5 rounded-2xl border transition-all group ${
+                        editingIndex === index
+                          ? 'bg-primary/5 border-primary'
+                          : 'bg-muted/30 border-border/50 hover:border-primary/30'
+                      }`}
+                    >
+                      <div className="flex items-center gap-5 min-w-0">
+                        <div className="w-12 h-12 rounded-xl bg-primary/10 flex flex-col items-center justify-center text-primary shrink-0">
+                          <span className="text-[10px] font-black leading-none uppercase">
+                            {exam.date
+                              ? new Date(`${exam.date}T12:00:00`).toLocaleString('default', { month: 'short' })
+                              : 'TBA'}
+                          </span>
+                          <span className="text-lg font-black leading-tight">
+                            {exam.date ? exam.date.split('-')[2] : '--'}
+                          </span>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
+                            <span className="text-xs font-black text-primary uppercase tracking-wider">
+                              {exam.courseCode}
+                            </span>
+                            <span className="text-[10px] font-bold px-2 py-0.5 bg-muted rounded text-secondary">
+                              {exam.level}
+                            </span>
+                            {exam.option && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-500/10 rounded text-amber-600 dark:text-amber-400">
+                                {formatOptionDisplay(exam.option)}
+                              </span>
+                            )}
+                            {exam.departmentIds && exam.departmentIds.length > 1 && (
+                              <span className="text-[10px] font-bold px-2 py-0.5 bg-primary/10 rounded text-primary">
+                                Shared ({exam.departmentIds.length} depts)
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="text-sm font-bold text-foreground mb-1 truncate">{exam.title}</h4>
+                          <div className="flex flex-wrap items-center gap-4 text-[10px] text-secondary font-medium">
+                            <span className="flex items-center gap-1">
+                              <Clock className="w-3 h-3" /> {formatExamTimeRange(exam)}
+                            </span>
+                            {exam.venue && (
+                              <span className="flex items-center gap-1">
+                                <MapPin className="w-3 h-3" /> {exam.venue}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleEditExam(index)}
+                          className="p-2.5 text-secondary hover:text-primary hover:bg-primary/10 rounded-xl transition-all"
+                          title="Edit exam"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveExam(index)}
+                          className="p-2.5 text-secondary hover:text-destructive hover:bg-destructive/10 rounded-xl transition-all"
+                          title="Delete exam"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
 }

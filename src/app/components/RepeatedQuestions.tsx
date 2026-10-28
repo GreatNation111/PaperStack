@@ -9,8 +9,8 @@ import { format } from 'date-fns';
 export function RepeatedQuestions() {
     const navigate = useNavigate();
     const { user } = useAuth();
-    const { profile } = useUserProfile(user?.uid);
-    const { data, loading } = useRepeatedQuestions(profile?.departmentId);
+    const { profile, loading: profileLoading } = useUserProfile(user?.uid);
+    const { data, loading } = useRepeatedQuestions(profile?.departmentId, Boolean(profile?.isPremium));
 
     return (
         <div className="min-h-screen pb-24">
@@ -46,58 +46,66 @@ export function RepeatedQuestions() {
                 </motion.div>
 
                 {/* Content */}
-                <PremiumLock
-                    isPremium={!!profile?.isPremium}
-                    featureName="See questions that keep appearing across papers"
-                    onAction={() => navigate('/premium')}
-                >
-                    {loading ? (
-                        <div className="space-y-4">
-                            {[1, 2].map(i => (
-                                <div key={i} className="h-48 bg-muted/50 animate-pulse rounded-[2rem]" />
-                            ))}
-                        </div>
-                    ) : !data || data.items.length === 0 ? (
-                        <div className="text-center py-20 bg-muted/20 rounded-[2rem] border border-dashed border-border">
-                            <MessageCircleQuestion className="w-12 h-12 text-secondary/30 mx-auto mb-4" />
-                            <h4 className="text-sm font-black text-foreground uppercase tracking-widest">Nothing here yet</h4>
-                            <p className="text-secondary text-xs font-medium px-12 mt-2">
-                                Repeated questions for your department are still being added.
-                            </p>
-                        </div>
-                    ) : (
-                        <div className="grid gap-6">
-                            {data.items.map((item, index) => (
-                                <motion.div
-                                    key={index}
-                                    initial={{ opacity: 0, scale: 0.95 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    transition={{ delay: index * 0.1 }}
-                                    className="bg-card border border-border rounded-[2.5rem] p-8 shadow-sm hover:border-primary/30 transition-all"
-                                >
-                                    <div className="flex items-center justify-between mb-6">
-                                        <div>
-                                            <h4 className="text-base font-black text-foreground mb-1">{item.courseCode}</h4>
-                                            <div className="flex items-center gap-2 text-[10px] font-bold text-secondary uppercase tracking-widest">
-                                                <Clock className="w-3 h-3" />
-                                                Updated {item.updatedAt?.toDate ? format(item.updatedAt.toDate(), 'MMM d, yyyy') : 'Recently'}
+                {profileLoading ? (
+                    <div className="space-y-4">
+                        {[1, 2].map(i => (
+                            <div key={i} className="h-48 bg-muted/50 animate-pulse rounded-[2rem]" />
+                        ))}
+                    </div>
+                ) : (
+                    <PremiumLock
+                        isPremium={!!profile?.isPremium}
+                        featureName="See questions that keep appearing across papers"
+                        onAction={() => navigate('/premium')}
+                    >
+                        {loading ? (
+                            <div className="space-y-4">
+                                {[1, 2].map(i => (
+                                    <div key={i} className="h-48 bg-muted/50 animate-pulse rounded-[2rem]" />
+                                ))}
+                            </div>
+                        ) : !data || data.items.length === 0 ? (
+                            <div className="text-center py-20 bg-muted/20 rounded-[2rem] border border-dashed border-border">
+                                <MessageCircleQuestion className="w-12 h-12 text-secondary/30 mx-auto mb-4" />
+                                <h4 className="text-sm font-black text-foreground uppercase tracking-widest">Nothing here yet</h4>
+                                <p className="text-secondary text-xs font-medium px-12 mt-2">
+                                    Repeated questions for your department are still being added.
+                                </p>
+                            </div>
+                        ) : (
+                            <div className="grid gap-6">
+                                {data.items.map((item, index) => (
+                                    <motion.div
+                                        key={index}
+                                        initial={{ opacity: 0, scale: 0.95 }}
+                                        animate={{ opacity: 1, scale: 1 }}
+                                        transition={{ delay: index * 0.1 }}
+                                        className="bg-card border border-border rounded-[2.5rem] p-8 shadow-sm hover:border-primary/30 transition-all"
+                                    >
+                                        <div className="flex items-center justify-between mb-6">
+                                            <div>
+                                                <h4 className="text-base font-black text-foreground mb-1">{item.courseCode}</h4>
+                                                <div className="flex items-center gap-2 text-[10px] font-bold text-secondary uppercase tracking-widest">
+                                                    <Clock className="w-3 h-3" />
+                                                    Updated {item.updatedAt?.toDate ? format(item.updatedAt.toDate(), 'MMM d, yyyy') : 'Recently'}
+                                                </div>
+                                            </div>
+                                            <div className="w-10 h-10 rounded-full bg-primary/5 flex items-center justify-center">
+                                                <Crown className="w-5 h-5 text-primary opacity-50" />
                                             </div>
                                         </div>
-                                        <div className="w-10 h-10 rounded-full bg-primary/5 flex items-center justify-center">
-                                            <Crown className="w-5 h-5 text-primary opacity-50" />
-                                        </div>
-                                    </div>
 
-                                    <div className="bg-muted/30 rounded-2xl p-6 border border-border/50">
-                                        <p className="text-sm font-medium text-foreground leading-relaxed whitespace-pre-wrap">
-                                            {item.questions}
-                                        </p>
-                                    </div>
-                                </motion.div>
-                            ))}
-                        </div>
-                    )}
-                </PremiumLock>
+                                        <div className="bg-muted/30 rounded-2xl p-6 border border-border/50">
+                                            <p className="text-sm font-medium text-foreground leading-relaxed whitespace-pre-wrap">
+                                                {item.questions}
+                                            </p>
+                                        </div>
+                                    </motion.div>
+                                ))}
+                            </div>
+                        )}
+                    </PremiumLock>
+                )}
             </div>
         </div>
     );

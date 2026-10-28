@@ -36,11 +36,16 @@ interface Course {
   departmentIds?: string[];
   level: string; // e.g., '100L'
   semester: string; // 'First' | 'Second'
+  units?: number | null;
+  unitsVerified?: boolean;
+  option?: string | null;
+  programme?: string | null;
   lecturer?: string;
   driveFolderUrl: string;
   papers: number;
   academicYear?: string;
   academicYearKey?: string;
+  source?: string;
   lastUpdated?: any;
   createdAt?: any;
 }
@@ -63,6 +68,9 @@ interface CourseFormData {
   departmentIds: string[];
   level: string;
   semester: string;
+  units: number | '';
+  option: string;
+  programme: string;
   lecturer: string;
   driveFolderUrl: string;
   papers: number | '';
@@ -82,6 +90,7 @@ export function CoursesManagement() {
   const [filterLevel, setFilterLevel] = useState<string>('all');
   const [filterDepartment, setFilterDepartment] = useState<string>('all');
   const [paperCounts, setPaperCounts] = useState<Record<string, number>>({});
+  const [paperYearsByCourse, setPaperYearsByCourse] = useState<Record<string, string[]>>({});
   const [managingCourse, setManagingCourse] = useState<Course | null>(null);
 
   // View mode: 'departments' (grouped) or 'recent' (chronological)
@@ -106,9 +115,12 @@ export function CoursesManagement() {
     departmentIds: [],
     level: '',
     semester: 'First',
+    units: '',
+    option: '',
+    programme: '',
     lecturer: '',
     driveFolderUrl: '',
-    papers: 1
+    papers: 0
   });
   const [formError, setFormError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -121,9 +133,9 @@ export function CoursesManagement() {
   useEffect(() => {
     const q = query(collection(db, 'courses'), orderBy('code', 'asc'));
     const unsubscribe = onSnapshot(q, (snapshot) => {
-      const fetched = snapshot.docs.map(doc => ({
-        id: doc.id,
-        ...doc.data()
+      const fetched = snapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data()
       } as Course));
       setCourses(fetched);
       setLoading(false);
@@ -134,27 +146,39 @@ export function CoursesManagement() {
     return () => unsubscribe();
   }, []);
 
-  // Fetch actual paper counts per course
+  // Fetch actual paper counts and paper academic years per course in real-time
   useEffect(() => {
-    let cancelled = false;
-    const fetchCounts = async () => {
-      try {
-        const papersSnap = await getDocs(query(collection(db, 'papers')));
-        const counts: Record<string, number> = {};
-        papersSnap.docs.forEach(d => {
-          const data = d.data();
-          const courseId = data.courseId;
-          if (courseId) counts[courseId] = (counts[courseId] || 0) + 1;
-        });
-        if (!cancelled) {
-          setPaperCounts(counts);
+    const unsubscribe = onSnapshot(query(collection(db, 'papers')), (papersSnap) => {
+      const counts: Record<string, number> = {};
+      const yearsMap: Record<string, Set<string>> = {};
+      papersSnap.docs.forEach(d => {
+        const data = d.data();
+        const cIds = new Set<string>();
+        if (typeof data.courseId === 'string' && data.courseId) cIds.add(data.courseId);
+        if (Array.isArray(data.courseIds)) {
+          data.courseIds.forEach((id: unknown) => {
+            if (typeof id === 'string' && id) cIds.add(id);
+          });
         }
-      } catch (err) {
-        console.error('Error fetching paper counts:', err);
-      }
-    };
-    fetchCounts();
-    return () => { cancelled = true; };
+        const yearKey = data.academicYearKey || getPaperAcademicYear(data).key;
+        for (const courseId of cIds) {
+          counts[courseId] = (counts[courseId] || 0) + 1;
+          if (yearKey) {
+            if (!yearsMap[courseId]) yearsMap[courseId] = new Set();
+            yearsMap[courseId].add(yearKey);
+          }
+        }
+      });
+      setPaperCounts(counts);
+      const serializedYears: Record<string, string[]> = {};
+      Object.entries(yearsMap).forEach(([k, v]) => {
+        serializedYears[k] = [...v];
+      });
+      setPaperYearsByCourse(serializedYears);
+    }, (err) => {
+      console.error('Error fetching paper counts:', err);
+    });
+    return () => unsubscribe();
   }, []);
 
   const handleOpenAdd = () => {
@@ -167,9 +191,12 @@ export function CoursesManagement() {
       departmentIds: [],
       level: '',
       semester: 'First',
+      units: '',
+      option: '',
+      programme: '',
       lecturer: '',
       driveFolderUrl: '',
-      papers: 1
+      papers: 0
     });
     setPaperFile(null);
     setAttachedPaperId(null);
@@ -192,9 +219,12 @@ export function CoursesManagement() {
       departmentIds: course.departmentIds || (course.departmentId ? [course.departmentId] : []),
       level: course.level,
       semester: course.semester || 'First',
+      units: typeof course.units === 'number' && course.units > 0 ? course.units : '',
+      option: course.option || '',
+      programme: course.programme || '',
       lecturer: course.lecturer || '',
       driveFolderUrl: course.driveFolderUrl || '',
-      papers: course.papers || 1
+      papers: course.papers || 0
     });
     setPaperFile(null);
     setAttachedPaperId(null);
@@ -247,17 +277,19 @@ export function CoursesManagement() {
       const normalizedCode = normalizeCourseCode(formData.code);
       const primaryDepartmentId = formData.departmentIds[0] || '';
       const academicYear = getPaperAcademicYear({ academicYear: paperYear, year: paperYear });
-      const targetOfferingId = editingId || courseOfferingId(
-        normalizedCode,
-        formData.departmentIds,
-        formData.level,
-        formData.semester,
-        academicYear.key
-      );
+      const hasPaperContent = !!paperFile || (uploadMode === 'richtext' && !!richText && richText !== '<p><br></p>');
+      const parsedUnits = formData.units === '' ? null : Number(formData.units);
+      const hasValidUnits = parsedUnits !== null && Number.isFinite(parsedUnits) && parsedUnits > 0;
+
+      // Permanent course ID is independent of academic session
+      const codeSlug = normalizedCode.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const levelSlug = formData.level.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const semSlug = (formData.semester || 'First').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const permanentOfferingId = `curr_${codeSlug}_${levelSlug}_${semSlug}`;
+      const targetOfferingId = editingId || permanentOfferingId;
 
       let targetPaperIdToUpdate = attachedPaperId;
-      let createAsSeparatePaper = false;
-      const hasPaperContent = !!paperFile || (uploadMode === 'richtext' && !!richText && richText !== '<p><br></p>');
+      const createAsSeparatePaper = false;
 
       if (hasPaperContent) {
         const possibleDuplicate = await findDuplicatePaper({
@@ -285,15 +317,24 @@ export function CoursesManagement() {
         }
       }
 
-      const payload = {
-        ...formData,
-        departmentId: primaryDepartmentId,
-        departmentIds: formData.departmentIds,
+      // Permanent course payload does NOT attach academicYear/academicYearKey unless a paper is uploaded with it
+      // (Academic session belongs to the paper record)
+      const payload: Record<string, any> = {
         code: normalizedCode,
         normalizedCode: normalizedCode.replace(/\s+/g, ''),
+        title: formData.title.trim(),
         normalizedTitle: formData.title.trim().toLocaleLowerCase(),
-        academicYear: academicYear.label,
-        academicYearKey: academicYear.key,
+        departmentId: primaryDepartmentId,
+        departmentIds: formData.departmentIds,
+        level: formData.level,
+        semester: formData.semester,
+        units: hasValidUnits ? parsedUnits : null,
+        unitsVerified: hasValidUnits,
+        option: formData.option.trim() || null,
+        programme: formData.programme.trim() || null,
+        lecturer: formData.lecturer.trim(),
+        driveFolderUrl: formData.driveFolderUrl.trim(),
+        source: 'admin_correction',
         lastUpdated: serverTimestamp()
       };
 
@@ -301,11 +342,10 @@ export function CoursesManagement() {
       let isOverride = false;
 
       if (isEditing && editingId) {
-        // For editing, we keep the existing ID
         await updateDoc(doc(db, 'courses', editingId), {
           ...payload,
           id: editingId,
-          papers: Number(formData.papers) || 1
+          papers: Number(formData.papers) || 0
         });
         const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', editingId)));
         if (!papersSnap.empty) {
@@ -318,10 +358,12 @@ export function CoursesManagement() {
               departmentId: primaryDepartmentId,
               departmentIds: formData.departmentIds,
               semester: formData.semester,
-              year: academicYear.label,
-              academicYear: academicYear.label,
-              academicYearKey: academicYear.key,
-              pageCount: Number(formData.papers) || data.pageCount || null,
+              ...(hasPaperContent ? {
+                year: academicYear.label,
+                academicYear: academicYear.label,
+                academicYearKey: academicYear.key,
+                pageCount: Number(formData.papers) || data.pageCount || null,
+              } : {}),
               ...(titleWasGenerated ? { title: `${normalizedCode} Past Question` } : {}),
               lastUpdated: serverTimestamp()
             });
@@ -329,29 +371,18 @@ export function CoursesManagement() {
           await batch.commit();
         }
       } else {
-        customId = courseOfferingId(
-          normalizedCode,
-          formData.departmentIds,
-          formData.level,
-          formData.semester,
-          academicYear.key
-        );
+        customId = permanentOfferingId;
 
         const existingOffering = courses.find(course =>
           normalizeCourseCode(course.code) === normalizedCode
           && course.level === formData.level
           && (course.semester || 'First') === formData.semester
-          && (course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key) === academicYear.key
-          && (course.departmentIds || (course.departmentId ? [course.departmentId] : [])).length === formData.departmentIds.length
-          && formData.departmentIds.every(id =>
-            (course.departmentIds || (course.departmentId ? [course.departmentId] : [])).includes(id)
-          )
         );
 
         if (existingOffering) {
           const confirmOverride = window.confirm(
-            `A course offering for ${normalizedCode} (${formData.level}, ${formData.semester} Semester, ${academicYear.label}) already exists.\n\n` +
-            `Click OK to override/update this existing offering.\n` +
+            `A permanent course record for ${normalizedCode} (${formData.level}, ${formData.semester} Semester) already exists.\n\n` +
+            `Click OK to update/enrich this existing course record.\n` +
             `Click Cancel to abort and leave the existing record unchanged.`
           );
           if (!confirmOverride) {
@@ -367,8 +398,8 @@ export function CoursesManagement() {
           const existingOfferingDoc = await getDoc(offeringRef);
           if (existingOfferingDoc.exists()) {
             const confirmOverrideDoc = window.confirm(
-              `An offering with identity ${customId} already exists.\n\n` +
-              `Click OK to override/update this existing offering.\n` +
+              `A course with identity ${customId} already exists.\n\n` +
+              `Click OK to update this existing course.\n` +
               `Click Cancel to abort and leave the existing record unchanged.`
             );
             if (!confirmOverrideDoc) {
@@ -383,35 +414,14 @@ export function CoursesManagement() {
           await updateDoc(offeringRef, {
             ...payload,
             id: customId,
-            papers: Number(formData.papers) || 1,
+            papers: hasPaperContent ? (Number(formData.papers) || 1) : (Number(formData.papers) || 0),
             lastUpdated: serverTimestamp()
           });
-          const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', customId)));
-          if (!papersSnap.empty) {
-            const batch = writeBatch(db);
-            papersSnap.docs.forEach(paperDoc => {
-              const data = paperDoc.data() as any;
-              const titleWasGenerated = !data.title || data.title === `${data.code || data.courseCode || ''} Past Question`;
-              batch.update(paperDoc.ref, {
-                code: normalizedCode,
-                departmentId: primaryDepartmentId,
-                departmentIds: formData.departmentIds,
-                semester: formData.semester,
-                year: academicYear.label,
-                academicYear: academicYear.label,
-                academicYearKey: academicYear.key,
-                pageCount: Number(formData.papers) || data.pageCount || null,
-                ...(titleWasGenerated ? { title: `${normalizedCode} Past Question` } : {}),
-                lastUpdated: serverTimestamp()
-              });
-            });
-            await batch.commit();
-          }
         } else {
           await setDoc(offeringRef, {
             ...payload,
             id: customId,
-            papers: Number(formData.papers) || 1,
+            papers: hasPaperContent ? (Number(formData.papers) || 1) : 0,
             createdAt: serverTimestamp()
           });
         }
@@ -460,7 +470,7 @@ export function CoursesManagement() {
           ...paperPayload,
           pdfUrl: downloadUrl,
           ...(thumbnailUrl ? { thumbnailUrl } : {}),
-          pageCount: attachedPdfPageCount || Number(formData.papers) || null,
+          pageCount: attachedPdfPageCount || Number(formData.papers) || 1,
           richTextContent: '',
           ...(!targetPaperId ? { createdAt: serverTimestamp(), downloads: 0 } : {}),
           lastUpdated: serverTimestamp(),
@@ -615,10 +625,13 @@ export function CoursesManagement() {
       if (!courseDepts.includes(filterDepartment)) return false;
     }
 
-    // Academic Year
+    // Paper Academic Year filter (filters by actual uploaded papers for that session)
     if (filterYear !== 'all') {
-       const courseYear = c.academicYearKey || '2024-2025';
-       if (courseYear !== filterYear) return false;
+      const coursePaperYears = paperYearsByCourse[c.id] || [];
+      const legacyCourseYear = c.papers > 0 ? (c.academicYearKey || normalizeAcademicYear(c.academicYear)?.key) : undefined;
+      if (!coursePaperYears.includes(filterYear) && legacyCourseYear !== filterYear) {
+        return false;
+      }
     }
 
     // Semester
@@ -665,6 +678,9 @@ export function CoursesManagement() {
       departmentIds: course.departmentIds || (course.departmentId ? [course.departmentId] : []),
       level: course.level,
       semester: course.semester || 'First',
+      units: typeof course.units === 'number' && course.units > 0 ? course.units : prev.units,
+      option: course.option || prev.option,
+      programme: course.programme || prev.programme,
       lecturer: course.lecturer || '',
       driveFolderUrl: course.driveFolderUrl || '',
     }));
@@ -816,9 +832,9 @@ export function CoursesManagement() {
             onChange={(e) => setFilterYear(e.target.value)}
             className="h-10 px-3 bg-[#1A1A1F] border border-[#2A2A2F] rounded-lg text-sm text-[#E5E5E5] appearance-none outline-none focus:border-[#4F46E5]"
           >
-            <option value="all">All Years</option>
+            <option value="all">All Paper Sessions</option>
             {academicYearOptions.map(option => (
-              <option key={option.key} value={option.key}>{option.label}</option>
+              <option key={option.key} value={option.key}>Papers: {option.label}</option>
             ))}
           </select>
 
@@ -928,27 +944,27 @@ export function CoursesManagement() {
               <>
                 {/* Desktop Table View */}
                 <div className="hidden lg:block overflow-x-auto">
-                  <div className="grid grid-cols-[1.5fr_1fr_100px_100px_100px_80px_80px_80px] gap-4 px-4 py-3 border-b border-[#2A2A2F] text-[10px] font-bold uppercase tracking-wider text-[#AAA]">
+                  <div className="grid grid-cols-[1.5fr_1fr_90px_90px_90px_80px_80px_80px] gap-4 px-4 py-3 border-b border-[#2A2A2F] text-[10px] font-bold uppercase tracking-wider text-[#AAA]">
                     <span>Course</span>
                     <span>Department(s)</span>
                     <span>Level</span>
                     <span>Semester</span>
-                    <span>Year</span>
-                    <span>Pages</span>
+                    <span>Units</span>
+                    <span>Papers</span>
                     <span>Added</span>
                     <span className="text-right">Actions</span>
                   </div>
                   <div className="divide-y divide-[#2A2A2F]">
                     {recentFiltered.slice(0, recentPageSize).map((course, index) => {
                       const deptIds = getCourseDepartmentIds(course);
-                      const displayYear = course.academicYear || course.academicYearKey || '—';
+                      const count = paperCounts[course.id] || 0;
                       return (
                         <motion.div
                           key={course.id}
                           initial={{ opacity: 0 }}
                           animate={{ opacity: 1 }}
                           transition={{ delay: Math.min(index * 0.02, 0.4) }}
-                          className="grid grid-cols-[1.5fr_1fr_100px_100px_100px_80px_80px_80px] gap-4 px-4 py-3 items-center hover:bg-[#222227] transition-colors"
+                          className="grid grid-cols-[1.5fr_1fr_90px_90px_90px_80px_80px_80px] gap-4 px-4 py-3 items-center hover:bg-[#222227] transition-colors"
                         >
                           <div className="min-w-0">
                             <span className="text-sm font-semibold text-[#4F46E5] block truncate">{course.code}</span>
@@ -969,9 +985,11 @@ export function CoursesManagement() {
                           
                           <span className="text-xs text-[#E5E5E5]">{course.level}</span>
                           <span className="text-xs text-[#AAA]">{course.semester}</span>
-                          <span className="text-xs text-[#E5E5E5]">{displayYear}</span>
+                          <span className="text-xs text-[#E5E5E5]">
+                            {typeof course.units === 'number' && course.units > 0 ? `${course.units}u` : 'Unverified'}
+                          </span>
                           
-                          <span className="text-xs text-[#AAA]">{course.papers || 0}</span>
+                          <span className="text-xs text-[#AAA]">{count}</span>
                           
                           <span className="text-xs text-[#4F46E5]" title={course._date?.toLocaleString()}>
                             {formatRelativeDate(course._date)}
@@ -998,6 +1016,7 @@ export function CoursesManagement() {
                 <div className="lg:hidden divide-y divide-[#2A2A2F]">
                   {recentFiltered.slice(0, recentPageSize).map((course, index) => {
                     const deptIds = getCourseDepartmentIds(course);
+                    const count = paperCounts[course.id] || 0;
                     return (
                       <motion.div
                         key={course.id}
@@ -1016,7 +1035,9 @@ export function CoursesManagement() {
                         
                         <div className="flex flex-wrap gap-2 mb-3">
                           <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#2A2A2F] text-[#AAA]">{course.semester} Sem</span>
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#2A2A2F] text-[#AAA]">{course.academicYear || course.academicYearKey || '—'}</span>
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#2A2A2F] text-[#AAA]">
+                            {typeof course.units === 'number' && course.units > 0 ? `${course.units} Units` : 'Units unverified'}
+                          </span>
                           {deptIds.map(id => (
                             <span key={id} className="text-[10px] px-1.5 py-0.5 rounded bg-[#2A2A2F] text-[#777]">{getDepartmentName(id)}</span>
                           ))}
@@ -1024,7 +1045,7 @@ export function CoursesManagement() {
                         
                         <div className="flex justify-between items-center text-xs text-[#AAA] mb-3">
                           <div>
-                            {course.papers || 0} page{course.papers === 1 ? '' : 's'}
+                            {count} paper{count === 1 ? '' : 's'}
                           </div>
                           <span className="text-[#4F46E5]">{formatRelativeDate(course._date)}</span>
                         </div>
@@ -1080,36 +1101,53 @@ export function CoursesManagement() {
               </div>
             ) : (
               <div className="divide-y divide-[#2A2A2F]">
-                {deptCourses.map((course, index) => (
-                  <motion.div
-                    key={course.id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: index * 0.03 }}
-                    className="p-4 hover:bg-[#222227] transition-colors flex flex-col lg:flex-row lg:items-center gap-4"
-                  >
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <span className="text-sm font-semibold text-[#4F46E5]">{course.code}</span>
-                        <span className="text-xs px-2 py-0.5 bg-[#2A2A2F] rounded text-[#AAA]">{course.level}</span>
-                        <span className="text-xs text-[#777]">{course.semester} Semester</span>
+                {deptCourses.map((course, index) => {
+                  const count = paperCounts[course.id] || 0;
+                  return (
+                    <motion.div
+                      key={course.id}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: Math.min(index * 0.02, 0.3) }}
+                      className="p-4 hover:bg-[#222227] transition-colors flex flex-col lg:flex-row lg:items-center gap-4"
+                    >
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1 flex-wrap">
+                          <span className="text-sm font-semibold text-[#4F46E5]">{course.code}</span>
+                          <span className="text-xs px-2 py-0.5 bg-[#2A2A2F] rounded text-[#AAA]">{course.level}</span>
+                          <span className="text-xs text-[#777]">{course.semester} Semester</span>
+                          {typeof course.units === 'number' && course.units > 0 ? (
+                            <span className="text-[11px] px-2 py-0.5 bg-emerald-500/10 text-emerald-300 rounded">
+                              {course.units} {course.units === 1 ? 'Unit' : 'Units'}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] px-2 py-0.5 bg-amber-500/10 text-amber-300 rounded">
+                              Units unverified
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-sm text-[#E5E5E5] truncate">{course.title}</p>
+                        <p className="text-xs text-[#AAA] mt-1">
+                          {count} uploaded paper{count === 1 ? '' : 's'}
+                          {(paperYearsByCourse[course.id] || []).length > 0 && (
+                            <span> · Sessions: {(paperYearsByCourse[course.id] || []).map(k => k.replace('-', '/')).join(', ')}</span>
+                          )}
+                        </p>
                       </div>
-                      <p className="text-sm text-[#E5E5E5] truncate">{course.title}</p>
-                      <p className="text-xs text-[#AAA] mt-1">{course.papers || 0} page{course.papers === 1 ? '' : 's'}</p>
-                    </div>
-                    <div className="flex items-center gap-2 flex-wrap lg:justify-end">
-                      <button onClick={() => setManagingCourse(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
-                        <BookOpen className="w-4 h-4" /> Papers
-                      </button>
-                      <button onClick={() => handleOpenEdit(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
-                        <Edit3 className="w-4 h-4" /> Edit
-                      </button>
-                      <button onClick={() => handleDelete(course.id)} className="w-9 h-9 border border-[#333] text-[#AAA] rounded-lg hover:border-[#EF4444] hover:text-[#EF4444] transition-colors flex items-center justify-center" title="Delete course">
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </motion.div>
-                ))}
+                      <div className="flex items-center gap-2 flex-wrap lg:justify-end">
+                        <button onClick={() => setManagingCourse(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
+                          <BookOpen className="w-4 h-4" /> Papers ({count})
+                        </button>
+                        <button onClick={() => handleOpenEdit(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
+                          <Edit3 className="w-4 h-4" /> Edit
+                        </button>
+                        <button onClick={() => handleDelete(course.id)} className="w-9 h-9 border border-[#333] text-[#AAA] rounded-lg hover:border-[#EF4444] hover:text-[#EF4444] transition-colors flex items-center justify-center" title="Delete course">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </motion.div>
+                  );
+                })}
               </div>
             )}
           </section>
@@ -1139,46 +1177,6 @@ export function CoursesManagement() {
           </div>
         </section>
       )}
-
-      {/* Mobile Card List */}
-      <div className="hidden">
-        {filteredCourses.map((course, index) => (
-          <motion.div
-            key={course.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-xl p-4"
-          >
-            <div className="flex justify-between items-start mb-2">
-              <div>
-                <span className="text-base font-semibold text-[#4F46E5] block">{course.code}</span>
-                <span className="text-sm text-[#E5E5E5] block">{course.title}</span>
-              </div>
-              <span className="text-xs px-2 py-1 bg-[#2A2A2F] rounded text-[#AAA]">{course.level}</span>
-            </div>
-            <div className="text-xs text-[#AAA] mb-3">
-              {getCourseDepartmentIds(course).map(id => getDepartmentName(id)).join(', ')} • {course.semester} Semester
-            </div>
-
-            <div className="flex gap-2 pt-3 border-t border-[#2A2A2F]">
-              <button
-                onClick={() => handleOpenEdit(course)}
-                className="flex-1 h-10 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center justify-center gap-2"
-              >
-                <Edit3 className="w-4 h-4" /> Edit
-              </button>
-              <button
-                onClick={() => handleDelete(course.id)}
-                className="w-10 h-10 border border-[#333] text-[#AAA] rounded-lg hover:border-[#EF4444] hover:text-[#EF4444] transition-colors flex items-center justify-center"
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          </motion.div>
-        ))}
-      </div>
-
       </>
       )}
 
@@ -1201,9 +1199,14 @@ export function CoursesManagement() {
                 className="w-full max-w-lg bg-[#1A1A1F] rounded-2xl border border-[#2A2A2F] shadow-2xl max-h-[90vh] flex flex-col overflow-hidden"
               >
                 <div className="flex items-center justify-between px-6 py-4 border-b border-[#2A2A2F]">
-                  <h2 className="text-xl font-semibold text-[#E5E5E5]">
-                    {isEditing ? 'Edit Course' : 'Add New Course'}
-                  </h2>
+                  <div>
+                    <h2 className="text-xl font-semibold text-[#E5E5E5]">
+                      {isEditing ? 'Edit Permanent Course' : 'Add Permanent Course'}
+                    </h2>
+                    <p className="text-xs text-[#888]">
+                      Courses are permanent curriculum identities; academic sessions apply only to uploaded past papers.
+                    </p>
+                  </div>
                   <button
                     onClick={() => setShowModal(false)}
                     className="w-10 h-10 flex items-center justify-center text-[#AAA] hover:text-[#E5E5E5] hover:bg-[#222227] rounded-lg transition-colors"
@@ -1257,7 +1260,7 @@ export function CoursesManagement() {
 
                   {courseSuggestions.length > 0 && !isEditing && (
                     <div className="rounded-xl border border-[#333] bg-[#0F1115] p-2 space-y-1" role="listbox" aria-label="Course suggestions">
-                      <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#777]">Matching saved offerings</p>
+                      <p className="px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[#777]">Matching saved courses</p>
                       {courseSuggestions.map(course => {
                         const deptIds = course.departmentIds || (course.departmentId ? [course.departmentId] : []);
                         return (
@@ -1280,7 +1283,7 @@ export function CoursesManagement() {
 
                   {selectedSuggestionId && (
                     <div className="flex flex-col gap-2 rounded-xl border border-sky-500/20 bg-sky-500/5 px-3 py-2 text-xs text-sky-100 sm:flex-row sm:items-center sm:justify-between">
-                      <span>Prefilled from saved offering. You are creating a new course offering (e.g. for a different academic year).</span>
+                      <span>Prefilled from saved permanent course.</span>
                       <button
                         type="button"
                         onClick={() => {
@@ -1291,12 +1294,12 @@ export function CoursesManagement() {
                         }}
                         className="shrink-0 font-semibold text-sky-300 underline underline-offset-2"
                       >
-                        Edit original record instead
+                        Edit existing course directly
                       </button>
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_160px] gap-4">
+                  <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_140px] gap-4">
                     <div className="relative">
                       <label className="block text-sm font-medium text-[#DDD] mb-2">Departments *</label>
                       <button
@@ -1343,24 +1346,19 @@ export function CoursesManagement() {
                       )}
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-[#DDD] mb-2">PDF Pages</label>
+                      <label className="block text-sm font-medium text-[#DDD] mb-2">Credit Units</label>
                       <input
                         type="number"
                         min="1"
-                        value={formData.papers}
+                        max="15"
+                        placeholder="Optional"
+                        value={formData.units}
                         onChange={(e) => {
                           const value = e.target.value;
-                          setFormData({ ...formData, papers: value === '' ? '' : Math.max(1, parseInt(value) || 1) });
+                          setFormData({ ...formData, units: value === '' ? '' : Math.max(1, parseInt(value, 10) || 1) });
                         }}
-                        onBlur={() => setFormData(prev => ({ ...prev, papers: prev.papers === '' ? 1 : prev.papers }))}
                         className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5]"
                       />
-                      {isReadingPdfCount && (
-                        <p className="mt-1 text-xs text-[#888]">Reading PDF page count...</p>
-                      )}
-                      {!isReadingPdfCount && attachedPdfPageCount !== null && (
-                        <p className="mt-1 text-xs text-[#888]">Selected PDF has {attachedPdfPageCount} page{attachedPdfPageCount === 1 ? '' : 's'}.</p>
-                      )}
                     </div>
                   </div>
 
@@ -1377,20 +1375,33 @@ export function CoursesManagement() {
                       </select>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-[#DDD] mb-2">Lecturer</label>
+                      <label className="block text-sm font-medium text-[#DDD] mb-2">Option / Track</label>
                       <input
-                        value={formData.lecturer}
-                        onChange={(e) => setFormData({ ...formData, lecturer: e.target.value })}
-                        placeholder="Optional"
+                        value={formData.option}
+                        onChange={(e) => setFormData({ ...formData, option: e.target.value })}
+                        placeholder="General or e.g. Electrical/Electronics"
                         className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5]"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-[#DDD] mb-2">
-                      Scan or Choose Paper (Optional)
+                    <label className="block text-sm font-medium text-[#DDD] mb-2">Lecturer</label>
+                    <input
+                      value={formData.lecturer}
+                      onChange={(e) => setFormData({ ...formData, lecturer: e.target.value })}
+                      placeholder="Optional"
+                      className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5]"
+                    />
+                  </div>
+
+                  <div className="pt-2 border-t border-[#2A2A2F]">
+                    <label className="block text-sm font-medium text-[#DDD] mb-1">
+                      Attach Past Question Paper (Optional)
                     </label>
+                    <p className="text-xs text-[#888] mb-3">
+                      You can save this course now without a paper, or attach a paper for a specific academic session below.
+                    </p>
                     {/* Mode Tabs */}
                     <div className="flex p-1 bg-[#0F1115] border border-[#2A2A2F] rounded-xl mb-3">
                       <button
@@ -1417,7 +1428,7 @@ export function CoursesManagement() {
                           onChange={(e) => void handlePaperFileChange(e.target.files?.[0] || null)}
                           className="w-full text-sm text-[#AAA] file:mr-4 file:py-2 file:px-3 file:rounded-lg file:border-0 file:text-sm file:font-semibold file:bg-[#4F46E5]/10 file:text-[#4F46E5] hover:file:bg-[#4F46E5]/20 focus:outline-none"
                         />
-                        <div>
+                        <div className="flex items-center gap-3">
                           <label className="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-[#0F1115] border border-[#333] text-sm font-semibold text-[#DDD] hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors cursor-pointer">
                             Scan pages to PDF
                             <input
@@ -1429,18 +1440,28 @@ export function CoursesManagement() {
                               className="sr-only"
                             />
                           </label>
+                          {isReadingPdfCount && (
+                            <span className="text-xs text-[#888]">Reading PDF page count...</span>
+                          )}
+                          {!isReadingPdfCount && attachedPdfPageCount !== null && (
+                            <span className="text-xs text-emerald-400">PDF has {attachedPdfPageCount} page{attachedPdfPageCount === 1 ? '' : 's'}.</span>
+                          )}
                         </div>
-                        <p className="text-xs text-[#888]">Choose an existing PDF, or use Scan pages to photograph paper pages and convert them into one PDF.</p>
-                        <select
-                          aria-label="Academic year"
-                          value={paperYear}
-                          onChange={(e) => setPaperYear(e.target.value)}
-                          className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5]"
-                        >
-                          {academicYearOptions.map(option => (
-                            <option key={option.key} value={option.label}>{option.label}</option>
-                          ))}
-                        </select>
+                        {paperFile && (
+                          <div>
+                            <label className="block text-xs font-medium text-[#AAA] mb-1">Paper Academic Session</label>
+                            <select
+                              aria-label="Academic year"
+                              value={paperYear}
+                              onChange={(e) => setPaperYear(e.target.value)}
+                              className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] focus:outline-none focus:border-[#4F46E5]"
+                            >
+                              {academicYearOptions.map(option => (
+                                <option key={option.key} value={option.label}>{option.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="space-y-2">
@@ -1452,16 +1473,21 @@ export function CoursesManagement() {
                             onError={setFormError}
                           />
                         </Suspense>
-                        <select
-                          aria-label="Academic year"
-                          value={paperYear}
-                          onChange={(e) => setPaperYear(e.target.value)}
-                          className="w-full h-11 px-4 mt-8 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5]"
-                        >
-                          {academicYearOptions.map(option => (
-                            <option key={option.key} value={option.label}>{option.label}</option>
-                          ))}
-                        </select>
+                        {richText && richText !== '<p><br></p>' && (
+                          <div className="pt-4">
+                            <label className="block text-xs font-medium text-[#AAA] mb-1">Paper Academic Session</label>
+                            <select
+                              aria-label="Academic year"
+                              value={paperYear}
+                              onChange={(e) => setPaperYear(e.target.value)}
+                              className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] focus:outline-none focus:border-[#4F46E5]"
+                            >
+                              {academicYearOptions.map(option => (
+                                <option key={option.key} value={option.label}>{option.label}</option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>

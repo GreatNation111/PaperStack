@@ -194,6 +194,14 @@ service cloud.firestore {
       match /prompt_state/{promptId} {
         allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
       }
+
+      match /personal_timetable_events/{eventId} {
+        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      }
+
+      match /timetable_overrides/{examId} {
+        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+      }
     }
 
     // --- SYSTEM CONFIG ---
@@ -290,15 +298,19 @@ service cloud.firestore {
     }
 
     // The academic catalogue is a separate source of truth from uploaded past-question courses.
-    // Only trusted server operations seed or amend it; students may read it for personalization.
+    // Trusted server operations or admins seed/amend it; students may read it for personalization.
     match /course_catalog/{courseId} {
       allow read: if true;
-      allow write: if false;
+      allow write: if isAdmin();
     }
 
     match /curriculum_associations/{associationId} {
       allow read: if true;
-      allow write: if false;
+      allow write: if isAdmin();
+    }
+
+    match /curriculum_staging/{stageId} {
+      allow read, write: if isAdmin();
     }
 
     // Academic history is private to its owner. It is never exposed through admin collections.

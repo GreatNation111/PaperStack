@@ -6,9 +6,7 @@ import { Outlet } from 'react-router-dom';
 
 export function MaintenanceGate({ children }: { children?: React.ReactNode }) {
     const { isAdmin } = useAuth();
-    const { config, loading } = useGlobalConfig();
-
-    if (loading) return null;
+    const { config } = useGlobalConfig();
 
     // Show maintenance screen if active and user is NOT an admin
     if (config?.maintenanceMode && !isAdmin) {

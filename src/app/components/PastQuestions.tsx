@@ -5,7 +5,7 @@ import { useCourses, useBookmarks, toggleBookmark, recordRecentCourse, Course, u
 import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { Crown, X } from 'lucide-react';
-import { getAcademicYearOptions, getDefaultAcademicYearOption, normalizeAcademicYear } from '@/utils/academicYear';
+import { getAcademicYearOptions } from '@/utils/academicYear';
 
 interface PastQuestionsProps {
     onBack: () => void;
@@ -27,18 +27,29 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
     // Fetch real thumbnails for courses
     const courseIds = useMemo(() => courses.map(c => c.id), [courses]);
     const { thumbnails } = useCourseThumbnails(courseIds);
-    const formatPaperCount = (count?: number) => {
-        const safeCount = count || 0;
+    const formatPaperCount = (course: Course) => {
+        if (course.paperCount && course.paperCount > 1) {
+            return `${course.paperCount} papers`;
+        }
+        const safeCount = course.papers || 0;
+        if (safeCount === 0 && (!course.paperCount || course.paperCount === 0)) {
+            return 'No past papers yet';
+        }
         return `${safeCount} PDF ${safeCount === 1 ? 'page' : 'pages'}`;
     };
 
     // Default semester logic: Sync with global settings until user manually chooses a semester
     const [selectedSemester, setSelectedSemester] = useState<string | null>(null);
     const [hasInteractedWithSemester, setHasInteractedWithSemester] = useState(false);
-    const defaultYear = getDefaultAcademicYearOption();
+    // Keep 'all' as default so permanent curriculum courses without session-bound papers remain discoverable
     const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>('all');
-    const [hasInteractedWithYear, setHasInteractedWithYear] = useState(false);
-    const yearOptions = getAcademicYearOptions();
+    const yearOptions = useMemo(
+        () =>
+            getAcademicYearOptions(
+                courses.flatMap(c => c.paperAcademicYearKeys || (c.papers ? [c.academicYearKey || c.academicYear] : []))
+            ),
+        [courses]
+    );
     const [showFilter, setShowFilter] = useState(false);
 
     // Sync default semester once config loads (only if user hasn't manually changed it)
@@ -47,14 +58,6 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
             setSelectedSemester(config.currentSemester);
         }
     }, [config.currentSemester, hasInteractedWithSemester]);
-
-    // Sync default academic year once config loads
-    useEffect(() => {
-        if (config.currentSession && !hasInteractedWithYear) {
-            const yearKey = normalizeAcademicYear(config.currentSession)?.key || '2024-2025';
-            setSelectedAcademicYear(yearKey);
-        }
-    }, [config.currentSession, hasInteractedWithYear]);
 
     const handleToggleBookmark = async (e: React.MouseEvent, courseId: string) => {
         e.stopPropagation();
@@ -90,10 +93,12 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
         if (selectedLevel && c.level !== selectedLevel) return false;
         // Semester matching is case-insensitive
         if (selectedSemester && c.semester?.toLowerCase() !== selectedSemester.toLowerCase()) return false;
-        // Academic Year matching
+        // Paper Academic Session matching (permanent courses are not bound to a single academic year)
         if (selectedAcademicYear !== 'all') {
-            const courseYear = c.academicYearKey || '2024-2025';
-            if (courseYear !== selectedAcademicYear) return false;
+            const hasPaperInYear =
+                c.paperAcademicYearKeys?.includes(selectedAcademicYear) ||
+                Boolean((c.papers || 0) > 0 && c.academicYearKey && c.academicYearKey === selectedAcademicYear);
+            if (!hasPaperInYear) return false;
         }
         return true;
     });
@@ -118,6 +123,14 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                     {selectedLevel && <span className="text-primary text-xs font-semibold">{selectedLevel}</span>}
                     {selectedLevel && selectedSemester && <span className="text-secondary text-xs">•</span>}
                     {selectedSemester && <span className="text-primary text-xs font-semibold">{selectedSemester === 'First' ? '1st' : '2nd'} Sem</span>}
+                    {selectedAcademicYear !== 'all' && (
+                        <>
+                            <span className="text-secondary text-xs">•</span>
+                            <span className="text-primary text-xs font-semibold">
+                                {yearOptions.find(y => y.key === selectedAcademicYear)?.label || selectedAcademicYear}
+                            </span>
+                        </>
+                    )}
                 </div>
             </div>
 
@@ -178,23 +191,21 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                         </div>
 
                         <div className="p-4 pt-2">
-                            <p className="text-xs text-secondary mb-2 font-medium">Academic Year</p>
+                            <p className="text-xs text-secondary mb-2 font-medium">Paper Academic Session</p>
                             <div className="flex gap-2 overflow-x-auto scrollbar-hide">
                                 <button
                                     onClick={() => {
                                         setSelectedAcademicYear('all');
-                                        setHasInteractedWithYear(true);
                                     }}
                                     className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-all ${selectedAcademicYear === 'all' ? 'bg-primary text-primary-foreground' : 'bg-card border border-border'}`}
                                 >
-                                    All Years
+                                    All Sessions
                                 </button>
                                 {yearOptions.map(option => (
                                     <button
                                         key={option.key}
                                         onClick={() => {
                                             setSelectedAcademicYear(option.key);
-                                            setHasInteractedWithYear(true);
                                         }}
                                         className={`px-4 py-2 rounded-full text-xs font-medium whitespace-nowrap transition-all ${selectedAcademicYear === option.key ? 'bg-primary text-primary-foreground' : 'bg-card border border-border'}`}
                                     >
@@ -219,7 +230,11 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                         </div>
                         <h3 className="text-lg font-medium text-foreground">No courses found</h3>
                         <p className="text-secondary text-sm">
-                            {selectedLevel || selectedSemester ? `No courses match your filters.` : 'No courses available in this department.'}
+                            {selectedAcademicYear !== 'all'
+                                ? 'No courses have past papers uploaded for this academic session yet. Switch to All Sessions to view all curriculum courses.'
+                                : selectedLevel || selectedSemester
+                                    ? 'No courses match your filters.'
+                                    : 'No courses available in this department.'}
                         </p>
                     </div>
                 ) : (
@@ -231,7 +246,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                     key={course.id}
                                     initial={{ opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: index * 0.05 }}
+                                    transition={{ delay: Math.min(index * 0.03, 0.3) }}
                                     className="bg-card border border-border rounded-xl p-4 hover:border-primary transition-all group cursor-pointer"
                                     onClick={() => handleOpenCoursePapers(course)}
                                 >
@@ -259,9 +274,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                             <div className="flex items-center justify-between mt-3">
                                                 <div className="flex items-center gap-1.5">
                                                     <span className="text-xs text-secondary">
-                                                        {(course.paperCount && course.paperCount > 1)
-                                                            ? `${course.paperCount} papers`
-                                                            : formatPaperCount(course.papers)}
+                                                        {formatPaperCount(course)}
                                                     </span>
                                                 </div>
                                                 <div className="flex gap-2">

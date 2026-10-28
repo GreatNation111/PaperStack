@@ -37,8 +37,14 @@ export interface Course {
     semester?: string;
     academicYear?: string;
     academicYearKey?: string;
+    paperAcademicYearKeys?: string[];
     papers?: number;
     paperCount?: number;
+    units?: number | null;
+    unitsVerified?: boolean;
+    option?: string | null;
+    programme?: string | null;
+    source?: string;
     lecturer?: string;
     driveFolderUrl?: string; // MVP: Google Drive folder containing papers
 }
@@ -111,6 +117,9 @@ export interface UserProfile {
 function toJsDate(value: any): Date | null {
     if (!value) return null;
     if (typeof value.toDate === 'function') return value.toDate();
+    if (typeof value === 'object' && typeof value.seconds === 'number') {
+        return new Date(value.seconds * 1000);
+    }
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? null : date;
 }
@@ -181,6 +190,63 @@ let contributorsCache: Contributor[] | null = null;
 const bookmarkedCoursesCache: Record<string, Course[]> = {};
 const recentCoursesCache: Record<string, Course[]> = {};
 const downloadedPapersCache: Record<string, Paper[]> = {};
+const userProfileCache: Record<string, UserProfile> = {};
+let globalConfigCache: GlobalConfig | null = null;
+let pricingConfigCache: PricingConfig | null | undefined = undefined;
+const timetableCache: Record<string, Timetable | null> = {};
+const repeatedQuestionsCache: Record<string, RepeatedQuestionsData | null> = {};
+let catalogCoursesCache: CatalogCourse[] | null = null;
+let curriculumAssociationsCache: CurriculumAssociationRecord[] | null = null;
+const personalEventsCache: Record<string, PersonalTimetableEvent[]> = {};
+const personalOverridesCache: Record<string, Record<string, PersonalExamOverride>> = {};
+
+function readStoredUserProfile(userId: string | undefined): UserProfile | null {
+    if (!userId) return null;
+    if (userProfileCache[userId]) {
+        const cached = userProfileCache[userId];
+        return { ...cached, isPremium: isPremiumActive(cached) };
+    }
+    if (typeof window === 'undefined') return null;
+    try {
+        const raw = window.localStorage.getItem(`paperstack_user_profile_${userId}`);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw) as UserProfile;
+        const hydrated = { ...parsed, isPremium: isPremiumActive(parsed) };
+        userProfileCache[userId] = hydrated;
+        return hydrated;
+    } catch {
+        return null;
+    }
+}
+
+function writeStoredUserProfile(userId: string, profile: UserProfile | null) {
+    if (!userId) return;
+    if (!profile) {
+        delete userProfileCache[userId];
+        if (typeof window !== 'undefined') {
+            try {
+                window.localStorage.removeItem(`paperstack_user_profile_${userId}`);
+            } catch {
+                // Ignore storage errors
+            }
+        }
+        return;
+    }
+    const expiryDate = toJsDate(profile.premiumExpiresAt);
+    const serializable: UserProfile = {
+        ...profile,
+        premiumExpiresAt: expiryDate ? expiryDate.toISOString() : profile.premiumExpiresAt ?? null,
+        isPremium: isPremiumActive(profile),
+    };
+    userProfileCache[userId] = serializable;
+    if (typeof window !== 'undefined') {
+        try {
+            window.localStorage.setItem(`paperstack_user_profile_${userId}`, JSON.stringify(serializable));
+        } catch {
+            // Ignore storage quota errors
+        }
+    }
+}
 
 export function clearCourseDataCaches() {
     Object.keys(coursesCache).forEach(key => delete coursesCache[key]);
@@ -243,9 +309,11 @@ async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
 
     const papersSnapshot = await getDocs(papersQuery);
     const paperCountsByCourse: Record<string, number> = {};
+    const paperYearsByCourse: Record<string, Set<string>> = {};
     const pageCountsByCourse = papersSnapshot.docs.reduce<Record<string, number>>((counts, paperDoc) => {
         const data = paperDoc.data() as any;
         const pageCount = Number(data.pageCount || 0);
+        const yearKey = getPaperAcademicYear(data).key;
         const courseIds: string[] = Array.isArray(data.courseIds)
             ? data.courseIds.filter((id: unknown): id is string => typeof id === 'string')
             : [];
@@ -254,6 +322,12 @@ async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
         for (const courseId of new Set(courseIds)) {
             if (courseId) {
                 paperCountsByCourse[courseId] = (paperCountsByCourse[courseId] || 0) + 1;
+                if (yearKey) {
+                    if (!paperYearsByCourse[courseId]) {
+                        paperYearsByCourse[courseId] = new Set<string>();
+                    }
+                    paperYearsByCourse[courseId].add(yearKey);
+                }
                 if (pageCount > 0) {
                     counts[courseId] = Math.max(counts[courseId] || 0, pageCount);
                 }
@@ -266,6 +340,9 @@ async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
         ...course,
         papers: pageCountsByCourse[course.id] ?? course.papers ?? 0,
         paperCount: paperCountsByCourse[course.id] ?? (course.papers ? 1 : 0),
+        paperAcademicYearKeys: paperYearsByCourse[course.id]
+            ? Array.from(paperYearsByCourse[course.id])
+            : [],
     }));
 }
 
@@ -474,9 +551,6 @@ export function useNotifications(userId: string | undefined) {
             return;
         }
 
-        // Only proceed if we have the profile loaded (or if we decide to show nothing until then)
-        // But profile might be null if not found. 
-
         const q = query(collection(db, 'notifications'), orderBy('createdAt', 'desc'), limit(50));
 
         const unsubscribe = onSnapshot(q, async (snapshot) => {
@@ -568,13 +642,10 @@ export async function markNotificationRead(userId: string, notificationId: strin
     if (!userId) return;
     const userReadRef = doc(db, 'users', userId, 'read_notifications', notificationId);
     await setDoc(userReadRef, { readAt: new Date() });
-    // Trigger re-render or state update handled by snapshot listener ideally?
-    // Snapshot on 'read_notifications' subcollection would be better but simple refresh by prop works.
 }
 
 export async function markAllNotificationsAsRead(userId: string, notificationIds: string[]) {
     if (!userId || notificationIds.length === 0) return;
-    // Write each notification as read
     const promises = notificationIds.map(id => {
         const userReadRef = doc(db, 'users', userId, 'read_notifications', id);
         return setDoc(userReadRef, { readAt: new Date() });
@@ -589,8 +660,9 @@ export async function deleteNotificationForUser(userId: string, notificationId: 
 }
 
 export function useUserProfile(userId: string | undefined) {
-    const [profile, setProfile] = useState<UserProfile | null>(null);
-    const [loading, setLoading] = useState(true);
+    const initialCached = readStoredUserProfile(userId);
+    const [profile, setProfile] = useState<UserProfile | null>(initialCached);
+    const [loading, setLoading] = useState(!initialCached && Boolean(userId));
 
     useEffect(() => {
         if (!userId) {
@@ -599,14 +671,28 @@ export function useUserProfile(userId: string | undefined) {
             return;
         }
 
+        const cached = readStoredUserProfile(userId);
+        if (cached) {
+            setProfile(cached);
+            setLoading(false);
+        } else {
+            setLoading(true);
+        }
+
         const userRef = doc(db, 'users', userId);
         const unsubscribe = onSnapshot(userRef, (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data() as UserProfile;
-                setProfile({ ...data, isPremium: isPremiumActive(data) });
+                const nextProfile = { ...data, isPremium: isPremiumActive(data) };
+                writeStoredUserProfile(userId, nextProfile);
+                setProfile(nextProfile);
             } else {
+                writeStoredUserProfile(userId, null);
                 setProfile(null);
             }
+            setLoading(false);
+        }, (err) => {
+            console.error('[useUserProfile] Listener error:', err);
             setLoading(false);
         });
 
@@ -620,6 +706,10 @@ export async function updateUserProfile(userId: string, data: any) {
     if (!userId) return;
     const userRef = doc(db, 'users', userId);
     await setDoc(userRef, data, { merge: true });
+    const existing = readStoredUserProfile(userId);
+    if (existing) {
+        writeStoredUserProfile(userId, { ...existing, ...data });
+    }
 }
 
 export async function submitStudentFeedback({
@@ -713,7 +803,6 @@ export function useFeatureInterests(userId: string | undefined) {
         const q = query(collection(db, 'feature_interest'), where('userId', '==', userId));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const features = snapshot.docs.map(doc => doc.data().feature as string);
-            // Deduplicate just in case
             setInterests([...new Set(features)]);
             setLoading(false);
         });
@@ -819,7 +908,6 @@ export function useBookmarkedPapers(userId: string | undefined) {
             try {
                 const q = collection(db, 'users', userId, 'bookmarks');
                 await getDocs(q);
-                // For MVP, papers aren't used - courses are primary entity
                 setPapers([]);
             } catch (e) {
                 console.error("Error fetching bookmarked papers:", e);
@@ -839,14 +927,12 @@ export async function toggleBookmark(userId: string, courseId: string, isCurrent
     if (!userId) return;
     const ref = doc(db, 'users', userId, 'bookmarks', courseId);
     if (isCurrentlyBookmarked) {
-        // Currently bookmarked, so REMOVE it
         try {
             await deleteDoc(ref);
         } catch (e) {
             // Already deleted or doesn't exist
         }
     } else {
-        // Not bookmarked, so ADD it
         await setDoc(ref, { courseId, savedAt: new Date() });
     }
 }
@@ -984,7 +1070,6 @@ export function useDownloadedPapers(userId: string | undefined) {
             setLoading(false);
         }, (err) => {
             console.error('[useDownloadedPapers] Firestore error (likely offline):', err);
-            // CRITICAL: Do NOT wipe papers to []. Keep whatever we already have.
             setLoading(false);
         });
 
@@ -1332,30 +1417,34 @@ export function resolvePricingConfig(data?: Partial<PricingConfig> | null): Pric
 }
 
 export function useGlobalConfig() {
-    const [config, setConfig] = useState<GlobalConfig>({
-        maintenanceMode: false,
-        currentSemester: 'First',
-        currentSession: '2023/2024',
-        platformName: 'PaperStack'
-    });
-    const [loading, setLoading] = useState(true);
+    const [config, setConfig] = useState<GlobalConfig>(
+        globalConfigCache || {
+            maintenanceMode: false,
+            currentSemester: 'First',
+            currentSession: '2023/2024',
+            platformName: 'PaperStack'
+        }
+    );
+    const [loading, setLoading] = useState(!globalConfigCache);
 
     useEffect(() => {
         const unsubscribe = onSnapshot(doc(db, 'config', 'global'), (docSnap) => {
             if (docSnap.exists()) {
                 const data = docSnap.data() as GlobalConfig;
-                // Normalize semester for consistent filtering across components
-                // "1st" -> "First", "2nd" -> "Second"
                 const normalized = data.currentSemester === '1st' ? 'First' :
                     data.currentSemester === '2nd' ? 'Second' :
                         data.currentSemester || 'First';
 
-                setConfig(current => ({
-                    ...current,
-                    ...data,
-                    currentSemester: normalized,
-                    currentSession: data.currentSession || current.currentSession,
-                }));
+                setConfig(current => {
+                    const next = {
+                        ...current,
+                        ...data,
+                        currentSemester: normalized,
+                        currentSession: data.currentSession || current.currentSession,
+                    };
+                    globalConfigCache = next;
+                    return next;
+                });
             }
             setLoading(false);
         }, (err) => {
@@ -1370,17 +1459,19 @@ export function useGlobalConfig() {
 }
 
 export function usePricingConfig() {
-    const [pricingConfig, setPricingConfig] = useState<PricingConfig | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [pricingConfig, setPricingConfig] = useState<PricingConfig | null>(pricingConfigCache ?? null);
+    const [loading, setLoading] = useState(pricingConfigCache === undefined);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         const unsubscribe = onSnapshot(doc(db, 'config', 'pricing'), (docSnap) => {
             if (docSnap.exists()) {
                 const resolved = resolvePricingConfig(docSnap.data() as Partial<PricingConfig>);
+                pricingConfigCache = resolved;
                 setPricingConfig(resolved);
                 setError(resolved ? null : 'Pro pricing has not been configured yet.');
             } else {
+                pricingConfigCache = null;
                 setPricingConfig(null);
                 setError('Pro pricing has not been configured yet.');
             }
@@ -1401,6 +1492,7 @@ export function usePricingConfig() {
 // PREMIUM ARCHITECTURE HOOKS & FUNCTIONS
 
 export interface Exam {
+    id?: string;
     courseId?: string;
     catalogCourseId?: string;
     courseCode: string;
@@ -1408,12 +1500,15 @@ export interface Exam {
     date: string;
     time: string;
     endTime?: string;
+    venue?: string;
+    notes?: string;
     level?: string;
     departmentIds?: string[];
     programme?: string | null;
     option?: string | null;
     semester?: string | null;
     scope?: 'general' | 'option-specific';
+    updatedAt?: any;
 }
 
 export interface Timetable {
@@ -1422,6 +1517,36 @@ export interface Timetable {
     draftExams?: Exam[];
     draftUpdatedAt?: any;
     publishedAt?: any;
+}
+
+export interface PersonalTimetableEvent {
+    id: string;
+    title: string;
+    courseCode?: string;
+    category: 'exam' | 'class' | 'lab' | 'study' | 'assignment' | 'personal';
+    date: string; // YYYY-MM-DD
+    startTime: string; // HH:mm
+    endTime?: string; // HH:mm
+    venue?: string;
+    notes?: string;
+    color?: string;
+    recurringWeekly?: boolean;
+    dayOfWeek?: number; // 0 (Sun) - 6 (Sat)
+    createdAt?: any;
+    updatedAt?: any;
+}
+
+export interface PersonalExamOverride {
+    examKey: string;
+    courseCode: string;
+    customTitle?: string;
+    customDate?: string;
+    customTime?: string;
+    customEndTime?: string;
+    customVenue?: string;
+    notes?: string;
+    hidden?: boolean;
+    updatedAt?: any;
 }
 
 export interface CatalogCourse {
@@ -1446,16 +1571,20 @@ export interface CurriculumAssociationRecord {
 }
 
 export function useCurriculumCatalog() {
-    const [courses, setCourses] = useState<CatalogCourse[]>([]);
-    const [associations, setAssociations] = useState<CurriculumAssociationRecord[]>([]);
-    const [loading, setLoading] = useState(true);
+    const [courses, setCourses] = useState<CatalogCourse[]>(catalogCoursesCache || []);
+    const [associations, setAssociations] = useState<CurriculumAssociationRecord[]>(curriculumAssociationsCache || []);
+    const [loading, setLoading] = useState(!catalogCoursesCache || !curriculumAssociationsCache);
 
     useEffect(() => {
         const unsubscribeCourses = onSnapshot(collection(db, 'course_catalog'), (snapshot) => {
-            setCourses(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CatalogCourse)));
+            const next = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CatalogCourse));
+            catalogCoursesCache = next;
+            setCourses(next);
         }, error => console.error('Could not load the curriculum catalogue:', error));
         const unsubscribeAssociations = onSnapshot(collection(db, 'curriculum_associations'), (snapshot) => {
-            setAssociations(snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CurriculumAssociationRecord)));
+            const next = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CurriculumAssociationRecord));
+            curriculumAssociationsCache = next;
+            setAssociations(next);
             setLoading(false);
         }, error => {
             console.error('Could not load curriculum associations:', error);
@@ -1470,33 +1599,196 @@ export function useCurriculumCatalog() {
     return { courses, associations, loading };
 }
 
-export function useTimetable(departmentId: string | undefined) {
-    const [timetable, setTimetable] = useState<Timetable | null>(null);
-    const [loading, setLoading] = useState(true);
+export function useTimetable(departmentId: string | undefined, enabled = true) {
+    const cacheKey = departmentId || '';
+    const hasCached = Boolean(departmentId && cacheKey in timetableCache);
+    const [timetable, setTimetable] = useState<Timetable | null>(hasCached ? timetableCache[cacheKey] : null);
+    const [loading, setLoading] = useState(Boolean(departmentId && enabled && !hasCached));
 
     useEffect(() => {
-        if (!departmentId) {
-            setTimetable(null);
+        if (!departmentId || !enabled) {
+            if (!departmentId) {
+                setTimetable(null);
+            }
             setLoading(false);
             return;
         }
 
+        if (departmentId in timetableCache) {
+            setTimetable(timetableCache[departmentId]);
+            setLoading(false);
+        } else {
+            setLoading(true);
+        }
+
         const unsub = onSnapshot(doc(db, 'timetables', departmentId), (snap) => {
             if (snap.exists()) {
-                setTimetable(snap.data() as Timetable);
+                const data = snap.data() as Timetable;
+                timetableCache[departmentId] = data;
+                setTimetable(data);
             } else {
+                timetableCache[departmentId] = null;
                 setTimetable(null);
             }
             setLoading(false);
         }, (err) => {
-            console.error('Error fetching timetable:', err);
+            // Avoid noisy console errors if a user loses Pro status mid-session
+            if (err?.code !== 'permission-denied') {
+                console.error('Error fetching timetable:', err);
+            }
             setLoading(false);
         });
 
         return () => unsub();
-    }, [departmentId]);
+    }, [departmentId, enabled]);
 
     return { timetable, loading };
+}
+
+export function usePersonalTimetable(userId: string | undefined, enabled = true) {
+    const cacheKey = userId || '';
+    const [personalEvents, setPersonalEvents] = useState<PersonalTimetableEvent[]>(
+        personalEventsCache[cacheKey] || []
+    );
+    const [examOverrides, setExamOverrides] = useState<Record<string, PersonalExamOverride>>(
+        personalOverridesCache[cacheKey] || {}
+    );
+    const [loading, setLoading] = useState(
+        Boolean(userId && enabled && !(cacheKey in personalEventsCache))
+    );
+
+    useEffect(() => {
+        if (!userId || !enabled) {
+            setPersonalEvents([]);
+            setExamOverrides({});
+            setLoading(false);
+            return;
+        }
+
+        if (userId in personalEventsCache) {
+            setPersonalEvents(personalEventsCache[userId]);
+        }
+        if (userId in personalOverridesCache) {
+            setExamOverrides(personalOverridesCache[userId]);
+        }
+
+        const eventsRef = collection(db, 'users', userId, 'personal_timetable_events');
+        const overridesRef = collection(db, 'users', userId, 'timetable_overrides');
+
+        const unsubEvents = onSnapshot(eventsRef, (snap) => {
+            const list = snap.docs.map(d => ({
+                id: d.id,
+                ...(d.data() as Omit<PersonalTimetableEvent, 'id'>),
+            }));
+            personalEventsCache[userId] = list;
+            setPersonalEvents(list);
+            setLoading(false);
+        }, (err) => {
+            console.warn('[usePersonalTimetable] personal_timetable_events listener warning:', err);
+            setLoading(false);
+        });
+
+        const unsubOverrides = onSnapshot(overridesRef, (snap) => {
+            const map: Record<string, PersonalExamOverride> = {};
+            snap.docs.forEach(d => {
+                const data = d.data() as PersonalExamOverride;
+                const key = data.examKey || d.id;
+                map[key] = { ...data, examKey: key };
+            });
+            personalOverridesCache[userId] = map;
+            setExamOverrides(map);
+        }, (err) => {
+            console.warn('[usePersonalTimetable] timetable_overrides listener warning:', err);
+        });
+
+        return () => {
+            unsubEvents();
+            unsubOverrides();
+        };
+    }, [userId, enabled]);
+
+    return { personalEvents, examOverrides, loading };
+}
+
+export async function savePersonalTimetableEvent(
+    userId: string,
+    event: Omit<PersonalTimetableEvent, 'id'> & { id?: string }
+) {
+    if (!userId) return null;
+    const eventId = event.id || `evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    const parsedDate = new Date(`${event.date}T00:00:00`);
+    const dayOfWeek = Number.isNaN(parsedDate.getTime()) ? undefined : parsedDate.getDay();
+
+    const payload: PersonalTimetableEvent = {
+        id: eventId,
+        title: event.title.trim(),
+        courseCode: event.courseCode?.trim().toUpperCase() || '',
+        category: event.category || 'study',
+        date: event.date,
+        startTime: event.startTime,
+        endTime: event.endTime || '',
+        venue: event.venue?.trim() || '',
+        notes: event.notes?.trim() || '',
+        color: event.color || '',
+        recurringWeekly: Boolean(event.recurringWeekly),
+        dayOfWeek: event.dayOfWeek ?? dayOfWeek,
+        updatedAt: new Date().toISOString(),
+        createdAt: event.createdAt || new Date().toISOString(),
+    };
+
+    await setDoc(doc(db, 'users', userId, 'personal_timetable_events', eventId), payload, { merge: true });
+    return payload;
+}
+
+export async function deletePersonalTimetableEvent(userId: string, eventId: string) {
+    if (!userId || !eventId) return;
+    await deleteDoc(doc(db, 'users', userId, 'personal_timetable_events', eventId));
+}
+
+export async function savePersonalExamOverride(userId: string, override: PersonalExamOverride) {
+    if (!userId || !override.examKey) return;
+    const docId = override.examKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+    await setDoc(
+        doc(db, 'users', userId, 'timetable_overrides', docId),
+        {
+            ...override,
+            updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+    );
+}
+
+export async function removePersonalExamOverride(userId: string, examKey: string) {
+    if (!userId || !examKey) return;
+    const docId = examKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+    await deleteDoc(doc(db, 'users', userId, 'timetable_overrides', docId));
+}
+
+export async function submitTimetableCorrectionReport(payload: {
+    userId: string;
+    userName?: string;
+    userEmail?: string;
+    departmentId: string;
+    level?: string;
+    examKey: string;
+    courseCode: string;
+    originalTitle?: string;
+    originalDate?: string;
+    originalTime?: string;
+    proposedTitle?: string;
+    proposedDate?: string;
+    proposedTime?: string;
+    proposedEndTime?: string;
+    proposedVenue?: string;
+    reason: string;
+}) {
+    if (!payload.userId) return;
+    await addDoc(collection(db, 'admin_submissions'), {
+        type: 'timetable_correction',
+        status: 'pending',
+        ...payload,
+        createdAt: new Date(),
+    });
 }
 
 export interface RepeatedQuestion {
@@ -1511,31 +1803,49 @@ export interface RepeatedQuestionsData {
     items: RepeatedQuestion[];
 }
 
-export function useRepeatedQuestions(departmentId: string | undefined) {
-    const [data, setData] = useState<RepeatedQuestionsData | null>(null);
-    const [loading, setLoading] = useState(true);
+export function useRepeatedQuestions(departmentId: string | undefined, enabled = true) {
+    const cacheKey = departmentId || '';
+    const hasCached = Boolean(departmentId && cacheKey in repeatedQuestionsCache);
+    const [data, setData] = useState<RepeatedQuestionsData | null>(
+        hasCached ? repeatedQuestionsCache[cacheKey] : null
+    );
+    const [loading, setLoading] = useState(Boolean(departmentId && enabled && !hasCached));
 
     useEffect(() => {
-        if (!departmentId) {
-            setData(null);
+        if (!departmentId || !enabled) {
+            if (!departmentId) {
+                setData(null);
+            }
             setLoading(false);
             return;
         }
 
+        if (departmentId in repeatedQuestionsCache) {
+            setData(repeatedQuestionsCache[departmentId]);
+            setLoading(false);
+        } else {
+            setLoading(true);
+        }
+
         const unsub = onSnapshot(doc(db, 'repeated_questions', departmentId), (snap) => {
             if (snap.exists()) {
-                setData(snap.data() as RepeatedQuestionsData);
+                const next = snap.data() as RepeatedQuestionsData;
+                repeatedQuestionsCache[departmentId] = next;
+                setData(next);
             } else {
+                repeatedQuestionsCache[departmentId] = null;
                 setData(null);
             }
             setLoading(false);
         }, (err) => {
-            console.error('Error fetching repeated questions:', err);
+            if (err?.code !== 'permission-denied') {
+                console.error('Error fetching repeated questions:', err);
+            }
             setLoading(false);
         });
 
         return () => unsub();
-    }, [departmentId]);
+    }, [departmentId, enabled]);
 
     return { data, loading };
 }
@@ -1579,7 +1889,6 @@ export function useCourseThumbnails(courseIds: string[]) {
 
             for (const batch of batches) {
                 try {
-                    // Do not combine with inequality to avoid requiring a composite index
                     const q = query(
                         collection(db, 'papers'),
                         where('courseId', 'in', batch),
@@ -1591,7 +1900,6 @@ export function useCourseThumbnails(courseIds: string[]) {
                         const thumb = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
                         if (!thumb) return;
 
-                        // Only set first thumbnail per course
                         if (data.courseId && !thumbMap[data.courseId]) {
                             thumbMap[data.courseId] = thumb;
                         }

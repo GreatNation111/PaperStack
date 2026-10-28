@@ -122,7 +122,7 @@ function AppContent() {
     return localStorage.getItem('paperstack_theme') === 'dark';
   });
   const { user, isAdmin, loading: authLoading, userProfile, logout } = useAuth();
-  const { trackPageView, trackEvent } = useAnalytics();
+  const { trackPageView } = useAnalytics();
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
@@ -134,11 +134,22 @@ function AppContent() {
     trackPageView(location.pathname);
   }, [location.pathname]);
 
+  // Preload core student tabs and routes so navigating between tabs feels instant
   useEffect(() => {
     if (!user || adminPersisted) return;
-    const prefetch = window.requestIdleCallback || ((callback: IdleRequestCallback) => window.setTimeout(callback, 300));
+    const prefetch = window.requestIdleCallback || ((callback: IdleRequestCallback) => window.setTimeout(callback, 100));
     const cancelPrefetch = window.cancelIdleCallback || window.clearTimeout;
     const handle = prefetch(() => {
+      void import('@/app/components/Home');
+      void import('@/app/components/Explore');
+      void import('@/app/components/Library');
+      void import('@/app/components/Profile');
+      void import('@/app/components/Timetable');
+      void import('@/app/components/PastQuestions');
+      void import('@/app/components/AcademicCalculator');
+      void import('@/app/components/RepeatedQuestions');
+      void import('@/app/components/CoursePapers');
+      void import('@/app/components/PremiumPlans');
       void import('@/app/components/PastQuestionsViewer');
       void import('@/app/components/HelpSupport');
     });
@@ -187,8 +198,6 @@ function AppContent() {
   // If admin mode is active and we're not on an admin route, immediately redirect
   // This bypasses the student UI entirely on reload
   useEffect(() => {
-    // Only redirect if we are logged in as admin or have the persistence flag
-    // and we are NOT already on an admin route
     if (adminPersisted && !location.pathname.startsWith('/admin')) {
       navigate('/admin/dashboard', { replace: true });
     }
@@ -214,7 +223,6 @@ function AppContent() {
   const handleSignInStart = () => navigate('/signin');
   const handleSignUpStart = () => navigate('/signup');
   const handleAuthComplete = () => {
-    // Check if user is admin, if so, go to admin dashboard
     if (adminPersisted || isAdmin) {
       navigate('/admin/dashboard', { replace: true });
     } else {

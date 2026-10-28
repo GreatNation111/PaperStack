@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { isPremiumActive, useDepartments, useGlobalConfig, useUserProfile } from '@/hooks/useData';
+import { isPremiumActive, useCourses, useDepartments, useGlobalConfig, useUserProfile } from '@/hooks/useData';
 import { useAcademicRecords } from '@/hooks/useAcademicRecords';
 import { AcademicResultImport } from '@/app/components/AcademicResultImport';
 import { PremiumLock } from '@/app/components/PremiumLock';
@@ -39,7 +39,11 @@ import {
   type PlannedCourseInput,
 } from '@/utils/academic';
 import { trackAcademicFeatureUsage } from '@/utils/academicAnalytics';
-import { getStudentCurriculumCourses } from '@/data/curriculum';
+import {
+  formatOptionDisplay,
+  getCurriculumCoursesForSelection,
+  parseLevelAndSemesterLabel,
+} from '@/data/curriculum';
 
 type View = 'overview' | 'semester' | 'planner';
 type AcademicSpaceTab = Exclude<View, 'semester'>;
@@ -78,14 +82,14 @@ const COMPLETED_SEMESTER_OPTIONS = [
 ] as const;
 
 const FUTURE_SEMESTER_OPTIONS = [
-  { value: '1', label: '1 semester' },
-  { value: '2', label: '2 semesters (1 session)' },
-  { value: '3', label: '3 semesters' },
-  { value: '4', label: '4 semesters (2 sessions)' },
-  { value: '5', label: '5 semesters' },
-  { value: '6', label: '6 semesters (3 sessions)' },
-  { value: '7', label: '7 semesters' },
-  { value: '8', label: '8 semesters (4 sessions)' },
+  { value: '1', label: 'Next 1 semester (half session)' },
+  { value: '2', label: 'Next 2 semesters (1 academic session / 1 year)' },
+  { value: '3', label: 'Next 3 semesters (1.5 academic sessions)' },
+  { value: '4', label: 'Next 4 semesters (2 academic sessions / 2 years)' },
+  { value: '5', label: 'Next 5 semesters (2.5 academic sessions)' },
+  { value: '6', label: 'Next 6 semesters (3 academic sessions / 3 years)' },
+  { value: '7', label: 'Next 7 semesters (3.5 academic sessions)' },
+  { value: '8', label: 'Next 8 semesters (4 academic sessions / 4 years)' },
 ] as const;
 
 const DEGREE_CLASSES = [
@@ -149,6 +153,7 @@ export function AcademicCalculator() {
   const { profile } = useUserProfile(user?.uid);
   const { departments } = useDepartments();
   const { config } = useGlobalConfig();
+  const { courses: savedDepartmentCourses } = useCourses(profile?.departmentId);
   const isPremium = isPremiumActive(profile);
   const records = useAcademicRecords(user?.uid, isPremium);
 
@@ -180,15 +185,23 @@ export function AcademicCalculator() {
   );
 
   // Supporting Semester GPA Calculator state
-  const [label, setLabel] = useState('200L · First semester');
+  const [label, setLabel] = useState('100L · First semester');
+  const [hasInitializedLabelFromProfile, setHasInitializedLabelFromProfile] = useState(false);
   const [courses, setCourses] = useState<AcademicCourse[]>([
     createEmptyCourse(0),
     createEmptyCourse(1),
     createEmptyCourse(2),
   ]);
+  const [semesterCourseFeedback, setSemesterCourseFeedback] = useState<{
+    type: 'info' | 'warning' | 'success';
+    text: string;
+  } | null>(null);
+  const [highlightedCourseId, setHighlightedCourseId] = useState<string | null>(null);
+  const courseRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const courseCodeInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [showBreakdown, setShowBreakdown] = useState(false);
 
-  // Target Planner state (Section 8.1, 8.2, 8.3)
+  // Target Planner #1 state (Plan your target CGPA)
   const [plannerCurrentCgpa, setPlannerCurrentCgpa] = useState('');
   const [plannerCompletedSemesters, setPlannerCompletedSemesters] = useState('');
   const [plannerHasCustomSummary, setPlannerHasCustomSummary] = useState(false);
@@ -206,21 +219,181 @@ export function AcademicCalculator() {
   const [plannerMessage, setPlannerMessage] = useState('');
   const [plannerLoading, setPlannerLoading] = useState(false);
 
-  // Target Semester GPA & Course Grade Combination state (Section 8.1)
+  // Target Planner #2 state (Plan course grades for your target semester GPA)
   const [targetSemesterGpaInput, setTargetSemesterGpaInput] = useState('4.20');
+  const [planSemesterLabel, setPlanSemesterLabel] = useState('100L · First semester');
   const [plannedCourses, setPlannedCourses] = useState<PlannedCourseInput[]>([
     { id: 'plan-1', code: 'Course 1', units: 3 },
     { id: 'plan-2', code: 'Course 2', units: 3 },
     { id: 'plan-3', code: 'Course 3', units: 2 },
     { id: 'plan-4', code: 'Course 4', units: 2 },
   ]);
+  const [coursePlanMessage, setCoursePlanMessage] = useState<{
+    type: 'info' | 'warning' | 'success';
+    text: string;
+  } | null>(null);
+  const [highlightedPlannedCourseId, setHighlightedPlannedCourseId] = useState<string | null>(null);
+  const plannedCourseRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const plannedCourseInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
-  // Target Course Exam Score state (Section 8.3)
+  // Target Planner #3 state (Calculate the exam score you need)
   const [caScoreForTarget, setCaScoreForTarget] = useState('20');
   const [caInputMode, setCaInputMode] = useState<'marks30' | 'percent100'>('marks30');
+  const [assessmentScheme, setAssessmentScheme] = useState<'30_70' | '40_60' | 'custom'>('30_70');
+  const [customCaWeight, setCustomCaWeight] = useState('30');
+
+  const activeCaWeight = useMemo(() => {
+    if (assessmentScheme === '30_70') return 30;
+    if (assessmentScheme === '40_60') return 40;
+    const parsed = Number(customCaWeight);
+    return Number.isFinite(parsed) && parsed >= 10 && parsed <= 90 ? Math.round(parsed) : 30;
+  }, [assessmentScheme, customCaWeight]);
+  const activeExamWeight = 100 - activeCaWeight;
 
   const [notice, setNotice] = useState('');
   const [proPromptFeature, setProPromptFeature] = useState<string | null>(null);
+
+  const currentDepartmentName = useMemo(
+    () => departments.find(department => department.id === profile?.departmentId)?.name || profile?.departmentId || '',
+    [departments, profile?.departmentId]
+  );
+
+  // Helper to build semester courses for any selected Level & Semester label
+  const buildCurriculumCoursesForLabel = (targetLabel: string) => {
+    const parsed = parseLevelAndSemesterLabel(targetLabel);
+    if (!parsed) return { rows: [], parsed: null };
+    const rows = getCurriculumCoursesForSelection({
+      departmentIdOrName: profile?.departmentId || currentDepartmentName,
+      programme: profile?.programme,
+      level: parsed.level,
+      semester: parsed.semester,
+      option: profile?.option,
+      savedCourses: savedDepartmentCourses,
+    });
+    return { rows, parsed };
+  };
+
+  // Populate Semester GPA Calculator when profile/department loads or when user changes the Level & semester dropdown
+  const applySemesterCoursesForLabel = (targetLabel: string, triggeredByUser = false) => {
+    setLabel(targetLabel);
+    if (!profile?.departmentId || profile.departmentId === 'General') {
+      if (triggeredByUser) {
+        setSemesterCourseFeedback({
+          type: 'warning',
+          text: 'Select your department in Profile to automatically load your semester courses, or add courses manually below.',
+        });
+      }
+      return;
+    }
+
+    const { rows, parsed } = buildCurriculumCoursesForLabel(targetLabel);
+    if (rows.length === 0) {
+      if (triggeredByUser) {
+        setCourses([]);
+        setSemesterCourseFeedback({
+          type: 'info',
+          text: `No saved curriculum courses were found for ${targetLabel}${
+            profile?.option ? ` (${formatOptionDisplay(profile.option)})` : ''
+          }. Use "+ Add course" to enter your courses manually.`,
+        });
+      }
+      return;
+    }
+
+    const mappedCourses: AcademicCourse[] = rows.map((item, index) => ({
+      id: `catalog-${item.key}-${index}`,
+      code: item.code,
+      title: item.title,
+      units: item.unitsVerified && typeof item.units === 'number' && item.units > 0 ? item.units : '',
+      unitsVerified: item.unitsVerified,
+      option: item.option,
+      grade: '',
+      score: '',
+    }));
+
+    setCourses(mappedCourses);
+    const unverifiedCount = mappedCourses.filter(c => c.units === '' || c.unitsVerified === false).length;
+    if (unverifiedCount > 0) {
+      setSemesterCourseFeedback({
+        type: 'warning',
+        text: `Loaded ${mappedCourses.length} courses for ${parsed?.level || ''} ${parsed?.semester || ''} semester. Please confirm credit units for ${unverifiedCount} ${
+          unverifiedCount === 1 ? 'course' : 'courses'
+        } marked "Confirm units".`,
+      });
+    } else {
+      setSemesterCourseFeedback({
+        type: 'success',
+        text: `Loaded ${mappedCourses.length} courses for ${parsed?.level || ''} ${parsed?.semester || ''} semester${
+          profile?.option ? ` · ${formatOptionDisplay(profile.option)}` : ''
+        }.`,
+      });
+    }
+  };
+
+  // Populate Target Planner #2 courses for a selected Level & semester label
+  const applyPlannedCoursesForLabel = (targetLabel: string, triggeredByUser = false) => {
+    setPlanSemesterLabel(targetLabel);
+    if (!profile?.departmentId || profile.departmentId === 'General') {
+      if (triggeredByUser) {
+        setCoursePlanMessage({
+          type: 'warning',
+          text: 'Choose your department and level in Profile to load your semester courses automatically, or enter your courses below.',
+        });
+      }
+      return;
+    }
+
+    const { rows, parsed } = buildCurriculumCoursesForLabel(targetLabel);
+    if (rows.length === 0) {
+      if (triggeredByUser) {
+        setCoursePlanMessage({
+          type: 'info',
+          text: `No curriculum courses found for ${targetLabel}. You can add your courses manually using "+ Add course".`,
+        });
+      }
+      return;
+    }
+
+    const mapped: PlannedCourseInput[] = rows.map((item, index) => ({
+      id: `catalog-plan-${item.key}-${index}`,
+      code: item.code,
+      title: item.title,
+      units: item.unitsVerified && typeof item.units === 'number' && item.units > 0 ? item.units : '',
+      unitsVerified: item.unitsVerified,
+    }));
+
+    setPlannedCourses(mapped);
+    const missingUnits = mapped.filter(c => c.units === '' || c.unitsVerified === false).length;
+    setCoursePlanMessage({
+      type: missingUnits > 0 ? 'warning' : 'success',
+      text:
+        missingUnits > 0
+          ? `Loaded ${mapped.length} courses for ${parsed?.level || ''} ${parsed?.semester || ''} semester. Enter credit units for ${missingUnits} ${
+              missingUnits === 1 ? 'course' : 'courses'
+            } to complete your grade plan.`
+          : `Loaded ${mapped.length} courses for ${parsed?.level || ''} ${parsed?.semester || ''} semester.`,
+    });
+  };
+
+  // Auto-initialize default semester label & courses from student's profile once loaded
+  useEffect(() => {
+    if (hasInitializedLabelFromProfile) return;
+    if (!profile?.departmentId || profile.departmentId === 'General') return;
+    const defaultLevel = profile.level && ['100L', '200L', '300L', '400L'].includes(profile.level) ? profile.level : '100L';
+    const defaultSem = config.currentSemester === 'Second' ? 'Second' : 'First';
+    const initialLabel = `${defaultLevel} · ${defaultSem} semester`;
+    setHasInitializedLabelFromProfile(true);
+    applySemesterCoursesForLabel(initialLabel, false);
+    applyPlannedCoursesForLabel(initialLabel, false);
+  }, [
+    hasInitializedLabelFromProfile,
+    profile?.departmentId,
+    profile?.level,
+    profile?.programme,
+    profile?.option,
+    config.currentSemester,
+    savedDepartmentCourses.length,
+  ]);
 
   useEffect(() => {
     const nextView = resolveView();
@@ -428,12 +601,19 @@ export function AcademicCalculator() {
       return {
         valid: false,
         caContribution: null,
+        caWeight: activeCaWeight,
+        examWeight: activeExamWeight,
         error: 'Enter your CA score to calculate the exam mark you need.',
         targets: [],
       };
     }
-    return calculateRequiredExamScores(Number(caScoreForTarget), caInputMode);
-  }, [caScoreForTarget, caInputMode]);
+    return calculateRequiredExamScores(
+      Number(caScoreForTarget),
+      caInputMode,
+      activeCaWeight,
+      activeExamWeight
+    );
+  }, [caScoreForTarget, caInputMode, activeCaWeight, activeExamWeight]);
 
   // Local preview for Target CGPA so explanations are always accurate
   const localTargetCgpaPreview = useMemo(() => {
@@ -492,6 +672,7 @@ export function AcademicCalculator() {
         return {
           ...course,
           [key]: next,
+          ...(key === 'units' && value !== '' && Number(value) > 0 ? { unitsVerified: true } : {}),
           ...(key === 'score' && value !== '' && gradeFromScore(Number(value))
             ? { grade: gradeFromScore(Number(value))!.grade }
             : {}),
@@ -499,56 +680,41 @@ export function AcademicCalculator() {
       })
     );
 
-  const addCourse = () => setCourses(previous => [...previous, createEmptyCourse(previous.length)]);
+  const addCourse = () => {
+    const newCourse = createEmptyCourse(courses.length);
+    setCourses(previous => [...previous, newCourse]);
+    setHighlightedCourseId(newCourse.id);
+    setSemesterCourseFeedback({
+      type: 'info',
+      text: 'Added a new course row below. Enter the course code, credit units, and grade.',
+    });
+    window.setTimeout(() => {
+      const rowEl = courseRowRefs.current[newCourse.id];
+      if (rowEl && typeof rowEl.scrollIntoView === 'function') {
+        rowEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      const inputEl = courseCodeInputRefs.current[newCourse.id];
+      if (inputEl && typeof inputEl.focus === 'function') {
+        inputEl.focus();
+      }
+    }, 60);
+    window.setTimeout(() => {
+      setHighlightedCourseId(current => (current === newCourse.id ? null : current));
+    }, 2200);
+  };
 
   const loadMySemesterCourses = () => {
-    const departmentName = departments.find(department => department.id === profile?.departmentId)?.name;
-    const rows = getStudentCurriculumCourses({
-      departmentName,
-      programme: profile?.programme,
-      level: profile?.level,
-      option: profile?.option,
-      semester: config.currentSemester,
-    });
-    if (rows.length === 0) {
-      setNotice('Set your department, level, and programme in Profile before loading a verified course list.');
-      return;
-    }
-    const selectedLabel = `${profile?.level || rows[0].association.level + 'L'} Â· ${config.currentSemester} semester`;
-    setLabel(selectedLabel);
-    setCourses(rows.map((item, index) => ({
-      id: `catalog-${item.course.id}-${index}`,
-      code: item.course.code,
-      title: item.course.title,
-      units: String(item.association.units || item.course.verifiedUnits || ''),
-      grade: '',
-      score: '',
-    })));
-    setNotice(`Loaded ${rows.length} verified courses for your active semester.`);
+    applySemesterCoursesForLabel(label, true);
   };
 
   const loadMySemesterPlan = () => {
-    const departmentName = departments.find(department => department.id === profile?.departmentId)?.name;
-    const rows = getStudentCurriculumCourses({
-      departmentName,
-      programme: profile?.programme,
-      level: profile?.level,
-      option: profile?.option,
-      semester: config.currentSemester,
-    });
-    if (!rows.length) {
-      setPlannerMessage('Set your department, level, and programme in Profile before loading your verified course list.');
-      return;
-    }
-    setPlannedCourses(rows.map((item, index) => ({
-      id: `catalog-plan-${item.course.id}-${index}`,
-      code: item.course.code,
-      units: Number(item.association.units || item.course.verifiedUnits || 0),
-    })));
-    setPlannerMessage(`Loaded ${rows.length} courses for your active semester.`);
+    applyPlannedCoursesForLabel(planSemesterLabel, true);
   };
-  const removeCourse = (id: string) =>
-    setCourses(previous => (previous.length > 1 ? previous.filter(course => course.id !== id) : previous));
+
+  // Allow deleting the last remaining course down to []
+  const removeCourse = (id: string) => {
+    setCourses(previous => previous.filter(course => course.id !== id));
+  };
 
   const useCalculatedSemesterInCgpa = () => {
     if (calculation.gpa === null) return;
@@ -576,7 +742,10 @@ export function AcademicCalculator() {
         },
       ];
     });
-    setNotice(`Added "${targetLabel}" (${formattedGpa} GPA) to your CGPA calculation.`);
+    setSemesterCourseFeedback({
+      type: 'success',
+      text: `Added "${targetLabel}" (${formattedGpa} GPA) to your CGPA calculation above.`,
+    });
   };
 
   const saveAllEnteredSemestersToAccount = async () => {
@@ -619,7 +788,7 @@ export function AcademicCalculator() {
       userLevel: profile?.level,
     });
 
-    if ( nextCourses.some(c => c.code || c.grade || c.units !== '') ) {
+    if (nextCourses.some(c => c.code || c.grade || c.units !== '')) {
       setLabel(nextLabel);
       setCourses(nextCourses);
     }
@@ -669,29 +838,59 @@ export function AcademicCalculator() {
       );
     } else {
       setShowCourseGpaTool(true);
-      setNotice('Imported courses loaded. Enter any missing credit units or grades below to calculate the semester GPA.');
+      setSemesterCourseFeedback({
+        type: 'info',
+        text: 'Imported courses loaded. Enter any missing credit units or grades below to calculate the semester GPA.',
+      });
     }
   };
 
   // Handlers for Target Semester GPA course rows (Section 8.1)
-  const updatePlannedCourse = (id: string, key: 'code' | 'units', value: string) => {
+  const updatePlannedCourse = (id: string, key: 'code' | 'units' | 'title', value: string) => {
     setPlannedCourses(previous =>
       previous.map(item =>
-        item.id === id ? { ...item, [key]: key === 'units' ? (value === '' ? '' : Number(value)) : value } : item
+        item.id === id
+          ? {
+              ...item,
+              [key]: key === 'units' ? (value === '' ? '' : Number(value)) : value,
+              ...(key === 'units' && value !== '' && Number(value) > 0 ? { unitsVerified: true } : {}),
+            }
+          : item
       )
     );
   };
 
-  const addPlannedCourse = () =>
+  const addPlannedCourse = () => {
+    const newId = `plan-${Date.now()}-${plannedCourses.length + 1}`;
     setPlannedCourses(previous => [
       ...previous,
-      { id: `plan-${Date.now()}-${previous.length + 1}`, code: `Course ${previous.length + 1}`, units: 3 },
+      { id: newId, code: '', title: '', units: 3, unitsVerified: true },
     ]);
+    setHighlightedPlannedCourseId(newId);
+    setCoursePlanMessage({
+      type: 'info',
+      text: 'Added a new course row below. Enter the course code and credit units.',
+    });
+    window.setTimeout(() => {
+      const rowEl = plannedCourseRowRefs.current[newId];
+      if (rowEl && typeof rowEl.scrollIntoView === 'function') {
+        rowEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }
+      const inputEl = plannedCourseInputRefs.current[newId];
+      if (inputEl && typeof inputEl.focus === 'function') {
+        inputEl.focus();
+      }
+    }, 60);
+    window.setTimeout(() => {
+      setHighlightedPlannedCourseId(current => (current === newId ? null : current));
+    }, 2200);
+  };
 
+  // Allow deleting the last remaining planned course down to []
   const removePlannedCourse = (id: string) =>
-    setPlannedCourses(previous => (previous.length > 1 ? previous.filter(item => item.id !== id) : previous));
+    setPlannedCourses(previous => previous.filter(item => item.id !== id));
 
-  // Run Target CGPA calculation via backend API (preserving Free monthly limit & Pro entitlement)
+  // Run Target CGPA calculation via backend API (with seamless client-side fallback if offline or local dev)
   const runPlanner = async () => {
     if (!user) return;
     const currentNum = plannerCurrentCgpa.trim() === '' ? 0 : Number(plannerCurrentCgpa);
@@ -737,11 +936,33 @@ export function AcademicCalculator() {
       try {
         data = responseText ? JSON.parse(responseText) : null;
       } catch {
-        if (!response.ok) throw new Error('The planning service is unavailable right now. Please try again shortly.');
-        throw new Error('The planning service returned an unreadable response. Please try again.');
+        data = null;
       }
-      if (!response.ok) throw new Error(data?.error || 'Could not calculate that target plan.');
-      if (!data || typeof data.requiredFutureGpa !== 'number') throw new Error('The planning result was incomplete. Please try again.');
+
+      if (!response.ok) {
+        if (response.status === 429 && data?.error) {
+          throw new Error(data.error);
+        }
+        if (response.status === 400 && data?.error) {
+          throw new Error(data.error);
+        }
+        // Fallback to deterministic local calculation if serverless endpoint is unreachable
+        const fallback = calculateTargetCgpaFromSummary(currentNum, completedNum, targetNum, futureNum);
+        if (fallback.requiredFutureGpa === null) {
+          throw new Error(data?.error || 'Check your target CGPA and semester numbers and try again.');
+        }
+        data = {
+          ...fallback,
+          requiredFutureGpa: fallback.requiredFutureGpa,
+          used: null,
+          limit: null,
+        };
+      }
+
+      if (!data || typeof data.requiredFutureGpa !== 'number') {
+        throw new Error('The planning result was incomplete. Please try again.');
+      }
+
       setPlannerResult(data);
       void trackAcademicFeatureUsage(user.uid, 'target_planner_used', {
         userLevel: profile?.level,
@@ -750,7 +971,7 @@ export function AcademicCalculator() {
         setTargetSemesterGpaInput(data.requiredFutureGpa.toFixed(2));
       }
     } catch (error: any) {
-      setPlannerMessage(error.message);
+      setPlannerMessage(error.message || 'Could not calculate that target plan. Please try again.');
     } finally {
       setPlannerLoading(false);
     }
@@ -869,7 +1090,7 @@ export function AcademicCalculator() {
                 </button>
               </div>
 
-              {/* Expected Semesters Context Selector (for accurate incomplete-history feedback) */}
+              {/* Expected Semesters Context Selector */}
               <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/40 px-3 py-2.5">
                 <label htmlFor="expected-semesters-select" className="text-xs font-semibold text-secondary">
                   Semesters completed in school so far:
@@ -989,7 +1210,7 @@ export function AcademicCalculator() {
                     )}
                   </div>
 
-                  {/* Incomplete History / Missing Semester Notice — only shown after at least 1 semester GPA is entered */}
+                  {/* Incomplete History / Missing Semester Notice */}
                   {cgpa.semesters.length > 0 && (cgpa.missingSemesters > 0 || parsedSemesterEntries.emptyRows.length > 0) && (
                     <div className="mt-3 rounded-xl border border-amber-400/35 bg-black/25 px-3 py-2.5 text-xs text-amber-100 backdrop-blur-xs">
                       {cgpa.missingSemesters > 0 && (
@@ -1083,7 +1304,7 @@ export function AcademicCalculator() {
                       Calculate or verify a semester GPA from courses
                     </h2>
                     <p className="mt-0.5 text-xs text-secondary">
-                      Use this if you do not have your semester GPA yet or want to calculate it from individual course grades and credit units.
+                      Choose a level and semester to load your department courses, or add courses manually.
                     </p>
                   </div>
                 </div>
@@ -1094,12 +1315,12 @@ export function AcademicCalculator() {
 
               {showCourseGpaTool && (
                 <div className="mt-4 border-t border-border pt-4">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
                     <label className="flex-1 text-xs font-bold text-secondary">
                       Level &amp; semester
                       <select
                         value={label}
-                        onChange={event => setLabel(event.target.value)}
+                        onChange={event => applySemesterCoursesForLabel(event.target.value, true)}
                         className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
                       >
                         {!STANDARD_SEMESTER_OPTIONS.includes(label as (typeof STANDARD_SEMESTER_OPTIONS)[number]) &&
@@ -1111,89 +1332,161 @@ export function AcademicCalculator() {
                         ))}
                       </select>
                     </label>
-                    <div className="mt-5 flex shrink-0 gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={loadMySemesterCourses}
-                        className="flex h-10 items-center gap-1 rounded-xl border border-primary/25 px-3 text-xs font-bold text-primary hover:bg-primary/10"
+                        className="flex h-10 items-center gap-1.5 rounded-xl border border-primary/25 px-3 text-xs font-bold text-primary hover:bg-primary/10"
                       >
-                        <BookOpen className="h-3.5 w-3.5" /> My courses
+                        <BookOpen className="h-3.5 w-3.5" /> Load semester courses
                       </button>
                       <button
                         type="button"
                         onClick={addCourse}
-                        className="flex h-10 items-center gap-1 rounded-xl bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                        className="flex h-10 items-center gap-1.5 rounded-xl bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
                       >
                         <Plus className="h-3.5 w-3.5" /> Add course
                       </button>
                     </div>
                   </div>
 
-                  <div className="mt-3 space-y-2">
-                    {courses.map((course, index) => (
-                      <div key={course.id} className="rounded-xl bg-muted/50 p-3">
-                        <div className="grid grid-cols-[1.2fr_.55fr_.65fr_auto] gap-2">
-                          <input
-                            value={course.code}
-                            onChange={event => updateCourse(course.id, 'code', event.target.value.toUpperCase())}
-                            className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
-                            placeholder="Course code"
-                          />
-                          <input
-                            type="number"
-                            min="1"
-                            max="10"
-                            value={course.units}
-                            onChange={event => updateCourse(course.id, 'units', event.target.value)}
-                            className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                            placeholder="Units"
-                          />
-                          <select
-                            value={course.grade}
-                            onChange={event => updateCourse(course.id, 'grade', event.target.value)}
-                            className="h-10 min-w-0 rounded-lg border border-border bg-background px-2 text-xs font-bold text-foreground"
-                          >
-                            <option value="">Grade</option>
-                            {grades.map(grade => (
-                              <option key={grade}>{grade}</option>
-                            ))}
-                          </select>
-                          <button
-                            type="button"
-                            onClick={() => removeCourse(course.id)}
-                            className="h-10 w-10 rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
-                            aria-label={`Remove course ${index + 1}`}
-                          >
-                            <Trash2 className="mx-auto h-4 w-4" />
-                          </button>
-                        </div>
-                        <details className="mt-2">
-                          <summary className="cursor-pointer text-[11px] font-bold text-secondary">
-                            Add course title or score (0–100)
-                          </summary>
-                          <div className="mt-2 grid grid-cols-[1fr_.7fr] gap-2">
-                            <input
-                              value={course.title}
-                              onChange={event => updateCourse(course.id, 'title', event.target.value)}
-                              className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                              placeholder="Course title (optional)"
-                            />
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              value={course.score}
-                              onChange={event => updateCourse(course.id, 'score', event.target.value)}
-                              className="h-9 rounded-lg border border-border bg-background px-3 text-xs text-foreground"
-                              placeholder="Score (0–100)"
-                            />
-                          </div>
-                        </details>
-                      </div>
-                    ))}
-                  </div>
+                  {/* Contextual feedback inside the Semester GPA Calculator card */}
+                  {semesterCourseFeedback && (
+                    <div
+                      className={`mt-3 flex items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+                        semesterCourseFeedback.type === 'warning'
+                          ? 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                          : semesterCourseFeedback.type === 'success'
+                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                          : 'border-primary/25 bg-primary/5 text-foreground'
+                      }`}
+                    >
+                      <span>{semesterCourseFeedback.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSemesterCourseFeedback(null)}
+                        className="text-secondary hover:text-foreground"
+                        aria-label="Dismiss message"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
 
-                  {calculation.errors.length > 0 && (
+                  {courses.length === 0 ? (
+                    <div className="mt-3 rounded-xl border border-dashed border-border bg-muted/30 p-5 text-center">
+                      <p className="text-xs font-bold text-foreground">No courses in this semester list</p>
+                      <p className="mt-1 text-xs text-secondary">
+                        Load your department courses for {label} or add a course manually.
+                      </p>
+                      <div className="mt-3 flex flex-wrap justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={loadMySemesterCourses}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-primary/30 px-3 text-xs font-bold text-primary hover:bg-primary/10"
+                        >
+                          <BookOpen className="h-3.5 w-3.5" /> Load semester courses
+                        </button>
+                        <button
+                          type="button"
+                          onClick={addCourse}
+                          className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground"
+                        >
+                          <Plus className="h-3.5 w-3.5" /> Add course
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="mt-3 space-y-2.5">
+                      {courses.map((course, index) => {
+                        const isHighlighted = highlightedCourseId === course.id;
+                        const needsUnitConfirmation =
+                          course.unitsVerified === false && (course.units === '' || Number(course.units) <= 0);
+                        return (
+                          <div
+                            key={course.id}
+                            ref={el => {
+                              courseRowRefs.current[course.id] = el;
+                            }}
+                            className={`rounded-xl border p-3 transition-all ${
+                              isHighlighted
+                                ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
+                                : needsUnitConfirmation
+                                ? 'border-amber-500/40 bg-amber-500/5'
+                                : 'border-transparent bg-muted/50'
+                            }`}
+                          >
+                            <div className="grid grid-cols-[1.15fr_.6fr_.65fr_auto] items-center gap-2">
+                              <input
+                                ref={el => {
+                                  courseCodeInputRefs.current[course.id] = el;
+                                }}
+                                value={course.code}
+                                onChange={event => updateCourse(course.id, 'code', event.target.value.toUpperCase())}
+                                className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
+                                placeholder="Course code"
+                              />
+                              <input
+                                type="number"
+                                min="1"
+                                max="10"
+                                value={course.units}
+                                onChange={event => updateCourse(course.id, 'units', event.target.value)}
+                                className={`h-10 min-w-0 rounded-lg border bg-background px-2.5 text-xs font-semibold text-foreground ${
+                                  needsUnitConfirmation ? 'border-amber-500' : 'border-border'
+                                }`}
+                                placeholder={needsUnitConfirmation ? 'Confirm' : 'Units'}
+                              />
+                              <select
+                                value={course.grade}
+                                onChange={event => updateCourse(course.id, 'grade', event.target.value)}
+                                className="h-10 min-w-0 rounded-lg border border-border bg-background px-2 text-xs font-bold text-foreground"
+                              >
+                                <option value="">Grade</option>
+                                {grades.map(grade => (
+                                  <option key={grade}>{grade}</option>
+                                ))}
+                              </select>
+                              <button
+                                type="button"
+                                onClick={() => removeCourse(course.id)}
+                                className="grid h-10 w-10 place-items-center rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
+                                aria-label={`Remove course ${course.code || index + 1}`}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            </div>
+
+                            {needsUnitConfirmation && (
+                              <p className="mt-1.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                                Confirm units: Credit units were not clear on the department handout—enter your course units above.
+                              </p>
+                            )}
+
+                            <div className="mt-2 grid grid-cols-[1fr_.55fr] gap-2">
+                              <input
+                                value={course.title}
+                                onChange={event => updateCourse(course.id, 'title', event.target.value)}
+                                className="h-8 min-w-0 rounded-lg border border-border/70 bg-background/80 px-2.5 text-[11px] text-foreground placeholder:text-secondary"
+                                placeholder="Course title (optional)"
+                              />
+                              <input
+                                type="number"
+                                min="0"
+                                max="100"
+                                value={course.score}
+                                onChange={event => updateCourse(course.id, 'score', event.target.value)}
+                                className="h-8 min-w-0 rounded-lg border border-border/70 bg-background/80 px-2.5 text-[11px] text-foreground placeholder:text-secondary"
+                                placeholder="Score 0–100 (opt)"
+                              />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {courses.length > 0 && calculation.errors.length > 0 && (
                     <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
                       {[...new Set(calculation.errors)].slice(0, 3).map(error => (
                         <p key={error}>{error}</p>
@@ -1670,7 +1963,7 @@ export function AcademicCalculator() {
                 ))}
               </div>
 
-              <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-bold text-secondary">
                   Current CGPA (0.00–5.00)
                   <input
@@ -1688,7 +1981,7 @@ export function AcademicCalculator() {
                   />
                 </label>
                 <label className="text-xs font-bold text-secondary">
-                  Completed semesters (0–8)
+                  Completed semesters so far (0–8)
                   <select
                     value={plannerCompletedSemesters || '0'}
                     onChange={event => {
@@ -1717,7 +2010,7 @@ export function AcademicCalculator() {
                   />
                 </label>
                 <label className="text-xs font-bold text-secondary">
-                  Future semesters in plan (1–8)
+                  Remaining / future semesters to reach target
                   <select
                     value={futureSemesters}
                     onChange={event => setFutureSemesters(event.target.value)}
@@ -1729,6 +2022,9 @@ export function AcademicCalculator() {
                       </option>
                     ))}
                   </select>
+                  <span className="mt-1 block text-[11px] font-normal text-secondary">
+                    1 academic session = 2 semesters.
+                  </span>
                 </label>
               </div>
 
@@ -1805,32 +2101,72 @@ export function AcademicCalculator() {
 
             {/* 8.1 Target Semester GPA & Feasible Course Grade Combinations */}
             <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-base font-black text-foreground">
-                    2. Plan course grades for your target semester GPA
-                  </h2>
-                  <p className="mt-0.5 text-xs text-secondary">
-                    Enter your courses and credit units to see the grade points and course grades needed to reach your target semester GPA.
-                  </p>
-                </div>
-                <div className="flex shrink-0 gap-2">
+              {/* Stacked header and description for clean mobile layout */}
+              <div>
+                <h2 className="text-base font-black text-foreground">
+                  2. Plan course grades for your target semester GPA
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-secondary">
+                  Select a semester to load your department courses, or add courses and credit units manually to see the grades needed for your target GPA.
+                </p>
+              </div>
+
+              {/* Clean mobile-friendly Semester Selector & Action Bar */}
+              <div className="mt-3.5 flex flex-col gap-2.5 rounded-xl bg-muted/40 p-3 sm:flex-row sm:items-end sm:justify-between">
+                <label className="flex-1 text-xs font-bold text-secondary">
+                  Semester to plan for
+                  <select
+                    value={planSemesterLabel}
+                    onChange={event => applyPlannedCoursesForLabel(event.target.value, true)}
+                    className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
+                  >
+                    {STANDARD_SEMESTER_OPTIONS.map(option => (
+                      <option key={option} value={option}>
+                        {option}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
                     onClick={loadMySemesterPlan}
-                    className="flex h-9 items-center gap-1 rounded-lg border border-primary/25 px-3 text-xs font-bold text-primary hover:bg-primary/10"
+                    className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-primary/25 bg-background px-3 text-xs font-bold text-primary hover:bg-primary/10 sm:flex-initial"
                   >
                     <BookOpen className="h-3.5 w-3.5" /> My courses
                   </button>
                   <button
                     type="button"
                     onClick={addPlannedCourse}
-                    className="flex h-9 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                    className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15 sm:flex-initial"
                   >
                     <Plus className="h-3.5 w-3.5" /> Add course
                   </button>
                 </div>
               </div>
+
+              {/* Contextual feedback inside Planner #2 */}
+              {coursePlanMessage && (
+                <div
+                  className={`mt-3 flex items-start justify-between gap-2 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+                    coursePlanMessage.type === 'warning'
+                      ? 'border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-200'
+                      : coursePlanMessage.type === 'success'
+                      ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
+                      : 'border-primary/25 bg-primary/5 text-foreground'
+                  }`}
+                >
+                  <span>{coursePlanMessage.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCoursePlanMessage(null)}
+                    className="text-secondary hover:text-foreground"
+                    aria-label="Dismiss message"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
 
               <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-bold text-secondary">
@@ -1855,56 +2191,91 @@ export function AcademicCalculator() {
                 </div>
               </div>
 
-              {semesterTargetPlan.hasIncompleteUnits && (
+              {plannedCourses.length > 0 && semesterTargetPlan.hasIncompleteUnits && (
                 <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
-                  Your course credit units are incomplete, so this plan may not be accurate.
+                  Enter credit units for all courses marked below so your target grade combination is accurate.
                 </div>
               )}
 
-              <div className="mt-3 space-y-2">
-                {plannedCourses.map((course, idx) => {
-                  const suggested = semesterTargetPlan.courses.find(item => item.id === course.id);
-                  return (
-                    <div
-                      key={course.id}
-                      className="grid grid-cols-[1.1fr_.65fr_1fr_auto] items-center gap-2 rounded-xl bg-muted/40 p-2.5"
-                    >
-                      <input
-                        value={course.code}
-                        onChange={event => updatePlannedCourse(course.id, 'code', event.target.value.toUpperCase())}
-                        className="h-9 min-w-0 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground"
-                        placeholder={`Course ${idx + 1}`}
-                      />
-                      <input
-                        type="number"
-                        min="1"
-                        max="10"
-                        value={course.units}
-                        onChange={event => updatePlannedCourse(course.id, 'units', event.target.value)}
-                        className="h-9 min-w-0 rounded-lg border border-border bg-background px-2.5 text-xs text-foreground"
-                        placeholder="Enter units"
-                      />
-                      <div className="rounded-lg bg-background px-2.5 py-1.5 text-xs">
-                        {suggested && semesterTargetPlan.achievable ? (
-                          <span className="font-bold text-foreground">
-                            Aim for <b>{suggested.suggestedGrade}</b> ({suggested.minScoreRequired}+ score · {suggested.weightedPoints} pts)
-                          </span>
-                        ) : (
-                          <span className="text-secondary">—</span>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => removePlannedCourse(course.id)}
-                        className="grid h-9 w-9 place-items-center rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
-                        aria-label={`Remove ${course.code}`}
+              {plannedCourses.length === 0 ? (
+                <div className="mt-3 rounded-xl border border-dashed border-border bg-muted/30 p-5 text-center">
+                  <p className="text-xs font-bold text-foreground">No courses in this semester plan</p>
+                  <p className="mt-1 text-xs text-secondary">
+                    Tap "My courses" to load courses for {planSemesterLabel} or tap "+ Add course".
+                  </p>
+                </div>
+              ) : (
+                <div className="mt-3 space-y-2.5">
+                  {plannedCourses.map((course, idx) => {
+                    const suggested = semesterTargetPlan.courses.find(item => item.id === course.id);
+                    const isHighlighted = highlightedPlannedCourseId === course.id;
+                    const missingUnits = course.units === '' || Number(course.units) <= 0;
+                    return (
+                      <div
+                        key={course.id}
+                        ref={el => {
+                          plannedCourseRowRefs.current[course.id] = el;
+                        }}
+                        className={`rounded-xl border p-3 transition-all ${
+                          isHighlighted
+                            ? 'border-primary bg-primary/10 ring-2 ring-primary/30'
+                            : missingUnits
+                            ? 'border-amber-500/40 bg-amber-500/5'
+                            : 'border-transparent bg-muted/40'
+                        }`}
                       >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+                        <div className="grid grid-cols-[1fr_5.5rem_auto] items-center gap-2">
+                          <input
+                            ref={el => {
+                              plannedCourseInputRefs.current[course.id] = el;
+                            }}
+                            value={course.code}
+                            onChange={event => updatePlannedCourse(course.id, 'code', event.target.value.toUpperCase())}
+                            className="h-9 min-w-0 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground"
+                            placeholder={`Course ${idx + 1} code`}
+                          />
+                          <input
+                            type="number"
+                            min="1"
+                            max="10"
+                            value={course.units}
+                            onChange={event => updatePlannedCourse(course.id, 'units', event.target.value)}
+                            className={`h-9 min-w-0 rounded-lg border bg-background px-2.5 text-xs font-semibold text-foreground ${
+                              missingUnits ? 'border-amber-500' : 'border-border'
+                            }`}
+                            placeholder="Units"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removePlannedCourse(course.id)}
+                            className="grid h-9 w-9 place-items-center rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
+                            aria-label={`Remove ${course.code || `Course ${idx + 1}`}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-background/80 px-2.5 py-1.5 text-xs">
+                          <span className="truncate text-[11px] text-secondary">
+                            {course.title || 'Target grade recommendation'}
+                          </span>
+                          {suggested && semesterTargetPlan.achievable ? (
+                            <span className="font-bold text-primary">
+                              Aim for <b>Grade {suggested.suggestedGrade}</b> ({suggested.minScoreRequired}+ score · {suggested.weightedPoints} pts)
+                            </span>
+                          ) : missingUnits ? (
+                            <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                              Confirm units above
+                            </span>
+                          ) : (
+                            <span className="text-secondary">—</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {semesterTargetPlan.targetGpa !== null && semesterTargetPlan.totalUnits > 0 && (
                 <div className="mt-3 rounded-xl bg-muted/60 px-3.5 py-3 text-xs">
@@ -1944,27 +2315,27 @@ export function AcademicCalculator() {
 
             {/* 8.3 Target Course Scores: Calculate the Exam Score You Need */}
             <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-              <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <h2 className="text-base font-black text-foreground">
                     3. Calculate the exam score you need
                   </h2>
                   <p className="mt-0.5 text-xs text-secondary">
-                    Based on 30% Continuous Assessment (30 marks) and 70% Examination (70 marks). Confirm that your course uses this assessment structure.
+                    Based on {activeCaWeight}% Continuous Assessment ({activeCaWeight} marks) and {activeExamWeight}% Examination ({activeExamWeight} marks). Choose the assessment split your course uses.
                   </p>
                 </div>
-                <div className="flex rounded-lg border border-border bg-muted/40 p-0.5 text-[11px] font-bold">
+                <div className="flex shrink-0 rounded-lg border border-border bg-muted/40 p-0.5 text-[11px] font-bold">
                   <button
                     type="button"
                     onClick={() => {
                       setCaInputMode('marks30');
-                      setCaScoreForTarget('20');
+                      setCaScoreForTarget(String(Math.min(Number(caScoreForTarget) || 20, activeCaWeight)));
                     }}
                     className={`rounded-md px-2.5 py-1 transition ${
                       caInputMode === 'marks30' ? 'bg-primary text-primary-foreground' : 'text-secondary'
                     }`}
                   >
-                    CA out of 30
+                    CA out of {activeCaWeight}
                   </button>
                   <button
                     type="button"
@@ -1981,13 +2352,57 @@ export function AcademicCalculator() {
                 </div>
               </div>
 
+              {/* Assessment Weighting Selector */}
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <span className="text-xs font-bold text-secondary">Assessment split:</span>
+                {[
+                  { id: '30_70' as const, label: '30% CA / 70% Exam' },
+                  { id: '40_60' as const, label: '40% CA / 60% Exam' },
+                  { id: 'custom' as const, label: 'Custom split' },
+                ].map(opt => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setAssessmentScheme(opt.id)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                      assessmentScheme === opt.id
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-border bg-muted/40 text-secondary hover:text-foreground'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {assessmentScheme === 'custom' && (
+                <div className="mt-3 flex items-center gap-3 rounded-xl bg-muted/40 p-3 text-xs">
+                  <label className="font-bold text-secondary">
+                    CA Weight (%):
+                    <input
+                      type="number"
+                      min="10"
+                      max="90"
+                      value={customCaWeight}
+                      onChange={e => setCustomCaWeight(e.target.value)}
+                      className="ml-2 h-8 w-20 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground"
+                    />
+                  </label>
+                  <span className="font-bold text-foreground">
+                    Exam Weight: {activeExamWeight}%
+                  </span>
+                </div>
+              )}
+
               <div className="mt-3 max-w-xs">
                 <label className="block text-xs font-bold text-secondary">
-                  {caInputMode === 'marks30' ? 'Enter your CA score (0 – 30)' : 'Enter your CA percentage (0 – 100)'}
+                  {caInputMode === 'marks30'
+                    ? `Enter your CA score (0 – ${activeCaWeight})`
+                    : 'Enter your CA percentage (0 – 100)'}
                   <input
                     type="number"
                     min="0"
-                    max={caInputMode === 'marks30' ? '30' : '100'}
+                    max={caInputMode === 'marks30' ? String(activeCaWeight) : '100'}
                     value={caScoreForTarget}
                     onChange={event => setCaScoreForTarget(event.target.value)}
                     placeholder={caInputMode === 'marks30' ? 'e.g. 20' : 'e.g. 65'}
@@ -2004,7 +2419,7 @@ export function AcademicCalculator() {
                 <div className="mt-3 overflow-hidden rounded-xl border border-border">
                   <div className="grid grid-cols-3 bg-muted/60 px-3 py-2 text-[11px] font-black text-secondary">
                     <span>Target Grade (Final /100)</span>
-                    <span>Exam Mark Needed (/70)</span>
+                    <span>Exam Mark Needed (/{activeExamWeight})</span>
                     <span>Exam % Needed (/100%)</span>
                   </div>
                   <div className="divide-y divide-border text-xs">
@@ -2015,12 +2430,14 @@ export function AcademicCalculator() {
                         </span>
                         {row.achievable ? (
                           <>
-                            <span className="font-bold text-primary">{row.requiredExamOutOf70} / 70 marks</span>
+                            <span className="font-bold text-primary">
+                              {row.requiredExamOutOfMax} / {activeExamWeight} marks
+                            </span>
                             <span className="text-secondary">{row.requiredExamPercent}% in exam</span>
                           </>
                         ) : (
                           <span className="col-span-2 font-semibold text-rose-600 dark:text-rose-400">
-                            Cannot be reached with remaining 70 exam marks (needs {row.requiredExamOutOf70}/70)
+                            Cannot be reached with remaining {activeExamWeight} exam marks (needs {row.requiredExamOutOfMax}/{activeExamWeight})
                           </span>
                         )}
                       </div>
