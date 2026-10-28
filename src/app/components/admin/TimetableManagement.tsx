@@ -32,9 +32,25 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { motion, AnimatePresence } from 'motion/react';
-import { formatExamTimeRange, isValidTimeRange, getExamKey } from '@/utils/timetable';
-import { extractExamTimetableFromFile } from '@/utils/documentImport';
-import { formatOptionDisplay, getDepartmentOptions } from '@/data/curriculum';
+import {
+  formatExamTimeRange,
+  isValidTimeRange,
+  getExamKey,
+  getExamLevelLabels,
+  getExamOptions,
+} from '@/utils/timetable';
+import {
+  extractExamTimetableFromFile,
+  reconcileTimetableImport,
+  applyTimetableReconciliationToDepartmentExams,
+  ReconciledTimetableItem,
+  ReconciliationAction,
+} from '@/utils/documentImport';
+import {
+  formatOptionDisplay,
+  getDepartmentOptions,
+  resolveDepartmentSpec,
+} from '@/data/curriculum';
 
 function normalizeCodeKey(code: string) {
   return code.trim().toUpperCase().replace(/\s+/g, ' ');
@@ -72,7 +88,11 @@ export function TimetableManagement() {
   const [hasUnpublishedDraft, setHasUnpublishedDraft] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [extracting, setExtracting] = useState(false);
-  const [importedExams, setImportedExams] = useState<Exam[] | null>(null);
+  const [reconciledItems, setReconciledItems] = useState<ReconciledTimetableItem[] | null>(null);
+  const [reconcileFilter, setReconcileFilter] = useState<
+    'all' | 'schedule_change' | 'new' | 'multi_slot' | 'unassigned' | 'exact_duplicate' | 'ambiguous'
+  >('all');
+  const [importSourceFileName, setImportSourceFileName] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Student-submitted timetable corrections queue
@@ -90,10 +110,12 @@ export function TimetableManagement() {
   const [endTime, setEndTime] = useState('');
   const [venue, setVenue] = useState('');
   const [level, setLevel] = useState('100L');
+  const [selectedLevels, setSelectedLevels] = useState<string[]>(['100L']);
   const [programme, setProgramme] = useState<string | null>(null);
   const [option, setOption] = useState<string | null>(null);
+  const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
   const [semester, setSemester] = useState<string | null>(null);
-  const [scope, setScope] = useState<'general' | 'option-specific'>('general');
+  const [scope, setScope] = useState<'general' | 'option-specific' | 'unclassified'>('general');
   const [sharedDepartmentIds, setSharedDepartmentIds] = useState<string[]>([]);
   const [rememberedDepartmentsByCourse, setRememberedDepartmentsByCourse] = useState<Record<string, string[]>>({});
   const [timetablesByDepartment, setTimetablesByDepartment] = useState<Record<string, Exam[]>>({});
@@ -257,11 +279,29 @@ export function TimetableManagement() {
     setSelectedCourseId(firestoreCourse?.id || '');
     setCourseCode(match.course.code);
     setTitle(firestoreCourse?.title || match.course.title);
-    if (association?.level) setLevel(`${association.level}L`);
+    const assocLevels = Array.from(
+      new Set(
+        match.associations
+          .map(a => (a.level ? `${a.level}L` : null))
+          .filter((l): l is string => Boolean(l))
+      )
+    );
+    if (assocLevels.length > 0) {
+      setLevel(assocLevels[0]);
+      setSelectedLevels(assocLevels);
+    }
+    const assocOptions = Array.from(
+      new Set(
+        match.associations
+          .flatMap(a => (Array.isArray((a as any).options) && (a as any).options.length ? (a as any).options : a.option ? [a.option] : []))
+          .filter((o): o is string => Boolean(o))
+      )
+    );
     setProgramme(association?.programme || null);
-    setOption(association?.option || null);
+    setOption(assocOptions.length === 1 ? assocOptions[0] : null);
+    setSelectedOptions(assocOptions);
     setSemester(association?.semester || null);
-    setScope(association?.option ? 'option-specific' : 'general');
+    setScope(assocOptions.length > 0 ? 'option-specific' : 'general');
     setSharedDepartmentIds(resolveSuggestedDepartmentsForCode(match.course.code, firestoreCourse?.id));
   };
 
@@ -276,8 +316,11 @@ export function TimetableManagement() {
     setTime('09:00');
     setEndTime('');
     setVenue('');
+    setLevel('100L');
+    setSelectedLevels(['100L']);
     setProgramme(null);
     setOption(null);
+    setSelectedOptions([]);
     setSemester(null);
     setScope('general');
     setSharedDepartmentIds(selectedDept ? [selectedDept] : []);
@@ -299,7 +342,14 @@ export function TimetableManagement() {
       allCourses.find(course => course.id === selectedCourseId) ||
       allCourses.find(course => normalizeCodeKey(course.code || '') === normalizedCode);
 
-    const trimmedOption = option && option.trim() ? option.trim() : null;
+    const normalizedLevels = selectedLevels.length > 0 ? selectedLevels : [level || '100L'];
+    const normalizedOptions = selectedOptions.filter(o => o && o.trim());
+    const trimmedOption =
+      normalizedOptions.length === 1
+        ? normalizedOptions[0]
+        : option && option.trim()
+        ? option.trim()
+        : null;
     const examId =
       editingExamId ||
       `exam_${normalizedCode.replace(/\s+/g, '_')}_${date}_${time.replace(':', '')}_${Math.random()
@@ -316,12 +366,14 @@ export function TimetableManagement() {
       time,
       ...(endTime ? { endTime } : {}),
       ...(venue.trim() ? { venue: venue.trim() } : {}),
-      level,
+      level: normalizedLevels[0],
+      levels: normalizedLevels,
       departmentIds: targetDepartments,
       programme: programme || null,
       option: trimmedOption,
+      options: normalizedOptions,
       semester: semester || null,
-      scope: trimmedOption ? 'option-specific' : scope,
+      scope: normalizedOptions.length > 0 || trimmedOption ? 'option-specific' : scope,
       updatedAt: new Date().toISOString(),
     };
 
@@ -380,6 +432,8 @@ export function TimetableManagement() {
   const handleEditExam = (index: number) => {
     const target = exams[index];
     if (!target) return;
+    const targetLevels = getExamLevelLabels(target);
+    const targetOptions = getExamOptions(target).options;
     setEditingIndex(index);
     setEditingExamId(target.id || getExamKey(target, index));
     setSelectedCourseId(target.courseId || '');
@@ -390,11 +444,17 @@ export function TimetableManagement() {
     setTime(target.time || '09:00');
     setEndTime(target.endTime || '');
     setVenue(target.venue || '');
-    setLevel(target.level || '100L');
+    setLevel(targetLevels[0] || target.level || '100L');
+    setSelectedLevels(targetLevels.length > 0 ? targetLevels : [target.level || '100L']);
     setProgramme(target.programme || null);
-    setOption(target.option || null);
+    setOption(targetOptions.length === 1 ? targetOptions[0] : target.option || null);
+    setSelectedOptions(targetOptions);
     setSemester(target.semester || null);
-    setScope(target.option ? 'option-specific' : target.scope || 'general');
+    setScope(
+      targetOptions.length > 0 || target.option
+        ? 'option-specific'
+        : target.scope || 'general'
+    );
     setSharedDepartmentIds(getExamSharedDepartments(target, selectedDept));
   };
 
@@ -577,46 +637,51 @@ export function TimetableManagement() {
     }
   };
 
+  const resolveActualDepartmentDoc = (rawIdOrName: string): { id: string; name: string } | undefined => {
+    if (!rawIdOrName) return undefined;
+    const direct = departments.find(
+      d => d.id === rawIdOrName || d.name.toLowerCase() === rawIdOrName.toLowerCase()
+    );
+    if (direct) return { id: direct.id, name: direct.name };
+
+    const spec = resolveDepartmentSpec(rawIdOrName);
+    if (spec) {
+      const bySpec = departments.find(
+        d =>
+          d.id === spec.id ||
+          d.name.toLowerCase() === spec.name.toLowerCase() ||
+          resolveDepartmentSpec(d.name)?.id === spec.id
+      );
+      if (bySpec) return { id: bySpec.id, name: bySpec.name };
+      return { id: spec.id, name: spec.name };
+    }
+    return undefined;
+  };
+
   const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setExtracting(true);
     setMessage(null);
+    setImportSourceFileName(file.name);
     try {
-      const extracted = await extractExamTimetableFromFile(file);
-      const valid = extracted
-        .filter(item => isValidTimeRange(item.time, item.endTime))
-        .map((item, idx) => {
-          const normalizedCode = normalizeCodeKey(item.courseCode);
-          const catalogItem = departmentCatalogCourses.find(
-            entry => normalizeCodeKey(entry.course.code) === normalizedCode
-          );
-          const association = catalogItem?.associations[0];
-          const matchedCourse = allCourses.find(
-            course => normalizeCodeKey(course.code || '') === normalizedCode
-          );
-          return {
-            id: `import_${normalizedCode.replace(/\s+/g, '_')}_${item.date}_${item.time.replace(':', '')}_${idx}`,
-            ...item,
-            courseCode: normalizedCode,
-            title: matchedCourse?.title || catalogItem?.course.title || item.title,
-            ...(matchedCourse?.id ? { courseId: matchedCourse.id } : {}),
-            ...(catalogItem?.course.id ? { catalogCourseId: catalogItem.course.id } : {}),
-            level: association?.level ? `${association.level}L` : item.level,
-            programme: association?.programme || null,
-            option: association?.option || null,
-            semester: association?.semester || null,
-            scope: association?.option ? ('option-specific' as const) : ('general' as const),
-            departmentIds: resolveSuggestedDepartmentsForCode(normalizedCode, matchedCourse?.id),
-          };
-        });
+      const extracted = await extractExamTimetableFromFile(file, selectedDept);
+      const valid = extracted.filter(item => isValidTimeRange(item.time, item.endTime));
+
       if (!valid.length) {
         setMessage({
           type: 'error',
-          text: 'No valid exam rows were found. You can still add exams manually below.',
+          text: 'No valid exam rows were found in the document. You can still add exams manually below.',
         });
       } else {
-        setImportedExams(valid);
+        const report = reconcileTimetableImport({
+          incomingEntries: valid,
+          existingExamsByDept: timetablesByDepartment,
+          defaultDepartmentId: selectedDept,
+          resolveDepartmentDocId: resolveActualDepartmentDoc,
+        });
+        setReconciledItems(report.items);
+        setReconcileFilter('all');
       }
     } catch (err: any) {
       setMessage({ type: 'error', text: err.message || 'Could not extract timetable rows.' });
@@ -626,31 +691,117 @@ export function TimetableManagement() {
     }
   };
 
-  const applyImportedExams = () => {
-    if (!importedExams?.length) return;
+  const handleChangeReconciledAction = (itemId: string, action: ReconciliationAction) => {
+    setReconciledItems(prev =>
+      prev
+        ? prev.map(item => (item.id === itemId ? { ...item, selectedAction: action } : item))
+        : null
+    );
+  };
+
+  const handleAssignUnassignedDepartment = (itemId: string, deptId: string) => {
+    const deptObj = departments.find(d => d.id === deptId);
+    setReconciledItems(prev =>
+      prev
+        ? prev.map(item =>
+            item.id === itemId
+              ? {
+                  ...item,
+                  targetDepartmentId: deptId,
+                  targetDepartmentName: deptObj?.name || deptId || 'Unassigned',
+                  selectedAction: deptId ? 'create' : 'stage_unassigned',
+                }
+              : item
+          )
+        : null
+    );
+  };
+
+  const applyImportedExams = async () => {
+    if (!reconciledItems?.length) return;
+    const importBatchId = `batch_${Date.now()}`;
+
+    // Group items by targetDepartmentId
+    const byDept = new Map<string, ReconciledTimetableItem[]>();
+    const stagedUnassigned: ReconciledTimetableItem[] = [];
+    const manualDeptAssignments: ReconciledTimetableItem[] = [];
+
+    for (const item of reconciledItems) {
+      if (item.selectedAction === 'stage_unassigned' || !item.targetDepartmentId) {
+        stagedUnassigned.push(item);
+        continue;
+      }
+      if (item.status === 'unassigned' && item.targetDepartmentId) {
+        manualDeptAssignments.push(item);
+      }
+      const list = byDept.get(item.targetDepartmentId) || [];
+      list.push(item);
+      byDept.set(item.targetDepartmentId, list);
+    }
+
+    let totalCreated = 0;
+    let totalUpdated = 0;
+    let totalSkipped = 0;
+
     setTimetablesByDepartment(prev => {
       const next = { ...prev };
-      for (const exam of importedExams) {
-        const depts = getExamSharedDepartments(exam, selectedDept);
-        for (const deptId of depts) {
-          const current = [...(next[deptId] || [])];
-          const examKey = getExamKey(exam);
-          const filtered = current.filter(existing => getExamKey(existing) !== examKey);
-          filtered.push(exam);
-          next[deptId] = sortExams(filtered);
-        }
+      for (const [deptId, deptItems] of byDept.entries()) {
+        const currentList = next[deptId] || [];
+        const applied = applyTimetableReconciliationToDepartmentExams(
+          currentList,
+          deptItems,
+          importBatchId
+        );
+        next[deptId] = sortExams(applied.exams);
+        totalCreated += applied.createdCount;
+        totalUpdated += applied.updatedCount;
+        totalSkipped += applied.skippedCount;
       }
-      if (next[selectedDept]) {
+      if (selectedDept && next[selectedDept]) {
         setExams(next[selectedDept]);
       }
       return next;
     });
-    setImportedExams(null);
+
+    // Persist audit log of the import batch and any manual department assignments
+    try {
+      const auditBatch = writeBatch(db);
+      auditBatch.set(doc(db, 'timetable_import_batches', importBatchId), {
+        id: importBatchId,
+        fileName: importSourceFileName || 'Timetable Import',
+        totalRows: reconciledItems.length,
+        createdCount: totalCreated,
+        updatedCount: totalUpdated,
+        skippedCount: totalSkipped,
+        stagedUnassignedCount: stagedUnassigned.length,
+        createdAt: new Date(),
+      });
+
+      for (const assigned of manualDeptAssignments) {
+        const corrId = `corr_${importBatchId}_${assigned.incoming.courseCode.replace(/\s+/g, '_')}`;
+        auditBatch.set(doc(db, 'admin_corrections', corrId), {
+          id: corrId,
+          type: 'unassigned_timetable_department_assignment',
+          courseCode: assigned.incoming.courseCode,
+          assignedDepartmentId: assigned.targetDepartmentId,
+          assignedDepartmentName: assigned.targetDepartmentName,
+          level: assigned.incoming.level,
+          createdAt: new Date(),
+        });
+      }
+      await auditBatch.commit();
+    } catch (err) {
+      console.warn('Could not write timetable import audit metadata:', err);
+    }
+
+    setReconciledItems(null);
     setHasUnsavedChanges(true);
     setHasUnpublishedDraft(true);
     setMessage({
       type: 'success',
-      text: 'Imported exams added to schedule. Click "Publish Timetable" to make them live for students.',
+      text: `Reconciliation complete (${byDept.size} ${
+        byDept.size === 1 ? 'department' : 'departments'
+      } updated, ${stagedUnassigned.length} unassigned staged). Click "Save & Publish Live" to publish to students.`,
     });
   };
 
@@ -668,7 +819,7 @@ export function TimetableManagement() {
           <input
             ref={fileInputRef}
             type="file"
-            accept=".pdf,image/*"
+            accept=".pdf,.json,.csv,.txt,image/*"
             onChange={handleImport}
             className="hidden"
           />
@@ -679,7 +830,7 @@ export function TimetableManagement() {
             className="h-12 px-5 bg-card border border-border text-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:border-primary transition-colors disabled:opacity-50"
           >
             {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4 text-primary" />}
-            {extracting ? 'Reading...' : 'Import PDF/Image'}
+            {extracting ? 'Reading PDF...' : 'Import Official PDF / Schedule'}
           </button>
           <select
             value={selectedDept}
@@ -796,8 +947,9 @@ export function TimetableManagement() {
         </motion.div>
       )}
 
-      {importedExams && (
-        <div className="bg-card border border-primary/25 rounded-[2rem] p-6 space-y-4">
+      {/* Import Review & Reconciliation Workbench */}
+      {reconciledItems && (
+        <div className="bg-card border border-primary/25 rounded-[2rem] p-6 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
@@ -805,49 +957,184 @@ export function TimetableManagement() {
               </div>
               <div>
                 <h3 className="text-sm font-black uppercase tracking-widest text-foreground">
-                  Review Imported Timetable
+                  Timetable Import &amp; Reconciliation Review ({reconciledItems.length} rows)
                 </h3>
                 <p className="text-xs text-secondary">
-                  Confirm the extracted rows before adding them to the schedule.
+                  {importSourceFileName ? `${importSourceFileName} — ` : ''}
+                  Existing department exams not in this import are safely preserved. Review schedule changes, duplicates, and unassigned entries before applying.
                 </p>
               </div>
             </div>
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={applyImportedExams}
+                onClick={() => void applyImportedExams()}
                 className="h-10 px-4 bg-primary text-primary-foreground rounded-xl text-xs font-black uppercase tracking-widest"
               >
-                Use {importedExams.length} Rows
+                Apply Reconciled Changes
               </button>
               <button
                 type="button"
-                onClick={() => setImportedExams(null)}
+                onClick={() => setReconciledItems(null)}
                 className="h-10 px-4 bg-muted text-secondary rounded-xl text-xs font-black uppercase tracking-widest"
               >
-                Dismiss
+                Cancel
               </button>
             </div>
           </div>
-          <div className="grid gap-2 md:grid-cols-2">
-            {importedExams.map((exam, index) => (
-              <div
-                key={`${exam.courseCode}-${exam.date}-${exam.time}-${index}`}
-                className="rounded-2xl bg-muted/40 p-3 flex items-center justify-between gap-3"
+
+          {/* Summary Filter Tabs */}
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                { id: 'all', label: `All (${reconciledItems.length})` },
+                {
+                  id: 'schedule_change',
+                  label: `Schedule Changes (${reconciledItems.filter(i => i.status === 'schedule_change').length})`,
+                },
+                {
+                  id: 'new',
+                  label: `New (${reconciledItems.filter(i => i.status === 'new').length})`,
+                },
+                {
+                  id: 'multi_slot',
+                  label: `Multi-Slot (${reconciledItems.filter(i => i.status === 'multi_slot').length})`,
+                },
+                {
+                  id: 'ambiguous',
+                  label: `Warnings / Notes (${reconciledItems.filter(i => i.status === 'ambiguous').length})`,
+                },
+                {
+                  id: 'unassigned',
+                  label: `Unassigned Dept (${reconciledItems.filter(i => i.status === 'unassigned').length})`,
+                },
+                {
+                  id: 'exact_duplicate',
+                  label: `Exact Duplicates (${reconciledItems.filter(i => i.status === 'exact_duplicate').length})`,
+                },
+              ] as const
+            ).map(tab => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setReconcileFilter(tab.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                  reconcileFilter === tab.id
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-muted/40 text-secondary border-border hover:text-foreground'
+                }`}
               >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-black text-foreground">{exam.courseCode}</span>
-                    <span className="text-[10px] font-bold text-primary">{exam.level}</span>
-                  </div>
-                  <p className="text-xs text-secondary line-clamp-1">{exam.title}</p>
-                </div>
-                <div className="text-right text-[11px] font-bold text-secondary">
-                  <div>{exam.date}</div>
-                  <div>{formatExamTimeRange(exam)}</div>
-                </div>
-              </div>
+                {tab.label}
+              </button>
             ))}
+          </div>
+
+          {/* Reconciled Rows List */}
+          <div className="max-h-[460px] overflow-y-auto space-y-2.5 pr-1">
+            {reconciledItems
+              .filter(item => reconcileFilter === 'all' || item.status === reconcileFilter)
+              .map(item => (
+                <div
+                  key={item.id}
+                  className="rounded-2xl border border-border bg-muted/30 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="space-y-1 min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-black text-foreground">{item.incoming.courseCode}</span>
+                      <span className="px-2 py-0.5 rounded bg-primary/10 text-primary font-bold text-[10px]">
+                        {getExamLevelLabels(item.incoming).join(', ')}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-muted text-secondary font-bold text-[10px]">
+                        {item.targetDepartmentName}
+                      </span>
+                      {getExamOptions(item.incoming).options.map(opt => (
+                        <span
+                          key={opt}
+                          className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold text-[10px]"
+                        >
+                          {formatOptionDisplay(opt)}
+                        </span>
+                      ))}
+                      <span
+                        className={`px-2 py-0.5 rounded font-black uppercase text-[10px] ${
+                          item.status === 'schedule_change'
+                            ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                            : item.status === 'exact_duplicate'
+                            ? 'bg-slate-500/20 text-slate-600 dark:text-slate-300'
+                            : item.status === 'multi_slot'
+                            ? 'bg-purple-500/20 text-purple-700 dark:text-purple-300'
+                            : item.status === 'unassigned'
+                            ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                            : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                        }`}
+                      >
+                        {item.status.replace('_', ' ')}
+                      </span>
+                    </div>
+
+                    <p className="font-semibold text-foreground truncate">{item.incoming.title}</p>
+
+                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-secondary">
+                      <span>
+                        Incoming: <b>{item.incoming.date}</b> ·{' '}
+                        <b>{item.incoming.sessionLabel || formatExamTimeRange(item.incoming)}</b>
+                      </span>
+                      {item.existingMatch && (
+                        <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                          Existing: {item.existingMatch.date} · {item.existingMatch.time} (
+                          {item.diffSummary})
+                        </span>
+                      )}
+                    </div>
+
+                    {item.warnings.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {item.warnings.map((w, wIdx) => (
+                          <span
+                            key={wIdx}
+                            className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300"
+                          >
+                            ⚠ {w}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Per-Row Controls */}
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {item.status === 'unassigned' && (
+                      <select
+                        value={item.targetDepartmentId}
+                        onChange={e => handleAssignUnassignedDepartment(item.id, e.target.value)}
+                        className="h-9 px-2.5 rounded-xl border border-border bg-card text-xs font-bold text-foreground"
+                      >
+                        <option value="">-- Assign Department (Optional) --</option>
+                        {departments.map(d => (
+                          <option key={d.id} value={d.id}>
+                            {d.name}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+
+                    <select
+                      value={item.selectedAction}
+                      onChange={e =>
+                        handleChangeReconciledAction(item.id, e.target.value as ReconciliationAction)
+                      }
+                      className="h-9 px-2.5 rounded-xl border border-border bg-card text-xs font-bold text-foreground"
+                    >
+                      <option value="create">Create New Entry</option>
+                      <option value="update">Update Existing Schedule</option>
+                      <option value="replace">Replace Existing Entry</option>
+                      <option value="keep_both">Keep Both Slots</option>
+                      <option value="skip">Skip Duplicate</option>
+                      <option value="stage_unassigned">Stage Unassigned</option>
+                    </select>
+                  </div>
+                </div>
+              ))}
           </div>
         </div>
       )}
@@ -982,35 +1269,51 @@ export function TimetableManagement() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                  Level
-                </label>
-                <select
-                  value={level}
-                  onChange={e => setLevel(e.target.value)}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
-                >
-                  {['100L', '200L', '300L', '400L'].map(l => (
-                    <option key={l} value={l}>
-                      {l}
-                    </option>
-                  ))}
-                </select>
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                Applicable Level(s) ({selectedLevels.join(', ')})
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {['100L', '200L', '300L', '400L'].map(lvl => {
+                  const active = selectedLevels.includes(lvl);
+                  return (
+                    <button
+                      key={lvl}
+                      type="button"
+                      onClick={() => {
+                        setSelectedLevels(prev => {
+                          const next = prev.includes(lvl)
+                            ? prev.filter(item => item !== lvl)
+                            : [...prev, lvl];
+                          const resolved = next.length > 0 ? next : [lvl];
+                          setLevel(resolved[0]);
+                          return resolved;
+                        });
+                      }}
+                      className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${
+                        active
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-muted/40 text-secondary border-border hover:text-foreground'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  );
+                })}
               </div>
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                  Exam Date
-                </label>
-                <input
-                  type="date"
-                  value={date}
-                  onChange={e => setDate(e.target.value)}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
-                  required
-                />
-              </div>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                Exam Date
+              </label>
+              <input
+                type="date"
+                value={date}
+                onChange={e => setDate(e.target.value)}
+                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                required
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-4">
@@ -1055,24 +1358,51 @@ export function TimetableManagement() {
             {availableDepartmentOptions.length > 0 && (
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                  Specialisation Option (Leave "General" if for all students)
+                  Specialisation Option(s) ({selectedOptions.length === 0 ? 'General — All Options' : `${selectedOptions.length} selected`})
                 </label>
-                <select
-                  value={option || ''}
-                  onChange={e => {
-                    const val = e.target.value || null;
-                    setOption(val);
-                    setScope(val ? 'option-specific' : 'general');
-                  }}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
-                >
-                  <option value="">General (All options in level)</option>
-                  {availableDepartmentOptions.map(opt => (
-                    <option key={opt} value={opt}>
-                      {opt}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedOptions([]);
+                      setOption(null);
+                      setScope('general');
+                    }}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                      selectedOptions.length === 0
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-muted/40 text-secondary border-border hover:text-foreground'
+                    }`}
+                  >
+                    General (All Options)
+                  </button>
+                  {availableDepartmentOptions.map(opt => {
+                    const active = selectedOptions.includes(opt);
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        onClick={() => {
+                          setSelectedOptions(prev => {
+                            const next = prev.includes(opt)
+                              ? prev.filter(item => item !== opt)
+                              : [...prev, opt];
+                            setOption(next.length === 1 ? next[0] : null);
+                            setScope(next.length > 0 ? 'option-specific' : 'general');
+                            return next;
+                          });
+                        }}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                          active
+                            ? 'bg-amber-600 text-white border-amber-600'
+                            : 'bg-muted/40 text-secondary border-border hover:text-foreground'
+                        }`}
+                      >
+                        {formatOptionDisplay(opt)}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
 
@@ -1176,13 +1506,16 @@ export function TimetableManagement() {
                               {exam.courseCode}
                             </span>
                             <span className="text-[10px] font-bold px-2 py-0.5 bg-muted rounded text-secondary">
-                              {exam.level}
+                              {getExamLevelLabels(exam).join(', ') || exam.level}
                             </span>
-                            {exam.option && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 bg-amber-500/10 rounded text-amber-600 dark:text-amber-400">
-                                {formatOptionDisplay(exam.option)}
+                            {getExamOptions(exam).options.map(opt => (
+                              <span
+                                key={opt}
+                                className="text-[10px] font-bold px-2 py-0.5 bg-amber-500/10 rounded text-amber-600 dark:text-amber-400"
+                              >
+                                {formatOptionDisplay(opt)}
                               </span>
-                            )}
+                            ))}
                             {exam.departmentIds && exam.departmentIds.length > 1 && (
                               <span className="text-[10px] font-bold px-2 py-0.5 bg-primary/10 rounded text-primary">
                                 Shared ({exam.departmentIds.length} depts)

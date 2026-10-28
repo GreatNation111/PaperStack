@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   calculateCaExam,
   calculateCgpa,
@@ -9,18 +10,27 @@ import {
   calculateTargetSemesterPlan,
 } from '../src/utils/academic.ts';
 import {
+  areCourseTitlesSameSubject,
   canonicalCurriculum,
   getCurriculumCoursesForSelection,
   optionsMatch,
   parseLevelAndSemesterLabel,
+  parseOptionAndNotesCell,
+  resolveDepartmentSpec,
 } from '../src/data/curriculum.ts';
 import {
   buildUnifiedTimetableEvents,
+  examMatchesStudentProfile,
   getHomeUpcomingExamSummary,
   getPersonalizedExams,
   getSampleProTimetableEvents,
   getWeekDaysStrip,
 } from '../src/utils/timetable.ts';
+import {
+  applyTimetableReconciliationToDepartmentExams,
+  extractExamTimetableFromPdfBytes,
+  reconcileTimetableImport,
+} from '../src/utils/documentImport.ts';
 
 const course = (id, units, grade) => ({ id, code: id, title: '', units, grade, score: '' });
 const first = calculateSemester([
@@ -315,5 +325,354 @@ assert.equal(todayCell.isToday, true);
 const samplePreview = getSampleProTimetableEvents(baseNow);
 assert.ok(samplePreview.length >= 3);
 assert.ok(samplePreview.every((ev) => ev.source === 'sample'));
+
+// ============================================================================
+// SECTION 13: TIMETABLE PERSONALIZATION, PDF IMPORT, RECONCILIATION & DEDUP TESTS
+// ============================================================================
+
+// 6. Canonical Department Alias Resolution (Prevents duplicate departments)
+assert.equal(resolveDepartmentSpec('Home Economics ED.')?.id, 'home_economics_ed');
+assert.equal(
+  resolveDepartmentSpec('Home Economics and Hospitality Management Education')?.id,
+  'home_economics_ed'
+);
+assert.equal(resolveDepartmentSpec('Integrated Science ED.')?.id, 'integrated_science_ed');
+assert.equal(resolveDepartmentSpec('Integrated Science Education')?.id, 'integrated_science_ed');
+assert.equal(resolveDepartmentSpec('Fine and Applied Arts Education')?.id, 'art_ed');
+assert.equal(resolveDepartmentSpec('Industrial Technical Education')?.id, 'industrial_tech');
+
+// 7. Canonical Course Identity Consolidation vs Different Subject Distinction
+assert.equal(
+  areCourseTitlesSameSubject('The Use of English II', 'The use of English II'),
+  true,
+  'Minor casing differences must consolidate into one canonical course'
+);
+assert.equal(
+  areCourseTitlesSameSubject('Measurement and Evaluation', 'MEASUREMENT AND EVALUATION'),
+  true
+);
+assert.equal(
+  areCourseTitlesSameSubject('Introduction to Microeconomics', 'Advanced Quantum Mechanics'),
+  false,
+  'Genuinely different subjects with the same code must not be blindly merged'
+);
+
+// Verify canonicalCurriculum has consolidated shared courses like GSP 102 and EDU 442 into single canonical identities
+const gsp102Catalog = canonicalCurriculum.courses.filter((c) => c.code === 'GSP 102');
+assert.equal(gsp102Catalog.length, 1, 'GSP 102 should have 1 canonical course identity');
+const gsp102Assocs = canonicalCurriculum.associations.filter(
+  (a) => a.courseId === gsp102Catalog[0].id
+);
+assert.ok(
+  gsp102Assocs.length >= 5,
+  'GSP 102 canonical identity must link to multiple department associations'
+);
+
+// 8. Real 26-Page PDF Fixture Extraction (`STE_2026_Exam_Timetable_Checklist_by_Department.pdf`)
+const pdfFixturePath =
+  'scripts/fixtures/STE_2026_Exam_Timetable_Checklist_by_Department.pdf';
+assert.ok(fs.existsSync(pdfFixturePath), 'Real 26-page PDF fixture must exist');
+
+const pdfBytes = new Uint8Array(fs.readFileSync(pdfFixturePath));
+const extractedPdfEntries = await extractExamTimetableFromPdfBytes(pdfBytes);
+
+// Page 1 summary: 435 department entries across 10 departments + 47 unassigned entries = 482 total
+assert.equal(
+  extractedPdfEntries.length,
+  482,
+  'Must extract all 482 entries from the 26-page STE checklist PDF'
+);
+
+const deptCounts = {};
+for (const entry of extractedPdfEntries) {
+  const key = entry.unassignedDepartment ? 'UNASSIGNED' : entry.departmentId;
+  deptCounts[key] = (deptCounts[key] || 0) + 1;
+}
+assert.deepEqual(
+  deptCounts,
+  {
+    industrial_tech: 47,
+    art_ed: 41,
+    business_ed: 35,
+    computer_ed: 34,
+    home_economics_ed: 33,
+    biology_ed: 46,
+    chemistry: 51,
+    physics_ed: 54,
+    mathematics: 47,
+    integrated_science_ed: 47,
+    UNASSIGNED: 47,
+  },
+  'Per-department and unassigned entry counts must match Page 1 of the official PDF'
+);
+
+// Verify multi-option extraction on FAA 484 (8 options) and EDU 322 in Biology Education (2 options)
+const faa484 = extractedPdfEntries.find(
+  (e) => e.departmentId === 'art_ed' && e.courseCode === 'FAA 484'
+);
+assert.ok(faa484, 'FAA 484 must be extracted');
+assert.equal(faa484.options.length, 8, 'FAA 484 must preserve all 8 options');
+
+const edu322Bio = extractedPdfEntries.find(
+  (e) => e.departmentId === 'biology_ed' && e.courseCode === 'EDU 322'
+);
+assert.ok(edu322Bio, 'EDU 322 in Biology Education must be extracted');
+assert.equal(edu322Bio.options.length, 2, 'EDU 322 in Biology Ed must preserve both Option A & Option B');
+
+// Verify unverified units (`?`), source notes (`Listed in 2+ slots`, `Level differs from PDF`), and `CED day (no time printed)`
+const bed226 = extractedPdfEntries.find(
+  (e) => e.departmentId === 'business_ed' && e.courseCode === 'BED 226'
+);
+assert.ok(bed226, 'BED 226 must be extracted');
+assert.equal(bed226.units, null, 'Question-mark (?) unit must be null rather than fabricated');
+assert.equal(bed226.unitsVerified, false, 'Question-mark (?) unit must be marked unitsVerified: false');
+
+const ced341 = extractedPdfEntries.find(
+  (e) => e.departmentId === 'industrial_tech' && e.courseCode === 'CED 341'
+);
+assert.ok(ced341, 'CED 341 must be extracted');
+assert.equal(ced341.timeUnspecified, true, 'CED day (no time printed) must set timeUnspecified: true');
+
+const ite442Slots = extractedPdfEntries.filter(
+  (e) => e.departmentId === 'industrial_tech' && e.courseCode === 'ITE 442'
+);
+assert.equal(
+  ite442Slots.length,
+  2,
+  'Legitimate multi-slot exam ITE 442 (Tue 3 Nov & Tue 10 Nov) must not be collapsed'
+);
+assert.ok(
+  ite442Slots.some((s) => s.sourceNotes?.includes('Listed in 2+ slots')),
+  'Source note "Listed in 2+ slots" must be preserved'
+);
+
+// 9. Student Timetable Personalization: 400L Industrial Technical Education (Electrical & Electronics)
+const iteDeptExams = extractedPdfEntries.filter((e) => e.departmentId === 'industrial_tech');
+const ite400ElectricalStudent = {
+  departmentId: 'industrial_tech',
+  level: '400L',
+  option: 'Option 2: Electrical and Electronics',
+  programme: '4-year',
+};
+
+const personalizedIte400Electrical = buildUnifiedTimetableEvents({
+  officialExams: iteDeptExams,
+  profile: ite400ElectricalStudent,
+  includeAllLevels: false,
+  includeAllOptions: false,
+  now: baseNow,
+});
+
+const personalizedCodes = personalizedIte400Electrical.map((ev) => ev.courseCode);
+// Must include 400L Electrical/Electronics courses (ITE 442 x2 slots, ITE 436) and 400L General courses (VTE 402, EDU 442, VTE 404)
+assert.ok(personalizedCodes.includes('ITE 442'), 'Must include 400L Electrical/Electronics course ITE 442');
+assert.ok(personalizedCodes.includes('ITE 436'), 'Must include 400L Electrical/Electronics course ITE 436');
+assert.ok(personalizedCodes.includes('VTE 402'), 'Must include 400L department-wide course VTE 402');
+assert.ok(personalizedCodes.includes('EDU 442'), 'Must include 400L department-wide course EDU 442');
+assert.ok(personalizedCodes.includes('VTE 404'), 'Must include 400L department-wide course VTE 404');
+assert.equal(
+  personalizedIte400Electrical.filter((ev) => ev.courseCode === 'ITE 442').length,
+  2,
+  'Both slots of ITE 442 must be preserved on the student schedule'
+);
+
+// Must NOT include 100L/200L/300L exams or Option 1 (Building/Woodwork) or Option 3 (Metalwork/Automechanics) exams
+assert.ok(
+  personalizedIte400Electrical.every((ev) => ev.level === '400L'),
+  '400L student must NOT see 100L, 200L, or 300L exams'
+);
+assert.ok(
+  !personalizedCodes.includes('ITE 422') && !personalizedCodes.includes('ITE 426'),
+  'Electrical/Electronics student must NOT see Option 1 Building Construction exams (ITE 422, ITE 426)'
+);
+assert.ok(
+  !personalizedCodes.includes('ITE 412') &&
+    !personalizedCodes.includes('ITE 414') &&
+    !personalizedCodes.includes('ITE 452'),
+  'Electrical/Electronics student must NOT see Option 3 Metalwork and Automechanics exams (ITE 412, ITE 414, ITE 452)'
+);
+
+// 10. Multi-Level & Multi-Option Exam Matching + Unclassified Preservation
+const multiLevelMultiOptionExam = {
+  id: 'exam-multi',
+  courseCode: 'FAA 484',
+  title: 'African Architecture',
+  date: '2026-11-09',
+  time: '15:00',
+  level: '300L',
+  levels: ['300L', '400L'],
+  options: ['Painting', 'Sculpture', 'Ceramic Design'],
+  scope: 'option-specific',
+};
+assert.equal(
+  examMatchesStudentProfile(multiLevelMultiOptionExam, {
+    level: '400L',
+    option: 'Painting',
+  }).matches,
+  true,
+  'Multi-level + multi-option exam must match 400L Painting student'
+);
+assert.equal(
+  examMatchesStudentProfile(multiLevelMultiOptionExam, {
+    level: '200L',
+    option: 'Painting',
+  }).matches,
+  false,
+  'Multi-level exam must not match unselected 200L level'
+);
+assert.equal(
+  examMatchesStudentProfile(multiLevelMultiOptionExam, {
+    level: '400L',
+    option: 'Fashion Design',
+  }).matches,
+  false,
+  'Multi-option exam must not match unselected Fashion Design option'
+);
+
+const unclassifiedExam = {
+  id: 'exam-unclass',
+  courseCode: 'ITE 499',
+  title: 'Special Topics',
+  date: '2026-11-12',
+  time: '09:00',
+  level: '400L',
+  scope: 'unclassified',
+};
+const unclassDefault = examMatchesStudentProfile(unclassifiedExam, ite400ElectricalStudent, {
+  includeUnclassified: false,
+});
+assert.equal(
+  unclassDefault.matches,
+  false,
+  'Unclassified exam must NOT be falsely assigned to a student option schedule'
+);
+assert.equal(unclassDefault.isUnclassified, true);
+
+const unclassReview = examMatchesStudentProfile(unclassifiedExam, ite400ElectricalStudent, {
+  includeUnclassified: true,
+});
+assert.equal(
+  unclassReview.matches,
+  true,
+  'Unclassified exam for same level is preserved in the reviewable unclassified bucket'
+);
+assert.equal(unclassReview.isUnclassified, true, 'Unclassified exam must be flagged isUnclassified: true');
+
+// 11. Timetable Reconciliation Engine (`reconcileTimetableImport` & `applyTimetableReconciliationToDepartmentExams`)
+const existingIteExams = [
+  {
+    id: 'ex-vte402',
+    courseCode: 'VTE 402',
+    title: 'Entrepreneurship in Vocational and Technical Education',
+    date: '2026-11-05',
+    time: '14:00', // Old time (PDF has Morning 9am -> 09:00)
+    level: '400L',
+    levels: ['400L'],
+    options: [],
+    scope: 'general',
+    venue: 'ETF Hall',
+  },
+  {
+    id: 'ex-edu442',
+    courseCode: 'EDU 442',
+    title: 'Measurement and Evaluation',
+    date: '2026-11-06',
+    time: '09:00', // Exact duplicate of PDF (Fri 6 Nov Morning 9am)
+    level: '400L',
+    levels: ['400L'],
+    options: [],
+    scope: 'general',
+  },
+  {
+    id: 'ex-custom-preserved',
+    courseCode: 'ITE 490',
+    title: 'Departmental Workshop Project Defense',
+    date: '2026-11-14',
+    time: '10:00',
+    level: '400L',
+    levels: ['400L'],
+    options: [],
+    scope: 'general',
+  },
+];
+
+const incomingSample = [
+  ...iteDeptExams.filter((e) => e.level === '400L'),
+  ...extractedPdfEntries.filter((e) => e.unassignedDepartment).slice(0, 3),
+];
+
+const reconReport = reconcileTimetableImport({
+  incomingEntries: incomingSample,
+  existingExamsByDept: { industrial_tech: existingIteExams },
+  defaultDepartmentId: 'industrial_tech',
+});
+
+assert.equal(reconReport.summary.exactDuplicateCount, 1, 'EDU 442 must be detected as exact_duplicate');
+assert.equal(reconReport.summary.scheduleChangeCount, 1, 'VTE 402 (09:00 -> 13:30) must be detected as schedule_change');
+assert.equal(reconReport.summary.unassignedCount, 3, 'Unassigned PDF rows must be classified as unassigned');
+assert.ok(reconReport.summary.multiSlotCount >= 6, 'Multi-slot ITE 412, ITE 422, ITE 442 rows must be classified as multi_slot');
+
+const appliedIte = applyTimetableReconciliationToDepartmentExams(
+  existingIteExams,
+  reconReport.items.filter((i) => i.targetDepartmentId === 'industrial_tech'),
+  'batch_test_1'
+);
+
+// Existing exam not in import (`ITE 490`) must be preserved!
+assert.ok(
+  appliedIte.exams.some((e) => e.courseCode === 'ITE 490'),
+  'Existing exams not present in import must never be deleted'
+);
+// Updated exam (`VTE 402`) must have new time `09:00` while preserving its existing venue `ETF Hall`
+const updatedVte402 = appliedIte.exams.find((e) => e.courseCode === 'VTE 402');
+assert.equal(updatedVte402.time, '09:00');
+assert.equal(updatedVte402.venue, 'ETF Hall');
+// Exact duplicate (`EDU 442`) must not be duplicated
+assert.equal(
+  appliedIte.exams.filter((e) => e.courseCode === 'EDU 442').length,
+  1,
+  'Exact duplicate EDU 442 must be skipped without creating a duplicate'
+);
+
+// 12. Official Timetable Update vs Student Personal Override Conflict Detection
+const officialUpdatedExams = [
+  {
+    id: 'exam-vte402',
+    courseCode: 'VTE 402',
+    title: 'Entrepreneurship in VTE',
+    date: '2026-11-05',
+    time: '13:30', // Admin updated official time from 09:00 to 13:30
+    level: '400L',
+    scope: 'general',
+  },
+];
+const eventsWithConflict = buildUnifiedTimetableEvents({
+  officialExams: officialUpdatedExams,
+  examOverrides: {
+    'exam-vte402': {
+      examKey: 'exam-vte402',
+      courseCode: 'VTE 402',
+      customDate: '2026-11-05',
+      customTime: '11:00',
+      baseOfficialDate: '2026-11-05',
+      baseOfficialTime: '09:00', // Student customized when official time was 09:00
+    },
+  },
+  profile: ite400ElectricalStudent,
+  includeAllLevels: false,
+  includeAllOptions: false,
+  now: baseNow,
+});
+assert.equal(eventsWithConflict.length, 1);
+assert.equal(eventsWithConflict[0].startTime, '11:00', 'Student customization must be preserved');
+assert.equal(
+  eventsWithConflict[0].hasOfficialConflict,
+  true,
+  'Must flag hasOfficialConflict when official schedule changed after student customization'
+);
+assert.ok(
+  eventsWithConflict[0].officialChangeSummary?.includes('1:30 PM'),
+  'Conflict summary must inform the student of the new official time (1:30 PM)'
+);
 
 console.log('All academic, curriculum, and timetable tests passed!');

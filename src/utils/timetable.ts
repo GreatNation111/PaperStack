@@ -1,5 +1,5 @@
 import type { Exam, PersonalExamOverride, PersonalTimetableEvent, UserProfile } from '../hooks/useData.ts';
-import { formatOptionDisplay, optionsMatch } from '../data/curriculum.ts';
+import { formatOptionDisplay, optionsMatch, parseOptionAndNotesCell } from '../data/curriculum.ts';
 
 export function normalizeAcademicValue(value?: string | null) {
   return String(value || '')
@@ -12,6 +12,62 @@ export function normalizeLevelNumber(value?: string | number | null): number | n
   if (value === null || value === undefined) return null;
   const match = String(value).match(/(100|200|300|400|500)/);
   return match ? Number(match[1]) : null;
+}
+
+export function getExamLevels(exam?: Partial<Exam> | null): number[] {
+  if (!exam) return [];
+  const rawList: (string | number)[] = [];
+  if (Array.isArray(exam.levels) && exam.levels.length > 0) {
+    rawList.push(...exam.levels);
+  }
+  if (exam.level) {
+    const parts = String(exam.level)
+      .split(/[,/&+]/)
+      .map(s => s.trim())
+      .filter(Boolean);
+    rawList.push(...parts);
+  }
+  const nums = rawList
+    .map(v => normalizeLevelNumber(v))
+    .filter((n): n is number => n !== null);
+  return [...new Set(nums)].sort((a, b) => a - b);
+}
+
+export function getExamLevelLabels(exam?: Partial<Exam> | null): string[] {
+  return getExamLevels(exam).map(n => `${n}L`);
+}
+
+export function getExamOptions(exam?: Partial<Exam> | null): {
+  options: string[];
+  notes: string[];
+  isUnclassified: boolean;
+} {
+  if (!exam) return { options: [], notes: [], isUnclassified: false };
+  const combinedOptions: string[] = [];
+  const combinedNotes: string[] = Array.isArray(exam.sourceNotes) ? [...exam.sourceNotes] : [];
+  let isUnclassified = exam.scope === 'unclassified' || Boolean(exam.unassignedDepartment);
+
+  if (Array.isArray(exam.options) && exam.options.length > 0) {
+    for (const opt of exam.options) {
+      const parsed = parseOptionAndNotesCell(opt);
+      if (parsed.scope === 'unclassified') isUnclassified = true;
+      combinedOptions.push(...parsed.options);
+      combinedNotes.push(...parsed.notes);
+    }
+  } else if (exam.option) {
+    const parsed = parseOptionAndNotesCell(exam.option);
+    if (parsed.scope === 'unclassified') isUnclassified = true;
+    combinedOptions.push(...parsed.options);
+    combinedNotes.push(...parsed.notes);
+  }
+
+  const dedupedOptions = [...new Set(combinedOptions)];
+  const dedupedNotes = [...new Set(combinedNotes)];
+  return {
+    options: dedupedOptions,
+    notes: dedupedNotes,
+    isUnclassified,
+  };
 }
 
 export function normalizeCourseCodeKey(code?: string | null): string {
@@ -28,22 +84,37 @@ export function getExamKey(exam: Exam, fallbackIndex?: number): string {
   const code = normalizeCourseCodeKey(exam.courseCode) || `EXAM_${fallbackIndex ?? 0}`;
   const date = String(exam.date || '').trim() || 'undated';
   const time = String(exam.time || '').trim() || '00:00';
-  return `${code}__${date}__${time}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const levelPart = getExamLevelLabels(exam).join('_') || 'ALL';
+  const optionPart = getExamOptions(exam)
+    .options.map(o => formatOptionDisplay(o))
+    .join('_')
+    .slice(0, 24);
+  const rawKey = optionPart
+    ? `${code}__${date}__${time}__${levelPart}__${optionPart}`
+    : `${code}__${date}__${time}__${levelPart}`;
+  return rawKey.replace(/[^a-zA-Z0-9_-]/g, '_');
 }
 
 export interface PersonalizedExamMatch extends Exam {
   examKey: string;
   matchesStudentLevel: boolean;
   matchesStudentOption: boolean;
+  isUnclassified: boolean;
+  applicableLevels: string[];
+  applicableOptions: string[];
   optionBadge?: string | null;
 }
 
 /**
- * Determines whether an exam matches a student's academic profile.
- * - Never filters out published exams by `exam.semester` (a published timetable is active regardless of default semester metadata).
- * - Never filters out exams when `profile.programme` is unset.
- * - Uses smart option matching (`optionsMatch`) so `"Option 2: Electrical and Electronics"` matches `"Electrical/Electronics"`.
- * - Never silently drops option-specific exams when `profile.option` is unset.
+ * Determines whether an official exam applies to a student's academic profile:
+ * - Level rule: Must match the student's profile level (supporting multi-level exams via `exam.levels`),
+ *   unless `options.includeAllLevels` is explicitly requested (e.g. admin inspection).
+ * - Option rule:
+ *   - Department-wide exams (`examOptions.length === 0` and not unclassified) are visible to all students in that level.
+ *   - Option-specific or multi-option exams (`examOptions.length > 0`) are visible ONLY to students whose `profile.option`
+ *     matches at least one applicable option on the exam.
+ *   - Unclassified exams (`scope === 'unclassified'` or option unknown or student option missing for an option-restricted course)
+ *     are flagged with `isUnclassified: true` so they are never silently discarded and can be reviewed separately.
  */
 export function examMatchesStudentProfile(
   exam: Exam,
@@ -51,44 +122,111 @@ export function examMatchesStudentProfile(
   options?: {
     includeAllLevels?: boolean;
     includeAllOptions?: boolean;
+    includeUnclassified?: boolean;
   }
-): { matches: boolean; matchesLevel: boolean; matchesOption: boolean; optionBadge: string | null } {
+): {
+  matches: boolean;
+  matchesLevel: boolean;
+  matchesOption: boolean;
+  isUnclassified: boolean;
+  applicableLevels: string[];
+  applicableOptions: string[];
+  optionBadge: string | null;
+} {
   const studentLevel = normalizeLevelNumber(profile?.level);
-  const examLevel = normalizeLevelNumber(exam.level);
+  const examLevels = getExamLevels(exam);
+  const applicableLevels = examLevels.map(n => `${n}L`);
 
-  const matchesLevel = !studentLevel || !examLevel || studentLevel === examLevel;
-  if (!options?.includeAllLevels && !matchesLevel) {
-    return { matches: false, matchesLevel: false, matchesOption: true, optionBadge: null };
-  }
+  const hasKnownLevel = examLevels.length > 0;
+  const matchesLevel = !studentLevel
+    ? true
+    : hasKnownLevel
+    ? examLevels.includes(studentLevel)
+    : false;
 
-  // Only enforce programme match if BOTH profile.programme and exam.programme are explicitly set
-  // and neither is a generic/standard value that conflicts.
-  if (exam.programme && profile?.programme) {
-    const normExamProg = normalizeAcademicValue(exam.programme);
-    const normProfileProg = normalizeAcademicValue(profile.programme);
-    if (normExamProg && normProfileProg && normExamProg !== normProfileProg) {
-      // Still allow if exam is general or has no strict programme separation
+  const { options: examOptions, isUnclassified: rawUnclassified } = getExamOptions(exam);
+  const applicableOptions = examOptions.map(o => formatOptionDisplay(o)).filter(Boolean);
+  const optionBadge = applicableOptions.length > 0 ? applicableOptions.join(' · ') : null;
+
+  const isUnclassifiedLevel = !hasKnownLevel;
+  const studentOption = String(profile?.option || '').trim();
+  const hasStudentOption =
+    studentOption !== '' &&
+    normalizeAcademicValue(studentOption) !== 'general' &&
+    normalizeAcademicValue(studentOption) !== 'none';
+
+  let matchesOption = true;
+  let isUnclassifiedOption = rawUnclassified;
+
+  if (rawUnclassified) {
+    matchesOption = false;
+  } else if (examOptions.length > 0) {
+    if (hasStudentOption) {
+      matchesOption = examOptions.some(opt => optionsMatch(studentOption, opt));
+    } else {
+      // Student has not set an option yet, so option-specific exams are unclassified for their profile
+      matchesOption = false;
+      isUnclassifiedOption = true;
     }
   }
 
-  const examHasOption = Boolean(
-    exam.option &&
-      normalizeAcademicValue(exam.option) !== '' &&
-      normalizeAcademicValue(exam.option) !== 'general' &&
-      normalizeAcademicValue(exam.option) !== 'all'
-  );
-  const optionBadge = examHasOption ? formatOptionDisplay(exam.option) : null;
+  const isUnclassified = isUnclassifiedLevel || isUnclassifiedOption;
 
-  let matchesOption = true;
-  if (examHasOption && profile?.option && normalizeAcademicValue(profile.option) !== '') {
-    matchesOption = optionsMatch(profile.option, exam.option);
+  if (!options?.includeAllLevels && !matchesLevel) {
+    if (isUnclassifiedLevel && options?.includeUnclassified) {
+      return {
+        matches: true,
+        matchesLevel: false,
+        matchesOption,
+        isUnclassified: true,
+        applicableLevels,
+        applicableOptions,
+        optionBadge,
+      };
+    }
+    return {
+      matches: false,
+      matchesLevel: false,
+      matchesOption,
+      isUnclassified,
+      applicableLevels,
+      applicableOptions,
+      optionBadge,
+    };
   }
 
   if (!options?.includeAllOptions && !matchesOption) {
-    return { matches: false, matchesLevel, matchesOption: false, optionBadge };
+    if (isUnclassified && options?.includeUnclassified) {
+      return {
+        matches: true,
+        matchesLevel,
+        matchesOption: false,
+        isUnclassified: true,
+        applicableLevels,
+        applicableOptions,
+        optionBadge,
+      };
+    }
+    return {
+      matches: false,
+      matchesLevel,
+      matchesOption: false,
+      isUnclassified,
+      applicableLevels,
+      applicableOptions,
+      optionBadge,
+    };
   }
 
-  return { matches: true, matchesLevel, matchesOption, optionBadge };
+  return {
+    matches: true,
+    matchesLevel,
+    matchesOption,
+    isUnclassified,
+    applicableLevels,
+    applicableOptions,
+    optionBadge,
+  };
 }
 
 export function getPersonalizedExams(
@@ -97,6 +235,7 @@ export function getPersonalizedExams(
   options?: {
     includeAllLevels?: boolean;
     includeAllOptions?: boolean;
+    includeUnclassified?: boolean;
   }
 ): PersonalizedExamMatch[] {
   if (!Array.isArray(exams)) return [];
@@ -104,6 +243,9 @@ export function getPersonalizedExams(
 
   exams.forEach((exam, idx) => {
     if (!exam || !exam.courseCode || !exam.date) return;
+    if (exam.unassignedDepartment && !options?.includeUnclassified && !options?.includeAllLevels) {
+      return;
+    }
     const check = examMatchesStudentProfile(exam, profile, options);
     if (!check.matches) return;
     results.push({
@@ -111,6 +253,9 @@ export function getPersonalizedExams(
       examKey: getExamKey(exam, idx),
       matchesStudentLevel: check.matchesLevel,
       matchesStudentOption: check.matchesOption,
+      isUnclassified: check.isUnclassified,
+      applicableLevels: check.applicableLevels,
+      applicableOptions: check.applicableOptions,
       optionBadge: check.optionBadge,
     });
   });
@@ -300,13 +445,19 @@ export interface UnifiedTimetableItem {
   venue?: string;
   notes?: string;
   level?: string;
+  levels?: string[];
   programme?: string | null;
   option?: string | null;
+  options?: string[];
   optionBadge?: string | null;
-  scope?: 'general' | 'option-specific';
+  scope?: 'general' | 'option-specific' | 'unclassified';
+  isUnclassified?: boolean;
   isOverridden?: boolean;
   isHidden?: boolean;
+  hasOfficialConflict?: boolean;
+  officialChangeSummary?: string;
   matchesStudentLevel?: boolean;
+  matchesStudentOption?: boolean;
   originalExam?: Exam;
   personalEvent?: PersonalTimetableEvent;
   status: TimetableEventStatus;
@@ -356,6 +507,8 @@ export function buildUnifiedTimetableEvents({
   examOverrides = {},
   profile,
   includeAllLevels = false,
+  includeAllOptions = false,
+  includeUnclassified = false,
   includeHidden = false,
   now = new Date(),
 }: {
@@ -364,12 +517,15 @@ export function buildUnifiedTimetableEvents({
   examOverrides?: Record<string, PersonalExamOverride>;
   profile?: (Partial<UserProfile> & { semester?: string | null }) | null;
   includeAllLevels?: boolean;
+  includeAllOptions?: boolean;
+  includeUnclassified?: boolean;
   includeHidden?: boolean;
   now?: Date;
 }): UnifiedTimetableItem[] {
   const matchedOfficial = getPersonalizedExams(officialExams, profile, {
     includeAllLevels,
-    includeAllOptions: includeAllLevels,
+    includeAllOptions: includeAllOptions || includeAllLevels,
+    includeUnclassified,
   });
 
   const unified: UnifiedTimetableItem[] = [];
@@ -397,6 +553,26 @@ export function buildUnifiedTimetableEvents({
           override.hidden)
     );
 
+    // Detect if the admin updated the official exam after the student created a personal override
+    const officialDateChanged = Boolean(
+      override?.baseOfficialDate && override.baseOfficialDate !== exam.date
+    );
+    const officialTimeChanged = Boolean(
+      override?.baseOfficialTime && override.baseOfficialTime !== exam.time
+    );
+    const officialVenueChanged = Boolean(
+      override?.baseOfficialVenue !== undefined &&
+        override.baseOfficialVenue !== (exam.venue || '')
+    );
+    const hasOfficialConflict = Boolean(
+      isOverridden && (officialDateChanged || officialTimeChanged || officialVenueChanged)
+    );
+    const officialChangeSummary = hasOfficialConflict
+      ? `Official schedule updated to ${exam.date} at ${formatTimeDisplay(exam.time)}${
+          exam.venue ? ` (${exam.venue})` : ''
+        }`
+      : undefined;
+
     const timing = getEventTimingStatus(
       { date: effectiveDate, startTime: effectiveStartTime, endTime: effectiveEndTime },
       now
@@ -414,14 +590,20 @@ export function buildUnifiedTimetableEvents({
       endTime: effectiveEndTime || undefined,
       venue: effectiveVenue || undefined,
       notes: effectiveNotes || undefined,
-      level: exam.level,
+      level: exam.applicableLevels.join(', ') || exam.level,
+      levels: exam.applicableLevels,
       programme: exam.programme,
       option: exam.option,
+      options: exam.applicableOptions,
       optionBadge: exam.optionBadge,
       scope: exam.scope,
+      isUnclassified: exam.isUnclassified,
       isOverridden,
       isHidden,
+      hasOfficialConflict,
+      officialChangeSummary,
       matchesStudentLevel: exam.matchesStudentLevel,
+      matchesStudentOption: exam.matchesStudentOption,
       originalExam: exam,
       status: timing.status,
       countdownLabel: formatCountdownBadge(

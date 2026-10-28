@@ -54,6 +54,27 @@ export default async function handler(req: any, res: any) {
             return res.status(400).json({ error: payload?.message || 'Could not start payment.' });
         }
 
+        const reference = String(payload.data.reference || '').trim();
+        if (reference) {
+            await adminDb()
+                .doc(`payments/${reference}`)
+                .set(
+                    {
+                        reference,
+                        userId: decoded.uid,
+                        email,
+                        amount,
+                        currency: 'NGN',
+                        product: 'paperstack_pro',
+                        autoRenew,
+                        status: 'initialized',
+                        initializedAt: new Date(),
+                        updatedAt: new Date(),
+                    },
+                    { merge: true }
+                );
+        }
+
         return res.status(200).json({
             accessCode: payload.data.access_code,
             reference: payload.data.reference,

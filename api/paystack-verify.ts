@@ -1,4 +1,4 @@
-import { verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { grantPremiumFromPayment, resolvePaystackPlanPayment, verifyPaystackReference } from '../lib/premium.js';
 
 export default async function handler(req: any, res: any) {
@@ -15,13 +15,48 @@ export default async function handler(req: any, res: any) {
 
         const decoded = await verifyActiveIdToken(token);
         const reference = String(req.body?.reference || '').trim();
+        const clientEvent = String(req.body?.clientEvent || '').trim().toLowerCase();
         if (!reference) {
             return res.status(400).json({ error: 'Missing payment reference.' });
+        }
+
+        // If client explicitly notifies that checkout modal was cancelled or errored before completion,
+        // record that lifecycle state on the initialized payment document without granting Pro.
+        if (clientEvent === 'cancelled' || clientEvent === 'error') {
+            const paymentRef = adminDb().doc(`payments/${reference}`);
+            const paymentSnap = await paymentRef.get();
+            const existing = paymentSnap.data();
+            if (existing && existing.userId === decoded.uid && existing.status !== 'success') {
+                await paymentRef.set(
+                    {
+                        status: clientEvent === 'cancelled' ? 'cancelled' : 'failed',
+                        cancelledAt: new Date(),
+                        updatedAt: new Date(),
+                    },
+                    { merge: true }
+                );
+            }
+            return res.status(200).json({ recorded: true, status: clientEvent });
         }
 
         const payload = await verifyPaystackReference(reference);
         const data = payload?.data;
         if (!payload?.status || data?.status !== 'success') {
+            const gatewayStatus = String(data?.status || 'abandoned').toLowerCase();
+            if (data?.metadata?.userId === decoded.uid) {
+                await adminDb()
+                    .doc(`payments/${reference}`)
+                    .set(
+                        {
+                            reference,
+                            userId: decoded.uid,
+                            status: gatewayStatus === 'failed' ? 'failed' : 'abandoned',
+                            gatewayResponse: data?.gateway_response || payload?.message || null,
+                            updatedAt: new Date(),
+                        },
+                        { merge: true }
+                    );
+            }
             return res.status(400).json({ error: payload?.message || 'Payment could not be confirmed yet.' });
         }
 

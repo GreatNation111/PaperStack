@@ -30,21 +30,46 @@ export const CANONICAL_DEPARTMENTS: CanonicalDepartmentSpec[] = [
     name: 'Fine and Applied Arts Education',
     code: 'FAA ED',
     icon: 'Palette',
-    sourceNames: ['fine and applied arts education', 'art education', 'art_ed'],
+    sourceNames: [
+      'fine and applied arts education',
+      'fine & applied arts education',
+      'fine and applied arts ed',
+      'fine and applied arts ed.',
+      'fine and applied arts',
+      'art education',
+      'faa ed',
+      'faa ed.',
+      'art_ed',
+    ],
   },
   {
     id: 'business_ed',
     name: 'Business Education',
     code: 'BUS ED',
     icon: 'Briefcase',
-    sourceNames: ['business education', 'business_ed'],
+    sourceNames: [
+      'business education',
+      'business ed',
+      'business ed.',
+      'bus ed',
+      'bus ed.',
+      'business_ed',
+    ],
   },
   {
     id: 'computer_ed',
     name: 'Computer Education',
     code: 'CSC ED',
     icon: 'Cpu',
-    sourceNames: ['computer education', 'computer_ed'],
+    sourceNames: [
+      'computer education',
+      'computer science education',
+      'computer ed',
+      'computer ed.',
+      'csc ed',
+      'csc ed.',
+      'computer_ed',
+    ],
   },
   {
     id: 'home_economics_ed',
@@ -54,6 +79,14 @@ export const CANONICAL_DEPARTMENTS: CanonicalDepartmentSpec[] = [
     sourceNames: [
       'home economics education',
       'home economics and hospitality management education',
+      'home economics & hospitality management education',
+      'home economics and hospitality management ed',
+      'home economics and hospitality management ed.',
+      'home economics ed',
+      'home economics ed.',
+      'hec ed',
+      'hec ed.',
+      'home economics',
       'home_economics_ed',
     ],
   },
@@ -62,83 +95,313 @@ export const CANONICAL_DEPARTMENTS: CanonicalDepartmentSpec[] = [
     name: 'Industrial Technical Education',
     code: 'IND TECH',
     icon: 'Wrench',
-    sourceNames: ['industrial technical education', 'industrial tech education', 'industrial_tech'],
+    sourceNames: [
+      'industrial technical education',
+      'industrial tech education',
+      'industrial technical ed',
+      'industrial technical ed.',
+      'ind tech',
+      'ind tech ed',
+      'ite',
+      'technical education',
+      'industrial_tech',
+      'industrial_technical_education',
+    ],
   },
   {
     id: 'biology_ed',
     name: 'Biology Education',
     code: 'BIO ED',
     icon: 'Leaf',
-    sourceNames: ['biology education', 'biology_ed'],
+    sourceNames: [
+      'biology education',
+      'biology ed',
+      'biology ed.',
+      'bio ed',
+      'bio ed.',
+      'biology',
+      'biology_ed',
+    ],
   },
   {
     id: 'chemistry',
     name: 'Chemistry Education',
     code: 'CHM ED',
     icon: 'FlaskConical',
-    sourceNames: ['chemistry education', 'chemistry', 'chemistry_ed'],
+    sourceNames: [
+      'chemistry education',
+      'chemistry ed',
+      'chemistry ed.',
+      'chm ed',
+      'chm ed.',
+      'chemistry',
+      'chemistry_ed',
+    ],
   },
   {
     id: 'integrated_science_ed',
     name: 'Integrated Science Education',
     code: 'ISC ED',
     icon: 'Microscope',
-    sourceNames: ['integrated science education', 'integrated_science_ed'],
+    sourceNames: [
+      'integrated science education',
+      'integrated science ed',
+      'integrated science ed.',
+      'isc ed',
+      'isc ed.',
+      'integrated science',
+      'integrated_science_ed',
+    ],
   },
   {
     id: 'mathematics',
     name: 'Mathematics Education',
     code: 'MTH ED',
     icon: 'Calculator',
-    sourceNames: ['mathematics education', 'mathematics', 'mathematics_ed'],
+    sourceNames: [
+      'mathematics education',
+      'mathematics ed',
+      'mathematics ed.',
+      'maths education',
+      'mth ed',
+      'mth ed.',
+      'mathematics',
+      'mathematics_ed',
+    ],
   },
   {
     id: 'physics_ed',
     name: 'Physics Education',
     code: 'PHY ED',
     icon: 'Atom',
-    sourceNames: ['physics education', 'physics', 'physics_ed'],
+    sourceNames: [
+      'physics education',
+      'physics ed',
+      'physics ed.',
+      'phy ed',
+      'phy ed.',
+      'physics',
+      'physics_ed',
+    ],
   },
 ];
 
+export function normalizeDepartmentAliasKey(raw?: string | null): string {
+  return String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/\bed\.?(?=\s|$)/g, 'education')
+    .replace(/\bdept\.?(?=\s|$)/g, 'department')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function resolveDepartmentSpec(rawDepartmentNameOrId?: string | null): CanonicalDepartmentSpec | null {
-  const lower = String(rawDepartmentNameOrId || '').trim().toLowerCase();
-  if (!lower) return null;
-  const matched = CANONICAL_DEPARTMENTS.find(
-    dept => dept.id.toLowerCase() === lower || dept.sourceNames.includes(lower) || dept.name.toLowerCase() === lower
+  const raw = String(rawDepartmentNameOrId || '').trim();
+  if (!raw) return null;
+  const lower = raw.toLowerCase().replace(/\.+$/, '').trim();
+  const normalizedAlias = normalizeDepartmentAliasKey(raw);
+
+  const exact = CANONICAL_DEPARTMENTS.find(
+    dept =>
+      dept.id.toLowerCase() === lower ||
+      dept.code.toLowerCase() === lower ||
+      dept.name.toLowerCase() === lower ||
+      dept.sourceNames.includes(lower) ||
+      normalizeDepartmentAliasKey(dept.name) === normalizedAlias ||
+      dept.sourceNames.some(alias => normalizeDepartmentAliasKey(alias) === normalizedAlias)
   );
-  if (matched) return matched;
+  if (exact) return exact;
+
+  // Check well-known department stem phrases without inventing departments
+  if (normalizedAlias.includes('home economics')) {
+    return CANONICAL_DEPARTMENTS.find(d => d.id === 'home_economics_ed') || null;
+  }
+  if (normalizedAlias.includes('integrated science')) {
+    return CANONICAL_DEPARTMENTS.find(d => d.id === 'integrated_science_ed') || null;
+  }
+  if (normalizedAlias.includes('fine and applied arts') || normalizedAlias === 'art education') {
+    return CANONICAL_DEPARTMENTS.find(d => d.id === 'art_ed') || null;
+  }
+  if (normalizedAlias.includes('industrial technical')) {
+    return CANONICAL_DEPARTMENTS.find(d => d.id === 'industrial_tech') || null;
+  }
   return null;
 }
 
 export function normalizeOptionKey(option?: string | null): string {
   const raw = String(option || '').trim();
   if (!raw) return '';
-  return raw
-    .replace(/^option\s*\d+\s*[:.-]?\s*/i, '')
+  const stripped = raw
+    .replace(/^option\s*(?:\d+|[a-z])\s*[:.-]?\s*/i, '')
     .replace(/electricity/gi, 'electrical')
     .replace(/&/g, ' and ')
     .replace(/\//g, ' and ')
     .replace(/\btechnology\b/gi, '')
     .replace(/\beducation\b/gi, '')
     .replace(/[^a-z0-9]+/gi, ' ')
+    .replace(/\s+/g, ' ')
     .trim()
     .toLowerCase();
+
+  if (!stripped || stripped === 'general' || stripped === 'all' || stripped === 'none') {
+    return '';
+  }
+
+  // Canonical option buckets across multi-option departments
+  if (stripped.includes('building') || stripped.includes('woodwork')) {
+    return 'ite_building_woodwork';
+  }
+  if (stripped.includes('electrical') || stripped.includes('electronic')) {
+    return 'ite_electrical_electronics';
+  }
+  if (stripped.includes('metalwork') || stripped.includes('automechanic') || stripped.includes('automobile') || stripped.includes('mechanical')) {
+    return 'ite_metalwork_automechanics';
+  }
+  if (stripped.includes('plant science') || stripped.includes('botany') || stripped.includes('biotechnology')) {
+    return 'bio_plant_botany';
+  }
+  if (stripped.includes('zoology') || stripped.includes('environmental biology')) {
+    return 'bio_zoology_environmental';
+  }
+  if (stripped.includes('ceramic')) {
+    return 'faa_ceramic_design';
+  }
+  if (stripped.includes('art history')) {
+    return 'faa_art_history';
+  }
+  if (stripped === 'art' || raw.toLowerCase().includes('art education')) {
+    return 'faa_art_education';
+  }
+  if (stripped.includes('fashion')) {
+    return 'faa_fashion_design';
+  }
+  if (stripped.includes('painting')) {
+    return 'faa_painting';
+  }
+  if (stripped.includes('sculpture')) {
+    return 'faa_sculpture';
+  }
+  if (stripped.includes('textile')) {
+    return 'faa_textile_design';
+  }
+  if (stripped.includes('visual communication') || stripped.includes('graphics')) {
+    return 'faa_visual_communication';
+  }
+
+  return stripped;
 }
 
 export function formatOptionDisplay(option?: string | null): string {
   const raw = String(option || '').trim();
-  if (!raw) return '';
-  return raw.replace(/^Option\s*\d+\s*[:.-]?\s*/i, '').trim();
+  if (!raw || raw === '—' || raw === '-') return '';
+  return raw.replace(/^Option\s*(?:\d+|[A-Z])\s*[:.-]?\s*/i, '').trim();
 }
 
 export function optionsMatch(studentOption?: string | null, courseOption?: string | null): boolean {
-  if (!courseOption) return true;
+  if (!courseOption || courseOption === '—' || courseOption === '-') return true;
   if (!studentOption) return false;
   const a = normalizeOptionKey(studentOption);
   const b = normalizeOptionKey(courseOption);
   if (!a || !b) return false;
   return a === b || a.includes(b) || b.includes(a);
+}
+
+const KNOWN_SOURCE_NOTES = [
+  /listed in 2\+\s*slots/i,
+  /level differs from pdf/i,
+  /no time printed/i,
+  /ced day/i,
+];
+
+/**
+ * Parses an Option(s) / note cell from a timetable or curriculum table into:
+ * - explicit option strings (`options`)
+ * - source warnings/notes (`notes`, e.g. "Listed in 2+ slots", "Level differs from PDF")
+ */
+export function parseOptionAndNotesCell(rawCell?: string | null): {
+  options: string[];
+  notes: string[];
+  scope: 'general' | 'option-specific' | 'unclassified';
+} {
+  const raw = String(rawCell || '').trim();
+  if (!raw || raw === '—' || raw === '-' || raw.toLowerCase() === 'none' || raw.toLowerCase() === 'general') {
+    return { options: [], notes: [], scope: 'general' };
+  }
+
+  const lines = raw
+    .split(/\r?\n|;/)
+    .map(l => l.trim())
+    .filter(l => l && l !== '—' && l !== '-');
+
+  const options: string[] = [];
+  const notes: string[] = [];
+
+  for (const line of lines) {
+    if (KNOWN_SOURCE_NOTES.some(rx => rx.test(line))) {
+      notes.push(line);
+      continue;
+    }
+    if (/^\?+$|^unknown$/i.test(line)) {
+      notes.push('Unclassified option in source');
+      return { options: [], notes, scope: 'unclassified' };
+    }
+    options.push(line);
+  }
+
+  // Deduplicate options by normalized key while keeping readable label
+  const uniqueByKey = new Map<string, string>();
+  for (const opt of options) {
+    const key = normalizeOptionKey(opt) || opt.toLowerCase();
+    if (!uniqueByKey.has(key)) {
+      uniqueByKey.set(key, opt);
+    }
+  }
+
+  const finalOptions = [...uniqueByKey.values()];
+  return {
+    options: finalOptions,
+    notes,
+    scope: finalOptions.length > 0 ? 'option-specific' : 'general',
+  };
+}
+
+const STOP_WORDS = new Set(['the', 'of', 'in', 'and', 'for', 'to', 'a', 'an', 'ii', 'iii', 'iv', 'i', '1', '2', '3', '4']);
+
+export function normalizeTitleTokens(title?: string | null): string[] {
+  return String(title || '')
+    .toLowerCase()
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .split(/\s+/)
+    .filter(tok => tok.length > 2 && !STOP_WORDS.has(tok));
+}
+
+/**
+ * Determines whether two course titles with the same course code refer to the same academic subject
+ * (accounting for OCR typos or minor wording differences across departments).
+ */
+export function areCourseTitlesSameSubject(titleA?: string | null, titleB?: string | null): boolean {
+  const aClean = String(titleA || '').trim().toLowerCase();
+  const bClean = String(titleB || '').trim().toLowerCase();
+  if (!aClean || !bClean) return false;
+  if (aClean === bClean || aClean.includes(bClean) || bClean.includes(aClean)) return true;
+
+  const tokensA = normalizeTitleTokens(aClean);
+  const tokensB = normalizeTitleTokens(bClean);
+  if (tokensA.length === 0 || tokensB.length === 0) return aClean === bClean;
+
+  const setB = new Set(tokensB);
+  let overlap = 0;
+  for (const t of tokensA) {
+    if (setB.has(t) || [...setB].some(bt => bt.startsWith(t.slice(0, 5)) || t.startsWith(bt.slice(0, 5)))) {
+      overlap++;
+    }
+  }
+  const minLen = Math.min(tokensA.length, tokensB.length);
+  return overlap / minLen >= 0.5;
 }
 
 export interface CurriculumCourseIdentity {
@@ -251,15 +514,19 @@ function classifyVerification(row: RawCurriculumCourse, unitsVerified: boolean):
   return 'derived';
 }
 
-function courseIdentityId(row: RawCurriculumCourse) {
-  return `course_${normalizeKey(row.code).toLowerCase()}_${normalizeKey(row.title).toLowerCase()}`;
+function primaryCourseIdentityId(code?: string | null) {
+  return `course_${normalizeKey(code).toLowerCase()}`;
 }
 
-function associationId(row: RawCurriculumCourse, courseId: string) {
+function distinctCourseIdentityId(code?: string | null, title?: string | null) {
+  return `course_${normalizeKey(code).toLowerCase()}_${normalizeKey(title).toLowerCase()}`;
+}
+
+function associationId(row: RawCurriculumCourse, courseId: string, deptId?: string) {
   return [
     'assoc',
     courseId,
-    normalizeKey(row.department),
+    normalizeKey(deptId || row.department),
     normalizeKey(programmeLabel(row.programme_years) || 'general'),
     normalizeKey(row.level),
     normalizeKey(row.semester),
@@ -271,6 +538,8 @@ function associationId(row: RawCurriculumCourse, courseId: string) {
 
 export function buildCanonicalCurriculumData() {
   const coursesById = new Map<string, CurriculumCourseIdentity>();
+  const codeToCourseIds = new Map<string, string[]>();
+  const titleToCourseCodes = new Map<string, Set<string>>();
   const associationsById = new Map<string, CurriculumAssociation>();
   const reviewQueue: CurriculumReviewItem[] = [];
   const rawRows = (rawCurriculum as { source: string; courses: RawCurriculumCourse[] }).courses || [];
@@ -284,13 +553,13 @@ export function buildCanonicalCurriculumData() {
     const sem = semesterLabel(row.semester);
     const prog = programmeLabel(row.programme_years);
     const validLevel = typeof row.level === 'number' && [100, 200, 300, 400, 500].includes(row.level) ? row.level : null;
-    const id = courseIdentityId(row);
+    const baseId = primaryCourseIdentityId(cleanCode);
 
     // 1. Check duplicate rows from repeated scan pages
     if (row.is_duplicate) {
       reviewQueue.push({
-        id: `review_dup_${idx}_${id}`,
-        courseId: id,
+        id: `review_dup_${idx}_${baseId}`,
+        courseId: baseId,
         code: cleanCode || 'UNKNOWN',
         title: cleanTitle || 'Untitled course',
         departmentId: deptSpec?.id || '',
@@ -312,8 +581,8 @@ export function buildCanonicalCurriculumData() {
     // 2. Check missing course identity (code or title)
     if (!cleanCode || !cleanTitle) {
       reviewQueue.push({
-        id: `review_id_${idx}_${id}`,
-        courseId: id,
+        id: `review_id_${idx}_${baseId}`,
+        courseId: baseId,
         code: cleanCode || 'MISSING_CODE',
         title: cleanTitle || 'MISSING_TITLE',
         departmentId: deptSpec?.id || '',
@@ -335,8 +604,8 @@ export function buildCanonicalCurriculumData() {
     // 3. Check missing or unresolved department
     if (!deptSpec) {
       reviewQueue.push({
-        id: `review_dept_${idx}_${id}`,
-        courseId: id,
+        id: `review_dept_${idx}_${baseId}`,
+        courseId: baseId,
         code: cleanCode,
         title: cleanTitle,
         departmentId: '',
@@ -358,8 +627,8 @@ export function buildCanonicalCurriculumData() {
     // 4. Check missing or invalid level/semester
     if (!validLevel || !sem) {
       reviewQueue.push({
-        id: `review_lvl_${idx}_${id}`,
-        courseId: id,
+        id: `review_lvl_${idx}_${baseId}`,
+        courseId: baseId,
         code: cleanCode,
         title: cleanTitle,
         departmentId: deptSpec.id,
@@ -378,8 +647,56 @@ export function buildCanonicalCurriculumData() {
       continue;
     }
 
-    // 5. Course identity + department + level + semester are VALID!
-    // Now evaluate field-level unit certainty without blocking the course itself.
+    // 5. Resolve Canonical Course Identity:
+    // Consolidate offerings across departments under one canonical course ID when they represent the same subject,
+    // while preserving distinct identities if the same code is used for a genuinely different subject.
+    const existingCandidateIds = codeToCourseIds.get(cleanCode) || [];
+    let resolvedCourseId = '';
+    for (const candId of existingCandidateIds) {
+      const candCourse = coursesById.get(candId);
+      if (candCourse && areCourseTitlesSameSubject(candCourse.title, cleanTitle)) {
+        resolvedCourseId = candId;
+        break;
+      }
+    }
+
+    if (!resolvedCourseId) {
+      if (existingCandidateIds.length === 0) {
+        resolvedCourseId = baseId;
+      } else {
+        // Same code, genuinely different title/subject -> retain distinct identity and document conflict
+        resolvedCourseId = distinctCourseIdentityId(cleanCode, cleanTitle);
+        reviewQueue.push({
+          id: `review_code_conflict_${idx}_${resolvedCourseId}`,
+          courseId: resolvedCourseId,
+          code: cleanCode,
+          title: cleanTitle,
+          departmentId: deptSpec.id,
+          department: deptSpec.name,
+          programme: prog,
+          level: validLevel,
+          semester: sem,
+          option: row.option?.trim() || null,
+          extractedUnits: typeof row.units === 'number' ? row.units : null,
+          page: row.page ?? null,
+          category: 'duplicate_or_conflict',
+          flaggedField: 'course_identity',
+          reasons: ['distinct_subject_with_same_code_retained'],
+          status: 'imported',
+        });
+      }
+      codeToCourseIds.set(cleanCode, [...existingCandidateIds, resolvedCourseId]);
+    }
+
+    // Track matching titles across different course codes (retain distinct identities, do not merge)
+    const normTitleKey = normalizeTitleTokens(cleanTitle).join('_');
+    if (normTitleKey) {
+      const codesForTitle = titleToCourseCodes.get(normTitleKey) || new Set<string>();
+      codesForTitle.add(cleanCode);
+      titleToCourseCodes.set(normTitleKey, codesForTitle);
+    }
+
+    // 6. Evaluate field-level unit certainty without blocking the course itself
     const unitsVerified = isUnitsVerifiedForRow(row);
     const verifiedUnits = unitsVerified ? Number(row.units) : null;
     const status = classifyVerification(row, unitsVerified);
@@ -390,8 +707,8 @@ export function buildCanonicalCurriculumData() {
         unitReasons.push('missing_units');
       }
       reviewQueue.push({
-        id: `review_units_${idx}_${id}`,
-        courseId: id,
+        id: `review_units_${idx}_${resolvedCourseId}`,
+        courseId: resolvedCourseId,
         code: cleanCode,
         title: cleanTitle,
         departmentId: deptSpec.id,
@@ -409,10 +726,10 @@ export function buildCanonicalCurriculumData() {
       });
     }
 
-    const existingCourse = coursesById.get(id);
+    const existingCourse = coursesById.get(resolvedCourseId);
     if (!existingCourse) {
-      coursesById.set(id, {
-        id,
+      coursesById.set(resolvedCourseId, {
+        id: resolvedCourseId,
         code: cleanCode,
         title: cleanTitle,
         verifiedUnits,
@@ -426,12 +743,12 @@ export function buildCanonicalCurriculumData() {
       existingCourse.verificationStatus = status;
     }
 
-    const assocKey = associationId(row, id);
+    const assocKey = associationId(row, resolvedCourseId, deptSpec.id);
     const existingAssoc = associationsById.get(assocKey);
     if (!existingAssoc || (!existingAssoc.unitsVerified && unitsVerified)) {
       associationsById.set(assocKey, {
         id: assocKey,
-        courseId: id,
+        courseId: resolvedCourseId,
         departmentId: deptSpec.id,
         departmentName: deptSpec.name,
         programme: prog,

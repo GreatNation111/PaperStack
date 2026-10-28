@@ -32,48 +32,107 @@ function normalizeExamDateKey(rawDate: unknown) {
   return getDateKeyInTimeZone(parsed);
 }
 
-function normalizeLevel(value: unknown) {
-  if (typeof value !== 'string' && typeof value !== 'number') return '';
-  const match = String(value).toUpperCase().match(/(100|200|300|400|500)/);
-  return match ? `${match[1]}L` : String(value).trim().toUpperCase();
+function normalizeLevelNumber(value: unknown): number | null {
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const match = String(value).match(/(100|200|300|400|500)/);
+  return match ? Number(match[1]) : null;
 }
 
-function normalizeOptionTokens(value: unknown): string {
+function getExamLevelNumbers(exam: any): number[] {
+  const rawList: unknown[] = [];
+  if (Array.isArray(exam?.levels)) rawList.push(...exam.levels);
+  if (exam?.level) {
+    rawList.push(...String(exam.level).split(/[,/&+]/));
+  }
+  const nums = rawList.map(normalizeLevelNumber).filter((n): n is number => n !== null);
+  return [...new Set(nums)];
+}
+
+function normalizeOptionKey(value: unknown): string {
   if (typeof value !== 'string') return '';
-  const cleaned = value
-    .replace(/^option\s*\d+\s*[:.-]?\s*/i, '')
+  const stripped = value
+    .replace(/^option\s*(?:\d+|[a-z])\s*[:.-]?\s*/i, '')
+    .replace(/electricity/gi, 'electrical')
     .replace(/&/g, ' and ')
     .replace(/\//g, ' and ')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
-    .trim();
-  if (!cleaned || cleaned === 'general' || cleaned === 'all') return '';
-  if (cleaned.includes('auto') || cleaned.includes('mech')) return 'automobile_mechanical';
-  if (cleaned.includes('elect')) return 'electrical_electronics';
-  if (cleaned.includes('build') || cleaned.includes('wood')) return 'building_woodwork';
-  return cleaned.replace(/\s+/g, '_');
+    .replace(/\btechnology\b/gi, '')
+    .replace(/\beducation\b/gi, '')
+    .replace(/[^a-z0-9]+/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+
+  if (!stripped || stripped === 'general' || stripped === 'all' || stripped === 'none' || stripped === '—' || stripped === '-') {
+    return '';
+  }
+  if (stripped.includes('building') || stripped.includes('woodwork')) return 'ite_building_woodwork';
+  if (stripped.includes('electrical') || stripped.includes('electronic')) return 'ite_electrical_electronics';
+  if (stripped.includes('metalwork') || stripped.includes('automechanic') || stripped.includes('automobile') || stripped.includes('mechanical')) {
+    return 'ite_metalwork_automechanics';
+  }
+  if (stripped.includes('plant science') || stripped.includes('botany') || stripped.includes('biotechnology')) {
+    return 'bio_plant_botany';
+  }
+  if (stripped.includes('zoology') || stripped.includes('environmental biology')) {
+    return 'bio_zoology_environmental';
+  }
+  if (stripped.includes('ceramic')) return 'faa_ceramic_design';
+  if (stripped.includes('art history')) return 'faa_art_history';
+  if (stripped === 'art' || value.toLowerCase().includes('art education')) return 'faa_art_education';
+  if (stripped.includes('fashion')) return 'faa_fashion_design';
+  if (stripped.includes('painting')) return 'faa_painting';
+  if (stripped.includes('sculpture')) return 'faa_sculpture';
+  if (stripped.includes('textile')) return 'faa_textile_design';
+  if (stripped.includes('visual communication') || stripped.includes('graphics')) return 'faa_visual_communication';
+  return stripped;
 }
 
-function examMatchesStudent(exam: any, user: any) {
-  const examLevel = normalizeLevel(exam?.level);
-  const userLevel = normalizeLevel(user?.level);
-  if (examLevel && userLevel && examLevel !== userLevel) {
+function getExamOptionKeys(exam: any): string[] {
+  const rawOptions: string[] = [];
+  if (Array.isArray(exam?.options) && exam.options.length > 0) {
+    rawOptions.push(...exam.options);
+  } else if (typeof exam?.option === 'string' && exam.option.trim()) {
+    rawOptions.push(...exam.option.split(/\r?\n|;/));
+  }
+  const keys = rawOptions
+    .map(line => line.trim())
+    .filter(line => line && !/listed in 2\+|level differs from pdf|no time printed|ced day/i.test(line))
+    .map(normalizeOptionKey)
+    .filter(Boolean);
+  return [...new Set(keys)];
+}
+
+export function examMatchesStudentForReminder(exam: any, user: any): boolean {
+  if (!exam || exam.unassignedDepartment || exam.scope === 'unclassified') {
     return false;
   }
 
-  const examOption = normalizeOptionTokens(exam?.option);
-  const userOption = normalizeOptionTokens(user?.option);
-  if (examOption && userOption && examOption !== userOption) {
+  const examLevels = getExamLevelNumbers(exam);
+  const userLevel = normalizeLevelNumber(user?.level);
+  if (userLevel && examLevels.length > 0 && !examLevels.includes(userLevel)) {
     return false;
   }
 
-  return true;
+  const examOptionKeys = getExamOptionKeys(exam);
+  if (examOptionKeys.length === 0) {
+    // Department-wide exam
+    return true;
+  }
+
+  const userOptionKey = normalizeOptionKey(user?.option);
+  if (!userOptionKey) {
+    return false;
+  }
+
+  return examOptionKeys.some(
+    optKey => optKey === userOptionKey || optKey.includes(userOptionKey) || userOptionKey.includes(optKey)
+  );
 }
 
 function formatExamLine(exam: any) {
   const code = String(exam?.courseCode || 'Course').trim();
   const title = String(exam?.title || '').trim();
-  const time = String(exam?.time || '').trim();
+  const time = String(exam?.time || exam?.startTime || '').trim();
   const endTime = String(exam?.endTime || '').trim();
   const venue = String(exam?.venue || '').trim();
   const timeRange = time && endTime ? `${time} - ${endTime}` : time;
@@ -81,13 +140,13 @@ function formatExamLine(exam: any) {
   return venue ? `${base} [${venue}]` : base;
 }
 
-function getReminderDocId(dateKey: string, departmentId: string, exams: any[]) {
+function getUserReminderDocId(dateKey: string, userId: string, exams: any[]) {
   const signature = exams
-    .map(exam => `${exam?.courseCode || ''}:${exam?.title || ''}:${exam?.time || ''}:${exam?.endTime || ''}:${exam?.level || ''}`)
+    .map(exam => `${exam?.courseCode || ''}:${exam?.title || ''}:${exam?.time || exam?.startTime || ''}:${exam?.endTime || ''}:${exam?.venue || ''}`)
     .sort()
     .join('|');
-  const hash = createHash('sha256').update(`${dateKey}:${departmentId}:${signature}`).digest('hex').slice(0, 20);
-  return `exam_${dateKey}_${departmentId}_${hash}`;
+  const hash = createHash('sha256').update(`${dateKey}:${userId}:${signature}`).digest('hex').slice(0, 20);
+  return `exam_${dateKey}_${userId}_${hash}`;
 }
 
 export default async function handler(req: any, res: any) {
@@ -106,146 +165,175 @@ export default async function handler(req: any, res: any) {
     const targetDateKey = normalizeExamDateKey(requestedDate) || getDateKeyInTimeZone();
 
     const timetablesSnap = await db.collection('timetables').get();
-    const departmentExams: Record<string, any[]> = {};
+    const departmentAllExams: Record<string, any[]> = {};
 
     timetablesSnap.docs.forEach(docSnap => {
       const data = docSnap.data() || {};
       const departmentId = data.departmentId || docSnap.id;
       const exams = Array.isArray(data.exams) ? data.exams : [];
-      const matching = exams.filter(exam => normalizeExamDateKey(exam?.date) === targetDateKey);
-      if (matching.length > 0) {
-        departmentExams[departmentId] = matching;
+      if (exams.length > 0) {
+        departmentAllExams[departmentId] = exams;
       }
     });
 
-    const departmentIds = Object.keys(departmentExams);
-    if (departmentIds.length === 0) {
-      return res.status(200).json({
-        success: true,
-        date: targetDateKey,
-        departmentsMatched: 0,
-        notificationsCreated: 0,
-        pushTokensTargeted: 0,
-        pushSuccessCount: 0,
-      });
-    }
-
     const usersSnap = await db.collection('users').get();
-    const usersByDepartment: Record<string, Array<{ id: string; data: any }>> = {};
-    usersSnap.docs.forEach(docSnap => {
-      const data = docSnap.data() || {};
-      const deptId = data.departmentId;
-      if (!deptId || !departmentExams[deptId] || !isPremiumActive(data)) return;
-      if (!usersByDepartment[deptId]) usersByDepartment[deptId] = [];
-      usersByDepartment[deptId].push({ id: docSnap.id, data });
-    });
-
     let notificationsCreated = 0;
     let pushTokensTargeted = 0;
     let pushSuccessCount = 0;
     let skippedAlreadySent = 0;
+    const matchedDepartments = new Set<string>();
 
-    for (const departmentId of departmentIds) {
-      const exams = departmentExams[departmentId];
-      const reminderId = getReminderDocId(targetDateKey, departmentId, exams);
+    for (const userDoc of usersSnap.docs) {
+      const userData = userDoc.data() || {};
+      const deptId = userData.departmentId;
+      if (!deptId || !isPremiumActive(userData)) continue;
+
+      const deptExams = departmentAllExams[deptId] || [];
+
+      // Load student's personal overrides and personal exams so reminders respect personal customizations
+      const [overridesSnap, personalEventsSnap] = await Promise.all([
+        db.collection('users').doc(userDoc.id).collection('timetable_overrides').get(),
+        db.collection('users').doc(userDoc.id).collection('personal_timetable_events').get(),
+      ]);
+
+      const overridesByKey: Record<string, any> = {};
+      overridesSnap.docs.forEach(d => {
+        const data = d.data();
+        const key = data.examKey || d.id;
+        overridesByKey[key] = data;
+      });
+
+      const effectiveTodayExams: any[] = [];
+
+      deptExams.forEach((exam, idx) => {
+        if (!examMatchesStudentForReminder(exam, userData)) return;
+        const examKey =
+          exam.id ||
+          `${String(exam.courseCode || '').trim().toUpperCase()}__${exam.date || ''}__${exam.time || ''}`.replace(
+            /[^a-zA-Z0-9_-]/g,
+            '_'
+          ) ||
+          `EXAM_${idx}`;
+        const override = overridesByKey[examKey];
+        if (override?.hidden) return;
+
+        const effectiveDate = normalizeExamDateKey(override?.customDate || exam.date);
+        if (effectiveDate !== targetDateKey) return;
+
+        effectiveTodayExams.push({
+          ...exam,
+          title: override?.customTitle || exam.title,
+          date: effectiveDate,
+          time: override?.customTime || exam.time,
+          endTime: override?.customEndTime !== undefined ? override.customEndTime : exam.endTime,
+          venue: override?.customVenue !== undefined ? override.customVenue : exam.venue,
+        });
+      });
+
+      personalEventsSnap.docs.forEach(d => {
+        const evt = d.data();
+        if (evt.category !== 'exam') return;
+        if (normalizeExamDateKey(evt.date) !== targetDateKey) return;
+        effectiveTodayExams.push({
+          courseCode: evt.courseCode || 'EXAM',
+          title: evt.title,
+          date: targetDateKey,
+          time: evt.startTime || '09:00',
+          endTime: evt.endTime,
+          venue: evt.venue,
+        });
+      });
+
+      if (effectiveTodayExams.length === 0) continue;
+
+      // Sort chronologically by start time
+      effectiveTodayExams.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
+      matchedDepartments.add(deptId);
+
+      const reminderId = getUserReminderDocId(targetDateKey, userDoc.id, effectiveTodayExams);
       const reminderRef = db.collection('exam_reminders').doc(reminderId);
       const existingReminder = await reminderRef.get();
-
       if (existingReminder.exists) {
         skippedAlreadySent += 1;
         continue;
       }
 
-      const examSummary = exams.map(formatExamLine).join(', ');
-      const title = exams.length === 1
-        ? `Exam Reminder: ${exams[0].courseCode || 'Today'}`
-        : `Exam Reminder: ${exams.length} Papers Today`;
-      const body = `Scheduled for today (${targetDateKey}): ${examSummary}. Good luck with your paper!`;
+      const userSummary = effectiveTodayExams.map(formatExamLine).join(', ');
+      const userTitle =
+        effectiveTodayExams.length === 1
+          ? `Exam Reminder: ${effectiveTodayExams[0].courseCode || 'Today'}`
+          : `Exam Reminder: ${effectiveTodayExams.length} Papers Today`;
+      const userBody = `Scheduled for today (${targetDateKey}): ${userSummary}. Good luck with your paper!`;
 
-      const deptUsers = usersByDepartment[departmentId] || [];
-      let departmentTokensTargeted = 0;
-      let departmentPushSuccess = 0;
-      const cleanupPromises: Promise<any>[] = [];
+      await db.collection('notifications').add({
+        title: userTitle,
+        body: userBody,
+        message: userBody,
+        type: 'alert',
+        target: 'user',
+        targetId: userDoc.id,
+        source: 'exam_reminder',
+        examDate: targetDateKey,
+        createdAt: new Date(),
+      });
+      notificationsCreated += 1;
 
-      for (const userEntry of deptUsers) {
-        const userExams = exams.filter(exam => examMatchesStudent(exam, userEntry.data));
-        if (userExams.length === 0) continue;
+      let userPushSuccess = 0;
+      let userTokensCount = 0;
 
-        const userSummary = userExams.map(formatExamLine).join(', ');
-        const userTitle = userExams.length === 1
-          ? `Exam Reminder: ${userExams[0].courseCode || 'Today'}`
-          : `Exam Reminder: ${userExams.length} Papers Today`;
-        const userBody = `Scheduled for today (${targetDateKey}): ${userSummary}. Good luck with your paper!`;
-
-        await db.collection('notifications').add({
-          title: userTitle,
-          body: userBody,
-          message: userBody,
-          type: 'alert',
-          target: 'user',
-          targetId: userEntry.id,
-          source: 'exam_reminder',
-          examDate: targetDateKey,
-          createdAt: new Date(),
-        });
-        notificationsCreated += 1;
-
-        if (userEntry.data?.notificationSettings?.pushEnabled === false) continue;
-        const userTokens = Array.isArray(userEntry.data.fcmTokens)
-          ? userEntry.data.fcmTokens.filter((token: unknown): token is string => typeof token === 'string' && token.length > 0)
+      if (userData?.notificationSettings?.pushEnabled !== false) {
+        const userTokens = Array.isArray(userData.fcmTokens)
+          ? userData.fcmTokens.filter((token: unknown): token is string => typeof token === 'string' && token.length > 0)
           : [];
-        if (userTokens.length === 0) continue;
-
         const uniqueTokens = Array.from(new Set(userTokens));
-        pushTokensTargeted += uniqueTokens.length;
-        departmentTokensTargeted += uniqueTokens.length;
+        userTokensCount = uniqueTokens.length;
 
-        const response = await messaging.sendEachForMulticast({
-          notification: { title: userTitle, body: userBody },
-          data: {
-            type: 'alert',
-            target: 'user',
-            targetId: userEntry.id,
-            examDate: targetDateKey,
-            click_action: 'FLUTTER_NOTIFICATION_CLICK',
-          },
-          tokens: uniqueTokens,
-        });
+        if (uniqueTokens.length > 0) {
+          pushTokensTargeted += uniqueTokens.length;
+          const response = await messaging.sendEachForMulticast({
+            notification: { title: userTitle, body: userBody },
+            data: {
+              type: 'alert',
+              target: 'user',
+              targetId: userDoc.id,
+              examDate: targetDateKey,
+              click_action: 'FLUTTER_NOTIFICATION_CLICK',
+            },
+            tokens: uniqueTokens,
+          });
 
-        pushSuccessCount += response.successCount;
-        departmentPushSuccess += response.successCount;
+          pushSuccessCount += response.successCount;
+          userPushSuccess = response.successCount;
 
-        const invalidTokens: string[] = [];
-        response.responses.forEach((resp, idx) => {
-          if (!resp.success) {
-            const errorCode = resp.error?.code;
-            if (
-              errorCode === 'messaging/invalid-registration-token' ||
-              errorCode === 'messaging/registration-token-not-registered'
-            ) {
-              invalidTokens.push(uniqueTokens[idx]);
+          const invalidTokens: string[] = [];
+          response.responses.forEach((resp, idx) => {
+            if (!resp.success) {
+              const errorCode = resp.error?.code;
+              if (
+                errorCode === 'messaging/invalid-registration-token' ||
+                errorCode === 'messaging/registration-token-not-registered'
+              ) {
+                invalidTokens.push(uniqueTokens[idx]);
+              }
             }
+          });
+
+          if (invalidTokens.length > 0) {
+            const validTokens = (userData.fcmTokens || []).filter((token: string) => !invalidTokens.includes(token));
+            await db.collection('users').doc(userDoc.id).update({ fcmTokens: validTokens });
           }
-        });
-
-        if (invalidTokens.length > 0) {
-          const validTokens = (userEntry.data.fcmTokens || []).filter((token: string) => !invalidTokens.includes(token));
-          cleanupPromises.push(db.collection('users').doc(userEntry.id).update({ fcmTokens: validTokens }));
         }
-      }
-
-      if (cleanupPromises.length > 0) {
-        await Promise.all(cleanupPromises);
       }
 
       await reminderRef.set({
         date: targetDateKey,
-        departmentId,
-        title,
-        body,
-        examsCount: exams.length,
-        tokensTargeted: departmentTokensTargeted,
-        pushSuccessCount: departmentPushSuccess,
+        userId: userDoc.id,
+        departmentId: deptId,
+        title: userTitle,
+        body: userBody,
+        examsCount: effectiveTodayExams.length,
+        tokensTargeted: userTokensCount,
+        pushSuccessCount: userPushSuccess,
         sentAt: new Date(),
       });
     }
@@ -253,7 +341,7 @@ export default async function handler(req: any, res: any) {
     return res.status(200).json({
       success: true,
       date: targetDateKey,
-      departmentsMatched: departmentIds.length,
+      departmentsMatched: matchedDepartments.size,
       notificationsCreated,
       skippedAlreadySent,
       pushTokensTargeted,

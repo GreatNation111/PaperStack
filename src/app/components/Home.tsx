@@ -199,7 +199,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const filteredCourses = recentCourses.filter(course => courseMatchesSearch(course, searchQuery));
   const userDepartment = departments.find(dept => dept.id === profile?.departmentId);
 
-  // Build unified schedule for Pro users (including all department exams so same-day papers across levels/options never vanish)
+  // Build unified schedule strictly personalized to the authenticated student's profile (department, level, and option)
   const unifiedEvents = useMemo(
     () =>
       isPremium
@@ -208,7 +208,9 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
             personalEvents,
             examOverrides,
             profile,
-            includeAllLevels: true,
+            includeAllLevels: false,
+            includeAllOptions: false,
+            includeUnclassified: false,
             includeHidden: false,
             now,
           })

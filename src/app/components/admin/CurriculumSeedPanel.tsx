@@ -63,6 +63,17 @@ interface SeedPreview {
   reusedCourses: number;
   newDepartments?: number;
   existingDepartments?: number;
+  duplicateDepartmentsDetected?: Array<{
+    canonicalId: string;
+    canonicalName: string;
+    docIds: string[];
+    names: string[];
+  }>;
+  duplicateCoursesDetected?: Array<{
+    code: string;
+    docIds: string[];
+    titles: string[];
+  }>;
   newAssociations: number;
   preservedAssociations: number;
   categoryCounts?: Record<string, number>;
@@ -340,6 +351,29 @@ export function CurriculumSeedPanel() {
               </div>
             </div>
           </div>
+
+          {((preview.duplicateDepartmentsDetected?.length || 0) > 0 ||
+            (preview.duplicateCoursesDetected?.length || 0) > 0) && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 space-y-1.5">
+              <div className="font-bold uppercase tracking-wider text-amber-300">
+                Canonical Deduplication Safeguard Report
+              </div>
+              {(preview.duplicateDepartmentsDetected?.length || 0) > 0 && (
+                <p>
+                  • Detected {preview.duplicateDepartmentsDetected!.length} canonical department(s) with multiple existing records (
+                  {preview.duplicateDepartmentsDetected!
+                    .map(d => `${d.canonicalName}: [${d.names.join(', ')}]`)
+                    .join('; ')}
+                  ). Seeding reuses the canonical department record without creating new duplicates.
+                </p>
+              )}
+              {(preview.duplicateCoursesDetected?.length || 0) > 0 && (
+                <p>
+                  • Detected {preview.duplicateCoursesDetected!.length} course code(s) with multiple existing docs. Seeding consolidates shared courses into a single canonical course identity.
+                </p>
+              )}
+            </div>
+          )}
 
           {preview.departmentBreakdown && preview.departmentBreakdown.length > 0 && (
             <div className="rounded-xl border border-[#2A2A2F] bg-[#0F1115] p-3">

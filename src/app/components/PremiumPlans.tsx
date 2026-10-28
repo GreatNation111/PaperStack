@@ -140,7 +140,7 @@ export function PremiumPlans() {
                 body: JSON.stringify({ autoRenew }),
             });
             const initText = await initResponse.text();
-            let initPayload: { accessCode?: string; error?: string } = {};
+            let initPayload: { accessCode?: string; reference?: string; error?: string } = {};
             try {
                 initPayload = initText ? JSON.parse(initText) : {};
             } catch {
@@ -149,6 +149,21 @@ export function PremiumPlans() {
             if (!initResponse.ok || !initPayload?.accessCode) {
                 throw new Error(initPayload?.error || 'Could not open checkout.');
             }
+
+            const recordCheckoutLifecycleEvent = (clientEvent: 'cancelled' | 'error') => {
+                if (!initPayload.reference) return;
+                void fetch('/api/paystack-verify', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${idToken}`,
+                    },
+                    body: JSON.stringify({
+                        reference: initPayload.reference,
+                        clientEvent,
+                    }),
+                }).catch(() => {});
+            };
 
             await resumePaystackTransaction(initPayload.accessCode, {
                 onSuccess: async (transaction) => {
@@ -162,10 +177,12 @@ export function PremiumPlans() {
                     }
                 },
                 onCancel: () => {
+                    recordCheckoutLifecycleEvent('cancelled');
                     setIsPaying(false);
                     setError('Checkout closed. Nothing was charged.');
                 },
                 onError: (paystackError) => {
+                    recordCheckoutLifecycleEvent('error');
                     setIsPaying(false);
                     setError(paystackError?.message || 'Checkout could not finish.');
                 },

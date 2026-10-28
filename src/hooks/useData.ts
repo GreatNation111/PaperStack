@@ -1500,14 +1500,29 @@ export interface Exam {
     date: string;
     time: string;
     endTime?: string;
+    sessionLabel?: string;
+    timeUnspecified?: boolean;
     venue?: string;
     notes?: string;
     level?: string;
+    levels?: string[];
+    departmentId?: string;
     departmentIds?: string[];
     programme?: string | null;
     option?: string | null;
+    options?: string[];
     semester?: string | null;
-    scope?: 'general' | 'option-specific';
+    academicSession?: string | null;
+    units?: number | null;
+    unitsVerified?: boolean;
+    scope?: 'general' | 'option-specific' | 'unclassified';
+    sourcePage?: number | null;
+    sourceNotes?: string[];
+    sourceFileName?: string;
+    importBatchId?: string;
+    unassignedDepartment?: boolean;
+    studentsCount?: number | null;
+    createdAt?: any;
     updatedAt?: any;
 }
 
@@ -1546,6 +1561,11 @@ export interface PersonalExamOverride {
     customVenue?: string;
     notes?: string;
     hidden?: boolean;
+    baseOfficialDate?: string;
+    baseOfficialTime?: string;
+    baseOfficialEndTime?: string;
+    baseOfficialVenue?: string;
+    baseOfficialTitle?: string;
     updatedAt?: any;
 }
 

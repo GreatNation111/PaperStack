@@ -52,7 +52,7 @@ import { resolveDepartmentSpec } from '@/data/curriculum';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 
 type ViewMode = 'day' | 'all';
-type LevelScope = 'all' | 'my_level' | '100L' | '200L' | '300L' | '400L';
+type ScheduleScope = 'my_schedule' | 'unclassified';
 
 const COLOR_STYLES: Record<
   UnifiedTimetableItem['accentColor'],
@@ -199,7 +199,7 @@ export function Timetable() {
     getLagosDateKey(new Date())
   );
   const [viewMode, setViewMode] = useState<ViewMode>('day');
-  const [levelScope, setLevelScope] = useState<LevelScope>('all');
+  const [scheduleScope, setScheduleScope] = useState<ScheduleScope>('my_schedule');
   const [searchQuery, setSearchQuery] = useState('');
   const [showHiddenOverrides, setShowHiddenOverrides] = useState(false);
 
@@ -273,42 +273,58 @@ export function Timetable() {
   });
   const [submittingReport, setSubmittingReport] = useState(false);
 
-  // Unified events (real for Pro users, explicit Sample Pro Preview for Free users)
-  const unifiedEvents = useMemo(() => {
+  // All relevant & unclassified events for the student's profile
+  const allRelevantAndUnclassifiedEvents = useMemo(() => {
     if (!isPremium) {
       return getSampleProTimetableEvents(now);
     }
 
-    const allEvents = buildUnifiedTimetableEvents({
+    return buildUnifiedTimetableEvents({
       officialExams: timetable?.exams || [],
       personalEvents,
       examOverrides,
       profile,
-      includeAllLevels: true,
+      includeAllLevels: false,
+      includeAllOptions: false,
+      includeUnclassified: true,
       includeHidden: showHiddenOverrides,
       now,
     });
-
-    if (levelScope === 'all') {
-      return allEvents;
-    }
-    if (levelScope === 'my_level') {
-      return allEvents.filter(
-        (ev) => ev.source === 'personal' || ev.matchesStudentLevel !== false
-      );
-    }
-    return allEvents.filter(
-      (ev) => ev.source === 'personal' || !ev.level || ev.level === levelScope
-    );
   }, [
     isPremium,
     now,
-    levelScope,
     profile,
     timetable?.exams,
     personalEvents,
     examOverrides,
     showHiddenOverrides,
+  ]);
+
+  const unclassifiedEvents = useMemo(
+    () => allRelevantAndUnclassifiedEvents.filter((ev) => Boolean(ev.isUnclassified)),
+    [allRelevantAndUnclassifiedEvents]
+  );
+
+  const personalizedEvents = useMemo(
+    () => allRelevantAndUnclassifiedEvents.filter((ev) => !ev.isUnclassified),
+    [allRelevantAndUnclassifiedEvents]
+  );
+
+  // Unified events (strictly personalized to student's level & option by default, or reviewable unclassified bucket)
+  const unifiedEvents = useMemo(() => {
+    if (!isPremium) {
+      return allRelevantAndUnclassifiedEvents;
+    }
+    if (scheduleScope === 'unclassified') {
+      return unclassifiedEvents;
+    }
+    return personalizedEvents;
+  }, [
+    isPremium,
+    scheduleScope,
+    allRelevantAndUnclassifiedEvents,
+    unclassifiedEvents,
+    personalizedEvents,
   ]);
 
   // Apply search query filter
@@ -545,6 +561,14 @@ export function Timetable() {
         customEndTime: overrideForm.customEndTime.trim(),
         customVenue: overrideForm.customVenue.trim(),
         notes: overrideForm.notes.trim(),
+        baseOfficialDate:
+          overrideModalTarget.originalExam?.date || overrideModalTarget.date,
+        baseOfficialTime:
+          overrideModalTarget.originalExam?.time || overrideModalTarget.startTime,
+        baseOfficialEndTime: overrideModalTarget.originalExam?.endTime,
+        baseOfficialVenue: overrideModalTarget.originalExam?.venue || '',
+        baseOfficialTitle:
+          overrideModalTarget.originalExam?.title || overrideModalTarget.title,
       });
       if (overrideForm.customDate && !overrideForm.hidden) {
         setSelectedDate(overrideForm.customDate);
@@ -559,6 +583,26 @@ export function Timetable() {
       toast.error('Could not save your exam customization.');
     } finally {
       setSavingOverride(false);
+    }
+  };
+
+  const handleKeepCustomOnOfficialConflict = async (event: UnifiedTimetableItem) => {
+    if (!user?.uid || !event.examKey) return;
+    const currentOverride = examOverrides[event.examKey];
+    if (!currentOverride) return;
+    try {
+      await savePersonalExamOverride(user.uid, {
+        ...currentOverride,
+        examKey: event.examKey,
+        baseOfficialDate: event.originalExam?.date || event.date,
+        baseOfficialTime: event.originalExam?.time || event.startTime,
+        baseOfficialEndTime: event.originalExam?.endTime,
+        baseOfficialVenue: event.originalExam?.venue || '',
+        baseOfficialTitle: event.originalExam?.title || event.title,
+      });
+      toast.success('Kept your custom exam time and dismissed the conflict notice.');
+    } catch {
+      toast.error('Could not update customization.');
     }
   };
 
@@ -764,6 +808,32 @@ export function Timetable() {
               </p>
             )}
 
+            {event.hasOfficialConflict && event.officialChangeSummary && (
+              <div className="rounded-xl bg-amber-500/15 dark:bg-amber-950/60 border border-amber-400/50 dark:border-amber-700/60 p-3 space-y-2">
+                <p className="text-xs font-bold text-amber-900 dark:text-amber-200 leading-snug">
+                  {event.officialChangeSummary}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {event.examKey && (
+                    <button
+                      type="button"
+                      onClick={() => handleResetOfficialOverride(event.examKey!)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white px-2.5 py-1 text-[11px] font-bold transition-colors"
+                    >
+                      Accept Official Schedule
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleKeepCustomOnOfficialConflict(event)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-white/80 dark:bg-slate-900/70 hover:bg-white text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700 px-2.5 py-1 text-[11px] font-bold transition-colors"
+                  >
+                    Keep My Custom Time
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Action Bar */}
             <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-900/5 dark:border-white/5">
               {event.source === 'personal' ? (
@@ -825,8 +895,8 @@ export function Timetable() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 pb-28">
-      {/* Top Planner Header */}
-      <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 px-4 pt-4 pb-3">
+      {/* Top Planner Header — Prominent Green Visual Direction */}
+      <header className="sticky top-0 z-20 bg-gradient-to-br from-[#14532D] via-[#166534] to-[#15803D] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
         <div className="max-w-3xl mx-auto">
           {/* Top Navigation Bar */}
           <div className="flex items-center justify-between gap-3 mb-3">
@@ -834,25 +904,27 @@ export function Timetable() {
               <button
                 type="button"
                 onClick={() => navigate(-1)}
-                className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors shrink-0"
+                className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0"
                 aria-label="Go back"
               >
                 <ArrowLeft className="w-4 h-4" />
               </button>
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#1E3A8A] dark:text-blue-400">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-200">
                     Academic Planner
                   </span>
                   {!isPremium && !profileLoading && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-400/20 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-200 border border-amber-300/40">
                       <Sparkles className="w-2.5 h-2.5" />
                       Sample Pro Preview
                     </span>
                   )}
                 </div>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 truncate">
+                <p className="text-xs font-semibold text-emerald-100/90 truncate">
                   {resolvedDepartmentName}
+                  {profile?.level ? ` · ${profile.level}` : ''}
+                  {profile?.option ? ` · ${profile.option}` : ''}
                 </p>
               </div>
             </div>
@@ -863,8 +935,8 @@ export function Timetable() {
                 onClick={handleToggleNotifications}
                 className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-colors ${
                   notificationsEnabled
-                    ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-200 dark:border-blue-800 text-[#1E3A8A] dark:text-blue-300'
-                    : 'bg-slate-100 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                    ? 'bg-emerald-400/20 border-emerald-300/40 text-white'
+                    : 'bg-white/10 border-white/15 text-emerald-100 hover:bg-white/20'
                 }`}
                 title={
                   notificationsEnabled
@@ -882,7 +954,7 @@ export function Timetable() {
               <button
                 type="button"
                 onClick={() => openAddPersonalEventModal(selectedDate)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#1E3A8A] hover:bg-blue-800 text-white px-3.5 py-2 text-xs font-bold shadow-xs transition-colors"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-white text-[#14532D] hover:bg-emerald-50 px-3.5 py-2 text-xs font-extrabold shadow-xs transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 <span>Add Event</span>
@@ -893,10 +965,10 @@ export function Timetable() {
           {/* Prominent Date Title Row + View Switcher */}
           <div className="flex flex-wrap items-end justify-between gap-3 mt-1">
             <div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-none">
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-none">
                 {viewMode === 'day' ? weekdayAndDay : 'Full Exam Schedule'}
               </h1>
-              <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs font-semibold text-emerald-100/90">
                 {viewMode === 'day'
                   ? `${monthAndYear} · ${selectedDayEvents.length} ${
                       selectedDayEvents.length === 1 ? 'event' : 'events'
@@ -909,14 +981,14 @@ export function Timetable() {
               </p>
             </div>
 
-            <div className="flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+            <div className="flex items-center gap-1.5 bg-black/20 p-1 rounded-xl border border-white/10">
               <button
                 type="button"
                 onClick={() => setViewMode('day')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                   viewMode === 'day'
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                    ? 'bg-white text-[#14532D] shadow-xs'
+                    : 'text-emerald-100 hover:text-white'
                 }`}
               >
                 Day Agenda
@@ -926,8 +998,8 @@ export function Timetable() {
                 onClick={() => setViewMode('all')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                   viewMode === 'all'
-                    ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                    ? 'bg-white text-[#14532D] shadow-xs'
+                    : 'text-emerald-100 hover:text-white'
                 }`}
               >
                 All Dates ({filteredEvents.length})
@@ -938,12 +1010,12 @@ export function Timetable() {
           {/* 7-Day Horizontal Week Strip */}
           {viewMode === 'day' && (
             <div className="mt-4">
-              <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center justify-between gap-2 mb-2.5">
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => shiftSelectedWeek(-7)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="p-1.5 rounded-lg text-emerald-100 hover:bg-white/15 transition-colors"
                     aria-label="Previous week"
                   >
                     <ChevronLeft className="w-4 h-4" />
@@ -951,14 +1023,14 @@ export function Timetable() {
                   <button
                     type="button"
                     onClick={() => setSelectedDate(todayIso)}
-                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 transition-colors"
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-white/15 text-white hover:bg-white/25 transition-colors"
                   >
                     Today
                   </button>
                   <button
                     type="button"
                     onClick={() => shiftSelectedWeek(7)}
-                    className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                    className="p-1.5 rounded-lg text-emerald-100 hover:bg-white/15 transition-colors"
                     aria-label="Next week"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -975,8 +1047,8 @@ export function Timetable() {
                         onClick={() => setSelectedDate(group.date)}
                         className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
                           selectedDate === group.date
-                            ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-300 dark:border-blue-700 text-[#1E3A8A] dark:text-blue-300'
-                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400'
+                            ? 'bg-white text-[#14532D] border-white'
+                            : 'bg-white/10 border-white/15 text-emerald-100 hover:bg-white/20'
                         }`}
                       >
                         {group.date === todayIso ? 'Today' : group.date.slice(5)} (
@@ -995,17 +1067,17 @@ export function Timetable() {
                     onClick={() => setSelectedDate(day.dateKey)}
                     className={`flex flex-col items-center justify-center py-2.5 px-1 rounded-2xl border transition-all ${
                       day.isSelected
-                        ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-sm scale-[1.02]'
+                        ? 'bg-white text-[#14532D] border-white shadow-sm scale-[1.03]'
                         : day.isToday
-                        ? 'bg-blue-50/90 dark:bg-blue-950/40 text-[#1E3A8A] dark:text-blue-300 border-blue-200 dark:border-blue-800'
-                        : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200/70 dark:border-slate-800 hover:border-slate-300'
+                        ? 'bg-emerald-900/60 text-white border-emerald-300/60'
+                        : 'bg-white/10 text-emerald-50 border-white/15 hover:bg-white/20'
                     }`}
                   >
                     <span
                       className={`text-[10px] font-bold uppercase tracking-wider ${
                         day.isSelected
-                          ? 'text-slate-300 dark:text-slate-600'
-                          : 'text-slate-400 dark:text-slate-500'
+                          ? 'text-emerald-800'
+                          : 'text-emerald-200/80'
                       }`}
                     >
                       {day.dayShort}
@@ -1021,8 +1093,8 @@ export function Timetable() {
                               key={idx}
                               className={`w-1.5 h-1.5 rounded-full ${
                                 day.isSelected
-                                  ? 'bg-amber-400 dark:bg-blue-600'
-                                  : 'bg-[#1E3A8A] dark:bg-blue-400'
+                                  ? 'bg-[#14532D]'
+                                  : 'bg-amber-300'
                               }`}
                             />
                           )
@@ -1073,33 +1145,34 @@ export function Timetable() {
 
         {/* Filter & Search Bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
-          {/* Level Scope Pills */}
+          {/* Personalized Schedule Scope Pills */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-            {(
-              [
-                { id: 'all', label: 'All Dept Exams' },
-                ...(profile?.level
-                  ? [{ id: 'my_level', label: `My Level (${profile.level})` }]
-                  : []),
-                { id: '100L', label: '100L' },
-                { id: '200L', label: '200L' },
-                { id: '300L', label: '300L' },
-                { id: '400L', label: '400L' },
-              ] as { id: LevelScope; label: string }[]
-            ).map((tab) => (
+            <button
+              type="button"
+              onClick={() => setScheduleScope('my_schedule')}
+              className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                scheduleScope === 'my_schedule'
+                  ? 'bg-[#14532D] text-white border-[#14532D]'
+                  : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+              }`}
+            >
+              My Schedule
+              {profile?.level ? ` (${profile.level}` : ''}
+              {profile?.level && profile?.option ? ` · ${profile.option})` : profile?.level ? ')' : ''}
+            </button>
+            {isPremium && unclassifiedEvents.length > 0 && (
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setLevelScope(tab.id)}
+                onClick={() => setScheduleScope('unclassified')}
                 className={`shrink-0 px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                  levelScope === tab.id
-                    ? 'bg-[#1E3A8A] text-white border-[#1E3A8A]'
-                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-300'
+                  scheduleScope === 'unclassified'
+                    ? 'bg-amber-600 text-white border-amber-600'
+                    : 'bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800 hover:border-amber-300'
                 }`}
               >
-                {tab.label}
+                Unclassified / Review ({unclassifiedEvents.length})
               </button>
-            ))}
+            )}
           </div>
 
           {/* Search Input */}
@@ -1110,7 +1183,7 @@ export function Timetable() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search course code, title, venue..."
-              className="w-full pl-8 pr-8 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              className="w-full pl-8 pr-8 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
             {searchQuery && (
               <button
