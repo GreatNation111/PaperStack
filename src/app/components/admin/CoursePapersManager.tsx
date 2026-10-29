@@ -7,6 +7,7 @@ import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches } from '@/hooks/useData';
 import { generatePdfThumbnail, getPdfPageCount, validatePdfFile, MAX_PDF_SIZE_LABEL } from '@/utils/pdfThumbnail';
 import { NativeDocumentEditor } from './NativeDocumentEditor';
+import { DocumentScannerModal } from './DocumentScannerModal';
 import { findDuplicatePaper } from '@/utils/courseAdmin';
 import { createPdfFromImageFiles } from '@/utils/imageToPdf';
 import {
@@ -54,6 +55,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
   // Form State
   const [editingPaper, setEditingPaper] = useState<Paper | null>(null);
   const [uploadMode, setUploadMode] = useState<'pdf' | 'richtext'>('pdf');
+  const [isScannerOpen, setIsScannerOpen] = useState(false);
   const [formData, setFormData] = useState({
     year: defaultAcademicYear.label,
     semester: 'First',
@@ -707,6 +709,13 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
                             className="sr-only"
                           />
                         </label>
+                        <button
+                          type="button"
+                          onClick={() => setIsScannerOpen(true)}
+                          className="inline-flex items-center justify-center h-10 px-4 rounded-lg bg-[#4F46E5]/15 border border-[#4F46E5]/40 text-sm font-semibold text-[#818CF8] hover:bg-[#4F46E5]/25 hover:text-white transition-colors"
+                        >
+                          Launch Document Scanner
+                        </button>
                       </div>
                       <p className="mt-2 text-xs text-[#888]">Choose an existing PDF, or use Scan pages to photograph paper pages and convert them into one PDF.</p>
                       {selectedFilePageCount !== null && (
@@ -751,6 +760,16 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
           )}
         </AnimatePresence>
       </div>
+      <DocumentScannerModal
+        courseCode={courseCode}
+        isOpen={isScannerOpen}
+        onClose={() => setIsScannerOpen(false)}
+        onComplete={(scannedPdf, pageCount) => {
+          setSelectedFile(scannedPdf);
+          setSelectedFilePageCount(pageCount);
+          setFormError('');
+        }}
+      />
     </div>
   );
 }

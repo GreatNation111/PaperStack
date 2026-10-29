@@ -1368,26 +1368,26 @@ export function AcademicCalculator() {
           <div className="space-y-5">
             {/* Primary Section: Enter Semester GPAs to Calculate CGPA */}
             <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
-              <div className="flex items-start justify-between gap-3">
-                <div>
+              <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                <div className="min-w-0">
                   <h2 className="text-base font-black text-foreground">Enter your semester GPAs</h2>
                   <p className="mt-0.5 text-xs text-secondary">
                     Enter the semester GPAs from your result sheets to calculate your cumulative GPA.
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-1.5">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 self-start sm:self-auto shrink-0">
                   <button
                     type="button"
                     onClick={clearCalculatorDraftAndReset}
                     title="Clear form and reset draft"
-                    className="flex h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-secondary hover:border-rose-300 hover:text-rose-600"
+                    className="flex h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-secondary hover:border-rose-300 hover:text-rose-600 transition-colors"
                   >
                     <RotateCcw className="h-3.5 w-3.5" /> Reset
                   </button>
                   <button
                     type="button"
                     onClick={addSemesterRow}
-                    className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                    className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15 transition-colors"
                   >
                     <Plus className="h-3.5 w-3.5" /> Add semester GPA
                   </button>
@@ -1395,7 +1395,7 @@ export function AcademicCalculator() {
               </div>
 
               {/* Expected Semesters Context Selector */}
-              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/40 px-3 py-2.5">
+              <div className="mt-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-xl bg-muted/40 px-3 py-2.5">
                 <label htmlFor="expected-semesters-select" className="text-xs font-semibold text-secondary">
                   Semesters completed in school so far:
                 </label>
@@ -1403,7 +1403,7 @@ export function AcademicCalculator() {
                   id="expected-semesters-select"
                   value={expectedSemestersInput}
                   onChange={event => setExpectedSemestersInput(event.target.value)}
-                  className="h-8 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground"
+                  className="h-9 w-full sm:w-auto rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground focus:outline-none focus:border-primary"
                 >
                   <option value="">Not specified</option>
                   <option value="1">1 semester (100L 1st)</option>
@@ -1420,13 +1420,13 @@ export function AcademicCalculator() {
               {/* Editable Semester Rows */}
               <div className="mt-4 space-y-2.5">
                 {semesterRows.map((row, index) => (
-                  <div key={row.id} className="rounded-xl bg-muted/50 p-3">
-                    <div className="grid grid-cols-[1.2fr_.65fr_auto] items-center gap-2">
+                  <div key={row.id} className="rounded-xl bg-muted/50 p-2.5 sm:p-3">
+                    <div className="flex flex-col sm:grid sm:grid-cols-[1.2fr_.65fr_auto] items-stretch sm:items-center gap-2">
                       <select
                         value={row.label}
                         onChange={event => updateSemesterRow(row.id, 'label', event.target.value)}
                         aria-label={`Select level and semester for row ${index + 1}`}
-                        className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
+                        className="h-10 w-full min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground focus:outline-none focus:border-primary"
                       >
                         {!STANDARD_SEMESTER_OPTIONS.includes(row.label as (typeof STANDARD_SEMESTER_OPTIONS)[number]) &&
                           row.label && <option value={row.label}>{row.label}</option>}
@@ -1436,24 +1436,26 @@ export function AcademicCalculator() {
                           </option>
                         ))}
                       </select>
-                      <input
-                        type="number"
-                        min="0"
-                        max="5"
-                        step="0.01"
-                        value={row.gpaInput}
-                        onChange={event => updateSemesterRow(row.id, 'gpaInput', event.target.value)}
-                        className="h-10 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
-                        placeholder="GPA (0.00–5.00)"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeSemesterRow(row.id)}
-                        className="grid h-10 w-10 place-items-center rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600"
-                        aria-label={`Remove ${row.label || `Semester ${index + 1}`}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          max="5"
+                          step="0.01"
+                          value={row.gpaInput}
+                          onChange={event => updateSemesterRow(row.id, 'gpaInput', event.target.value)}
+                          className="h-10 flex-1 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground focus:outline-none focus:border-primary"
+                          placeholder="GPA (0.00–5.00)"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeSemesterRow(row.id)}
+                          className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-secondary hover:bg-rose-50 hover:text-rose-600 transition-colors"
+                          aria-label={`Remove ${row.label || `Semester ${index + 1}`}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
                     </div>
                     {row.gpaInput.trim() !== '' && (
                       <p className="mt-1.5 text-[11px] font-semibold text-secondary">

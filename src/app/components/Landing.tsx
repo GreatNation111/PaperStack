@@ -3,18 +3,14 @@ import {
   ChevronRight,
   Share,
   PlusSquare,
-  LayoutDashboard,
   Search,
-  Shield,
+  ShieldCheck,
   Calculator,
   Calendar,
   Target,
   CheckCircle2,
   Crown,
   BookOpen,
-  FileUp,
-  BellRing,
-  Sparkles,
   ChevronDown,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -23,101 +19,102 @@ import { useState } from 'react';
 const CORE_PLATFORM_PILLARS = [
   {
     icon: BookOpen,
-    badge: '100% Free Access',
-    title: 'Department Past Questions & Repeated Topics',
+    badge: 'Free Forever',
+    title: 'Find Past Questions for Your Exact Courses',
     description:
-      'Every past question organized by department, course code, level (100L–400L), and semester — plus Repeated Questions tracking so you see what lecturers ask year after year.',
+      'Search by course code or choose your level to read complete examination question papers from previous academic sessions. No missing pages, blurry photos, or dead links.',
     highlights: [
-      'Instant search by course code or title',
-      'Clean, complete papers instead of blurry WhatsApp fragments',
-      'Offline library access for saved study sessions',
+      'Search by course code (e.g. IT 112, EDU 442, GST 101)',
+      'Organised by academic session and semester',
+      'Download or save papers to your offline library',
     ],
   },
   {
     icon: Calculator,
-    badge: 'Free Calculator + Auto-Save',
-    title: 'CGPA & Semester GPA Calculator',
+    badge: 'Free Calculator',
+    title: 'Calculate Semester GPA and CGPA Easily',
     description:
-      'Auto-loads your department and option curriculum courses from 100L to 400L with official credit units, or lets you import a result PDF or screenshot in seconds.',
+      'Select your department, level, and semester, and PaperStack automatically fills in the courses and official credit units. Enter your grades to see your GPA instantly on the 5.0 scale.',
     highlights: [
-      'Pre-loaded 100L foundational & 200L–400L option courses',
-      'Import result PDFs or clear result photos directly',
-      'Auto-saves your unfinished calculation across page refreshes',
+      'Loads matching departmental courses and credit units',
+      'Supports result PDF and grade photo import',
+      'Safely keeps your entered numbers if the page reloads',
     ],
   },
   {
     icon: Target,
     badge: 'Academic Space',
-    title: 'Academic Space & Target GPA Planner',
+    title: 'Know What Grades You Need for Your Target Degree',
     description:
-      'Know the exact semester GPA, course grade combinations, and exam scores (30/70 or 40/60 CA/Exam split) required to cross into First Class or 2:1.',
+      'Set your target CGPA (First Class, 2:1, or 2:2) to find out what GPA you must earn across your remaining semesters, and see recommended A/B/C combinations per course.',
     highlights: [
       'Calculates required GPA across remaining semesters',
-      'Recommends realistic A/B/C grade combinations per course',
-      'Shows exact exam score needed after your CA score',
+      'Shows minimum exam scores needed after your CA score',
+      '3 free target simulations every month',
     ],
   },
   {
     icon: Calendar,
-    badge: 'Personalized Schedule',
-    title: 'Personal Exam Timetable & 6:00 AM Reminders',
+    badge: 'Personalized Timetable',
+    title: 'Track Only the Exams That Apply to You',
     description:
-      'Automatically filters official exam schedules to your exact department, level, and specialization option — alongside your personal study blocks.',
+      'Official faculty timetables are crowded with every level and option. PaperStack filters out other departments and options so you only see your own examination dates, times, and venues.',
     highlights: [
-      'Excludes unrelated levels and other options automatically',
-      'Live countdown to your next paper and same-day exam progression',
-      '6:00 AM exam-day reminders & custom venue/time adjustments (Pro)',
+      'Filters official schedule to your department, level, and option',
+      'Shows live countdown to your next upcoming paper',
+      'Daily 6:00 AM exam-day notifications on Pro',
     ],
   },
 ];
 
 const FREE_FEATURES = [
-  'Browse and read department past questions across 100L–400L',
-  'See repeated exam questions and high-frequency course topics',
-  'Full CGPA & Semester GPA calculator (5.0 scale)',
-  'Auto-loaded departmental & option curriculum courses with credit units',
-  'Import semester results from PDF or photo in the calculator',
-  'Automatic draft saving so page refreshes never wipe your GPA inputs',
-  'Up to 3 Target GPA & grade-combination simulations per month',
-  'Personalized exam timetable preview with live next-paper summary',
+  'Search and read all department past questions',
+  'Save papers to your offline library for reading without data',
+  'See questions that appear repeatedly across exam years',
+  'Full Semester GPA & CGPA calculator (5.0 scale)',
+  'Automatic course and credit unit loading for your department',
+  'Import semester results from PDF or photo',
+  'Unfinished calculations stay saved if your screen turns off or reloads',
+  'Up to 3 Target GPA simulations per month',
+  'Personal timetable preview with next-paper countdown',
 ];
 
 const PRO_FEATURES = [
-  'Everything in Free, plus full Academic Space & Timetable access',
-  'Save permanent semester GPA records across 100L–400L in the cloud',
-  'Automatic carryover (F grade) tracking &outstanding course alerts',
-  'Unlimited Target GPA simulations & CA/Exam score breakdowns',
-  'Full personalized live Exam Timetable filtered to your level & option',
-  'Add personal study blocks, revision sessions, and custom reminders',
-  'Adjust exam time or venue locally when lecturers announce quick changes',
-  'Daily 6:00 AM exam-day push & in-app notifications with direct past-paper links',
+  'Everything included in Free',
+  'Save permanent semester GPA records to your cloud profile',
+  'Automatic carryover course tracking and alerts',
+  'Unlimited Target GPA planning and CA/Exam score breakdowns',
+  'Full interactive timetable filtered to your level and option',
+  'Add personal revision blocks and study reminders',
+  'Adjust exam venues or times locally when class reps announce venue changes',
+  'Daily 6:00 AM morning exam reminders with one-tap link to past papers',
 ];
 
 const STUDENT_FAQS = [
   {
-    question: 'Do I have to type all my courses and credit units manually in the GPA calculator?',
+    question: 'Do I have to type out all my courses and credit units manually?',
     answer:
-      'No. Once you select your department, programme, option, level, and semester, PaperStack automatically loads the matching curriculum courses and credit units (including shared 100L foundational courses and 200L–400L option courses). You can also add custom electives, edit credit units, or import a result PDF/screenshot.',
+      'No. When you select your department, level, and semester, PaperStack fills in your department courses and approved credit units. You can still add custom electives, change units, or import a result sheet directly.',
   },
   {
-    question: 'Will I lose my GPA calculation if my browser refreshes or my phone sleeps?',
+    question: 'Will I lose my entered grades if my phone reloads or the browser closes?',
     answer:
-      'No. PaperStack automatically saves your in-progress CGPA rows, selected semester, course grades, and target planner inputs to your device as you type. When you reload the page, your unfinished calculation is restored automatically until you choose to reset it.',
+      'No. Your in-progress calculations are saved directly to your phone storage as you type. If you accidentally close the tab or reload, your entered grades are restored.',
   },
   {
-    question: 'What is free on PaperStack, and what requires PaperStack Pro?',
+    question: 'Which features are free, and which require PaperStack Pro?',
     answer:
-      'Reading past questions, checking repeated questions, calculating your Semester GPA & CGPA, auto-loading departmental courses, importing result PDFs/photos in the calculator, and running up to 3 Target GPA plans per month are 100% free. PaperStack Pro unlocks permanent cloud academic record storage, carryover tracking, unlimited Target GPA planning, and the full interactive Exam Timetable with 6:00 AM exam-day reminders.',
+      'Reading past questions, viewing repeated questions, using the CGPA calculator, importing results, and running up to 3 target simulations per month are 100% free. PaperStack Pro unlocks permanent cloud record saving, carryover tracking, unlimited target planning, and the full interactive exam timetable with morning reminders.',
   },
   {
-    question: 'Why does the Exam Timetable ask for my level and option?',
+    question: 'Why does the exam timetable only show some courses?',
     answer:
-      'Official faculty and departmental timetables often pack 100L–400L and multiple specialization options into one crowded document. PaperStack uses your saved department, level, and option to filter out unrelated exams so you only see the papers that actually apply to you.',
+      'Departmental timetables often lump together all levels (100L–400L) and multiple options (such as Electrical, Building, or Mechanical). PaperStack matches the schedule against your level and option so you only see the exams you actually have to sit for.',
   },
   {
-    question: 'How do I install PaperStack on my iPhone or Android home screen?',
+    question: 'How do I add PaperStack to my phone home screen?',
     answer:
-      'PaperStack is a Progressive Web App (PWA). You can use it directly in Safari or Chrome with zero storage overhead, or add it to your home screen in three taps using the iOS and Android guide below.',
+      'PaperStack runs in any browser without taking up phone storage. If you want an app icon on your home screen, tap Share on iPhone Safari and choose "Add to Home Screen", or tap the three dots on Android Chrome and choose "Install App".',
   },
 ];
 
@@ -177,7 +174,7 @@ export function Landing() {
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4F46E5] opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#4F46E5]"></span>
             </span>
-            Past Questions · Auto-Loaded CGPA Calculator · Personal Exam Timetable
+            Past Questions · Semester GPA Calculator · Exam Timetable
           </motion.div>
 
           <motion.h1
@@ -186,9 +183,9 @@ export function Landing() {
             transition={{ duration: 0.6, delay: 0.1 }}
             className="text-4xl sm:text-5xl lg:text-7xl font-black text-[#0A2540] tracking-tight leading-[1.1] mb-6 drop-shadow-sm"
           >
-            Your next exam is closer than you think.{' '}
+            Find past questions and track your GPA.{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#4F46E5] to-[#F59E0B]">
-              Study smarter from 100L to 400L.
+              Without the stress.
             </span>
           </motion.h1>
 
@@ -198,7 +195,7 @@ export function Landing() {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="text-lg lg:text-xl text-[#0A2540]/85 max-w-3xl leading-relaxed mb-10 font-medium bg-white/60 rounded-2xl p-4 sm:p-5 backdrop-blur-sm border border-white/60"
           >
-            Every past question your department has — organized by course code, level, and semester — plus a free CGPA calculator pre-loaded with your departmental curriculum, result PDF/photo import, and a personalized exam timetable.
+            Read past exam questions organized by course and year, calculate your semester GPA with pre-filled credit units, and see your exam schedule without scrolling through crowded WhatsApp groups.
           </motion.p>
 
           <motion.div
@@ -227,7 +224,7 @@ export function Landing() {
             transition={{ duration: 0.6, delay: 0.5 }}
             className="text-sm text-[#0A2540]/60 mt-4 font-medium"
           >
-            Opens immediately in your browser — no app store download or extra storage required.
+            Works directly in your phone or laptop browser. No download required.
           </motion.p>
           <motion.a
             href="#install"
@@ -236,7 +233,7 @@ export function Landing() {
             transition={{ duration: 0.6, delay: 0.6 }}
             className="inline-flex items-center gap-1.5 mt-3 px-4 py-2 rounded-full bg-[#4F46E5]/10 text-[#4F46E5] text-sm font-semibold hover:bg-[#4F46E5]/20 transition-colors"
           >
-            Want it on your phone home screen? See 3-step install ↓
+            Add to your home screen in 3 taps ↓
           </motion.a>
         </div>
       </section>
@@ -246,13 +243,13 @@ export function Landing() {
         <div className="max-w-7xl mx-auto">
           <div className="text-center max-w-3xl mx-auto mb-16">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 text-[#4F46E5] text-xs font-extrabold uppercase tracking-wider mb-4">
-              <Sparkles className="w-3.5 h-3.5" /> Built for Nigerian University & Polytechnic Students
+              Everything in One Place
             </span>
             <h2 className="text-3xl lg:text-5xl font-black text-[#0A2540] tracking-tight mb-5">
-              One academic workspace for past papers, GPA tracking, and exams.
+              Past questions, GPA calculation, and your exam dates.
             </h2>
             <p className="text-lg text-[#64748B] leading-relaxed">
-              PaperStack combines verified departmental curriculum data with past question archives so you spend less time setting up forms and more time preparing for exams.
+              PaperStack is built to save you time. Pick your department and find what you need without asking in ten different class chats.
             </p>
           </div>
 
@@ -291,20 +288,20 @@ export function Landing() {
           <div className="mt-12 rounded-3xl bg-gradient-to-r from-[#0A2540] to-[#1E293B] text-white p-7 sm:p-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 shadow-xl">
             <div className="space-y-2 max-w-2xl">
               <div className="inline-flex items-center gap-2 text-amber-400 text-xs font-extrabold uppercase tracking-wider">
-                <FileUp className="w-4 h-4" /> Zero-Friction GPA & Result Workflow
+                Fast & Accurate Calculation
               </div>
               <h3 className="text-2xl font-bold">
-                Auto-load your department courses or import your result PDF/screenshot.
+                Never calculate credit units by hand again.
               </h3>
               <p className="text-white/75 text-sm sm:text-base leading-relaxed">
-                Whether you are in 100L taking shared foundational courses or 300L/400L taking option-specific courses, the calculator loads the right curriculum for your level and semester — and keeps your draft safe even if you refresh the page.
+                Choose your department and level to get your exact list of registered courses with official credit units. Just type in your letter grades (A–F) or import your result PDF to see your semester GPA and CGPA.
               </p>
             </div>
             <button
               onClick={() => navigate('/welcome')}
               className="shrink-0 px-6 py-3.5 rounded-2xl bg-[#4F46E5] hover:bg-indigo-500 text-white font-bold text-sm sm:text-base transition-all shadow-lg flex items-center gap-2"
             >
-              Open Free Calculator <ChevronRight className="w-4 h-4" />
+              Try Free Calculator <ChevronRight className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -317,9 +314,9 @@ export function Landing() {
         <div className="absolute bottom-0 right-0 w-96 h-96 bg-[#F59E0B] rounded-full mix-blend-multiply filter blur-[128px] opacity-20 translate-x-[50%] translate-y-[50%] pointer-events-none" />
 
         <div className="max-w-7xl mx-auto relative z-10 text-center mb-16">
-          <h2 className="text-3xl lg:text-5xl font-bold mb-6">You know the struggle.</h2>
+          <h2 className="text-3xl lg:text-5xl font-bold mb-6">No more hunting through WhatsApp chats.</h2>
           <p className="text-lg text-white/70 max-w-3xl mx-auto leading-relaxed">
-            Exam is next week and you're still hunting for past questions on WhatsApp, guessing which venue your option is using, or calculating your CGPA on paper. PaperStack puts your past papers, curriculum courses, and exam schedule in one reliable place.
+            Exam is next week and you are scrolling through 500 unread messages looking for a past paper someone sent three months ago. PaperStack organizes everything cleanly so you can focus on studying.
           </p>
         </div>
 
@@ -328,17 +325,17 @@ export function Landing() {
             {
               icon: Search,
               title: 'Find papers in seconds',
-              desc: "Type your course code or pick your level. No scrolling through hundreds of messages in a crowded class WhatsApp group.",
+              desc: 'Type your course code or pick your level. Open and read full question papers without begging classmates for photos.',
             },
             {
-              icon: Shield,
-              title: 'Complete papers, not fragments',
-              desc: "Read full, legible question papers organized by academic session — not a blurry photo of page 2 with missing questions.",
+              icon: ShieldCheck,
+              title: 'Complete, legible papers',
+              desc: 'Readable questions organized by academic year. No blurry camera shots with missing pages or cropped-out questions.',
             },
             {
-              icon: LayoutDashboard,
-              title: 'Personalized to your option',
-              desc: 'From repeated questions to GPA course loading and exam timetables, PaperStack filters out noise from unrelated options and levels.',
+              icon: Calendar,
+              title: 'Only your exam dates',
+              desc: 'See your specific exam venues and times without deciphering huge, confusing faculty spreadsheets.',
             },
           ].map((feature, i) => (
             <div key={i} className="bg-white/5 border border-white/10 rounded-3xl p-8 hover:bg-white/10 transition-colors">
@@ -357,13 +354,13 @@ export function Landing() {
         <div className="max-w-6xl mx-auto">
           <div className="text-center max-w-3xl mx-auto mb-16">
             <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500/10 text-amber-700 text-xs font-extrabold uppercase tracking-wider mb-4">
-              <Crown className="w-3.5 h-3.5" /> Honest, Transparent Access
+              <Crown className="w-3.5 h-3.5" /> Honest Access
             </span>
             <h2 className="text-3xl lg:text-5xl font-black text-[#0A2540] tracking-tight mb-4">
-              Start 100% Free. Upgrade to Pro when you want cloud records & live exam alerts.
+              Use PaperStack free, or upgrade to Pro for cloud records and reminders.
             </h2>
             <p className="text-lg text-[#64748B]">
-              Past questions and the full CGPA & Semester GPA calculator are free for every student. PaperStack Pro unlocks permanent multi-semester academic tracking and your personalized live exam timetable.
+              Every student can read past questions and calculate their GPA for free. Pro gives you cloud storage for your academic history and personal exam alerts.
             </p>
           </div>
 
@@ -374,7 +371,7 @@ export function Landing() {
                 <div className="flex items-center justify-between gap-4 mb-4">
                   <div>
                     <h3 className="text-2xl font-black text-[#0A2540]">PaperStack Free</h3>
-                    <p className="text-sm text-[#64748B] font-medium">Essential exam prep & GPA calculation</p>
+                    <p className="text-sm text-[#64748B] font-medium">For daily studying and GPA calculations</p>
                   </div>
                   <span className="px-4 py-1.5 rounded-full bg-slate-100 text-[#0A2540] text-sm font-extrabold">
                     ₦0 Forever
@@ -395,7 +392,7 @@ export function Landing() {
                 onClick={() => navigate('/welcome')}
                 className="w-full py-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-[#0A2540] font-bold text-base transition-colors"
               >
-                Create Free Account
+                Start for Free
               </button>
             </div>
 
@@ -409,10 +406,10 @@ export function Landing() {
                       <Crown className="w-4 h-4" /> Full Academic Companion
                     </div>
                     <h3 className="text-2xl font-black text-white">PaperStack Pro</h3>
-                    <p className="text-sm text-white/70 font-medium">Saved academic records, target planner & live exam timetable</p>
+                    <p className="text-sm text-white/70 font-medium">Saved cloud records, target planning, and exam alerts</p>
                   </div>
                   <span className="px-3.5 py-1.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-xs font-extrabold uppercase tracking-wider shrink-0">
-                    Flexible Plans
+                    Student-Friendly Plans
                   </span>
                 </div>
 
@@ -430,7 +427,7 @@ export function Landing() {
                 onClick={() => navigate('/welcome')}
                 className="relative z-10 w-full py-4 rounded-2xl bg-[#4F46E5] hover:bg-indigo-500 text-white font-bold text-base transition-all shadow-lg flex items-center justify-center gap-2"
               >
-                <BellRing className="w-4 h-4" /> Get Started & Unlock Pro
+                Get Started with Pro
               </button>
             </div>
           </div>
@@ -445,7 +442,7 @@ export function Landing() {
               Frequently Asked Questions
             </h2>
             <p className="text-lg text-[#64748B]">
-              Straight answers on how curriculum course loading, draft saving, and personalized exam schedules work.
+              Quick answers about how past questions, GPA calculation, and timetables work.
             </p>
           </div>
 
@@ -485,9 +482,9 @@ export function Landing() {
       <section id="install" className="py-24 px-6 bg-[#F8FAFC]">
         <div className="max-w-5xl mx-auto">
           <div className="text-center mb-16">
-            <h2 className="text-3xl lg:text-5xl font-bold text-[#0A2540] mb-6">Want faster access?</h2>
+            <h2 className="text-3xl lg:text-5xl font-bold text-[#0A2540] mb-6">Install PaperStack on your phone</h2>
             <p className="text-lg text-[#64748B] max-w-2xl mx-auto">
-              You don't <em>need</em> to do this — PaperStack already works in your browser. But if you want it to feel like a real app on your phone (with its own icon and everything), here's how:
+              PaperStack runs immediately in your browser, but you can add it to your home screen so it opens in full screen just like a regular mobile app:
             </p>
           </div>
 
@@ -520,21 +517,21 @@ export function Landing() {
                     <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">1</div>
                     <div>
                       <h4 className="text-xl font-bold text-[#0A2540] mb-2">Open Safari</h4>
-                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">papers-stack.vercel.app</span> in your Safari browser.</p>
+                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">paperstack.com.ng</span> in your Safari browser.</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-4">
                     <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">2</div>
                     <div>
                       <h4 className="text-xl font-bold text-[#0A2540] mb-2">Tap Share</h4>
-                      <p className="text-[#64748B] leading-relaxed flex items-center flex-wrap gap-1">Tap the <Share className="w-4 h-4 text-[#4F46E5]" /> <strong>Share</strong> button at the bottom of the screen.</p>
+                      <p className="text-[#64748B] leading-relaxed flex items-center flex-wrap gap-1">Tap the <Share className="w-4 h-4 text-[#4F46E5]" /> <strong>Share</strong> icon at the bottom of Safari.</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-4">
                     <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">3</div>
                     <div>
                       <h4 className="text-xl font-bold text-[#0A2540] mb-2">Add to Home Screen</h4>
-                      <p className="text-[#64748B] leading-relaxed flex items-center flex-wrap gap-1">Scroll down the menu and tap <PlusSquare className="w-4 h-4 rounded-sm border-2 border-current text-[#4F46E5]" /> <strong>Add to Home Screen</strong>.</p>
+                      <p className="text-[#64748B] leading-relaxed flex items-center flex-wrap gap-1">Scroll down and tap <PlusSquare className="w-4 h-4 rounded-sm border-2 border-current text-[#4F46E5]" /> <strong>Add to Home Screen</strong>.</p>
                     </div>
                   </div>
                 </div>
@@ -555,7 +552,7 @@ export function Landing() {
                     <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">1</div>
                     <div>
                       <h4 className="text-xl font-bold text-[#0A2540] mb-2">Open Chrome</h4>
-                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">papers-stack.vercel.app</span> in Chrome or Edge.</p>
+                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">paperstack.com.ng</span> in Chrome or Edge.</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-4">
