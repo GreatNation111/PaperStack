@@ -8,6 +8,7 @@ import { Forbidden } from '@/app/components/Forbidden';
 import { MaintenanceGate } from '@/app/components/MaintenanceGate';
 import { SEO } from '@/app/components/SEO';
 import { AppUpdateBanner } from '@/app/components/AppUpdateBanner';
+import { Toaster } from 'sonner';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
 import {
   AlertDialog,
@@ -389,6 +390,7 @@ function AppContent() {
 
         <AppUpdateBanner />
         <OfflineBanner isOffline={isOffline} showBackOnline={showBackOnline} isAdminRoute={isAdminRoute} />
+        <Toaster richColors position="top-center" closeButton />
       </div>
     </div>
   );

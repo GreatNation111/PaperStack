@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import { useAuth } from '@/app/context/AuthContext';
 import { isPremiumActive, useCourses, useDepartments, useGlobalConfig, useUserProfile } from '@/hooks/useData';
 import { useAcademicRecords } from '@/hooks/useAcademicRecords';
@@ -208,6 +209,19 @@ export function AcademicCalculator() {
   const courseRowRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const courseCodeInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [showBreakdown, setShowBreakdown] = useState(false);
+
+  // Target ref and row highlight state for CGPA calculator section
+  const cgpaSectionRef = useRef<HTMLElement | null>(null);
+  const [highlightedSemesterRowId, setHighlightedSemesterRowId] = useState<string | null>(null);
+  const highlightTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimeoutRef.current) {
+        clearTimeout(highlightTimeoutRef.current);
+      }
+    };
+  }, []);
 
   // Target Planner #1 state (Plan your target CGPA)
   const [plannerCurrentCgpa, setPlannerCurrentCgpa] = useState('');
@@ -985,34 +999,91 @@ export function AcademicCalculator() {
   };
 
   const useCalculatedSemesterInCgpa = () => {
-    if (calculation.gpa === null) return;
+    // 1. Validation & error feedback
+    if (calculation.gpa === null || isNaN(calculation.gpa)) {
+      toast.error('Please assign grades to your courses to calculate a semester GPA first.');
+      return;
+    }
+    if (calculation.errors && calculation.errors.length > 0) {
+      toast.error(calculation.errors[0] || 'Please resolve course errors before using this semester GPA.');
+      return;
+    }
+    if (calculation.totalUnits <= 0) {
+      toast.error('Total credit units must be greater than zero.');
+      return;
+    }
+
     const targetLabel = label.trim() || `Semester ${semesterRows.length + 1}`;
     const formattedGpa = calculation.gpa.toFixed(2);
-    setSemesterRows(previous => {
-      const existingIndex = previous.findIndex(
+
+    // 2. Prevent duplicate additions
+    const existingIdenticalRow = semesterRows.find(
+      row => row.label.trim().toLowerCase() === targetLabel.toLowerCase() && row.gpaInput.trim() === formattedGpa
+    );
+
+    let targetId: string;
+    let actionType: 'already_exists' | 'updated' | 'added';
+
+    if (existingIdenticalRow) {
+      targetId = existingIdenticalRow.id;
+      actionType = 'already_exists';
+    } else {
+      const existingIndex = semesterRows.findIndex(
         row => row.label.trim().toLowerCase() === targetLabel.toLowerCase() || row.gpaInput.trim() === ''
       );
+
       if (existingIndex >= 0) {
-        return previous.map((row, idx) =>
-          idx === existingIndex
-            ? { ...row, label: targetLabel, gpaInput: formattedGpa, source: 'calculated', courses }
-            : row
+        targetId = semesterRows[existingIndex].id;
+        actionType = semesterRows[existingIndex].gpaInput.trim() !== '' ? 'updated' : 'added';
+        setSemesterRows(previous =>
+          previous.map((row, idx) =>
+            idx === existingIndex
+              ? { ...row, label: targetLabel, gpaInput: formattedGpa, source: 'calculated', courses }
+              : row
+          )
         );
+      } else {
+        targetId = `calc-${Date.now()}`;
+        actionType = 'added';
+        setSemesterRows(previous => [
+          ...previous,
+          {
+            id: targetId,
+            label: targetLabel,
+            gpaInput: formattedGpa,
+            source: 'calculated',
+            courses,
+          },
+        ]);
       }
-      return [
-        ...previous,
-        {
-          id: `calc-${Date.now()}`,
-          label: targetLabel,
-          gpaInput: formattedGpa,
-          source: 'calculated',
-          courses,
-        },
-      ];
-    });
+    }
+
+    // 3. Highlight destination semester row
+    setHighlightedSemesterRowId(targetId);
+    if (highlightTimeoutRef.current) {
+      clearTimeout(highlightTimeoutRef.current);
+    }
+    highlightTimeoutRef.current = setTimeout(() => {
+      setHighlightedSemesterRowId(null);
+    }, 2500);
+
+    // 4. Success / Informational feedback
+    if (actionType === 'already_exists') {
+      toast.info(`"${targetLabel}" (${formattedGpa} GPA) is already in your CGPA calculation.`);
+    } else if (actionType === 'updated') {
+      toast.success(`Updated "${targetLabel}" in your CGPA calculation.`);
+    } else {
+      toast.success('Semester GPA added to your CGPA calculation.');
+    }
+
     setSemesterCourseFeedback({
       type: 'success',
       text: `Added "${targetLabel}" (${formattedGpa} GPA) to your CGPA calculation above.`,
+    });
+
+    // 5. Smoothly scroll to the CGPA calculator section above
+    requestAnimationFrame(() => {
+      cgpaSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   };
 
@@ -1367,7 +1438,7 @@ export function AcademicCalculator() {
         {isStandaloneCalculator && (
           <div className="space-y-5">
             {/* Primary Section: Enter Semester GPAs to Calculate CGPA */}
-            <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+            <section ref={cgpaSectionRef} id="cgpa-calculator-section" className="scroll-mt-20 rounded-2xl border border-border bg-card p-4 shadow-sm">
               <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="text-base font-black text-foreground">Enter your semester GPAs</h2>
@@ -1420,7 +1491,15 @@ export function AcademicCalculator() {
               {/* Editable Semester Rows */}
               <div className="mt-4 space-y-2.5">
                 {semesterRows.map((row, index) => (
-                  <div key={row.id} className="rounded-xl bg-muted/50 p-2.5 sm:p-3">
+                  <div
+                    key={row.id}
+                    id={`cgpa-row-${row.id}`}
+                    className={`rounded-xl p-2.5 sm:p-3 transition-all duration-500 ${
+                      row.id === highlightedSemesterRowId
+                        ? 'bg-primary/10 ring-2 ring-primary ring-offset-2 ring-offset-background'
+                        : 'bg-muted/50'
+                    }`}
+                  >
                     <div className="flex flex-col sm:grid sm:grid-cols-[1.2fr_.65fr_auto] items-stretch sm:items-center gap-2">
                       <select
                         value={row.label}
@@ -1815,9 +1894,10 @@ export function AcademicCalculator() {
 
                     <button
                       type="button"
-                      disabled={calculation.gpa === null}
                       onClick={useCalculatedSemesterInCgpa}
-                      className="mt-3 h-10 w-full rounded-xl bg-primary text-xs font-black text-primary-foreground disabled:opacity-40"
+                      className={`mt-3 h-10 w-full rounded-xl bg-primary text-xs font-black text-primary-foreground transition-opacity ${
+                        calculation.gpa === null ? 'opacity-50 cursor-not-allowed' : 'hover:bg-primary/90'
+                      }`}
                     >
                       Use this semester GPA in CGPA calculation above
                     </button>
