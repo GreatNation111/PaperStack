@@ -43,13 +43,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
     const [hasInteractedWithSemester, setHasInteractedWithSemester] = useState(false);
     // Keep 'all' as default so permanent curriculum courses without session-bound papers remain discoverable
     const [selectedAcademicYear, setSelectedAcademicYear] = useState<string>('all');
-    const yearOptions = useMemo(
-        () =>
-            getAcademicYearOptions(
-                courses.flatMap(c => c.paperAcademicYearKeys || (c.papers ? [c.academicYearKey || c.academicYear] : []))
-            ),
-        [courses]
-    );
+    const yearOptions = useMemo(() => getAcademicYearOptions(), []);
     const [showFilter, setShowFilter] = useState(false);
 
     // Sync default semester once config loads (only if user hasn't manually changed it)

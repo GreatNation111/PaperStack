@@ -19,12 +19,14 @@ export function createAcademicYearOption(startYear: number): AcademicYearOption 
   };
 }
 
-export function getDefaultAcademicYearOption(date = new Date()) {
-  return createAcademicYearOption(date.getFullYear() - 1);
+export function getDefaultAcademicYearOption(date: unknown = new Date()) {
+  const validDate = date instanceof Date && !isNaN(date.getTime()) ? date : new Date();
+  return createAcademicYearOption(validDate.getFullYear() - 1);
 }
 
-export function getAcademicYearOptions(date = new Date(), yearsBack = 6, yearsForward = 11) {
-  const defaultStartYear = getDefaultAcademicYearOption(date).startYear;
+export function getAcademicYearOptions(date: unknown = new Date(), yearsBack = 6, yearsForward = 11) {
+  const validDate = date instanceof Date && !isNaN(date.getTime()) ? date : new Date();
+  const defaultStartYear = getDefaultAcademicYearOption(validDate).startYear;
   const options: AcademicYearOption[] = [];
 
   for (let startYear = defaultStartYear + yearsForward; startYear >= 2024; startYear -= 1) {
