@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
+  buildSemesterSelectionKey,
   calculateCaExam,
   calculateCgpa,
   calculateRequiredExamScores,
@@ -8,11 +9,17 @@ import {
   calculateTargetCgpaFromSummary,
   calculateTargetGpa,
   calculateTargetSemesterPlan,
+  getCalculatorDraftStorageKey,
+  hasMeaningfulCalculatorDraft,
+  parseCalculatorDraft,
+  serializeCalculatorDraft,
 } from '../src/utils/academic.ts';
 import {
   areCourseTitlesSameSubject,
+  CANONICAL_DEPARTMENTS,
   canonicalCurriculum,
   getCurriculumCoursesForSelection,
+  getDepartmentOptions,
   optionsMatch,
   parseLevelAndSemesterLabel,
   parseOptionAndNotesCell,
@@ -674,5 +681,291 @@ assert.ok(
   eventsWithConflict[0].officialChangeSummary?.includes('1:30 PM'),
   'Conflict summary must inform the student of the new official time (1:30 PM)'
 );
+
+// ============================================================================
+// SECTION 14: GPA CALCULATOR COURSE LOADING ACROSS ALL LEVELS & SEMESTERS
+// ============================================================================
+
+// Simulate an Industrial Technical Education student whose profile option is "Option 2: Electrical and Electronics"
+const iteElectricalQueryBase = {
+  departmentIdOrName: 'industrial_tech',
+  programme: '4-year',
+  option: 'Option 2: Electrical and Electronics',
+  // Simulate Firestore `courses` collection containing consolidated `curr_...` courses across levels & options
+  savedCourses: [
+    {
+      id: 'curr_ite_222',
+      code: 'ITE 222',
+      title: 'Building Construction Technology II',
+      departmentId: 'industrial_tech',
+      departmentIds: ['industrial_tech'],
+      level: '200L',
+      levels: ['200L'],
+      semester: 'Second',
+      semesters: ['Second'],
+      options: ['Option 1: Building Construction and Woodwork'],
+      units: 2,
+      unitsVerified: true,
+      source: 'curriculum_seed',
+    },
+    {
+      id: 'curr_ite_212',
+      code: 'ITE 212',
+      title: 'Automechanics Technology I',
+      departmentId: 'industrial_tech',
+      departmentIds: ['industrial_tech'],
+      level: '200L',
+      levels: ['200L'],
+      semester: 'Second',
+      semesters: ['Second'],
+      options: ['Option 3: Metalwork and Automechanics'],
+      units: 2,
+      unitsVerified: true,
+      source: 'curriculum_seed',
+    },
+  ],
+};
+
+// 14.1: 100 Level First Semester -> shared foundational courses must load even when student's option is Electrical/Electronics
+const ite100First = getCurriculumCoursesForSelection({
+  ...iteElectricalQueryBase,
+  level: '100L',
+  semester: 'First',
+});
+assert.ok(
+  ite100First.length >= 9,
+  `100L First Semester ITE must load shared foundational courses (got ${ite100First.length})`
+);
+const ite100FirstCodes = new Set(ite100First.map((c) => c.code));
+for (const expectedCode of ['VTE 101', 'ITE 111', 'ITE 121', 'ITE 141', 'MTH 111', 'GSP 101']) {
+  assert.ok(
+    ite100FirstCodes.has(expectedCode),
+    `100L First Semester ITE must include shared foundational course ${expectedCode}`
+  );
+}
+assert.ok(ite100First.every((c) => Boolean(c.id && c.key)), 'Each course match must provide both id and key');
+
+// 14.2: 100 Level Second Semester -> shared foundational courses must load
+const ite100Second = getCurriculumCoursesForSelection({
+  ...iteElectricalQueryBase,
+  level: '100L',
+  semester: 'Second',
+});
+assert.ok(
+  ite100Second.length >= 9,
+  `100L Second Semester ITE must load shared foundational courses (got ${ite100Second.length})`
+);
+const ite100SecondCodes = new Set(ite100Second.map((c) => c.code));
+for (const expectedCode of ['ITE 102', 'ITE 104', 'ITE 112', 'ITE 124', 'ITE 144', 'GSP 102']) {
+  assert.ok(
+    ite100SecondCodes.has(expectedCode),
+    `100L Second Semester ITE must include shared foundational course ${expectedCode}`
+  );
+}
+
+// 14.3: 200 Level First & Second Semester -> shared + Electrical/Electronics option courses load; Option 1 & Option 3 excluded
+const ite200First = getCurriculumCoursesForSelection({
+  ...iteElectricalQueryBase,
+  level: '200L',
+  semester: 'First',
+});
+assert.ok(ite200First.length >= 10, `200L First Semester ITE must load shared courses (got ${ite200First.length})`);
+
+const ite200Second = getCurriculumCoursesForSelection({
+  ...iteElectricalQueryBase,
+  level: '200L',
+  semester: 'Second',
+});
+const ite200SecondCodes = new Set(ite200Second.map((c) => c.code));
+for (const expectedCode of ['ITE 202', 'ITE 204', 'STA 132', 'ITE 232', 'ITE 234', 'ITE 236', 'ITE 244']) {
+  assert.ok(
+    ite200SecondCodes.has(expectedCode),
+    `200L Second Semester ITE (Electrical/Electronics) must include ${expectedCode}`
+  );
+}
+for (const excludedCode of ['ITE 222', 'ITE 226', 'ITE 262', 'ITE 264', 'ITE 212', 'ITE 214', 'ITE 252', 'ITE 254', 'ITE 256']) {
+  assert.ok(
+    !ite200SecondCodes.has(excludedCode),
+    `200L Second Semester ITE (Electrical/Electronics) must exclude other option course ${excludedCode}`
+  );
+}
+
+// 14.4: 300 Level First & Second Semester -> shared + Electrical/Electronics option courses load (including 300L Second fallback)
+const ite300First = getCurriculumCoursesForSelection({
+  ...iteElectricalQueryBase,
+  level: '300L',
+  semester: 'First',
+});
+const ite300FirstCodes = new Set(ite300First.map((c) => c.code));
+for (const expectedCode of ['VTE 301', 'ITE 301', 'ITE 303', 'ITE 305', 'ITE 307', 'ITE 331', 'ITE 333', 'ITE 335', 'ITE 341']) {
+  assert.ok(
+    ite300FirstCodes.has(expectedCode),
+    `300L First Semester ITE (Electrical/Electronics) must include ${expectedCode}`
+  );
+}
+for (const excludedCode of ['ITE 321', 'ITE 323', 'ITE 325', 'ITE 361', 'ITE 311', 'ITE 313', 'ITE 351', 'ITE 353', 'ITE 355']) {
+  assert.ok(
+    !ite300FirstCodes.has(excludedCode),
+    `300L First Semester ITE (Electrical/Electronics) must exclude other option course ${excludedCode}`
+  );
+}
+
+const ite300Second = getCurriculumCoursesForSelection({
+  ...iteElectricalQueryBase,
+  level: '300L',
+  semester: 'Second',
+});
+assert.ok(
+  ite300Second.length >= 5,
+  `300L Second Semester ITE must load department-wide courses even for 4-year profile (got ${ite300Second.length})`
+);
+const ite300SecondCodes = new Set(ite300Second.map((c) => c.code));
+for (const expectedCode of ['VTE 302', 'ITE 302', 'ITE 306', 'ITE 308', 'EDU 321']) {
+  assert.ok(ite300SecondCodes.has(expectedCode), `300L Second Semester ITE must include ${expectedCode}`);
+}
+
+// 14.5: 400 Level First & Second Semester -> shared + Electrical/Electronics option courses load; Option 1 & Option 3 excluded
+const ite400First = getCurriculumCoursesForSelection({
+  ...iteElectricalQueryBase,
+  level: '400L',
+  semester: 'First',
+});
+const ite400FirstCodes = new Set(ite400First.map((c) => c.code));
+for (const expectedCode of ['VTE 401', 'ITE 401', 'ITE 403', 'ITE 407', 'ITE 409', 'ITE 485', 'ITE 435', 'ITE 437']) {
+  assert.ok(
+    ite400FirstCodes.has(expectedCode),
+    `400L First Semester ITE (Electrical/Electronics) must include ${expectedCode}`
+  );
+}
+for (const excludedCode of ['ITE 425', 'ITE 461', 'ITE 413', 'ITE 451']) {
+  assert.ok(
+    !ite400FirstCodes.has(excludedCode),
+    `400L First Semester ITE (Electrical/Electronics) must exclude ${excludedCode}`
+  );
+}
+
+const ite400Second = getCurriculumCoursesForSelection({
+  ...iteElectricalQueryBase,
+  level: '400L',
+  semester: 'Second',
+});
+const ite400SecondCodes = new Set(ite400Second.map((c) => c.code));
+for (const expectedCode of ['VTE 402', 'VTE 404', 'ITE 490', 'EDU 442', 'ITE 434', 'ITE 436', 'ITE 442']) {
+  assert.ok(
+    ite400SecondCodes.has(expectedCode),
+    `400L Second Semester ITE (Electrical/Electronics) must include ${expectedCode}`
+  );
+}
+for (const excludedCode of ['ITE 422', 'ITE 424', 'ITE 426', 'ITE 412', 'ITE 414', 'ITE 452', 'ITE 454']) {
+  assert.ok(
+    !ite400SecondCodes.has(excludedCode),
+    `400L Second Semester ITE (Electrical/Electronics) must exclude ${excludedCode}`
+  );
+}
+
+// 14.6: Verify ALL 10 canonical departments load non-empty courses across 100L–400L First & Second semesters
+for (const dept of CANONICAL_DEPARTMENTS) {
+  const { options } = getDepartmentOptions(dept.id);
+  const sampleOption = options[0] || undefined;
+  for (const lvl of ['100L', '200L', '300L', '400L']) {
+    for (const sem of ['First', 'Second']) {
+      const loaded = getCurriculumCoursesForSelection({
+        departmentIdOrName: dept.id,
+        programme: '4-year',
+        option: sampleOption,
+        level: lvl,
+        semester: sem,
+      });
+      assert.ok(
+        loaded.length > 0,
+        `Department ${dept.id} (${dept.name}) at ${lvl} ${sem} semester must load courses (got ${loaded.length})`
+      );
+    }
+  }
+}
+
+// 14.7: Verify an actually empty selection (500L where no courses exist) returns [] cleanly without guessing
+const empty500Selection = getCurriculumCoursesForSelection({
+  departmentIdOrName: 'industrial_tech',
+  level: '500L',
+  semester: 'First',
+  option: 'Option 2: Electrical and Electronics',
+});
+assert.equal(empty500Selection.length, 0, 'Genuinely empty 500L selection must return [] without guessing');
+
+// ============================================================================
+// SECTION 15: GPA CALCULATOR DRAFT PERSISTENCE ACROSS PAGE REFRESHES
+// ============================================================================
+
+const userAKey = getCalculatorDraftStorageKey('user_abc_123');
+const userBKey = getCalculatorDraftStorageKey('user_xyz_789');
+const guestKey = getCalculatorDraftStorageKey(null);
+assert.notEqual(userAKey, userBKey, 'Draft storage keys must be account-scoped');
+assert.notEqual(userAKey, guestKey, 'Authenticated user key must be distinct from guest key');
+
+const sel100First = buildSemesterSelectionKey('industrial_tech', 'Option 2: Electrical and Electronics', '100L · First semester');
+const sel200Second = buildSemesterSelectionKey('industrial_tech', 'Option 2: Electrical and Electronics', '200L · Second semester');
+assert.notEqual(sel100First, sel200Second, 'Selection keys for different levels/semesters must be isolated');
+
+const sampleDraftInput = {
+  view: 'semester',
+  semesterRows: [
+    { id: 'sem-1', label: '100L · First semester', gpaInput: '4.25', source: 'calculated' },
+    { id: 'sem-2', label: '100L · Second semester', gpaInput: '3.90', source: 'reported' },
+    { id: 'sem-3', label: '200L · First semester', gpaInput: '4.40', source: 'reported' },
+  ],
+  expectedSemestersInput: '4',
+  showCourseGpaTool: true,
+  label: '200L · Second semester',
+  courses: [
+    { id: 'catalog-ite232-0', code: 'ITE 232', title: 'Principles of Electricity II', units: 2, unitsVerified: true, grade: 'A', score: 78 },
+    { id: 'custom-1', code: 'ITE 299', title: 'Workshop Practice', units: 3, unitsVerified: true, grade: 'B', score: 65 },
+  ],
+  coursesBySelection: {
+    [sel100First]: [
+      { id: 'catalog-vte101-0', code: 'VTE 101', title: 'Foundations of VTE', units: 2, unitsVerified: true, grade: 'A', score: 80 },
+    ],
+    [sel200Second]: [
+      { id: 'catalog-ite232-0', code: 'ITE 232', title: 'Principles of Electricity II', units: 2, unitsVerified: true, grade: 'A', score: 78 },
+      { id: 'custom-1', code: 'ITE 299', title: 'Workshop Practice', units: 3, unitsVerified: true, grade: 'B', score: 65 },
+    ],
+  },
+  plannerCurrentCgpa: '4.18',
+  plannerCompletedSemesters: '3',
+  plannerHasCustomSummary: true,
+  target: '4.50',
+  futureSemesters: '3',
+  targetSemesterGpaInput: '4.60',
+  planSemesterLabel: '200L · Second semester',
+  plannedCourses: [{ id: 'plan-1', code: 'ITE 232', units: 2, unitsVerified: true }],
+  plannedCoursesBySelection: {},
+  caScoreForTarget: '24',
+  caInputMode: 'marks30',
+  assessmentScheme: '30_70',
+  customCaWeight: '30',
+};
+
+const serializedDraft = serializeCalculatorDraft(sampleDraftInput, 'user_abc_123');
+const restoredForUserA = parseCalculatorDraft(serializedDraft, 'user_abc_123');
+assert.ok(restoredForUserA, 'Valid draft for User A must parse cleanly');
+assert.equal(hasMeaningfulCalculatorDraft(restoredForUserA), true, 'Draft with entered GPAs and grades must be detected as meaningful');
+assert.equal(restoredForUserA.semesterRows.length, 3);
+assert.equal(restoredForUserA.semesterRows[0].gpaInput, '4.25');
+assert.equal(restoredForUserA.label, '200L · Second semester');
+assert.equal(restoredForUserA.courses.length, 2);
+assert.equal(restoredForUserA.courses[1].code, 'ITE 299');
+assert.equal(restoredForUserA.courses[1].grade, 'B');
+assert.equal(restoredForUserA.coursesBySelection[sel100First].length, 1);
+assert.equal(restoredForUserA.coursesBySelection[sel100First][0].code, 'VTE 101');
+assert.equal(restoredForUserA.coursesBySelection[sel200Second].length, 2);
+
+// Verify User B cannot restore User A's draft
+const restoredForUserB = parseCalculatorDraft(serializedDraft, 'user_xyz_789');
+assert.equal(restoredForUserB, null, 'User A draft must never be restored for User B');
+
+// Verify malformed / outdated drafts are handled gracefully without throwing
+assert.equal(parseCalculatorDraft('{bad json', 'user_abc_123'), null);
+assert.equal(parseCalculatorDraft(JSON.stringify({ version: 1, ownerId: 'user_abc_123' }), 'user_abc_123'), null);
+assert.equal(parseCalculatorDraft(null, 'user_abc_123'), null);
 
 console.log('All academic, curriculum, and timetable tests passed!');

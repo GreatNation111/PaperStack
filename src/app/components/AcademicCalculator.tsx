@@ -14,6 +14,7 @@ import {
   Flame,
   Lock,
   Plus,
+  RotateCcw,
   Target,
   Trash2,
   TrendingUp,
@@ -27,6 +28,7 @@ import { AcademicResultImport } from '@/app/components/AcademicResultImport';
 import { PremiumLock } from '@/app/components/PremiumLock';
 import {
   type AcademicCourse,
+  buildSemesterSelectionKey,
   calculateCgpa,
   calculateRequiredExamScores,
   calculateSemester,
@@ -34,9 +36,14 @@ import {
   calculateTargetSemesterPlan,
   createEmptyCourse,
   formatAcademicNumber,
+  getCalculatorDraftStorageKey,
   gradeFromScore,
+  hasMeaningfulCalculatorDraft,
   type LetterGrade,
+  normalizeDraftOwnerId,
+  parseCalculatorDraft,
   type PlannedCourseInput,
+  serializeCalculatorDraft,
 } from '@/utils/academic';
 import { trackAcademicFeatureUsage } from '@/utils/academicAnalytics';
 import {
@@ -149,7 +156,7 @@ export function AcademicCalculator() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const { profile } = useUserProfile(user?.uid);
   const { departments } = useDepartments();
   const { config } = useGlobalConfig();
@@ -192,6 +199,7 @@ export function AcademicCalculator() {
     createEmptyCourse(1),
     createEmptyCourse(2),
   ]);
+  const [coursesBySelection, setCoursesBySelection] = useState<Record<string, AcademicCourse[]>>({});
   const [semesterCourseFeedback, setSemesterCourseFeedback] = useState<{
     type: 'info' | 'warning' | 'success';
     text: string;
@@ -228,6 +236,7 @@ export function AcademicCalculator() {
     { id: 'plan-3', code: 'Course 3', units: 2 },
     { id: 'plan-4', code: 'Course 4', units: 2 },
   ]);
+  const [plannedCoursesBySelection, setPlannedCoursesBySelection] = useState<Record<string, PlannedCourseInput[]>>({});
   const [coursePlanMessage, setCoursePlanMessage] = useState<{
     type: 'info' | 'warning' | 'success';
     text: string;
@@ -241,6 +250,11 @@ export function AcademicCalculator() {
   const [caInputMode, setCaInputMode] = useState<'marks30' | 'percent100'>('marks30');
   const [assessmentScheme, setAssessmentScheme] = useState<'30_70' | '40_60' | 'custom'>('30_70');
   const [customCaWeight, setCustomCaWeight] = useState('30');
+
+  // Draft persistence state (Free & Pro)
+  const [draftRestoredBanner, setDraftRestoredBanner] = useState(false);
+  const hydratedDraftOwnerRef = useRef<string | null>(null);
+  const restoredMeaningfulDraftRef = useRef(false);
 
   const activeCaWeight = useMemo(() => {
     if (assessmentScheme === '30_70') return 30;
@@ -258,11 +272,147 @@ export function AcademicCalculator() {
     [departments, profile?.departmentId]
   );
 
+  const getSelectionKeyForLabel = (targetLabel: string) =>
+    buildSemesterSelectionKey(profile?.departmentId || currentDepartmentName, profile?.option, targetLabel);
+
+  // Hydrate account-scoped draft from localStorage once auth state is known
+  useEffect(() => {
+    if (authLoading || typeof window === 'undefined') return;
+    const ownerId = normalizeDraftOwnerId(user?.uid);
+    if (hydratedDraftOwnerRef.current === ownerId) return;
+    hydratedDraftOwnerRef.current = ownerId;
+
+    try {
+      const storageKey = getCalculatorDraftStorageKey(user?.uid);
+      const raw = window.localStorage.getItem(storageKey);
+      const draft = parseCalculatorDraft(raw, user?.uid);
+      if (draft && hasMeaningfulCalculatorDraft(draft)) {
+        restoredMeaningfulDraftRef.current = true;
+        setSemesterRows(draft.semesterRows);
+        if (draft.expectedSemestersInput) {
+          setExpectedSemestersInput(draft.expectedSemestersInput);
+        }
+        setShowCourseGpaTool(draft.showCourseGpaTool);
+        setLabel(draft.label);
+        setCoursesBySelection(draft.coursesBySelection || {});
+        if (draft.courses && draft.courses.length > 0) {
+          setCourses(draft.courses);
+          setHasInitializedLabelFromProfile(true);
+        }
+        setPlannerCurrentCgpa(draft.plannerCurrentCgpa);
+        setPlannerCompletedSemesters(draft.plannerCompletedSemesters);
+        setPlannerHasCustomSummary(draft.plannerHasCustomSummary);
+        setTarget(draft.target);
+        setFutureSemesters(draft.futureSemesters);
+        setTargetSemesterGpaInput(draft.targetSemesterGpaInput);
+        setPlanSemesterLabel(draft.planSemesterLabel);
+        setPlannedCoursesBySelection(draft.plannedCoursesBySelection || {});
+        if (draft.plannedCourses && draft.plannedCourses.length > 0) {
+          setPlannedCourses(draft.plannedCourses);
+        }
+        setCaScoreForTarget(draft.caScoreForTarget);
+        setCaInputMode(draft.caInputMode);
+        setAssessmentScheme(draft.assessmentScheme);
+        setCustomCaWeight(draft.customCaWeight);
+        setDraftRestoredBanner(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [authLoading, user?.uid]);
+
+  // Keep per-selection course map synchronized with active `courses` and `plannedCourses`
+  useEffect(() => {
+    if (authLoading || hydratedDraftOwnerRef.current === null) return;
+    const selKey = getSelectionKeyForLabel(label);
+    setCoursesBySelection(prev => {
+      if (prev[selKey] === courses) return prev;
+      return { ...prev, [selKey]: courses };
+    });
+  }, [courses, label, profile?.departmentId, profile?.option, currentDepartmentName, authLoading]);
+
+  useEffect(() => {
+    if (authLoading || hydratedDraftOwnerRef.current === null) return;
+    const selKey = getSelectionKeyForLabel(planSemesterLabel);
+    setPlannedCoursesBySelection(prev => {
+      if (prev[selKey] === plannedCourses) return prev;
+      return { ...prev, [selKey]: plannedCourses };
+    });
+  }, [plannedCourses, planSemesterLabel, profile?.departmentId, profile?.option, currentDepartmentName, authLoading]);
+
+  // Automatically persist calculator draft to localStorage (debounced) for both Free and Pro users
+  useEffect(() => {
+    if (authLoading || typeof window === 'undefined') return;
+    const ownerId = normalizeDraftOwnerId(user?.uid);
+    if (hydratedDraftOwnerRef.current !== ownerId) return;
+
+    const timer = window.setTimeout(() => {
+      try {
+        const storageKey = getCalculatorDraftStorageKey(user?.uid);
+        const draftPayload = {
+          view,
+          semesterRows,
+          expectedSemestersInput,
+          showCourseGpaTool,
+          label,
+          courses,
+          coursesBySelection,
+          plannerCurrentCgpa,
+          plannerCompletedSemesters,
+          plannerHasCustomSummary,
+          target,
+          futureSemesters,
+          targetSemesterGpaInput,
+          planSemesterLabel,
+          plannedCourses,
+          plannedCoursesBySelection,
+          caScoreForTarget,
+          caInputMode,
+          assessmentScheme,
+          customCaWeight,
+        };
+        const parsedCheck = parseCalculatorDraft(serializeCalculatorDraft(draftPayload, user?.uid), user?.uid);
+        if (parsedCheck && hasMeaningfulCalculatorDraft(parsedCheck)) {
+          window.localStorage.setItem(storageKey, serializeCalculatorDraft(draftPayload, user?.uid));
+        }
+      } catch {
+        // Ignore storage quota errors
+      }
+    }, 180);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    authLoading,
+    user?.uid,
+    view,
+    semesterRows,
+    expectedSemestersInput,
+    showCourseGpaTool,
+    label,
+    courses,
+    coursesBySelection,
+    plannerCurrentCgpa,
+    plannerCompletedSemesters,
+    plannerHasCustomSummary,
+    target,
+    futureSemesters,
+    targetSemesterGpaInput,
+    planSemesterLabel,
+    plannedCourses,
+    plannedCoursesBySelection,
+    caScoreForTarget,
+    caInputMode,
+    assessmentScheme,
+    customCaWeight,
+  ]);
+
   // Helper to build semester courses for any selected Level & Semester label
   const buildCurriculumCoursesForLabel = (targetLabel: string) => {
     const parsed = parseLevelAndSemesterLabel(targetLabel);
     if (!parsed) return { rows: [], parsed: null };
     const rows = getCurriculumCoursesForSelection({
+      departmentId: profile?.departmentId,
+      departmentName: currentDepartmentName,
       departmentIdOrName: profile?.departmentId || currentDepartmentName,
       programme: profile?.programme,
       level: parsed.level,
@@ -274,8 +424,40 @@ export function AcademicCalculator() {
   };
 
   // Populate Semester GPA Calculator when profile/department loads or when user changes the Level & semester dropdown
-  const applySemesterCoursesForLabel = (targetLabel: string, triggeredByUser = false) => {
+  const applySemesterCoursesForLabel = (
+    targetLabel: string,
+    triggeredByUser = false,
+    forceReloadFromCatalog = false
+  ) => {
     setLabel(targetLabel);
+    const selKey = getSelectionKeyForLabel(targetLabel);
+
+    // If switching between levels/semesters and the user already has edited courses saved for that selection, restore them
+    const existingSelectionDraft = coursesBySelection[selKey];
+    const hasEditedSelectionDraft =
+      !forceReloadFromCatalog &&
+      Array.isArray(existingSelectionDraft) &&
+      existingSelectionDraft.length > 0 &&
+      existingSelectionDraft.some(
+        c =>
+          c.grade !== '' ||
+          c.score !== '' ||
+          (!c.id.startsWith('catalog-') && (c.code.trim() !== '' || c.title.trim() !== ''))
+      );
+
+    if (hasEditedSelectionDraft) {
+      setCourses(existingSelectionDraft);
+      if (triggeredByUser) {
+        setSemesterCourseFeedback({
+          type: 'info',
+          text: `Restored your ${existingSelectionDraft.length} in-progress ${
+            existingSelectionDraft.length === 1 ? 'course' : 'courses'
+          } for ${targetLabel}. Tap "Load semester courses" if you want to reset to the department catalogue.`,
+        });
+      }
+      return;
+    }
+
     if (!profile?.departmentId || profile.departmentId === 'General') {
       if (triggeredByUser) {
         setSemesterCourseFeedback({
@@ -290,6 +472,7 @@ export function AcademicCalculator() {
     if (rows.length === 0) {
       if (triggeredByUser) {
         setCourses([]);
+        setCoursesBySelection(prev => ({ ...prev, [selKey]: [] }));
         setSemesterCourseFeedback({
           type: 'info',
           text: `No saved curriculum courses were found for ${targetLabel}${
@@ -301,7 +484,7 @@ export function AcademicCalculator() {
     }
 
     const mappedCourses: AcademicCourse[] = rows.map((item, index) => ({
-      id: `catalog-${item.key}-${index}`,
+      id: `catalog-${item.id || item.key}-${index}`,
       code: item.code,
       title: item.title,
       units: item.unitsVerified && typeof item.units === 'number' && item.units > 0 ? item.units : '',
@@ -312,6 +495,7 @@ export function AcademicCalculator() {
     }));
 
     setCourses(mappedCourses);
+    setCoursesBySelection(prev => ({ ...prev, [selKey]: mappedCourses }));
     const unverifiedCount = mappedCourses.filter(c => c.units === '' || c.unitsVerified === false).length;
     if (unverifiedCount > 0) {
       setSemesterCourseFeedback({
@@ -331,8 +515,24 @@ export function AcademicCalculator() {
   };
 
   // Populate Target Planner #2 courses for a selected Level & semester label
-  const applyPlannedCoursesForLabel = (targetLabel: string, triggeredByUser = false) => {
+  const applyPlannedCoursesForLabel = (
+    targetLabel: string,
+    triggeredByUser = false,
+    forceReloadFromCatalog = false
+  ) => {
     setPlanSemesterLabel(targetLabel);
+    const selKey = getSelectionKeyForLabel(targetLabel);
+    const existingPlanDraft = plannedCoursesBySelection[selKey];
+    if (
+      !forceReloadFromCatalog &&
+      Array.isArray(existingPlanDraft) &&
+      existingPlanDraft.length > 0 &&
+      existingPlanDraft.some(c => !c.id.startsWith('catalog-plan-') && c.code.trim() !== '' && !/^Course \d+$/i.test(c.code.trim()))
+    ) {
+      setPlannedCourses(existingPlanDraft);
+      return;
+    }
+
     if (!profile?.departmentId || profile.departmentId === 'General') {
       if (triggeredByUser) {
         setCoursePlanMessage({
@@ -355,7 +555,7 @@ export function AcademicCalculator() {
     }
 
     const mapped: PlannedCourseInput[] = rows.map((item, index) => ({
-      id: `catalog-plan-${item.key}-${index}`,
+      id: `catalog-plan-${item.id || item.key}-${index}`,
       code: item.code,
       title: item.title,
       units: item.unitsVerified && typeof item.units === 'number' && item.units > 0 ? item.units : '',
@@ -363,6 +563,7 @@ export function AcademicCalculator() {
     }));
 
     setPlannedCourses(mapped);
+    setPlannedCoursesBySelection(prev => ({ ...prev, [selKey]: mapped }));
     const missingUnits = mapped.filter(c => c.units === '' || c.unitsVerified === false).length;
     setCoursePlanMessage({
       type: missingUnits > 0 ? 'warning' : 'success',
@@ -377,15 +578,31 @@ export function AcademicCalculator() {
 
   // Auto-initialize default semester label & courses from student's profile once loaded
   useEffect(() => {
-    if (hasInitializedLabelFromProfile) return;
+    if (authLoading) return;
     if (!profile?.departmentId || profile.departmentId === 'General') return;
+
+    // Check if the current courses list is still just untouched placeholder rows
+    const isUntouchedPlaceholders =
+      courses.length > 0 &&
+      courses.every(
+        c =>
+          !c.id.startsWith('catalog-') &&
+          c.code.trim() === '' &&
+          c.title.trim() === '' &&
+          c.grade === '' &&
+          c.score === ''
+      );
+
+    if (hasInitializedLabelFromProfile && !isUntouchedPlaceholders) return;
+
     const defaultLevel = profile.level && ['100L', '200L', '300L', '400L'].includes(profile.level) ? profile.level : '100L';
     const defaultSem = config.currentSemester === 'Second' ? 'Second' : 'First';
-    const initialLabel = `${defaultLevel} · ${defaultSem} semester`;
+    const initialLabel = restoredMeaningfulDraftRef.current ? label : `${defaultLevel} · ${defaultSem} semester`;
     setHasInitializedLabelFromProfile(true);
     applySemesterCoursesForLabel(initialLabel, false);
-    applyPlannedCoursesForLabel(initialLabel, false);
+    applyPlannedCoursesForLabel(restoredMeaningfulDraftRef.current ? planSemesterLabel : initialLabel, false);
   }, [
+    authLoading,
     hasInitializedLabelFromProfile,
     profile?.departmentId,
     profile?.level,
@@ -394,6 +611,57 @@ export function AcademicCalculator() {
     config.currentSemester,
     savedDepartmentCourses.length,
   ]);
+
+  const clearCalculatorDraftAndReset = () => {
+    if (typeof window !== 'undefined') {
+      try {
+        window.localStorage.removeItem(getCalculatorDraftStorageKey(user?.uid));
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    restoredMeaningfulDraftRef.current = false;
+    setDraftRestoredBanner(false);
+    setCoursesBySelection({});
+    setPlannedCoursesBySelection({});
+    if (isPremium && records.semesters.length > 0) {
+      setSemesterRows(
+        records.semesters.map(saved => ({
+          id: saved.id,
+          label: saved.label,
+          gpaInput: String(saved.gpa),
+          source: saved.source,
+          courses: saved.courses,
+        }))
+      );
+    } else {
+      setSemesterRows([
+        { id: 'sem-1', label: '100L · First semester', gpaInput: '', source: 'reported' },
+        { id: 'sem-2', label: '100L · Second semester', gpaInput: '', source: 'reported' },
+      ]);
+    }
+    const suggestedExpected = defaultExpectedSemestersForLevel(profile?.level);
+    setExpectedSemestersInput(suggestedExpected ? String(suggestedExpected) : '');
+    setPlannerHasCustomSummary(false);
+    setPlannerCurrentCgpa('');
+    setPlannerCompletedSemesters('');
+    setTarget('4.50');
+    setFutureSemesters('2');
+    setPlannerResult(null);
+    setPlannerMessage('');
+
+    const defaultLevel = profile?.level && ['100L', '200L', '300L', '400L'].includes(profile.level) ? profile.level : '100L';
+    const defaultSem = config.currentSemester === 'Second' ? 'Second' : 'First';
+    const resetLabel = `${defaultLevel} · ${defaultSem} semester`;
+    if (profile?.departmentId && profile.departmentId !== 'General') {
+      applySemesterCoursesForLabel(resetLabel, false, true);
+      applyPlannedCoursesForLabel(resetLabel, false, true);
+    } else {
+      setLabel(resetLabel);
+      setCourses([createEmptyCourse(0), createEmptyCourse(1), createEmptyCourse(2)]);
+    }
+    setNotice('Cleared your calculator draft and reset the form.');
+  };
 
   useEffect(() => {
     const nextView = resolveView();
@@ -704,11 +972,11 @@ export function AcademicCalculator() {
   };
 
   const loadMySemesterCourses = () => {
-    applySemesterCoursesForLabel(label, true);
+    applySemesterCoursesForLabel(label, true, true);
   };
 
   const loadMySemesterPlan = () => {
-    applyPlannedCoursesForLabel(planSemesterLabel, true);
+    applyPlannedCoursesForLabel(planSemesterLabel, true, true);
   };
 
   // Allow deleting the last remaining course down to []
@@ -1057,6 +1325,32 @@ export function AcademicCalculator() {
       </header>
 
       <main className="mx-auto max-w-3xl px-4 py-5">
+        {draftRestoredBanner && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-950 dark:text-emerald-200">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <span>Your unfinished calculation was restored automatically.</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={clearCalculatorDraftAndReset}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-600/30 bg-background/80 px-2.5 py-1 text-[11px] font-bold text-foreground hover:bg-background"
+              >
+                <RotateCcw className="h-3 w-3" /> Clear form
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraftRestoredBanner(false)}
+                className="text-secondary hover:text-foreground"
+                aria-label="Dismiss restored draft notice"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         {notice && (
           <div className="mb-4 flex items-start justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs font-semibold text-foreground">
             <div className="flex items-start gap-2">
@@ -1081,13 +1375,23 @@ export function AcademicCalculator() {
                     Enter the semester GPAs from your result sheets to calculate your cumulative GPA.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={addSemesterRow}
-                  className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
-                >
-                  <Plus className="h-3.5 w-3.5" /> Add semester GPA
-                </button>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={clearCalculatorDraftAndReset}
+                    title="Clear form and reset draft"
+                    className="flex h-9 items-center gap-1 rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-secondary hover:border-rose-300 hover:text-rose-600"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" /> Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={addSemesterRow}
+                    className="flex h-9 shrink-0 items-center gap-1 rounded-lg bg-primary/10 px-3 text-xs font-bold text-primary hover:bg-primary/15"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Add semester GPA
+                  </button>
+                </div>
               </div>
 
               {/* Expected Semesters Context Selector */}

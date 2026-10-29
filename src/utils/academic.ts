@@ -453,3 +453,268 @@ export function createEmptyCourse(index: number): AcademicCourse {
     score: '',
   };
 }
+
+// ============================================================================
+// GPA CALCULATOR DRAFT PERSISTENCE (FREE & PRO)
+// ============================================================================
+
+export interface DraftSemesterRow {
+  id: string;
+  label: string;
+  gpaInput: string;
+  source: 'calculated' | 'reported';
+  courses?: AcademicCourse[];
+}
+
+export interface CalculatorDraftState {
+  version: 2;
+  ownerId: string;
+  updatedAt: number;
+  view?: 'overview' | 'semester' | 'planner';
+  semesterRows: DraftSemesterRow[];
+  expectedSemestersInput: string;
+  showCourseGpaTool: boolean;
+  label: string;
+  courses: AcademicCourse[];
+  coursesBySelection: Record<string, AcademicCourse[]>;
+  plannerCurrentCgpa: string;
+  plannerCompletedSemesters: string;
+  plannerHasCustomSummary: boolean;
+  target: string;
+  futureSemesters: string;
+  targetSemesterGpaInput: string;
+  planSemesterLabel: string;
+  plannedCourses: PlannedCourseInput[];
+  plannedCoursesBySelection: Record<string, PlannedCourseInput[]>;
+  caScoreForTarget: string;
+  caInputMode: 'marks30' | 'percent100';
+  assessmentScheme: '30_70' | '40_60' | 'custom';
+  customCaWeight: string;
+}
+
+const VALID_GRADES = new Set<string>(['A', 'B', 'C', 'D', 'E', 'F', '']);
+
+export function normalizeDraftOwnerId(userId?: string | null): string {
+  const clean = String(userId || '').trim();
+  return clean || 'guest';
+}
+
+export function getCalculatorDraftStorageKey(userId?: string | null): string {
+  return `paperstack_gpa_draft_v2_${normalizeDraftOwnerId(userId)}`;
+}
+
+export function buildSemesterSelectionKey(
+  departmentId?: string | null,
+  option?: string | null,
+  semesterLabel?: string | null
+): string {
+  const deptPart = String(departmentId || 'general').trim().toLowerCase() || 'general';
+  const optPart = String(option || 'general').trim().toLowerCase() || 'general';
+  const labelPart = String(semesterLabel || '100L · First semester').trim().toLowerCase();
+  return `${deptPart}::${optPart}::${labelPart}`;
+}
+
+export function sanitizeDraftCourse(raw: unknown, index = 0): AcademicCourse | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `draft-course-${index}`;
+  const code = typeof item.code === 'string' ? item.code : '';
+  const title = typeof item.title === 'string' ? item.title : '';
+  const rawUnits = item.units;
+  const units: number | '' =
+    rawUnits === '' || rawUnits === null || rawUnits === undefined
+      ? ''
+      : Number.isFinite(Number(rawUnits)) && Number(rawUnits) >= 0
+      ? Number(rawUnits)
+      : '';
+  const rawGrade = typeof item.grade === 'string' ? item.grade.toUpperCase().trim() : '';
+  const grade = (VALID_GRADES.has(rawGrade) ? rawGrade : '') as LetterGrade | '';
+  const rawScore = item.score;
+  const score: number | '' =
+    rawScore === '' || rawScore === null || rawScore === undefined
+      ? ''
+      : Number.isFinite(Number(rawScore)) && Number(rawScore) >= 0 && Number(rawScore) <= 100
+      ? Number(rawScore)
+      : '';
+
+  return {
+    id,
+    code,
+    title,
+    units,
+    unitsVerified: typeof item.unitsVerified === 'boolean' ? item.unitsVerified : true,
+    option: typeof item.option === 'string' ? item.option : null,
+    grade,
+    score,
+  };
+}
+
+export function sanitizePlannedCourse(raw: unknown, index = 0): PlannedCourseInput | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const item = raw as Record<string, unknown>;
+  const id = typeof item.id === 'string' && item.id.trim() ? item.id.trim() : `draft-plan-${index}`;
+  const code = typeof item.code === 'string' ? item.code : '';
+  const title = typeof item.title === 'string' ? item.title : undefined;
+  const rawUnits = item.units;
+  const units: number | '' =
+    rawUnits === '' || rawUnits === null || rawUnits === undefined
+      ? ''
+      : Number.isFinite(Number(rawUnits)) && Number(rawUnits) >= 0
+      ? Number(rawUnits)
+      : '';
+  return {
+    id,
+    code,
+    title,
+    units,
+    unitsVerified: typeof item.unitsVerified === 'boolean' ? item.unitsVerified : true,
+  };
+}
+
+export function parseCalculatorDraft(
+  rawJson: string | null | undefined,
+  expectedUserId?: string | null
+): CalculatorDraftState | null {
+  if (!rawJson || typeof rawJson !== 'string') return null;
+  try {
+    const parsed = JSON.parse(rawJson) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.version !== 2) return null;
+
+    const expectedOwner = normalizeDraftOwnerId(expectedUserId);
+    const draftOwner = normalizeDraftOwnerId(typeof parsed.ownerId === 'string' ? parsed.ownerId : '');
+    if (draftOwner !== expectedOwner) return null;
+
+    const rawRows = Array.isArray(parsed.semesterRows) ? parsed.semesterRows : [];
+    const semesterRows: DraftSemesterRow[] = rawRows
+      .map((row, idx) => {
+        if (!row || typeof row !== 'object') return null;
+        const r = row as Record<string, unknown>;
+        const label = typeof r.label === 'string' && r.label.trim() ? r.label.trim() : `Semester ${idx + 1}`;
+        const gpaInput = typeof r.gpaInput === 'string' ? r.gpaInput : r.gpaInput !== undefined && r.gpaInput !== null ? String(r.gpaInput) : '';
+        const source: 'calculated' | 'reported' = r.source === 'calculated' ? 'calculated' : 'reported';
+        const rowCourses = Array.isArray(r.courses)
+          ? r.courses.map((c, cIdx) => sanitizeDraftCourse(c, cIdx)).filter((c): c is AcademicCourse => c !== null)
+          : undefined;
+        return {
+          id: typeof r.id === 'string' && r.id.trim() ? r.id.trim() : `sem-${idx + 1}`,
+          label,
+          gpaInput,
+          source,
+          ...(rowCourses ? { courses: rowCourses } : {}),
+        };
+      })
+      .filter((r): r is DraftSemesterRow => r !== null);
+
+    const courses = Array.isArray(parsed.courses)
+      ? parsed.courses.map((c, idx) => sanitizeDraftCourse(c, idx)).filter((c): c is AcademicCourse => c !== null)
+      : [];
+
+    const coursesBySelection: Record<string, AcademicCourse[]> = {};
+    if (parsed.coursesBySelection && typeof parsed.coursesBySelection === 'object') {
+      for (const [selKey, list] of Object.entries(parsed.coursesBySelection as Record<string, unknown>)) {
+        if (Array.isArray(list)) {
+          coursesBySelection[selKey] = list
+            .map((c, idx) => sanitizeDraftCourse(c, idx))
+            .filter((c): c is AcademicCourse => c !== null);
+        }
+      }
+    }
+
+    const plannedCourses = Array.isArray(parsed.plannedCourses)
+      ? parsed.plannedCourses.map((c, idx) => sanitizePlannedCourse(c, idx)).filter((c): c is PlannedCourseInput => c !== null)
+      : [];
+
+    const plannedCoursesBySelection: Record<string, PlannedCourseInput[]> = {};
+    if (parsed.plannedCoursesBySelection && typeof parsed.plannedCoursesBySelection === 'object') {
+      for (const [selKey, list] of Object.entries(parsed.plannedCoursesBySelection as Record<string, unknown>)) {
+        if (Array.isArray(list)) {
+          plannedCoursesBySelection[selKey] = list
+            .map((c, idx) => sanitizePlannedCourse(c, idx))
+            .filter((c): c is PlannedCourseInput => c !== null);
+        }
+      }
+    }
+
+    const view =
+      parsed.view === 'overview' || parsed.view === 'semester' || parsed.view === 'planner'
+        ? parsed.view
+        : undefined;
+
+    return {
+      version: 2,
+      ownerId: expectedOwner,
+      updatedAt: typeof parsed.updatedAt === 'number' ? parsed.updatedAt : Date.now(),
+      view,
+      semesterRows:
+        semesterRows.length > 0
+          ? semesterRows
+          : [
+              { id: 'sem-1', label: '100L · First semester', gpaInput: '', source: 'reported' },
+              { id: 'sem-2', label: '100L · Second semester', gpaInput: '', source: 'reported' },
+            ],
+      expectedSemestersInput: typeof parsed.expectedSemestersInput === 'string' ? parsed.expectedSemestersInput : '',
+      showCourseGpaTool: Boolean(parsed.showCourseGpaTool),
+      label: typeof parsed.label === 'string' && parsed.label.trim() ? parsed.label.trim() : '100L · First semester',
+      courses,
+      coursesBySelection,
+      plannerCurrentCgpa: typeof parsed.plannerCurrentCgpa === 'string' ? parsed.plannerCurrentCgpa : '',
+      plannerCompletedSemesters:
+        typeof parsed.plannerCompletedSemesters === 'string' ? parsed.plannerCompletedSemesters : '',
+      plannerHasCustomSummary: Boolean(parsed.plannerHasCustomSummary),
+      target: typeof parsed.target === 'string' && parsed.target.trim() ? parsed.target : '4.50',
+      futureSemesters:
+        typeof parsed.futureSemesters === 'string' && parsed.futureSemesters.trim() ? parsed.futureSemesters : '2',
+      targetSemesterGpaInput:
+        typeof parsed.targetSemesterGpaInput === 'string' && parsed.targetSemesterGpaInput.trim()
+          ? parsed.targetSemesterGpaInput
+          : '4.20',
+      planSemesterLabel:
+        typeof parsed.planSemesterLabel === 'string' && parsed.planSemesterLabel.trim()
+          ? parsed.planSemesterLabel.trim()
+          : '100L · First semester',
+      plannedCourses,
+      plannedCoursesBySelection,
+      caScoreForTarget: typeof parsed.caScoreForTarget === 'string' ? parsed.caScoreForTarget : '20',
+      caInputMode: parsed.caInputMode === 'percent100' ? 'percent100' : 'marks30',
+      assessmentScheme:
+        parsed.assessmentScheme === '40_60' || parsed.assessmentScheme === 'custom'
+          ? parsed.assessmentScheme
+          : '30_70',
+      customCaWeight: typeof parsed.customCaWeight === 'string' ? parsed.customCaWeight : '30',
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function serializeCalculatorDraft(
+  state: Omit<CalculatorDraftState, 'version' | 'ownerId' | 'updatedAt'>,
+  userId?: string | null
+): string {
+  const payload: CalculatorDraftState = {
+    ...state,
+    version: 2,
+    ownerId: normalizeDraftOwnerId(userId),
+    updatedAt: Date.now(),
+  };
+  return JSON.stringify(payload);
+}
+
+export function hasMeaningfulCalculatorDraft(draft: CalculatorDraftState | null | undefined): boolean {
+  if (!draft) return false;
+  if (draft.semesterRows.some(r => r.gpaInput.trim() !== '')) return true;
+  if (draft.semesterRows.length > 2) return true;
+  if (draft.courses.some(c => c.grade !== '' || c.score !== '' || (!c.id.startsWith('catalog-') && (c.code.trim() !== '' || c.title.trim() !== '')))) {
+    return true;
+  }
+  for (const list of Object.values(draft.coursesBySelection || {})) {
+    if (list.some(c => c.grade !== '' || c.score !== '' || (!c.id.startsWith('catalog-') && (c.code.trim() !== '' || c.title.trim() !== '')))) {
+      return true;
+    }
+  }
+  if (draft.plannerHasCustomSummary && (draft.plannerCurrentCgpa.trim() !== '' || draft.plannerCompletedSemesters.trim() !== '')) {
+    return true;
+  }
+  return false;
+}

@@ -778,6 +778,7 @@ export const canonicalCurriculum = buildCanonicalCurriculumData();
 
 export interface CurriculumCourseMatch {
   id: string;
+  key: string;
   code: string;
   title: string;
   units: number | null;
@@ -792,6 +793,7 @@ export interface CurriculumCourseMatch {
 export interface CurriculumSelectionQuery {
   departmentId?: string | null;
   departmentName?: string | null;
+  departmentIdOrName?: string | null;
   programme?: string | null;
   option?: string | null;
   level?: string | number | null;
@@ -803,12 +805,24 @@ export interface CurriculumSelectionQuery {
     departmentId?: string;
     departmentIds?: string[];
     level?: string;
+    levels?: string[];
     semester?: string;
+    semesters?: string[];
     units?: number | null;
     unitsVerified?: boolean;
     option?: string | null;
+    options?: string[];
     programme?: string | null;
+    source?: string;
   }>;
+}
+
+export function normalizeProgramme(raw?: string | null): '3-year' | '4-year' | null {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (!clean) return null;
+  if (clean.includes('3') || clean.includes('direct')) return '3-year';
+  if (clean.includes('4') || clean.includes('utme')) return '4-year';
+  return null;
 }
 
 export function parseLevelAndSemesterLabel(label: string): { level: string; semester: 'First' | 'Second' } | null {
@@ -821,7 +835,9 @@ export function parseLevelAndSemesterLabel(label: string): { level: string; seme
 }
 
 export function getCurriculumCoursesForSelection(query: CurriculumSelectionQuery): CurriculumCourseMatch[] {
-  const deptSpec = resolveDepartmentSpec(query.departmentId || query.departmentName);
+  const deptSpec = resolveDepartmentSpec(
+    query.departmentId || query.departmentName || query.departmentIdOrName
+  );
   if (!deptSpec) return [];
 
   const levelNumber = typeof query.level === 'number'
@@ -835,27 +851,54 @@ export function getCurriculumCoursesForSelection(query: CurriculumSelectionQuery
       ? 'Second'
       : 'First';
 
+  const normalizedProg = normalizeProgramme(query.programme);
+  const preferredProgramme = normalizedProg || '4-year';
   const courseById = new Map(canonicalCurriculum.courses.map(item => [item.id, item]));
+  const canonicalCourseCodes = new Set(
+    canonicalCurriculum.courses.map(item => item.code.replace(/\s+/g, '').toUpperCase())
+  );
 
   // Filter matching associations for department, level, and semester
-  const deptAssociations = canonicalCurriculum.associations.filter(assoc => {
+  // 100 Level: shared foundational courses load regardless of higher-level specialization option.
+  // 200-400 Level: include department-wide/shared courses (scope === 'general') alongside courses matching the student's option,
+  // while strictly excluding courses exclusive to unrelated options.
+  const baseAssociations = canonicalCurriculum.associations.filter(assoc => {
     if (assoc.departmentId !== deptSpec.id) return false;
     if (assoc.level !== levelNumber) return false;
     if (assoc.semester !== semNormalized) return false;
-    if (query.programme && assoc.programme && assoc.programme !== query.programme) return false;
-    if (assoc.scope === 'option-specific') {
-      // Include option-specific courses if student's option matches
+    if (assoc.scope === 'option-specific' && assoc.option) {
+      if (levelNumber === 100) {
+        return !query.option || optionsMatch(query.option, assoc.option);
+      }
       if (!query.option) return false;
       return optionsMatch(query.option, assoc.option);
     }
     return true;
   });
 
+  // Resolve programme per scope bucket ('general' vs 'option-specific'):
+  // Prefer associations tagged with the student's programme (or untagged),
+  // but gracefully fall back to the department's associations for that bucket if the curriculum scan
+  // only captured that level/semester bucket under the other programme (e.g. 100L under 4-year,
+  // Industrial Technical Education 300L Second under 3-year, or Biology Education 300L/400L general courses under 3-year).
+  const selectProgrammeBucket = (assocs: CurriculumAssociation[]) => {
+    if (!normalizedProg) return assocs;
+    const exactProg = assocs.filter(a => !a.programme || a.programme === normalizedProg);
+    return exactProg.length > 0 ? exactProg : assocs;
+  };
+
+  const generalBucket = selectProgrammeBucket(
+    baseAssociations.filter(a => a.scope !== 'option-specific' || !a.option)
+  );
+  const optionBucket = selectProgrammeBucket(
+    baseAssociations.filter(a => a.scope === 'option-specific' && Boolean(a.option))
+  );
+  const deptAssociations = [...generalBucket, ...optionBucket];
+
   // Deduplicate by normalized course code, preferring:
   // 1) Student's exact programme (or 4-year by default)
   // 2) Verified units over unverified units
   const byCode = new Map<string, CurriculumCourseMatch>();
-  const preferredProgramme = query.programme || '4-year';
 
   for (const assoc of deptAssociations) {
     const course = courseById.get(assoc.courseId);
@@ -868,6 +911,7 @@ export function getCurriculumCoursesForSelection(query: CurriculumSelectionQuery
     const candidateVerified = candidateUnits !== null;
     const candidate: CurriculumCourseMatch = {
       id: course.id,
+      key: course.id,
       code: course.code,
       title: course.title,
       units: candidateUnits,
@@ -896,16 +940,15 @@ export function getCurriculumCoursesForSelection(query: CurriculumSelectionQuery
   // Overlay any saved/admin-corrected courses from Firestore `courses`
   if (Array.isArray(query.savedCourses)) {
     for (const saved of query.savedCourses) {
-      const savedDepts = Array.isArray(saved.departmentIds) && saved.departmentIds.length > 0
+      const rawDepts = Array.isArray(saved.departmentIds) && saved.departmentIds.length > 0
         ? saved.departmentIds
         : saved.departmentId
         ? [saved.departmentId]
         : [];
-      if (!savedDepts.includes(deptSpec.id)) continue;
-      if (saved.level !== levelLabel) continue;
-      const savedSem = String(saved.semester || 'First').toLowerCase().startsWith('sec') ? 'Second' : 'First';
-      if (savedSem !== semNormalized) continue;
-      if (saved.option && query.option && !optionsMatch(query.option, saved.option)) continue;
+      const matchesDept = rawDepts.some(
+        d => d === deptSpec.id || resolveDepartmentSpec(d)?.id === deptSpec.id
+      );
+      if (!matchesDept) continue;
 
       const cleanCode = normalizeCurriculumCode(saved.code);
       if (!cleanCode) continue;
@@ -924,20 +967,51 @@ export function getCurriculumCoursesForSelection(query: CurriculumSelectionQuery
           unitsVerified: savedUnitsVerified || existing.unitsVerified,
           flagReason: (savedUnitsVerified || existing.unitsVerified) ? undefined : existing.flagReason,
         });
-      } else {
-        byCode.set(codeKey, {
-          id: saved.id || `course_${codeKey.toLowerCase()}`,
-          code: cleanCode,
-          title: saved.title?.trim() || cleanCode,
-          units: savedUnitsVerified ? savedUnits : null,
-          unitsVerified: savedUnitsVerified,
-          option: saved.option ? formatOptionDisplay(saved.option) : null,
-          programme: saved.programme || null,
-          level: levelLabel,
-          semester: semNormalized,
-          flagReason: !savedUnitsVerified ? 'Confirm credit units from your course registration or result sheet.' : undefined,
-        });
+        continue;
       }
+
+      // Do not re-insert consolidated curriculum-seeded courses that were already excluded for this level/semester/option
+      const isSeededCatalogCourse =
+        saved.source === 'curriculum_seed' ||
+        String(saved.id || '').startsWith('curr_') ||
+        canonicalCourseCodes.has(codeKey);
+      if (isSeededCatalogCourse) continue;
+
+      const savedLevelNum = Number.parseInt(String(saved.level || '').replace(/\D/g, ''), 10);
+      if (savedLevelNum !== levelNumber) continue;
+      const savedSem =
+        String(saved.semester || 'First').toLowerCase().startsWith('sec') || String(saved.semester || '') === '2'
+          ? 'Second'
+          : 'First';
+      if (savedSem !== semNormalized) continue;
+
+      const savedOptions = [
+        saved.option,
+        ...(Array.isArray(saved.options) ? saved.options : []),
+      ]
+        .map(opt => String(opt || '').trim())
+        .filter(opt => opt && opt !== '—' && opt !== '-' && opt.toLowerCase() !== 'general');
+
+      if (savedOptions.length > 0 && levelNumber >= 200) {
+        if (!query.option || !savedOptions.some(opt => optionsMatch(query.option, opt))) {
+          continue;
+        }
+      }
+
+      const resolvedId = saved.id || `course_${codeKey.toLowerCase()}`;
+      byCode.set(codeKey, {
+        id: resolvedId,
+        key: resolvedId,
+        code: cleanCode,
+        title: saved.title?.trim() || cleanCode,
+        units: savedUnitsVerified ? savedUnits : null,
+        unitsVerified: savedUnitsVerified,
+        option: savedOptions[0] ? formatOptionDisplay(savedOptions[0]) : null,
+        programme: saved.programme || null,
+        level: levelLabel,
+        semester: semNormalized,
+        flagReason: !savedUnitsVerified ? 'Confirm credit units from your course registration or result sheet.' : undefined,
+      });
     }
   }
 
