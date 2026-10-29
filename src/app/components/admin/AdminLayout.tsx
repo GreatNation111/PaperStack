@@ -151,26 +151,33 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
   return (
     <div className={`admin-shell min-h-screen transition-colors duration-500 flex flex-col lg:flex-row bg-background text-foreground`}>
       {/* Mobile Header */}
-      <div className={`lg:hidden fixed top-0 left-0 right-0 h-16 border-b flex items-center justify-between px-4 z-40 transition-colors bg-card border-border`}>
-        <div className="flex items-center gap-2">
-          <Layers className="w-5 h-5 text-primary" strokeWidth={2.5} />
-          <span className={`font-black uppercase tracking-tighter text-sm text-foreground`}>PaperStack Admin</span>
+      <header
+        className="lg:hidden fixed top-0 left-0 right-0 z-40 transition-colors bg-card border-b border-border"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="h-16 flex items-center justify-between px-4">
+          <div className="flex items-center gap-2">
+            <Layers className="w-5 h-5 text-primary" strokeWidth={2.5} />
+            <span className="font-black uppercase tracking-tighter text-sm text-foreground">PaperStack Admin</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onToggleDarkMode}
+              className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all ${!isDarkMode ? 'bg-indigo-50 text-indigo-600' : 'bg-white/5 text-amber-400'}`}
+              aria-label="Toggle dark mode"
+            >
+              {!isDarkMode ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
+            </button>
+            <button
+              onClick={() => setIsSidebarOpen(true)}
+              className="w-10 h-10 flex items-center justify-center transition-colors text-secondary hover:text-foreground"
+              aria-label="Open navigation menu"
+            >
+              <Menu className="w-6 h-6" strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onToggleDarkMode}
-            className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all ${!isDarkMode ? 'bg-indigo-50 text-indigo-600' : 'bg-white/5 text-amber-400'}`}
-          >
-            {!isDarkMode ? <Moon className="w-5 h-5" /> : <Sun className="w-5 h-5" />}
-          </button>
-          <button
-            onClick={() => setIsSidebarOpen(true)}
-            className={`w-10 h-10 flex items-center justify-center transition-colors text-secondary`}
-          >
-            <Menu className="w-6 h-6" strokeWidth={1.5} />
-          </button>
-        </div>
-      </div>
+      </header>
 
       {/* Sidebar - Desktop */}
       <aside className={`hidden lg:flex lg:flex-col w-72 border-r fixed left-0 top-0 bottom-0 z-50 transition-colors bg-card border-border`}>
@@ -251,17 +258,22 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
               animate={{ x: 0 }}
               exit={{ x: -280 }}
               transition={{ type: 'spring', damping: 25, stiffness: 180 }}
-              className={`lg:hidden fixed left-0 top-0 bottom-0 w-80 z-50 flex flex-col transition-colors bg-card border-r border-border`}
+              className="lg:hidden fixed left-0 top-0 bottom-0 w-80 z-50 flex flex-col transition-colors bg-card border-r border-border"
+              style={{
+                paddingTop: 'env(safe-area-inset-top, 0px)',
+                paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+              }}
             >
               {/* Header */}
-              <div className={`h-16 px-6 flex items-center justify-between border-b transition-colors border-border`}>
+              <div className="h-16 px-6 flex items-center justify-between border-b transition-colors border-border shrink-0">
                 <div className="flex items-center gap-3">
                   <Layers className="w-6 h-6 text-indigo-600" strokeWidth={2.5} />
-                  <span className={`font-black uppercase tracking-tighter text-foreground`}>PaperStack</span>
+                  <span className="font-black uppercase tracking-tighter text-foreground">PaperStack</span>
                 </div>
                 <button
                   onClick={() => setIsSidebarOpen(false)}
-                  className={`w-10 h-10 flex items-center justify-center transition-colors text-secondary hover:text-foreground`}
+                  className="w-10 h-10 flex items-center justify-center transition-colors text-secondary hover:text-foreground"
+                  aria-label="Close navigation menu"
                 >
                   <X className="w-6 h-6" strokeWidth={1.5} />
                 </button>
@@ -297,13 +309,13 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
               </nav>
 
               {/* Logout */}
-              <div className={`p-4 border-t transition-colors border-border`}>
+              <div className="p-4 border-t transition-colors border-border shrink-0">
                 <button
                   onClick={() => {
                     onLogout();
                     setIsSidebarOpen(false);
                   }}
-                  className={`w-full h-14 px-4 rounded-xl flex items-center gap-4 transition-colors text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10`}
+                  className="w-full h-14 px-4 rounded-xl flex items-center gap-4 transition-colors text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10"
                 >
                   <LogOut className="w-5 h-5" strokeWidth={1.5} />
                   <span className="text-xs font-black uppercase tracking-[0.1em]">Sign out</span>
@@ -315,7 +327,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
       </AnimatePresence>
 
       {/* Main Content */}
-      <main className="flex-1 lg:ml-72 pt-16 lg:pt-0 min-h-screen overflow-x-hidden">
+      <main className="flex-1 lg:ml-72 min-h-screen overflow-x-hidden admin-main-content">
         <div className="max-w-[1600px] mx-auto">
           {children}
         </div>

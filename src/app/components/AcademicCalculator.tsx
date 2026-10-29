@@ -1326,7 +1326,10 @@ export function AcademicCalculator() {
   return (
     <div className="min-h-screen bg-background pb-28">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-xl">
+      <header
+        className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-xl"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
           <button
             type="button"

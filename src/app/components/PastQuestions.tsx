@@ -105,7 +105,10 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
 
     return (
         <div className="pb-24 min-h-screen">
-            <div className="px-6 py-8 border-b border-border sticky top-0 bg-background/80 backdrop-blur-md z-10">
+            <div
+                className="px-6 pb-8 border-b border-border sticky top-0 bg-background/80 backdrop-blur-md z-10"
+                style={{ paddingTop: 'max(2rem, env(safe-area-inset-top, 0px))' }}
+            >
                 <div className="flex items-center justify-between mb-4">
                     <button onClick={onBack} className="text-foreground p-2 -ml-2 hover:bg-muted rounded-full transition-colors">
                         <ArrowLeft className="w-6 h-6" strokeWidth={2} />
