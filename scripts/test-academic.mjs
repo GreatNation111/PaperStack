@@ -968,4 +968,53 @@ assert.equal(parseCalculatorDraft('{bad json', 'user_abc_123'), null);
 assert.equal(parseCalculatorDraft(JSON.stringify({ version: 1, ownerId: 'user_abc_123' }), 'user_abc_123'), null);
 assert.equal(parseCalculatorDraft(null, 'user_abc_123'), null);
 
+// 16. PDF.js Worker Configuration & Uncertain Record Safeguards
+const pdfjsModule = await import('pdfjs-dist/legacy/build/pdf.mjs');
+// Simulate a fresh browser session where GlobalWorkerOptions.workerSrc has not been initialized yet
+pdfjsModule.GlobalWorkerOptions.workerSrc = '';
+const uploadedArtifactPdfPath =
+  'C:/Users/Great Nation/.gemini/antigravity/brain/d83d5320-3387-4e06-b65b-631c5c7efb11/.user_uploaded/media_1793205731520_b064f8f4.pdf';
+const targetPdfPath = fs.existsSync(uploadedArtifactPdfPath)
+  ? uploadedArtifactPdfPath
+  : pdfFixturePath;
+const targetPdfBytes = new Uint8Array(fs.readFileSync(targetPdfPath));
+const reExtractedEntries = await extractExamTimetableFromPdfBytes(targetPdfBytes);
+assert.ok(
+  typeof pdfjsModule.GlobalWorkerOptions.workerSrc === 'string' &&
+    pdfjsModule.GlobalWorkerOptions.workerSrc.length > 0,
+  'extractExamTimetableFromPdfBytes must configure GlobalWorkerOptions.workerSrc before calling getDocument'
+);
+assert.equal(
+  reExtractedEntries.length,
+  482,
+  'Claude-generated PDF must extract all 482 entries without GlobalWorkerOptions.workerSrc error'
+);
+
+// Verify records with unparseable / missing dates in generic text/PDF are flagged and default to 'skip'
+const { parseTimetableText } = await import('../src/utils/documentImport.ts');
+const uncertainEntries = parseTimetableText('ITE 488 Special Topics in Electronics', 'industrial_tech');
+assert.equal(uncertainEntries.length, 1);
+assert.equal(
+  uncertainEntries[0].dateUnspecified,
+  true,
+  'Line without an explicit date must be flagged dateUnspecified: true'
+);
+const uncertainReconciled = reconcileTimetableImport({
+  incomingEntries: uncertainEntries,
+  existingExamsByDept: { industrial_tech: existingIteExams },
+  defaultDepartmentId: 'industrial_tech',
+});
+assert.equal(uncertainReconciled.items[0].status, 'ambiguous');
+assert.equal(
+  uncertainReconciled.items[0].selectedAction,
+  'skip',
+  'Records with unverified dates must default to skip rather than auto-publishing'
+);
+assert.ok(
+  uncertainReconciled.items[0].warnings.some((w) =>
+    w.toLowerCase().includes('exam date could not be reliably extracted')
+  ),
+  'Missing date warning must be surfaced to the admin'
+);
+
 console.log('All academic, curriculum, and timetable tests passed!');

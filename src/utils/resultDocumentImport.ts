@@ -1,4 +1,5 @@
 import type { AcademicCourse, LetterGrade } from '@/utils/academic';
+import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
 
 export interface ImageDiagnostics {
   width: number;
@@ -192,12 +193,16 @@ export async function inspectResultDocument(file: File): Promise<ImportedResultD
   }
 
   try {
-    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const pdfjs = await getConfiguredPdfJs();
     const document = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
     let text = '';
-    for (let page = 1; page <= document.numPages; page += 1) {
-      const content = await document.getPage(page).then(item => item.getTextContent());
-      text += `${content.items.map((item: any) => item.str || '').join(' ')}\n`;
+    try {
+      for (let page = 1; page <= document.numPages; page += 1) {
+        const content = await document.getPage(page).then(item => item.getTextContent());
+        text += `${content.items.map((item: any) => item.str || '').join(' ')}\n`;
+      }
+    } finally {
+      await document.destroy().catch(() => {});
     }
     const extractedGpa = Number(text.match(GPA)?.[1]);
     const courses = readCourses(text);

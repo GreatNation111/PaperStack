@@ -10,6 +10,7 @@ import {
   getExamLevels,
   getExamOptions,
 } from './timetable.ts';
+import { getConfiguredPdfJs } from './pdfjsConfig.ts';
 
 export interface ImportedTimetableEntry extends Exam {
   departmentId?: string;
@@ -19,6 +20,7 @@ export interface ImportedTimetableEntry extends Exam {
   options: string[];
   scope: 'general' | 'option-specific' | 'unclassified';
   sessionLabel?: string;
+  dateUnspecified?: boolean;
   timeUnspecified?: boolean;
   units?: number | null;
   unitsVerified?: boolean;
@@ -513,43 +515,47 @@ function parseChecklistPdfPageItems(
 export async function extractExamTimetableFromPdfBytes(
   data: Uint8Array
 ): Promise<ImportedTimetableEntry[]> {
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const pdfjs = await getConfiguredPdfJs();
   const doc = await pdfjs.getDocument({ data }).promise;
 
-  const state = {
-    currentDeptId: undefined as string | undefined,
-    currentDeptName: undefined as string | undefined,
-    currentLevel: '100L',
-    isUnassignedSection: false,
-  };
+  try {
+    const state = {
+      currentDeptId: undefined as string | undefined,
+      currentDeptName: undefined as string | undefined,
+      currentLevel: '100L',
+      isUnassignedSection: false,
+    };
 
-  const checklistEntries: ImportedTimetableEntry[] = [];
-  let fullPlainText = '';
+    const checklistEntries: ImportedTimetableEntry[] = [];
+    let fullPlainText = '';
 
-  for (let pageNum = 1; pageNum <= doc.numPages; pageNum += 1) {
-    const page = await doc.getPage(pageNum);
-    const content = await page.getTextContent();
-    const positionedItems: PdfPositionedItem[] = content.items.map((item: any) => ({
-      str: String(item.str || ''),
-      x: Number(item.transform?.[4] || 0),
-      y: Number(item.transform?.[5] || 0),
-    }));
+    for (let pageNum = 1; pageNum <= doc.numPages; pageNum += 1) {
+      const page = await doc.getPage(pageNum);
+      const content = await page.getTextContent();
+      const positionedItems: PdfPositionedItem[] = content.items.map((item: any) => ({
+        str: String(item.str || ''),
+        x: Number(item.transform?.[4] || 0),
+        y: Number(item.transform?.[5] || 0),
+      }));
 
-    const pageChecklistEntries = parseChecklistPdfPageItems(
-      positionedItems,
-      pageNum,
-      state
-    );
-    checklistEntries.push(...pageChecklistEntries);
+      const pageChecklistEntries = parseChecklistPdfPageItems(
+        positionedItems,
+        pageNum,
+        state
+      );
+      checklistEntries.push(...pageChecklistEntries);
 
-    fullPlainText += `${positionedItems.map((i) => i.str).join(' ')}\n`;
+      fullPlainText += `${positionedItems.map((i) => i.str).join(' ')}\n`;
+    }
+
+    if (checklistEntries.length > 0) {
+      return checklistEntries;
+    }
+
+    return parseTimetableText(fullPlainText);
+  } finally {
+    await doc.destroy().catch(() => {});
   }
-
-  if (checklistEntries.length > 0) {
-    return checklistEntries;
-  }
-
-  return parseTimetableText(fullPlainText);
 }
 
 /**
@@ -570,6 +576,7 @@ export function parseTimetableText(
   let currentDeptId = defaultDepartmentId;
   let currentDeptName: string | undefined;
   let currentLevel = '100L';
+  let currentStickyDate: string | undefined;
   let isUnassignedSection = false;
 
   for (const line of lines) {
@@ -596,6 +603,26 @@ export function parseTimetableText(
       continue;
     }
 
+    // Support standalone date header lines (e.g. "Monday, 2 Nov 2026" or "2026-11-02")
+    if (!/\b[A-Z]{2,5}\s*\d{3}\b/i.test(line)) {
+      const headerIso = line.match(/\b(\d{4}-\d{2}-\d{2})\b/);
+      const headerChecklist = line.match(
+        /\b((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)(?:day|sday|nesday|rsday|urday)?[,\s]+\d{1,2}\s+[A-Za-z]{3,9}(?:\s+\d{4})?)\b/i
+      );
+      if (headerIso) {
+        currentStickyDate = headerIso[1];
+        continue;
+      }
+      if (headerChecklist) {
+        const cleanedHeader = headerChecklist[1].replace(
+          /^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)[,\s]+/i,
+          (m) => `${m.slice(0, 3)} `
+        );
+        currentStickyDate = parseChecklistDate(cleanedHeader, 2026);
+        continue;
+      }
+    }
+
     const codeMatch = line.match(/\b([A-Z]{2,5}\s*\d{3})\b/i);
     if (!codeMatch) continue;
     const courseCode = codeMatch[1].toUpperCase().replace(/\s+/g, ' ');
@@ -605,11 +632,12 @@ export function parseTimetableText(
     const checklistDateMatch = line.match(
       /\b((?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{1,2}\s+[A-Za-z]{3})\b/i
     );
+    const hasExplicitDate = Boolean(isoDateMatch || checklistDateMatch || currentStickyDate);
     const date = isoDateMatch
       ? isoDateMatch[1]
       : checklistDateMatch
       ? parseChecklistDate(checklistDateMatch[1], 2026)
-      : todayIso;
+      : currentStickyDate || todayIso;
 
     // Check for session labels or explicit times
     const sessionMatch = line.match(
@@ -625,11 +653,14 @@ export function parseTimetableText(
           time: timeMatches[0] || '09:00',
           endTime: timeMatches[1] || undefined,
           sessionLabel: undefined,
-          timeUnspecified: false,
+          timeUnspecified: timeMatches.length === 0,
         };
 
     const level = currentLevel || inferLevelFromCode(courseCode);
     const { options, notes } = parseOptionAndNotesCell(line);
+    if (!hasExplicitDate) {
+      notes.push('Exam date could not be reliably extracted from the document');
+    }
 
     const cleanedTitle = line
       .replace(codeMatch[0], '')
@@ -653,6 +684,7 @@ export function parseTimetableText(
       time: sessionInfo.time,
       ...(sessionInfo.endTime ? { endTime: sessionInfo.endTime } : {}),
       ...(sessionInfo.sessionLabel ? { sessionLabel: sessionInfo.sessionLabel } : {}),
+      dateUnspecified: !hasExplicitDate,
       timeUnspecified: sessionInfo.timeUnspecified,
       level,
       levels: [level],
@@ -795,6 +827,12 @@ export function reconcileTimetableImport(params: {
 
     if (incoming.sourceNotes && incoming.sourceNotes.length > 0) {
       warnings.push(...incoming.sourceNotes);
+    }
+    if (
+      incoming.dateUnspecified &&
+      !warnings.some((w) => w.toLowerCase().includes('exam date could not be reliably extracted'))
+    ) {
+      warnings.push('Exam date could not be reliably extracted from the document');
     }
     if (incoming.timeUnspecified) {
       warnings.push('Exam time was not printed on the source timetable');
@@ -957,14 +995,17 @@ export function reconcileTimetableImport(params: {
     }
 
     if (warnings.length > 0) {
+      const defaultActionForAmbiguous: ReconciliationAction = incoming.dateUnspecified
+        ? 'skip'
+        : 'create';
       items.push({
         id: `reconcile_${idx}_${normalizedCode.replace(/\s+/g, '_')}`,
         incoming,
         targetDepartmentId,
         targetDepartmentName,
         status: 'ambiguous',
-        recommendedAction: 'create',
-        selectedAction: 'create',
+        recommendedAction: defaultActionForAmbiguous,
+        selectedAction: defaultActionForAmbiguous,
         warnings,
       });
       return;

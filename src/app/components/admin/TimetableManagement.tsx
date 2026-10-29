@@ -14,6 +14,9 @@ import {
   MapPin,
   Check,
   X,
+  ChevronDown,
+  ChevronUp,
+  Search,
 } from 'lucide-react';
 import {
   useDepartments,
@@ -99,6 +102,10 @@ export function TimetableManagement() {
   const [correctionReports, setCorrectionReports] = useState<any[]>([]);
 
   // Form state for new / edited exam
+  const [isExamFormExpanded, setIsExamFormExpanded] = useState<boolean>(true);
+  const [scheduleLevelFilter, setScheduleLevelFilter] = useState<string>('ALL');
+  const [scheduleSearch, setScheduleSearch] = useState<string>('');
+  const examFormRef = useRef<HTMLFormElement>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingExamId, setEditingExamId] = useState<string | null>(null);
   const [selectedCourseId, setSelectedCourseId] = useState('');
@@ -456,6 +463,10 @@ export function TimetableManagement() {
         : target.scope || 'general'
     );
     setSharedDepartmentIds(getExamSharedDepartments(target, selectedDept));
+    setIsExamFormExpanded(true);
+    setTimeout(() => {
+      examFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
   };
 
   const handleRemoveExam = (index: number) => {
@@ -1139,425 +1150,580 @@ export function TimetableManagement() {
         </div>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 items-start">
         {/* Add / Edit Exam Form */}
         <div className="lg:col-span-1">
           <form
+            ref={examFormRef}
             onSubmit={handleSaveExamEntry}
-            className="bg-card border border-border rounded-[2rem] p-8 space-y-5 sticky top-8"
+            className="bg-card border border-border rounded-[2rem] p-5 sm:p-7 transition-all lg:sticky lg:top-8"
           >
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <h3 className="text-lg font-black text-foreground flex items-center gap-2">
-                {editingIndex !== null ? (
-                  <>
-                    <Edit2 className="w-5 h-5 text-primary" /> Edit Exam
-                  </>
-                ) : (
-                  <>
-                    <Plus className="w-5 h-5 text-primary" /> Add New Exam
-                  </>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h3 className="text-base sm:text-lg font-black text-foreground flex items-center gap-2">
+                  {editingIndex !== null ? (
+                    <>
+                      <Edit2 className="w-5 h-5 text-primary shrink-0" />
+                      <span className="truncate">Edit Exam</span>
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-5 h-5 text-primary shrink-0" />
+                      <span className="truncate">Add New Exam</span>
+                    </>
+                  )}
+                </h3>
+                {!isExamFormExpanded && (
+                  <p className="text-[11px] font-bold text-secondary mt-0.5 truncate">
+                    {editingIndex !== null ||
+                    courseCode.trim() ||
+                    title.trim() ||
+                    date ||
+                    venue.trim() ||
+                    endTime ? (
+                      <span className="text-amber-600 dark:text-amber-400">
+                        Unsaved input preserved ({courseCode.trim() || title.trim() || date || 'Draft'})
+                      </span>
+                    ) : (
+                      'Form collapsed to save space — tap Expand to add an exam'
+                    )}
+                  </p>
                 )}
-              </h3>
-              {editingIndex !== null && (
+              </div>
+
+              <div className="flex items-center gap-2 shrink-0">
+                {editingIndex !== null && (
+                  <button
+                    type="button"
+                    onClick={resetForm}
+                    className="px-2.5 py-1.5 rounded-xl bg-muted/60 text-xs font-bold text-secondary hover:text-foreground transition-colors"
+                  >
+                    Cancel edit
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={resetForm}
-                  className="text-xs font-bold text-secondary hover:text-foreground"
+                  onClick={() => setIsExamFormExpanded(prev => !prev)}
+                  aria-expanded={isExamFormExpanded}
+                  aria-controls="admin-timetable-exam-form-fields"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-muted/80 hover:bg-muted text-xs font-black uppercase tracking-wider text-foreground transition-colors"
                 >
-                  Cancel edit
+                  <span>{isExamFormExpanded ? 'Collapse' : 'Expand'}</span>
+                  {isExamFormExpanded ? (
+                    <ChevronUp className="w-4 h-4 text-primary" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-primary" />
+                  )}
                 </button>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                Pick from Curriculum or Saved Courses (Optional)
-              </label>
-              <select
-                value={selectedCatalogCourseId}
-                onChange={e => {
-                  const id = e.target.value;
-                  setSelectedCatalogCourseId(id);
-                  if (!id) {
-                    setSelectedCourseId('');
-                    return;
-                  }
-                  applyCatalogCourse(id);
-                }}
-                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold text-foreground focus:outline-none focus:border-primary"
-              >
-                <option value="">-- Manual Entry or Select Course --</option>
-                {departmentCatalogCourses.map(({ course, associations }) => (
-                  <option key={course.id} value={course.id}>
-                    {course.code} — {course.title} (
-                    {associations
-                      .map(item =>
-                        [
-                          item.level ? `${item.level}L` : null,
-                          item.option ? formatOptionDisplay(item.option) : null,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      )
-                      .filter(Boolean)
-                      .join(', ')}
-                    )
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                Course Code
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. IT 112 or IT 434"
-                value={courseCode}
-                onChange={e => {
-                  const nextCode = e.target.value;
-                  setCourseCode(nextCode);
-                  const exact = departmentCatalogCourses.find(
-                    item => normalizeCodeKey(item.course.code) === normalizeCodeKey(nextCode)
-                  );
-                  if (exact) {
-                    applyCatalogCourse(exact.course.id);
-                    return;
-                  }
-                  const suggested = resolveSuggestedDepartmentsForCode(nextCode);
-                  if (suggested.length > 0) {
-                    setSharedDepartmentIds(suggested);
-                  }
-                }}
-                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
-                required
-              />
-              {matchingCatalogItems.length > 0 && (
-                <div className="rounded-xl border border-border bg-background p-1.5 space-y-1">
-                  {matchingCatalogItems.map(({ course, associations }) => (
-                    <button
-                      key={course.id}
-                      type="button"
-                      onClick={() => applyCatalogCourse(course.id)}
-                      className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-muted transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-black text-foreground">{course.code}</span>
-                        <span className="text-[10px] font-bold text-primary">
-                          {associations[0]?.level ? `${associations[0].level}L` : ''}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-secondary truncate">{course.title}</p>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                Course Title
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. Industrial Safety or Electrical Workshop"
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
-                required
-              />
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                Applicable Level(s) ({selectedLevels.join(', ')})
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {['100L', '200L', '300L', '400L'].map(lvl => {
-                  const active = selectedLevels.includes(lvl);
-                  return (
-                    <button
-                      key={lvl}
-                      type="button"
-                      onClick={() => {
-                        setSelectedLevels(prev => {
-                          const next = prev.includes(lvl)
-                            ? prev.filter(item => item !== lvl)
-                            : [...prev, lvl];
-                          const resolved = next.length > 0 ? next : [lvl];
-                          setLevel(resolved[0]);
-                          return resolved;
-                        });
-                      }}
-                      className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${
-                        active
-                          ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-muted/40 text-secondary border-border hover:text-foreground'
-                      }`}
-                    >
-                      {lvl}
-                    </button>
-                  );
-                })}
               </div>
             </div>
 
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                Exam Date
-              </label>
-              <input
-                type="date"
-                value={date}
-                onChange={e => setDate(e.target.value)}
-                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
+            <div
+              id="admin-timetable-exam-form-fields"
+              aria-hidden={!isExamFormExpanded}
+              className={isExamFormExpanded ? 'space-y-5 pt-5 mt-4 border-t border-border/60' : 'hidden'}
+            >
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                  Start Time
+                  Pick from Curriculum or Saved Courses (Optional)
+                </label>
+                <select
+                  value={selectedCatalogCourseId}
+                  onChange={e => {
+                    const id = e.target.value;
+                    setSelectedCatalogCourseId(id);
+                    if (!id) {
+                      setSelectedCourseId('');
+                      return;
+                    }
+                    applyCatalogCourse(id);
+                  }}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold text-foreground focus:outline-none focus:border-primary"
+                >
+                  <option value="">-- Manual Entry or Select Course --</option>
+                  {departmentCatalogCourses.map(({ course, associations }) => (
+                    <option key={course.id} value={course.id}>
+                      {course.code} — {course.title} (
+                      {associations
+                        .map(item =>
+                          [
+                            item.level ? `${item.level}L` : null,
+                            item.option ? formatOptionDisplay(item.option) : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        )
+                        .filter(Boolean)
+                        .join(', ')}
+                      )
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Course Code
                 </label>
                 <input
-                  type="time"
-                  value={time}
-                  onChange={e => setTime(e.target.value)}
+                  type="text"
+                  placeholder="e.g. IT 112 or IT 434"
+                  value={courseCode}
+                  onChange={e => {
+                    const nextCode = e.target.value;
+                    setCourseCode(nextCode);
+                    const exact = departmentCatalogCourses.find(
+                      item => normalizeCodeKey(item.course.code) === normalizeCodeKey(nextCode)
+                    );
+                    if (exact) {
+                      applyCatalogCourse(exact.course.id);
+                      return;
+                    }
+                    const suggested = resolveSuggestedDepartmentsForCode(nextCode);
+                    if (suggested.length > 0) {
+                      setSharedDepartmentIds(suggested);
+                    }
+                  }}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  required
+                />
+                {matchingCatalogItems.length > 0 && (
+                  <div className="rounded-xl border border-border bg-background p-1.5 space-y-1">
+                    {matchingCatalogItems.map(({ course, associations }) => (
+                      <button
+                        key={course.id}
+                        type="button"
+                        onClick={() => applyCatalogCourse(course.id)}
+                        className="w-full rounded-lg px-2.5 py-1.5 text-left hover:bg-muted transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black text-foreground">{course.code}</span>
+                          <span className="text-[10px] font-bold text-primary">
+                            {associations[0]?.level ? `${associations[0].level}L` : ''}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-secondary truncate">{course.title}</p>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Course Title
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. Industrial Safety or Electrical Workshop"
+                  value={title}
+                  onChange={e => setTitle(e.target.value)}
                   className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
                   required
                 />
               </div>
+
               <div className="space-y-2">
                 <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                  End Time (Optional)
+                  Applicable Level(s) ({selectedLevels.join(', ')})
                 </label>
-                <input
-                  type="time"
-                  value={endTime}
-                  onChange={e => setEndTime(e.target.value)}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                Exam Venue / Hall (Optional)
-              </label>
-              <input
-                type="text"
-                placeholder="e.g. ETF Hall, CBT Centre, or Dept Lab"
-                value={venue}
-                onChange={e => setVenue(e.target.value)}
-                className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
-              />
-            </div>
-
-            {availableDepartmentOptions.length > 0 && (
-              <div className="space-y-2">
-                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                  Specialisation Option(s) ({selectedOptions.length === 0 ? 'General — All Options' : `${selectedOptions.length} selected`})
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedOptions([]);
-                      setOption(null);
-                      setScope('general');
-                    }}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                      selectedOptions.length === 0
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-muted/40 text-secondary border-border hover:text-foreground'
-                    }`}
-                  >
-                    General (All Options)
-                  </button>
-                  {availableDepartmentOptions.map(opt => {
-                    const active = selectedOptions.includes(opt);
+                <div className="flex flex-wrap gap-2">
+                  {['100L', '200L', '300L', '400L'].map(lvl => {
+                    const active = selectedLevels.includes(lvl);
                     return (
                       <button
-                        key={opt}
+                        key={lvl}
                         type="button"
                         onClick={() => {
-                          setSelectedOptions(prev => {
-                            const next = prev.includes(opt)
-                              ? prev.filter(item => item !== opt)
-                              : [...prev, opt];
-                            setOption(next.length === 1 ? next[0] : null);
-                            setScope(next.length > 0 ? 'option-specific' : 'general');
-                            return next;
+                          setSelectedLevels(prev => {
+                            const next = prev.includes(lvl)
+                              ? prev.filter(item => item !== lvl)
+                              : [...prev, lvl];
+                            const resolved = next.length > 0 ? next : [lvl];
+                            setLevel(resolved[0]);
+                            return resolved;
                           });
                         }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        className={`px-3 py-2 rounded-xl text-xs font-black border transition-colors ${
                           active
-                            ? 'bg-amber-600 text-white border-amber-600'
+                            ? 'bg-primary text-primary-foreground border-primary'
                             : 'bg-muted/40 text-secondary border-border hover:text-foreground'
                         }`}
                       >
-                        {formatOptionDisplay(opt)}
+                        {lvl}
                       </button>
                     );
                   })}
                 </div>
               </div>
-            )}
 
-            <div className="space-y-2">
-              <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
-                Shared Departments ({sharedDepartmentIds.length})
-              </label>
-              <p className="text-[11px] text-secondary px-1">
-                Select all departments taking this exam so it appears on each department's timetable automatically.
-              </p>
-              <div className="max-h-36 overflow-y-auto rounded-xl border border-border bg-muted/30 p-2.5 space-y-1.5">
-                {departments.map(dept => {
-                  const checked = sharedDepartmentIds.includes(dept.id);
-                  return (
-                    <label
-                      key={dept.id}
-                      className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-xs font-bold text-foreground cursor-pointer hover:bg-muted/60"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        onChange={() => {
-                          setSharedDepartmentIds(prev => {
-                            if (prev.includes(dept.id)) {
-                              const next = prev.filter(id => id !== dept.id);
-                              return next.length > 0 ? next : [selectedDept];
-                            }
-                            return [...prev, dept.id];
-                          });
-                        }}
-                        className="rounded border-border text-primary focus:ring-primary"
-                      />
-                      <span className="truncate">{dept.name}</span>
-                    </label>
-                  );
-                })}
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Exam Date
+                </label>
+                <input
+                  type="date"
+                  value={date}
+                  onChange={e => setDate(e.target.value)}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  required
+                />
               </div>
-            </div>
 
-            <button
-              type="submit"
-              className="w-full h-14 bg-foreground text-background rounded-2xl font-black text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity mt-2"
-            >
-              {editingIndex !== null ? 'Update Exam in Schedule' : 'Add to Schedule'}
-            </button>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                    Start Time
+                  </label>
+                  <input
+                    type="time"
+                    value={time}
+                    onChange={e => setTime(e.target.value)}
+                    className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                    End Time (Optional)
+                  </label>
+                  <input
+                    type="time"
+                    value={endTime}
+                    onChange={e => setEndTime(e.target.value)}
+                    className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Exam Venue / Hall (Optional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="e.g. ETF Hall, CBT Centre, or Dept Lab"
+                  value={venue}
+                  onChange={e => setVenue(e.target.value)}
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                />
+              </div>
+
+              {availableDepartmentOptions.length > 0 && (
+                <div className="space-y-2">
+                  <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                    Specialisation Option(s) ({selectedOptions.length === 0 ? 'General — All Options' : `${selectedOptions.length} selected`})
+                  </label>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedOptions([]);
+                        setOption(null);
+                        setScope('general');
+                      }}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                        selectedOptions.length === 0
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-muted/40 text-secondary border-border hover:text-foreground'
+                      }`}
+                    >
+                      General (All Options)
+                    </button>
+                    {availableDepartmentOptions.map(opt => {
+                      const active = selectedOptions.includes(opt);
+                      return (
+                        <button
+                          key={opt}
+                          type="button"
+                          onClick={() => {
+                            setSelectedOptions(prev => {
+                              const next = prev.includes(opt)
+                                ? prev.filter(item => item !== opt)
+                                : [...prev, opt];
+                              setOption(next.length === 1 ? next[0] : null);
+                              setScope(next.length > 0 ? 'option-specific' : 'general');
+                              return next;
+                            });
+                          }}
+                          className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
+                            active
+                              ? 'bg-amber-600 text-white border-amber-600'
+                              : 'bg-muted/40 text-secondary border-border hover:text-foreground'
+                          }`}
+                        >
+                          {formatOptionDisplay(opt)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <label className="text-[10px] font-black text-secondary uppercase tracking-widest px-1">
+                  Shared Departments ({sharedDepartmentIds.length})
+                </label>
+                <p className="text-[11px] text-secondary px-1">
+                  Select all departments taking this exam so it appears on each department's timetable automatically.
+                </p>
+                <div className="max-h-36 overflow-y-auto rounded-xl border border-border bg-muted/30 p-2.5 space-y-1.5">
+                  {departments.map(dept => {
+                    const checked = sharedDepartmentIds.includes(dept.id);
+                    return (
+                      <label
+                        key={dept.id}
+                        className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-xs font-bold text-foreground cursor-pointer hover:bg-muted/60"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setSharedDepartmentIds(prev => {
+                              if (prev.includes(dept.id)) {
+                                const next = prev.filter(id => id !== dept.id);
+                                return next.length > 0 ? next : [selectedDept];
+                              }
+                              return [...prev, dept.id];
+                            });
+                          }}
+                          className="rounded border-border text-primary focus:ring-primary"
+                        />
+                        <span className="truncate">{dept.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full h-14 bg-foreground text-background rounded-2xl font-black text-xs uppercase tracking-[0.2em] hover:opacity-90 transition-opacity mt-2"
+              >
+                {editingIndex !== null ? 'Update Exam in Schedule' : 'Add to Schedule'}
+              </button>
+            </div>
           </form>
         </div>
 
-        {/* Timetable List */}
-        <div className="lg:col-span-2">
-          <div className="bg-card border border-border rounded-[2rem] p-8">
-            <h3 className="text-lg font-black text-foreground mb-6 flex items-center justify-between">
-              <span>Current Schedule ({exams.length})</span>
-              <span className="text-xs font-bold text-secondary uppercase tracking-widest">
-                Sorted by Date &amp; Start Time
-              </span>
-            </h3>
+        {/* Timetable List (Bounded Container with Internal Scroll) */}
+        <div className="lg:col-span-2 min-w-0">
+          <div className="bg-card border border-border rounded-[2rem] p-4 sm:p-6 lg:p-8 flex flex-col overflow-hidden">
+            {/* Fixed/Accessible Section Header & Filters */}
+            <div className="space-y-3 pb-4 border-b border-border/60">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-base sm:text-lg font-black text-foreground">
+                    Current Schedule ({exams.length})
+                  </h3>
+                  <p className="text-[11px] font-bold text-secondary uppercase tracking-widest">
+                    Sorted by Date &amp; Start Time
+                  </p>
+                </div>
+
+                {!isExamFormExpanded && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsExamFormExpanded(true);
+                      setTimeout(() => {
+                        examFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                      }, 50);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary/10 text-primary hover:bg-primary/20 text-xs font-black uppercase tracking-wider transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" /> New Exam
+                  </button>
+                )}
+              </div>
+
+              {exams.length > 0 && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                  {/* Level Filter Pills */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(['ALL', '100L', '200L', '300L', '400L'] as const).map(lvl => {
+                      const active = scheduleLevelFilter === lvl;
+                      return (
+                        <button
+                          key={lvl}
+                          type="button"
+                          onClick={() => setScheduleLevelFilter(lvl)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-black border transition-colors ${
+                            active
+                              ? 'bg-primary text-primary-foreground border-primary'
+                              : 'bg-muted/40 text-secondary border-border hover:text-foreground'
+                          }`}
+                        >
+                          {lvl === 'ALL' ? 'All Levels' : lvl}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Quick Schedule Search */}
+                  <div className="relative w-full sm:w-56">
+                    <Search className="w-3.5 h-3.5 text-secondary absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={scheduleSearch}
+                      onChange={e => setScheduleSearch(e.target.value)}
+                      placeholder="Filter code, title, option..."
+                      className="w-full h-9 pl-8 pr-7 rounded-xl bg-muted/40 border border-border text-xs font-bold text-foreground placeholder:text-secondary/70 focus:outline-none focus:border-primary"
+                    />
+                    {scheduleSearch && (
+                      <button
+                        type="button"
+                        onClick={() => setScheduleSearch('')}
+                        aria-label="Clear schedule filter"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-secondary hover:text-foreground"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
 
             {loading ? (
-              <div className="py-20 flex flex-col items-center justify-center gap-4 text-secondary">
+              <div className="py-16 flex flex-col items-center justify-center gap-4 text-secondary">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 <span className="text-xs font-bold uppercase tracking-widest">Loading Timetable...</span>
               </div>
             ) : exams.length === 0 ? (
-              <div className="py-20 text-center border-2 border-dashed border-border rounded-3xl">
+              <div className="py-16 mt-4 text-center border-2 border-dashed border-border rounded-3xl">
                 <Calendar className="w-12 h-12 text-secondary/20 mx-auto mb-4" />
                 <p className="text-secondary text-sm font-medium">
                   No exams scheduled for this department yet.
                 </p>
               </div>
             ) : (
-              <div className="space-y-4">
-                <AnimatePresence mode="popLayout">
-                  {exams.map((exam, index) => (
-                    <motion.div
-                      key={exam.id || `${exam.courseCode}-${exam.date}-${exam.time}-${index}`}
-                      layout
-                      initial={{ opacity: 0, x: 20 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={{ opacity: 0, x: -20 }}
-                      className={`flex items-center justify-between p-5 rounded-2xl border transition-all group ${
-                        editingIndex === index
-                          ? 'bg-primary/5 border-primary'
-                          : 'bg-muted/30 border-border/50 hover:border-primary/30'
-                      }`}
-                    >
-                      <div className="flex items-center gap-5 min-w-0">
-                        <div className="w-12 h-12 rounded-xl bg-primary/10 flex flex-col items-center justify-center text-primary shrink-0">
-                          <span className="text-[10px] font-black leading-none uppercase">
-                            {exam.date
-                              ? new Date(`${exam.date}T12:00:00`).toLocaleString('default', { month: 'short' })
-                              : 'TBA'}
-                          </span>
-                          <span className="text-lg font-black leading-tight">
-                            {exam.date ? exam.date.split('-')[2] : '--'}
-                          </span>
-                        </div>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-                            <span className="text-xs font-black text-primary uppercase tracking-wider">
-                              {exam.courseCode}
-                            </span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 bg-muted rounded text-secondary">
-                              {getExamLevelLabels(exam).join(', ') || exam.level}
-                            </span>
-                            {getExamOptions(exam).options.map(opt => (
-                              <span
-                                key={opt}
-                                className="text-[10px] font-bold px-2 py-0.5 bg-amber-500/10 rounded text-amber-600 dark:text-amber-400"
-                              >
-                                {formatOptionDisplay(opt)}
-                              </span>
-                            ))}
-                            {exam.departmentIds && exam.departmentIds.length > 1 && (
-                              <span className="text-[10px] font-bold px-2 py-0.5 bg-primary/10 rounded text-primary">
-                                Shared ({exam.departmentIds.length} depts)
-                              </span>
-                            )}
-                          </div>
-                          <h4 className="text-sm font-bold text-foreground mb-1 truncate">{exam.title}</h4>
-                          <div className="flex flex-wrap items-center gap-4 text-[10px] text-secondary font-medium">
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3 h-3" /> {formatExamTimeRange(exam)}
-                            </span>
-                            {exam.venue && (
-                              <span className="flex items-center gap-1">
-                                <MapPin className="w-3 h-3" /> {exam.venue}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
+              (() => {
+                const normalizedQuery = scheduleSearch.trim().toLowerCase();
+                const indexedExams = exams
+                  .map((exam, originalIndex) => ({ exam, originalIndex }))
+                  .filter(({ exam }) => {
+                    if (scheduleLevelFilter !== 'ALL') {
+                      const examLevels = getExamLevelLabels(exam);
+                      if (!examLevels.includes(scheduleLevelFilter) && exam.level !== scheduleLevelFilter) {
+                        return false;
+                      }
+                    }
+                    if (!normalizedQuery) return true;
+                    const optionLabels = getExamOptions(exam)
+                      .options.map(o => formatOptionDisplay(o))
+                      .join(' ');
+                    const haystack = `${exam.courseCode || ''} ${exam.title || ''} ${exam.venue || ''} ${
+                      exam.date || ''
+                    } ${optionLabels}`.toLowerCase();
+                    return haystack.includes(normalizedQuery);
+                  });
 
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => handleEditExam(index)}
-                          className="p-2.5 text-secondary hover:text-primary hover:bg-primary/10 rounded-xl transition-all"
-                          title="Edit exam"
+                if (indexedExams.length === 0) {
+                  return (
+                    <div className="py-12 mt-4 text-center border border-dashed border-border rounded-2xl">
+                      <p className="text-secondary text-xs font-bold">
+                        No scheduled exams match the current filter.
+                      </p>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    role="region"
+                    aria-label="Current department exam schedule"
+                    className="mt-4 max-h-[62vh] sm:max-h-[68vh] lg:max-h-[720px] overflow-y-auto overscroll-contain pr-1 sm:pr-2 space-y-3"
+                  >
+                    <AnimatePresence mode="popLayout">
+                      {indexedExams.map(({ exam, originalIndex }) => (
+                        <motion.div
+                          key={exam.id || `${exam.courseCode}-${exam.date}-${exam.time}-${originalIndex}`}
+                          layout
+                          initial={{ opacity: 0, x: 12 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          exit={{ opacity: 0, x: -12 }}
+                          className={`flex items-start sm:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 rounded-2xl border transition-all group ${
+                            editingIndex === originalIndex
+                              ? 'bg-primary/5 border-primary'
+                              : 'bg-muted/30 border-border/50 hover:border-primary/30'
+                          }`}
                         >
-                          <Edit2 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveExam(index)}
-                          className="p-2.5 text-secondary hover:text-destructive hover:bg-destructive/10 rounded-xl transition-all"
-                          title="Delete exam"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
-              </div>
+                          <div className="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
+                            <div className="w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-primary/10 flex flex-col items-center justify-center text-primary shrink-0">
+                              <span className="text-[10px] font-black leading-none uppercase">
+                                {exam.date
+                                  ? new Date(`${exam.date}T12:00:00`).toLocaleString('default', { month: 'short' })
+                                  : 'TBA'}
+                              </span>
+                              <span className="text-base sm:text-lg font-black leading-tight">
+                                {exam.date ? exam.date.split('-')[2] : '--'}
+                              </span>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 mb-1 flex-wrap">
+                                <span className="text-xs font-black text-primary uppercase tracking-wider">
+                                  {exam.courseCode}
+                                </span>
+                                <span className="text-[10px] font-bold px-2 py-0.5 bg-muted rounded text-secondary">
+                                  {getExamLevelLabels(exam).join(', ') || exam.level}
+                                </span>
+                                {getExamOptions(exam).options.map(opt => (
+                                  <span
+                                    key={opt}
+                                    className="text-[10px] font-bold px-2 py-0.5 bg-amber-500/10 rounded text-amber-600 dark:text-amber-400"
+                                  >
+                                    {formatOptionDisplay(opt)}
+                                  </span>
+                                ))}
+                                {exam.departmentIds && exam.departmentIds.length > 1 && (
+                                  <span className="text-[10px] font-bold px-2 py-0.5 bg-primary/10 rounded text-primary">
+                                    Shared ({exam.departmentIds.length} depts)
+                                  </span>
+                                )}
+                              </div>
+                              <h4 className="text-sm font-bold text-foreground mb-1 break-words line-clamp-2">
+                                {exam.title}
+                              </h4>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] sm:text-[11px] text-secondary font-medium">
+                                <span className="flex items-center gap-1">
+                                  <Clock className="w-3 h-3 shrink-0" /> {formatExamTimeRange(exam)}
+                                </span>
+                                {exam.venue && (
+                                  <span className="flex items-center gap-1">
+                                    <MapPin className="w-3 h-3 shrink-0" /> {exam.venue}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1 shrink-0 self-start sm:self-center">
+                            <button
+                              type="button"
+                              onClick={() => handleEditExam(originalIndex)}
+                              className="p-2 sm:p-2.5 text-secondary hover:text-primary hover:bg-primary/10 rounded-xl transition-all"
+                              title="Edit exam"
+                              aria-label={`Edit ${exam.courseCode}`}
+                            >
+                              <Edit2 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveExam(originalIndex)}
+                              className="p-2 sm:p-2.5 text-secondary hover:text-destructive hover:bg-destructive/10 rounded-xl transition-all"
+                              title="Delete exam"
+                              aria-label={`Delete ${exam.courseCode}`}
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </motion.div>
+                      ))}
+                    </AnimatePresence>
+                  </div>
+                );
+              })()
             )}
           </div>
         </div>
