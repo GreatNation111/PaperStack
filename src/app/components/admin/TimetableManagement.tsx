@@ -49,6 +49,7 @@ import {
   ReconciledTimetableItem,
   ReconciliationAction,
 } from '@/utils/documentImport';
+import { TimetableChecklistReview } from './TimetableChecklistReview';
 import {
   formatOptionDisplay,
   getDepartmentOptions,
@@ -958,196 +959,17 @@ export function TimetableManagement() {
         </motion.div>
       )}
 
-      {/* Import Review & Reconciliation Workbench */}
+      {/* Import Review & Reconciliation Workbench: Official PDF Checklist Interface */}
       {reconciledItems && (
-        <div className="bg-card border border-primary/25 rounded-[2rem] p-6 space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-                <Sparkles className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-black uppercase tracking-widest text-foreground">
-                  Timetable Import &amp; Reconciliation Review ({reconciledItems.length} rows)
-                </h3>
-                <p className="text-xs text-secondary">
-                  {importSourceFileName ? `${importSourceFileName} — ` : ''}
-                  Existing department exams not in this import are safely preserved. Review schedule changes, duplicates, and unassigned entries before applying.
-                </p>
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => void applyImportedExams()}
-                className="h-10 px-4 bg-primary text-primary-foreground rounded-xl text-xs font-black uppercase tracking-widest"
-              >
-                Apply Reconciled Changes
-              </button>
-              <button
-                type="button"
-                onClick={() => setReconciledItems(null)}
-                className="h-10 px-4 bg-muted text-secondary rounded-xl text-xs font-black uppercase tracking-widest"
-              >
-                Cancel
-              </button>
-            </div>
-          </div>
-
-          {/* Summary Filter Tabs */}
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                { id: 'all', label: `All (${reconciledItems.length})` },
-                {
-                  id: 'schedule_change',
-                  label: `Schedule Changes (${reconciledItems.filter(i => i.status === 'schedule_change').length})`,
-                },
-                {
-                  id: 'new',
-                  label: `New (${reconciledItems.filter(i => i.status === 'new').length})`,
-                },
-                {
-                  id: 'multi_slot',
-                  label: `Multi-Slot (${reconciledItems.filter(i => i.status === 'multi_slot').length})`,
-                },
-                {
-                  id: 'ambiguous',
-                  label: `Warnings / Notes (${reconciledItems.filter(i => i.status === 'ambiguous').length})`,
-                },
-                {
-                  id: 'unassigned',
-                  label: `Unassigned Dept (${reconciledItems.filter(i => i.status === 'unassigned').length})`,
-                },
-                {
-                  id: 'exact_duplicate',
-                  label: `Exact Duplicates (${reconciledItems.filter(i => i.status === 'exact_duplicate').length})`,
-                },
-              ] as const
-            ).map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setReconcileFilter(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors ${
-                  reconcileFilter === tab.id
-                    ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-muted/40 text-secondary border-border hover:text-foreground'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Reconciled Rows List */}
-          <div className="max-h-[460px] overflow-y-auto space-y-2.5 pr-1">
-            {reconciledItems
-              .filter(item => reconcileFilter === 'all' || item.status === reconcileFilter)
-              .map(item => (
-                <div
-                  key={item.id}
-                  className="rounded-2xl border border-border bg-muted/30 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs"
-                >
-                  <div className="space-y-1 min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-black text-foreground">{item.incoming.courseCode}</span>
-                      <span className="px-2 py-0.5 rounded bg-primary/10 text-primary font-bold text-[10px]">
-                        {getExamLevelLabels(item.incoming).join(', ')}
-                      </span>
-                      <span className="px-2 py-0.5 rounded bg-muted text-secondary font-bold text-[10px]">
-                        {item.targetDepartmentName}
-                      </span>
-                      {getExamOptions(item.incoming).options.map(opt => (
-                        <span
-                          key={opt}
-                          className="px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 font-bold text-[10px]"
-                        >
-                          {formatOptionDisplay(opt)}
-                        </span>
-                      ))}
-                      <span
-                        className={`px-2 py-0.5 rounded font-black uppercase text-[10px] ${
-                          item.status === 'schedule_change'
-                            ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                            : item.status === 'exact_duplicate'
-                            ? 'bg-slate-500/20 text-slate-600 dark:text-slate-300'
-                            : item.status === 'multi_slot'
-                            ? 'bg-purple-500/20 text-purple-700 dark:text-purple-300'
-                            : item.status === 'unassigned'
-                            ? 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
-                            : 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                        }`}
-                      >
-                        {item.status.replace('_', ' ')}
-                      </span>
-                    </div>
-
-                    <p className="font-semibold text-foreground truncate">{item.incoming.title}</p>
-
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-secondary">
-                      <span>
-                        Incoming: <b>{item.incoming.date}</b> ·{' '}
-                        <b>{item.incoming.sessionLabel || formatExamTimeRange(item.incoming)}</b>
-                      </span>
-                      {item.existingMatch && (
-                        <span className="text-amber-600 dark:text-amber-400 font-semibold">
-                          Existing: {item.existingMatch.date} · {item.existingMatch.time} (
-                          {item.diffSummary})
-                        </span>
-                      )}
-                    </div>
-
-                    {item.warnings.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {item.warnings.map((w, wIdx) => (
-                          <span
-                            key={wIdx}
-                            className="inline-flex items-center gap-1 rounded bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300"
-                          >
-                            ⚠ {w}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Per-Row Controls */}
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {item.status === 'unassigned' && (
-                      <select
-                        value={item.targetDepartmentId}
-                        onChange={e => handleAssignUnassignedDepartment(item.id, e.target.value)}
-                        className="h-9 px-2.5 rounded-xl border border-border bg-card text-xs font-bold text-foreground"
-                      >
-                        <option value="">-- Assign Department (Optional) --</option>
-                        {departments.map(d => (
-                          <option key={d.id} value={d.id}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-
-                    <select
-                      value={item.selectedAction}
-                      onChange={e =>
-                        handleChangeReconciledAction(item.id, e.target.value as ReconciliationAction)
-                      }
-                      className="h-9 px-2.5 rounded-xl border border-border bg-card text-xs font-bold text-foreground"
-                    >
-                      <option value="create">Create New Entry</option>
-                      <option value="update">Update Existing Schedule</option>
-                      <option value="replace">Replace Existing Entry</option>
-                      <option value="keep_both">Keep Both Slots</option>
-                      <option value="skip">Skip Duplicate</option>
-                      <option value="stage_unassigned">Stage Unassigned</option>
-                    </select>
-                  </div>
-                </div>
-              ))}
-          </div>
-        </div>
+        <TimetableChecklistReview
+          reconciledItems={reconciledItems}
+          departments={departments}
+          importSourceFileName={importSourceFileName}
+          onUpdateAction={handleChangeReconciledAction}
+          onAssignDepartment={handleAssignUnassignedDepartment}
+          onApply={() => void applyImportedExams()}
+          onCancel={() => setReconciledItems(null)}
+        />
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 items-start">

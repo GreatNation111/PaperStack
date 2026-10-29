@@ -1,5 +1,5 @@
 import type { AcademicCourse, LetterGrade } from '@/utils/academic';
-import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
+import { getConfiguredPdfJs, getPageTextContent } from '@/utils/pdfjsConfig';
 
 export interface ImageDiagnostics {
   width: number;
@@ -198,7 +198,7 @@ export async function inspectResultDocument(file: File): Promise<ImportedResultD
     let text = '';
     try {
       for (let page = 1; page <= document.numPages; page += 1) {
-        const content = await document.getPage(page).then(item => item.getTextContent());
+        const content = await document.getPage(page).then(item => getPageTextContent(item));
         text += `${content.items.map((item: any) => item.str || '').join(' ')}\n`;
       }
     } finally {

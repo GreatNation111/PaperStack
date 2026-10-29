@@ -36,6 +36,7 @@ interface Paper {
   departmentId?: string;
   departmentIds?: string[];
   courseIds?: string[];
+  status?: 'draft' | 'published';
 }
 
 interface CoursePapersManagerProps {
@@ -56,11 +57,18 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
   const [editingPaper, setEditingPaper] = useState<Paper | null>(null);
   const [uploadMode, setUploadMode] = useState<'pdf' | 'richtext'>('pdf');
   const [isScannerOpen, setIsScannerOpen] = useState(false);
-  const [formData, setFormData] = useState({
+  const [formData, setFormData] = useState<{
+    year: string;
+    semester: string;
+    type: string;
+    title: string;
+    status: 'draft' | 'published';
+  }>({
     year: defaultAcademicYear.label,
     semester: 'First',
     type: 'Exam',
-    title: ''
+    title: '',
+    status: 'published',
   });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedFilePageCount, setSelectedFilePageCount] = useState<number | null>(null);
@@ -101,7 +109,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
     setEditingPaper(null);
     setDuplicateCandidate(null);
     setSaveAsSeparate(false);
-    setFormData({ year: defaultAcademicYear.label, semester: 'First', type: 'Exam', title: '' });
+    setFormData({ year: defaultAcademicYear.label, semester: 'First', type: 'Exam', title: '', status: 'published' });
     setSelectedFile(null);
     setSelectedFilePageCount(null);
     setRichText('');
@@ -125,7 +133,8 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
       year: paperAcademicYear.label,
       semester: normalizePaperSemester(paper.semester),
       type: paper.type || 'Exam',
-      title: paper.title || ''
+      title: paper.title || '',
+      status: paper.status || 'published',
     });
     setUploadMode(paper.richTextContent ? 'richtext' : 'pdf');
     setRichText(paper.richTextContent || '');
@@ -259,6 +268,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
         academicYearKey: academicYear.key,
         semester: normalizedSemester,
         type: formData.type,
+        status: formData.status || 'published',
         lastUpdated: serverTimestamp(),
       };
 
@@ -387,6 +397,21 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
     }
   };
 
+  const handleTogglePublishStatus = async (paper: Paper) => {
+    const nextStatus = paper.status === 'draft' ? 'published' : 'draft';
+    try {
+      await updateDoc(doc(db, 'papers', paper.id), {
+        status: nextStatus,
+        lastUpdated: serverTimestamp(),
+      });
+      clearCourseDataCaches();
+      setPapers(prev => prev.map(p => (p.id === paper.id ? { ...p, status: nextStatus } : p)));
+    } catch (err) {
+      console.error('Error updating paper status:', err);
+      alert('Could not update publication status.');
+    }
+  };
+
   const handleDelete = async (paper: Paper) => {
     if (!confirm('Are you sure you want to delete this paper?')) return;
     try {
@@ -477,7 +502,18 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
                           )}
                         </div>
                         <div>
-                          <h4 className="font-medium text-[#E5E5E5]">{paper.title}</h4>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h4 className="font-medium text-[#E5E5E5]">{paper.title}</h4>
+                            <span
+                              className={`px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${
+                                paper.status === 'draft'
+                                  ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                  : 'bg-emerald-500/20 text-emerald-300'
+                              }`}
+                            >
+                              {paper.status === 'draft' ? 'Draft (Admin Only)' : 'Published'}
+                            </span>
+                          </div>
                           <p className="text-xs text-[#AAA] mt-0.5">
                             {getPaperAcademicYear(paper).label} • {formatSemesterLabel(paper.semester)} • {paper.type}
                             {paper.richTextContent ? ' • Native Doc' : paper.pdfUrl ? ' • PDF' : ' • Legacy Link'}
@@ -485,7 +521,21 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {/* Toggle Publish / Draft */}
+                        <button
+                          type="button"
+                          onClick={() => void handleTogglePublishStatus(paper)}
+                          className={`px-2.5 py-1 text-xs font-bold rounded-lg border transition-colors ${
+                            paper.status === 'draft'
+                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                              : 'border-[#444] bg-[#222227] text-[#AAA] hover:text-[#E5E5E5]'
+                          }`}
+                          title={paper.status === 'draft' ? 'Publish paper to students' : 'Revert paper to draft'}
+                        >
+                          {paper.status === 'draft' ? 'Publish Live' : 'Revert to Draft'}
+                        </button>
+
                         {/* Preview */}
                         {paper.pdfUrl && (
                           <button
@@ -667,6 +717,17 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
                       placeholder="Auto-generated if blank"
                       className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] focus:outline-none focus:border-[#4F46E5]"
                     />
+                  </div>
+                  <div>
+                    <label className="block text-sm font-medium text-[#DDD] mb-2">Publication Status</label>
+                    <select
+                      value={formData.status}
+                      onChange={(e) => setFormData({ ...formData, status: e.target.value as 'draft' | 'published' })}
+                      className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] focus:outline-none focus:border-[#4F46E5]"
+                    >
+                      <option value="published">Published (Visible to students)</option>
+                      <option value="draft">Draft (Admin review only)</option>
+                    </select>
                   </div>
                 </div>
 

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Plus, Search, Edit3, Trash2, X, CheckCircle, Loader2, BookOpen, ChevronDown, Check, Clock, Calendar, LayoutGrid } from 'lucide-react';
+import { Plus, Search, Edit3, Trash2, X, CheckCircle, Loader2, BookOpen, ChevronDown, Check, Clock, Calendar, LayoutGrid, Upload, ChevronRight } from 'lucide-react';
 import {
   collection,
   onSnapshot,
@@ -24,6 +24,7 @@ import { buildCourseCodeSuggestions, courseOfferingId, courseIdFromCode, findDup
 import { getAcademicYearOptions, getDefaultAcademicYearOption, getPaperAcademicYear, normalizeAcademicYear } from '@/utils/academicYear';
 import { LiftableStatCard } from './LiftableStatCard';
 import { CurriculumSeedPanel } from './CurriculumSeedPanel';
+import { BatchPaperUploader } from './BatchPaperUploader';
 
 const NativeDocumentEditor = lazy(() => import('./NativeDocumentEditor').then(m => ({ default: m.NativeDocumentEditor })));
 const CoursePapersManager = lazy(() => import('./CoursePapersManager').then(m => ({ default: m.CoursePapersManager })));
@@ -97,6 +98,8 @@ export function CoursesManagement() {
   const [viewMode, setViewMode] = useState<'departments' | 'recent'>('departments');
   const [recentDateFilter, setRecentDateFilter] = useState<'all' | 'today' | 'yesterday' | 'week' | 'month' | 'lastMonth'>('all');
   const [recentPageSize, setRecentPageSize] = useState(40);
+  const [isBatchOpen, setIsBatchOpen] = useState(false);
+  const [collapsedDepartmentIds, setCollapsedDepartmentIds] = useState<Record<string, boolean>>({});
 
   const { departments } = useDepartments();
   const defaultAcademicYear = getDefaultAcademicYearOption();
@@ -797,18 +800,29 @@ export function CoursesManagement() {
   return (
     <div className="min-h-screen p-4 lg:p-8">
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-3xl font-semibold text-[#E5E5E5] mb-2">Courses Management</h1>
           <p className="text-sm text-[#AAA]">{courses.length} courses in database</p>
         </div>
-        <button
-          onClick={handleOpenAdd}
-          className="h-11 px-4 bg-[#4F46E5] text-white rounded-xl font-medium hover:bg-[#4338CA] transition-colors flex items-center gap-2"
-        >
-          <Plus className="w-5 h-5" strokeWidth={2} />
-          <span className="hidden sm:inline">Add Course</span>
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => setIsBatchOpen(true)}
+            className="h-11 px-4 bg-[#1A1A1F] border border-[#2A2A2F] text-[#E5E5E5] rounded-xl font-medium hover:border-[#4F46E5] hover:text-white transition-colors flex items-center gap-2"
+          >
+            <Upload className="w-5 h-5 text-[#4F46E5]" strokeWidth={2} />
+            <span className="hidden sm:inline">Batch Upload Past Questions</span>
+            <span className="sm:hidden">Batch Upload</span>
+          </button>
+          <button
+            onClick={handleOpenAdd}
+            className="h-11 px-4 bg-[#4F46E5] text-white rounded-xl font-medium hover:bg-[#4338CA] transition-colors flex items-center gap-2"
+          >
+            <Plus className="w-5 h-5" strokeWidth={2} />
+            <span className="hidden sm:inline">Add Course</span>
+          </button>
+        </div>
       </div>
 
       <CurriculumSeedPanel />
@@ -1084,74 +1098,125 @@ export function CoursesManagement() {
       ) : (
         <>
       {/* Department Groups */}
+      <div className="flex items-center justify-between gap-2 mb-3 px-1">
+        <p className="text-xs text-[#888]">
+          {groupedCourses.length} department{groupedCourses.length === 1 ? '' : 's'}
+        </p>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setCollapsedDepartmentIds({})}
+            className="text-xs text-[#AAA] hover:text-white transition-colors px-2.5 py-1 rounded-lg border border-[#2A2A2F] hover:border-[#3A3A3F]"
+          >
+            Expand all
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const allCollapsed = groupedCourses.reduce<Record<string, boolean>>((acc, g) => {
+                acc[g.department.id] = true;
+                return acc;
+              }, {});
+              setCollapsedDepartmentIds(allCollapsed);
+            }}
+            className="text-xs text-[#AAA] hover:text-white transition-colors px-2.5 py-1 rounded-lg border border-[#2A2A2F] hover:border-[#3A3A3F]"
+          >
+            Collapse all
+          </button>
+        </div>
+      </div>
       <div className="space-y-4">
-        {groupedCourses.map(({ department, courses: deptCourses, paperCount }) => (
-          <section key={department.id} className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl overflow-hidden">
-            <div className="px-4 py-4 border-b border-[#2A2A2F] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-semibold text-[#E5E5E5]">{department.name}</h2>
-                <p className="text-xs text-[#AAA]">{deptCourses.length} course{deptCourses.length === 1 ? '' : 's'} shown · {paperCount} paper{paperCount === 1 ? '' : 's'} total</p>
-              </div>
-              <span className="text-xs px-2 py-1 bg-[#2A2A2F] rounded text-[#AAA] w-fit">{department.code || department.id}</span>
-            </div>
-            {deptCourses.length === 0 ? (
-              <div className="px-4 py-8 text-sm text-[#777] flex items-center gap-3">
-                <BookOpen className="w-5 h-5" />
-                No matching courses in this department.
-              </div>
-            ) : (
-              <div className="divide-y divide-[#2A2A2F]">
-                {deptCourses.map((course, index) => {
-                  const count = paperCounts[course.id] || 0;
-                  return (
-                    <motion.div
-                      key={course.id}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      transition={{ delay: Math.min(index * 0.02, 0.3) }}
-                      className="p-4 hover:bg-[#222227] transition-colors flex flex-col lg:flex-row lg:items-center gap-4"
-                    >
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1 flex-wrap">
-                          <span className="text-sm font-semibold text-[#4F46E5]">{course.code}</span>
-                          <span className="text-xs px-2 py-0.5 bg-[#2A2A2F] rounded text-[#AAA]">{course.level}</span>
-                          <span className="text-xs text-[#777]">{course.semester} Semester</span>
-                          {typeof course.units === 'number' && course.units > 0 ? (
-                            <span className="text-[11px] px-2 py-0.5 bg-emerald-500/10 text-emerald-300 rounded">
-                              {course.units} {course.units === 1 ? 'Unit' : 'Units'}
-                            </span>
-                          ) : (
-                            <span className="text-[11px] px-2 py-0.5 bg-amber-500/10 text-amber-300 rounded">
-                              Units unverified
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-sm text-[#E5E5E5] truncate">{course.title}</p>
-                        <p className="text-xs text-[#AAA] mt-1">
-                          {count} uploaded paper{count === 1 ? '' : 's'}
-                          {(paperYearsByCourse[course.id] || []).length > 0 && (
-                            <span> · Sessions: {(paperYearsByCourse[course.id] || []).map(k => k.replace('-', '/')).join(', ')}</span>
-                          )}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap lg:justify-end">
-                        <button onClick={() => setManagingCourse(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
-                          <BookOpen className="w-4 h-4" /> Papers ({count})
-                        </button>
-                        <button onClick={() => handleOpenEdit(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
-                          <Edit3 className="w-4 h-4" /> Edit
-                        </button>
-                        <button onClick={() => handleDelete(course.id)} className="w-9 h-9 border border-[#333] text-[#AAA] rounded-lg hover:border-[#EF4444] hover:text-[#EF4444] transition-colors flex items-center justify-center" title="Delete course">
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </motion.div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        ))}
+        {groupedCourses.map(({ department, courses: deptCourses, paperCount }) => {
+          const isCollapsed = !!collapsedDepartmentIds[department.id];
+          return (
+            <section key={department.id} className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl overflow-hidden transition-all">
+              <button
+                type="button"
+                onClick={() => {
+                  setCollapsedDepartmentIds(prev => ({
+                    ...prev,
+                    [department.id]: !prev[department.id]
+                  }));
+                }}
+                className="w-full text-left px-4 py-4 border-b border-[#2A2A2F] flex items-center justify-between gap-3 hover:bg-[#202026] transition-colors"
+                aria-expanded={!isCollapsed}
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-7 h-7 rounded-lg bg-[#2A2A2F] flex items-center justify-center shrink-0 text-[#AAA]">
+                    {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                  </div>
+                  <div className="min-w-0">
+                    <h2 className="text-base sm:text-lg font-semibold text-[#E5E5E5] truncate">{department.name}</h2>
+                    <p className="text-xs text-[#AAA]">{deptCourses.length} course{deptCourses.length === 1 ? '' : 's'} shown · {paperCount} paper{paperCount === 1 ? '' : 's'} total</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs px-2 py-1 bg-[#2A2A2F] rounded text-[#AAA]">{department.code || department.id}</span>
+                </div>
+              </button>
+              {!isCollapsed && (
+                <>
+                  {deptCourses.length === 0 ? (
+                    <div className="px-4 py-8 text-sm text-[#777] flex items-center gap-3">
+                      <BookOpen className="w-5 h-5" />
+                      No matching courses in this department.
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[#2A2A2F] max-h-[520px] overflow-y-auto overscroll-contain">
+                      {deptCourses.map((course, index) => {
+                        const count = paperCounts[course.id] || 0;
+                        return (
+                          <motion.div
+                            key={course.id}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            transition={{ delay: Math.min(index * 0.02, 0.3) }}
+                            className="p-4 hover:bg-[#222227] transition-colors flex flex-col lg:flex-row lg:items-center gap-4"
+                          >
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1 flex-wrap">
+                                <span className="text-sm font-semibold text-[#4F46E5]">{course.code}</span>
+                                <span className="text-xs px-2 py-0.5 bg-[#2A2A2F] rounded text-[#AAA]">{course.level}</span>
+                                <span className="text-xs text-[#777]">{course.semester} Semester</span>
+                                {typeof course.units === 'number' && course.units > 0 ? (
+                                  <span className="text-[11px] px-2 py-0.5 bg-emerald-500/10 text-emerald-300 rounded">
+                                    {course.units} {course.units === 1 ? 'Unit' : 'Units'}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] px-2 py-0.5 bg-amber-500/10 text-amber-300 rounded">
+                                    Units unverified
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-sm text-[#E5E5E5] truncate">{course.title}</p>
+                              <p className="text-xs text-[#AAA] mt-1">
+                                {count} uploaded paper{count === 1 ? '' : 's'}
+                                {(paperYearsByCourse[course.id] || []).length > 0 && (
+                                  <span> · Sessions: {(paperYearsByCourse[course.id] || []).map(k => k.replace('-', '/')).join(', ')}</span>
+                                )}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 flex-wrap lg:justify-end">
+                              <button onClick={() => setManagingCourse(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
+                                <BookOpen className="w-4 h-4" /> Papers ({count})
+                              </button>
+                              <button onClick={() => handleOpenEdit(course)} className="h-9 px-3 border border-[#333] text-[#AAA] rounded-lg hover:border-[#4F46E5] hover:text-[#4F46E5] transition-colors flex items-center gap-2 text-sm">
+                                <Edit3 className="w-4 h-4" /> Edit
+                              </button>
+                              <button onClick={() => handleDelete(course.id)} className="w-9 h-9 border border-[#333] text-[#AAA] rounded-lg hover:border-[#EF4444] hover:text-[#EF4444] transition-colors flex items-center justify-center" title="Delete course">
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </motion.div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              )}
+            </section>
+          );
+        })}
       </div>
 
       {unknownDepartmentCourses.length > 0 && (
@@ -1160,7 +1225,7 @@ export function CoursesManagement() {
             <h2 className="text-lg font-semibold text-[#E5E5E5]">Other Departments</h2>
             <p className="text-xs text-[#AAA]">Courses with department IDs not found in the departments list.</p>
           </div>
-          <div className="divide-y divide-[#2A2A2F]">
+          <div className="divide-y divide-[#2A2A2F] max-h-[520px] overflow-y-auto overscroll-contain">
             {unknownDepartmentCourses.map(course => (
               <div key={course.id} className="p-4 flex flex-col lg:flex-row lg:items-center gap-4">
                 <div className="flex-1">
@@ -1547,6 +1612,13 @@ export function CoursesManagement() {
           </>
         )}
       </AnimatePresence>
+
+      <BatchPaperUploader
+        isOpen={isBatchOpen}
+        onClose={() => setIsBatchOpen(false)}
+        courses={courses}
+        departments={departments}
+      />
     </div>
   );
 }

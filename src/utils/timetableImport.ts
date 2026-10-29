@@ -109,12 +109,13 @@ function parseDocxTimetableHtml(html: string): Exam[] {
 export async function extractTimetableExams(file: File): Promise<Exam[]> {
     const extension = file.name.toLowerCase().split('.').pop();
     if (extension === 'pdf') {
-        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+        const { getConfiguredPdfJs, getPageTextContent } = await import('./pdfjsConfig');
+        const pdfjs = await getConfiguredPdfJs();
         const document = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
         const lines: string[] = [];
         for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber += 1) {
             const page = await document.getPage(pageNumber);
-            const content = await page.getTextContent();
+            const content = await getPageTextContent(page);
             const rows: { y: number; x: number; text: string }[] = [];
             for (const item of content.items) {
                 if (!('str' in item) || !item.str.trim()) continue;

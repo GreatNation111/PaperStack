@@ -56,7 +56,9 @@ async function imageFileToPdfPage(file: File): Promise<PdfImagePage> {
 export async function createPdfFromImageFiles(files: File[], filename = 'scanned-paper.pdf') {
   if (!files.length) throw new Error('Select at least one scanned image.');
 
-  const pages = await Promise.all(files.map(imageFileToPdfPage));
+  const pages: PdfImagePage[] = [];
+  // Sequential: keeps page order and limits memory use.
+  for (const file of files) pages.push(await imageFileToPdfPage(file));
   const parts: Uint8Array[] = [ascii('%PDF-1.4\n')];
   const offsets: number[] = [0];
   let byteLength = parts[0].length;
@@ -83,8 +85,10 @@ export async function createPdfFromImageFiles(files: File[], filename = 'scanned
     const pageObjectId = 3 + index * 3;
     const imageObjectId = pageObjectId + 1;
     const contentObjectId = pageObjectId + 2;
-    const pageWidth = page.width;
-    const pageHeight = page.height;
+    // Page size in PDF points (A4-like long edge of 842pt) so viewers show a normal-sized page.
+    const pdfScale = 842 / Math.max(page.width, page.height);
+    const pageWidth = Math.round(page.width * pdfScale * 100) / 100;
+    const pageHeight = Math.round(page.height * pdfScale * 100) / 100;
 
     addObject(
       pageObjectId,

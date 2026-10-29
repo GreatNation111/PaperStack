@@ -10,7 +10,7 @@ import {
   getExamLevels,
   getExamOptions,
 } from './timetable.ts';
-import { getConfiguredPdfJs } from './pdfjsConfig.ts';
+import { getConfiguredPdfJs, getPageTextContent } from './pdfjsConfig.ts';
 
 export interface ImportedTimetableEntry extends Exam {
   departmentId?: string;
@@ -531,8 +531,10 @@ export async function extractExamTimetableFromPdfBytes(
 
     for (let pageNum = 1; pageNum <= doc.numPages; pageNum += 1) {
       const page = await doc.getPage(pageNum);
-      const content = await page.getTextContent();
-      const positionedItems: PdfPositionedItem[] = content.items.map((item: any) => ({
+      const content = await getPageTextContent(page);
+      const positionedItems: PdfPositionedItem[] = content.items
+        .filter((item: any) => item && typeof item.str === 'string')
+        .map((item: any) => ({
         str: String(item.str || ''),
         x: Number(item.transform?.[4] || 0),
         y: Number(item.transform?.[5] || 0),
@@ -1087,10 +1089,7 @@ export function applyTimetableReconciliationToDepartmentExams(
       ...(incoming.timeUnspecified !== undefined
         ? { timeUnspecified: incoming.timeUnspecified }
         : {}),
-      ...(incoming.units !== undefined ? { units: incoming.units } : {}),
-      ...(incoming.unitsVerified !== undefined
-        ? { unitsVerified: incoming.unitsVerified }
-        : {}),
+      // NOTE: `units` and `unitsVerified` are display/checklist reference ONLY and must NEVER be written to timetable records
       ...(incoming.sourcePage !== undefined
         ? { sourcePage: incoming.sourcePage }
         : {}),

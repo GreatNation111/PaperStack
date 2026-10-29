@@ -17,6 +17,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { getPaperAcademicYear, normalizePaperSemester } from '@/utils/academicYear';
+import { isPaperPublished } from '@/utils/paperStatus';
 
 export interface Department {
     id: string;
@@ -312,6 +313,7 @@ async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
     const paperYearsByCourse: Record<string, Set<string>> = {};
     const pageCountsByCourse = papersSnapshot.docs.reduce<Record<string, number>>((counts, paperDoc) => {
         const data = paperDoc.data() as any;
+        if (!isPaperPublished(data)) return counts; // draft papers are admin-only until published
         const pageCount = Number(data.pageCount || 0);
         const yearKey = getPaperAcademicYear(data).key;
         const courseIds: string[] = Array.isArray(data.courseIds)
@@ -520,7 +522,7 @@ export function useRecentPapers(departmentId: string | undefined) {
 
                 const snapshot = await getDocs(q);
                 if (!isMounted) return;
-                const docs = snapshot.docs.map(d => mapPaperData(d.id, d.data()));
+                const docs = snapshot.docs.filter(d => isPaperPublished(d.data())).map(d => mapPaperData(d.id, d.data()));
                 setPapers(docs);
             } catch (err) {
                 console.error('Error fetching recent papers:', err);
@@ -1120,7 +1122,7 @@ export function useRecentCourses(userId: string | undefined) {
                     papersSnap.docs.forEach(paperDoc => {
                         const data = paperDoc.data() as any;
                         const pageCount = Number(data.pageCount || 0);
-                        if (data.courseId && pageCount > 0) {
+                        if (data.courseId && pageCount > 0 && isPaperPublished(data)) {
                             livePageCounts[data.courseId] = Math.max(livePageCounts[data.courseId] || 0, pageCount);
                         }
                     });
@@ -1235,7 +1237,7 @@ export function usePapers(_courseId: string | undefined, departmentId: string | 
                 );
                 const snapshot = await getDocs(q);
                 if (!isMounted) return;
-                const docs = snapshot.docs.map(d => mapPaperData(d.id, d.data()));
+                const docs = snapshot.docs.filter(d => isPaperPublished(d.data())).map(d => mapPaperData(d.id, d.data()));
                 setPapers(docs);
             } catch (err) {
                 console.error('Error fetching papers:', err);
@@ -1270,7 +1272,7 @@ export function usePaper(paperId: string | undefined) {
                 const docRef = doc(db, 'papers', paperId);
                 const docSnap = await getDoc(docRef);
                 if (!isMounted) return;
-                if (docSnap.exists()) {
+                if (docSnap.exists() && isPaperPublished(docSnap.data())) {
                     const data = docSnap.data() as any;
                     setPaper(mapPaperData(docSnap.id, data));
                 } else {
@@ -1315,7 +1317,7 @@ export function useCoursePapers(courseId: string | undefined) {
                 );
                 const snapshot = await getDocs(q);
                 if (!isMounted) return;
-                const docs = snapshot.docs.map(d => mapPaperData(d.id, d.data()));
+                const docs = snapshot.docs.filter(d => isPaperPublished(d.data())).map(d => mapPaperData(d.id, d.data()));
                 setPapers(docs);
             } catch (err) {
                 console.error('Error fetching course papers:', err);
@@ -1917,6 +1919,7 @@ export function useCourseThumbnails(courseIds: string[]) {
                     const snapshot = await getDocs(q);
                     snapshot.docs.forEach(d => {
                         const data = d.data();
+                        if (!isPaperPublished(data)) return;
                         const thumb = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
                         if (!thumb) return;
 
