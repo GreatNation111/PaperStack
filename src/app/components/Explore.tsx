@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { Search, Filter, FileText, ChevronDown, ChevronRight, Award, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -22,7 +22,32 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const { config, loading: configLoading } = useGlobalConfig();
 
   const departmentId = searchParams.get('department') || selectedDepartment || profile?.departmentId || 'physics_ed';
-  const searchQuery = searchParams.get('q') || '';
+  const urlSearchQuery = searchParams.get('q') || '';
+  const [localSearchInput, setLocalSearchInput] = useState(urlSearchQuery);
+  const deferredSearchQuery = useDeferredValue(localSearchInput);
+
+  // Keep local search input synced with URL search query if URL changes externally
+  useEffect(() => {
+    setLocalSearchInput(urlSearchQuery);
+  }, [urlSearchQuery]);
+
+  // Debounce syncing local search input to URL query params to avoid expensive router re-renders on every keystroke
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearchParams(current => {
+        const currentQ = current.get('q') || '';
+        const trimmed = localSearchInput.trim();
+        if ((currentQ || '') === trimmed) return current;
+        const next = new URLSearchParams(current);
+        if (trimmed) next.set('q', trimmed);
+        else next.delete('q');
+        return next;
+      }, { replace: true });
+    }, 250);
+
+    return () => clearTimeout(timer);
+  }, [localSearchInput, setSearchParams]);
+
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [showFilter, setShowFilter] = useState(false);
   const selectedLevel = searchParams.get('level');
@@ -82,7 +107,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const currentDepartment = departments.find(d => d.id === departmentId);
   const currentArtwork = currentDepartment ? getDepartmentArtwork(currentDepartment) : null;
   const userLevel = profile?.level || '100L';
-  const hasSearchQuery = searchQuery.trim().length > 0;
+  const hasSearchQuery = deferredSearchQuery.trim().length > 0;
   const searchCourses = hasSearchQuery ? allCourses : courses;
   const isLoadingCourseList = hasSearchQuery ? loadingAllCourses : loadingCourses;
   const needsAcademicProfile = !profile?.departmentId || profile.departmentId === 'General' || !profile?.level;
@@ -94,28 +119,39 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
     return Boolean((course.papers || 0) > 0 && fallbackYear === yearKey);
   };
 
-  const filteredCourses = searchCourses.filter(course => {
-    if (hasSearchQuery) {
-      if (!courseMatchesSearch(course, searchQuery)) return false;
+  const filteredCourses = useMemo(() => {
+    return searchCourses.filter(course => {
+      if (hasSearchQuery) {
+        if (!courseMatchesSearch(course, deferredSearchQuery)) return false;
+        if (!matchesSelectedPaperYear(course, selectedAcademicYear)) return false;
+        return true;
+      }
+
+      // Must match the effective level (either manually selected or user's level)
+      const effectiveLevel = selectedLevel || userLevel;
+      if (course.level !== effectiveLevel) return false;
+
+      // Semester Filter: Only apply if we are in the default "Courses for you" view
+      const effectiveSemester = selectedSemester && selectedSemester !== 'all'
+        ? selectedSemester
+        : config.currentSemester;
+      if (effectiveSemester && course.semester
+        && course.semester.toLowerCase() !== effectiveSemester.toLowerCase()) return false;
+
       if (!matchesSelectedPaperYear(course, selectedAcademicYear)) return false;
+
       return true;
-    }
-
-    // Must match the effective level (either manually selected or user's level)
-    const effectiveLevel = selectedLevel || userLevel;
-    if (course.level !== effectiveLevel) return false;
-
-    // Semester Filter: Only apply if we are in the default "Courses for you" view
-    const effectiveSemester = selectedSemester && selectedSemester !== 'all'
-      ? selectedSemester
-      : config.currentSemester;
-    if (effectiveSemester && course.semester
-      && course.semester.toLowerCase() !== effectiveSemester.toLowerCase()) return false;
-
-    if (!matchesSelectedPaperYear(course, selectedAcademicYear)) return false;
-
-    return true;
-  });
+    });
+  }, [
+    searchCourses,
+    hasSearchQuery,
+    deferredSearchQuery,
+    selectedAcademicYear,
+    selectedLevel,
+    userLevel,
+    selectedSemester,
+    config.currentSemester,
+  ]);
 
   const coursesForYou = useMemo(() => {
     if (hasSearchQuery) return filteredCourses;
@@ -158,8 +194,8 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
             <input
               type="text"
               placeholder="Search any course across all departments (e.g. PHY 101, GST 102)..."
-              value={searchQuery}
-              onChange={(e) => updateExploreParam('q', e.target.value || null, true)}
+              value={localSearchInput}
+              onChange={(e) => setLocalSearchInput(e.target.value)}
               data-tour="explore-search"
               className="w-full h-14 pl-12 pr-14 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all text-base sm:text-sm"
             />

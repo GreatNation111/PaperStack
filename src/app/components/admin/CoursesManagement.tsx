@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Search, Edit3, Trash2, X, CheckCircle, Loader2, BookOpen, ChevronDown, Check, Clock, Calendar, LayoutGrid, Upload, ChevronRight } from 'lucide-react';
 import {
@@ -82,6 +82,7 @@ export function CoursesManagement() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [showModal, setShowModal] = useState(false);
   const [departmentPickerOpen, setDepartmentPickerOpen] = useState(false);
   
@@ -614,37 +615,50 @@ export function CoursesManagement() {
     course.departmentIds?.length ? course.departmentIds : (course.departmentId ? [course.departmentId] : []);
   const selectedDepartmentNames = formData.departmentIds.map(id => getDepartmentName(id));
 
-  const filteredCourses = courses.filter(c => {
-    const deptNames = getCourseDepartmentIds(c).map(id => getDepartmentName(id)).join(' ');
-    const matchesSearch = c.code.toLowerCase().includes(searchQuery.toLowerCase()) ||
-           c.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-           deptNames.toLowerCase().includes(searchQuery.toLowerCase());
-    
-    if (!matchesSearch) return false;
+  const filteredCourses = useMemo(() => {
+    const q = deferredSearchQuery.trim().toLowerCase();
+    return courses.filter(c => {
+      const deptNames = getCourseDepartmentIds(c).map(id => getDepartmentName(id)).join(' ');
+      const matchesSearch = !q ||
+        c.code.toLowerCase().includes(q) ||
+        c.title.toLowerCase().includes(q) ||
+        deptNames.toLowerCase().includes(q);
+      
+      if (!matchesSearch) return false;
 
-    // Department filter
-    if (filterDepartment !== 'all') {
-      const courseDepts = getCourseDepartmentIds(c);
-      if (!courseDepts.includes(filterDepartment)) return false;
-    }
-
-    // Paper Academic Year filter (filters by actual uploaded papers for that session)
-    if (filterYear !== 'all') {
-      const coursePaperYears = paperYearsByCourse[c.id] || [];
-      const legacyCourseYear = c.papers > 0 ? (c.academicYearKey || normalizeAcademicYear(c.academicYear)?.key) : undefined;
-      if (!coursePaperYears.includes(filterYear) && legacyCourseYear !== filterYear) {
-        return false;
+      // Department filter
+      if (filterDepartment !== 'all') {
+        const courseDepts = getCourseDepartmentIds(c);
+        if (!courseDepts.includes(filterDepartment)) return false;
       }
-    }
 
-    // Semester
-    if (filterSemester !== 'all' && c.semester?.toLowerCase() !== filterSemester.toLowerCase()) return false;
+      // Paper Academic Year filter (filters by actual uploaded papers for that session)
+      if (filterYear !== 'all') {
+        const coursePaperYears = paperYearsByCourse[c.id] || [];
+        const legacyCourseYear = c.papers > 0 ? (c.academicYearKey || normalizeAcademicYear(c.academicYear)?.key) : undefined;
+        if (!coursePaperYears.includes(filterYear) && legacyCourseYear !== filterYear) {
+          return false;
+        }
+      }
 
-    // Level
-    if (filterLevel !== 'all' && c.level !== filterLevel) return false;
+      // Semester
+      if (filterSemester !== 'all' && c.semester?.toLowerCase() !== filterSemester.toLowerCase()) return false;
 
-    return true;
-  }).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true, sensitivity: 'base' }));
+      // Level
+      if (filterLevel !== 'all' && c.level !== filterLevel) return false;
+
+      return true;
+    }).sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true, sensitivity: 'base' }));
+  }, [
+    courses,
+    deferredSearchQuery,
+    departments,
+    filterDepartment,
+    filterYear,
+    paperYearsByCourse,
+    filterSemester,
+    filterLevel,
+  ]);
 
   const toggleDepartment = (deptId: string) => {
     setFormData(prev => {

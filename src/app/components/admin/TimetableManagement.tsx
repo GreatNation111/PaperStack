@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo, useDeferredValue } from 'react';
 import {
   Calendar,
   Plus,
@@ -106,6 +106,7 @@ export function TimetableManagement() {
   const [isExamFormExpanded, setIsExamFormExpanded] = useState<boolean>(true);
   const [scheduleLevelFilter, setScheduleLevelFilter] = useState<string>('ALL');
   const [scheduleSearch, setScheduleSearch] = useState<string>('');
+  const deferredScheduleSearch = useDeferredValue(scheduleSearch);
   const examFormRef = useRef<HTMLFormElement>(null);
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingExamId, setEditingExamId] = useState<string | null>(null);
@@ -259,6 +260,28 @@ export function TimetableManagement() {
     setEditingIndex(null);
     setEditingExamId(null);
   }, [selectedDept, timetablesByDepartment, publishedTimetablesByDepartment]);
+
+  const filteredIndexedExams = useMemo(() => {
+    const normalizedQuery = deferredScheduleSearch.trim().toLowerCase();
+    return exams
+      .map((exam, originalIndex) => ({ exam, originalIndex }))
+      .filter(({ exam }) => {
+        if (scheduleLevelFilter !== 'ALL') {
+          const examLevels = getExamLevelLabels(exam);
+          if (!examLevels.includes(scheduleLevelFilter) && exam.level !== scheduleLevelFilter) {
+            return false;
+          }
+        }
+        if (!normalizedQuery) return true;
+        const optionLabels = getExamOptions(exam)
+          .options.map(o => formatOptionDisplay(o))
+          .join(' ');
+        const haystack = `${exam.courseCode || ''} ${exam.title || ''} ${exam.venue || ''} ${
+          exam.date || ''
+        } ${optionLabels}`.toLowerCase();
+        return haystack.includes(normalizedQuery);
+      });
+  }, [exams, scheduleLevelFilter, deferredScheduleSearch]);
 
   const resolveSuggestedDepartmentsForCode = (rawCode: string, explicitCourseId?: string) => {
     const codeKey = normalizeCodeKey(rawCode);
@@ -1420,46 +1443,20 @@ export function TimetableManagement() {
                   No exams scheduled for this department yet.
                 </p>
               </div>
+            ) : filteredIndexedExams.length === 0 ? (
+              <div className="py-12 mt-4 text-center border border-dashed border-border rounded-2xl">
+                <p className="text-secondary text-xs font-bold">
+                  No scheduled exams match the current filter.
+                </p>
+              </div>
             ) : (
-              (() => {
-                const normalizedQuery = scheduleSearch.trim().toLowerCase();
-                const indexedExams = exams
-                  .map((exam, originalIndex) => ({ exam, originalIndex }))
-                  .filter(({ exam }) => {
-                    if (scheduleLevelFilter !== 'ALL') {
-                      const examLevels = getExamLevelLabels(exam);
-                      if (!examLevels.includes(scheduleLevelFilter) && exam.level !== scheduleLevelFilter) {
-                        return false;
-                      }
-                    }
-                    if (!normalizedQuery) return true;
-                    const optionLabels = getExamOptions(exam)
-                      .options.map(o => formatOptionDisplay(o))
-                      .join(' ');
-                    const haystack = `${exam.courseCode || ''} ${exam.title || ''} ${exam.venue || ''} ${
-                      exam.date || ''
-                    } ${optionLabels}`.toLowerCase();
-                    return haystack.includes(normalizedQuery);
-                  });
-
-                if (indexedExams.length === 0) {
-                  return (
-                    <div className="py-12 mt-4 text-center border border-dashed border-border rounded-2xl">
-                      <p className="text-secondary text-xs font-bold">
-                        No scheduled exams match the current filter.
-                      </p>
-                    </div>
-                  );
-                }
-
-                return (
-                  <div
-                    role="region"
-                    aria-label="Current department exam schedule"
-                    className="mt-4 max-h-[62vh] sm:max-h-[68vh] lg:max-h-[720px] overflow-y-auto overscroll-contain pr-1 sm:pr-2 space-y-3"
-                  >
-                    <AnimatePresence mode="popLayout">
-                      {indexedExams.map(({ exam, originalIndex }) => (
+              <div
+                role="region"
+                aria-label="Current department exam schedule"
+                className="mt-4 max-h-[62vh] sm:max-h-[68vh] lg:max-h-[720px] overflow-y-auto overscroll-contain pr-1 sm:pr-2 space-y-3"
+              >
+                <AnimatePresence mode="popLayout">
+                  {filteredIndexedExams.map(({ exam, originalIndex }) => (
                         <motion.div
                           key={exam.id || `${exam.courseCode}-${exam.date}-${exam.time}-${originalIndex}`}
                           layout
@@ -1545,9 +1542,7 @@ export function TimetableManagement() {
                       ))}
                     </AnimatePresence>
                   </div>
-                );
-              })()
-            )}
+                )}
           </div>
         </div>
       </div>

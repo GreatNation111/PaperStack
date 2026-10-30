@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import {
   Bell,
   Search,
@@ -80,6 +80,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const { timetable, loading: timetableLoading } = useTimetable(profile?.departmentId, isPremium);
   const { personalEvents, examOverrides } = usePersonalTimetable(user?.uid, isPremium);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
   const [examPaperCounts, setExamPaperCounts] = useState<Record<string, number>>({});
   const [now, setNow] = useState(() => new Date());
@@ -92,11 +93,11 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     return () => window.clearInterval(interval);
   }, []);
 
-  const hasSearchQuery = searchQuery.trim().length > 0;
+  const hasSearchQuery = deferredSearchQuery.trim().length > 0;
   const searchResults = useMemo(() => {
     if (!hasSearchQuery) return [];
-    return allCourses.filter(course => courseMatchesSearch(course, searchQuery));
-  }, [allCourses, hasSearchQuery, searchQuery]);
+    return allCourses.filter(course => courseMatchesSearch(course, deferredSearchQuery));
+  }, [allCourses, hasSearchQuery, deferredSearchQuery]);
 
   const filteredCourses = hasSearchQuery ? searchResults : recentCourses;
 
