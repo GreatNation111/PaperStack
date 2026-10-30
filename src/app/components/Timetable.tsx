@@ -1338,7 +1338,7 @@ export function Timetable() {
       {eventModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col"
             style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
           >
             <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
@@ -1359,7 +1359,7 @@ export function Timetable() {
               </button>
             </div>
 
-            <form onSubmit={handleSavePersonalEvent} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            <form onSubmit={handleSavePersonalEvent} className="flex-1 flex flex-col min-h-0">
               <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 overscroll-contain">
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -1556,7 +1556,7 @@ export function Timetable() {
       {overrideModalTarget && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col"
             style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
           >
             <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
@@ -1578,7 +1578,7 @@ export function Timetable() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveOfficialOverride} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            <form onSubmit={handleSaveOfficialOverride} className="flex-1 flex flex-col min-h-0">
               <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 overscroll-contain">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1739,7 +1739,7 @@ export function Timetable() {
       {reportModalTarget && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
           <div
-            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden"
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col"
             style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
           >
             <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
@@ -1761,7 +1761,7 @@ export function Timetable() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitReport} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+            <form onSubmit={handleSubmitReport} className="flex-1 flex flex-col min-h-0">
               <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 overscroll-contain">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 border border-slate-200 dark:border-slate-700 text-xs">
                 <p className="font-bold text-slate-900 dark:text-white">

@@ -841,7 +841,7 @@ export function TimetableManagement() {
   };
 
   return (
-    <div className="space-y-8">
+    <div className="min-h-screen p-4 sm:p-6 lg:p-8 space-y-8">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">Exam Timetables</h1>

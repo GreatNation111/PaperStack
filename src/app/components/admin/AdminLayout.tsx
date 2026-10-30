@@ -36,6 +36,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [featureRequestCount, setFeatureRequestCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
+  const [timetableCorrectionCount, setTimetableCorrectionCount] = useState(0);
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'feature_interest'), (snap) => {
@@ -52,6 +53,15 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     const unsub = onSnapshot(collection(db, 'student_feedback'), (snap) => {
       setFeedbackCount(snap.size);
     });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    const q = query(collection(db, 'admin_submissions'), where('type', '==', 'timetable_correction'));
+    const unsub = onSnapshot(q, (snap) => {
+      const pending = snap.docs.filter(d => (d.data() as any).status === 'pending');
+      setTimetableCorrectionCount(pending.length);
+    }, (err) => console.warn('Could not listen to timetable corrections:', err));
     return () => unsub();
   }, []);
 
@@ -138,7 +148,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'departments', label: 'Departments', icon: Building2 },
     { id: 'courses', label: 'Courses', icon: BookOpen },
-    { id: 'timetable', label: 'Timetable', icon: Calendar },
+    { id: 'timetable', label: 'Timetable', icon: Calendar, badge: timetableCorrectionCount },
     { id: 'repeated-questions', label: 'Question Curator', icon: MessageCircleQuestion },
     { id: 'users', label: 'Users', icon: Users },
     { id: 'pro-users', label: 'Pro students', icon: Crown },
