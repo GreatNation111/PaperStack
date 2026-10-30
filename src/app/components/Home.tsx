@@ -40,11 +40,13 @@ import { motion } from 'motion/react';
 import {
   useDepartments,
   useRecentCourses,
+  useAllCourses,
   useNotifications,
   useUserProfile,
   useTimetable,
   usePersonalTimetable,
   useCourseThumbnails,
+  Course,
 } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
@@ -73,6 +75,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const isPremium = Boolean(profile?.isPremium);
   const { departments, loading: loadingDepts } = useDepartments();
   const { courses: recentCourses, loading: loadingCourses } = useRecentCourses(user?.uid);
+  const { courses: allCourses, loading: loadingAllCourses } = useAllCourses();
   const { unreadCount } = useNotifications(user?.uid);
   const { timetable, loading: timetableLoading } = useTimetable(profile?.departmentId, isPremium);
   const { personalEvents, examOverrides } = usePersonalTimetable(user?.uid, isPremium);
@@ -89,9 +92,20 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     return () => window.clearInterval(interval);
   }, []);
 
-  // Fetch real thumbnails for recently viewed courses
-  const courseIds = useMemo(() => recentCourses.map(c => c.id), [recentCourses]);
-  const { thumbnails } = useCourseThumbnails(courseIds);
+  const hasSearchQuery = searchQuery.trim().length > 0;
+  const searchResults = useMemo(() => {
+    if (!hasSearchQuery) return [];
+    return allCourses.filter(course => courseMatchesSearch(course, searchQuery));
+  }, [allCourses, hasSearchQuery, searchQuery]);
+
+  const filteredCourses = hasSearchQuery ? searchResults : recentCourses;
+
+  // Fetch real thumbnails for courses currently in view (search results or recent courses)
+  const activeCourseIds = useMemo(
+    () => (hasSearchQuery ? searchResults.map(c => c.id) : recentCourses.map(c => c.id)),
+    [hasSearchQuery, searchResults, recentCourses]
+  );
+  const { thumbnails } = useCourseThumbnails(activeCourseIds);
   const formatPaperCount = (count?: number) => {
     const safeCount = count || 0;
     return `${safeCount} PDF ${safeCount === 1 ? 'page' : 'pages'}`;
@@ -193,7 +207,18 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     return { Icon, gradient };
   };
 
-  const filteredCourses = recentCourses.filter(course => courseMatchesSearch(course, searchQuery));
+  const getCourseDeptLabel = (course: Course) => {
+    if (course.departmentId) {
+      const dept = departments.find(d => d.id === course.departmentId);
+      if (dept) return dept.name;
+    }
+    if (course.departmentIds && course.departmentIds.length > 0) {
+      const firstDept = departments.find(d => course.departmentIds!.includes(d.id));
+      if (firstDept) return firstDept.name;
+    }
+    return null;
+  };
+
   const userDepartment = departments.find(dept => dept.id === profile?.departmentId);
 
   // Build unified schedule strictly personalized to the authenticated student's profile (department, level, and option)
@@ -315,15 +340,21 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
         )}
 
         {/* Search Bar */}
-        <div className="relative mb-8">
-          <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary" strokeWidth={2} />
-          <input
-            type="text"
-            placeholder="Search course code, lecturer, or topic"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full h-14 pl-12 pr-4 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all"
-          />
+        <div className="mb-8">
+          <div className="relative">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary" strokeWidth={2} />
+            <input
+              type="text"
+              placeholder="Search any course across UNN (e.g. MTH 111, COS 101, GST 102)..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-14 pl-12 pr-4 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all text-base sm:text-sm"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 px-2 mt-2 text-xs text-secondary/80">
+            <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
+            <span>Search any course across PaperStack — even if it&apos;s not yet listed under your department.</span>
+          </div>
         </div>
 
         {/* Department Shortcuts - Horizontal Row */}
@@ -612,31 +643,40 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
           </motion.div>
         )}
 
-        {/* Recently Viewed - Horizontal Carousel */}
+        {/* Recently Viewed or Search Results */}
         <div>
-          <h2 className="text-xl font-bold text-foreground mb-4">{searchQuery ? 'Search Results' : 'Recently Viewed Courses'}</h2>
+          <div className="flex items-center justify-between gap-2 mb-4">
+            <h2 className="text-xl font-bold text-foreground">
+              {hasSearchQuery ? `Search Results (${filteredCourses.length})` : 'Recently Viewed Courses'}
+            </h2>
+            {hasSearchQuery && (
+              <span className="text-xs font-semibold text-primary bg-primary/10 px-2.5 py-1 rounded-full">
+                Searching All Departments
+              </span>
+            )}
+          </div>
 
-          {loadingCourses ? (
+          {(hasSearchQuery ? loadingAllCourses : loadingCourses) ? (
             <div className="flex gap-4 overflow-x-auto scrollbar-hide -mx-6 px-6">
               {[1, 2].map((i) => (
                 <div key={i} className="flex-shrink-0 w-64 h-48 bg-muted/50 animate-pulse rounded-2xl" />
               ))}
             </div>
-          ) : recentCourses.length === 0 && !searchQuery ? (
+          ) : recentCourses.length === 0 && !hasSearchQuery ? (
             <div className="flex flex-col items-center justify-center py-12 text-center select-none bg-muted/20 rounded-2xl border border-dashed border-border mx-auto max-w-sm">
               <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mb-4">
                 <Database className="w-8 h-8 text-muted-foreground/50" />
               </div>
-              <p className="text-secondary text-sm font-medium mb-4">You haven't viewed any courses yet.</p>
-              <p className="text-xs text-secondary/60">Start exploring to build your history.</p>
+              <p className="text-secondary text-sm font-medium mb-4">You haven&apos;t viewed any courses yet.</p>
+              <p className="text-xs text-secondary/60">Search above or explore departments to find courses.</p>
             </div>
           ) : filteredCourses.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center select-none">
+            <div className="flex flex-col items-center justify-center py-12 text-center select-none bg-card rounded-2xl border border-border">
               <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mb-4">
                 <Search className="w-8 h-8 text-muted-foreground/50" />
               </div>
-              <p className="text-secondary text-sm font-medium">No courses found.</p>
-              <p className="text-secondary/60 text-xs mt-1">Try searching for a code like "PHY 101"</p>
+              <p className="text-secondary text-sm font-medium">No courses found matching &quot;{searchQuery}&quot;.</p>
+              <p className="text-secondary/60 text-xs mt-1">Try searching by course code (e.g. &quot;MTH 111&quot;) or keywords.</p>
             </div>
           ) : (
             <div className="relative -mx-6 px-6">
@@ -676,7 +716,14 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                     </div>
 
                     <div>
-                      <div className="font-bold text-foreground mb-1">{course.code}</div>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-bold text-foreground">{course.code}</span>
+                        {hasSearchQuery && (
+                          <span className="text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary font-bold truncate max-w-[130px]">
+                            {getCourseDeptLabel(course) || 'General'}
+                          </span>
+                        )}
+                      </div>
                       <div className="text-sm text-foreground mb-2 line-clamp-1">{course.title}</div>
 
                       <div className="flex flex-col gap-1.5 mb-3">

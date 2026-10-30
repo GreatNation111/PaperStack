@@ -900,7 +900,7 @@ export function Timetable() {
         className="sticky top-0 z-20 bg-gradient-to-br from-[#14532D] via-[#166534] to-[#15803D] text-white shadow-md px-4 pb-4 rounded-b-3xl"
         style={{ paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))' }}
       >
-        <div className="max-w-3xl mx-auto">
+        <div className="max-w-4xl mx-auto">
           {/* Top Navigation Bar */}
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2.5 min-w-0">
@@ -1115,7 +1115,7 @@ export function Timetable() {
       </header>
 
       {/* Main Content Container */}
-      <main className="max-w-3xl mx-auto px-4 pt-4 space-y-4">
+      <main className="max-w-4xl mx-auto px-4 pt-4 space-y-4">
         {/* Free User Sample Pro Preview Banner */}
         {!isPremium && !profileLoading && (
           <div className="rounded-2xl bg-gradient-to-r from-[#1E3A8A] via-blue-800 to-indigo-900 text-white p-4 sm:p-5 shadow-md">
@@ -1337,8 +1337,11 @@ export function Timetable() {
       {/* Modal 1: Add / Edit Personal Event */}
       {eventModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-3 mb-4">
+          <div
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden"
+            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
+          >
+            <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
               <div>
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                   {editingPersonalEvent ? 'Edit Personal Event' : 'Add Personal Event'}
@@ -1356,7 +1359,8 @@ export function Timetable() {
               </button>
             </div>
 
-            <form onSubmit={handleSavePersonalEvent} className="space-y-3.5">
+            <form onSubmit={handleSavePersonalEvent} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 overscroll-contain">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1518,31 +1522,32 @@ export function Timetable() {
                     setPersonalForm((prev) => ({ ...prev, notes: e.target.value }))
                   }
                   placeholder="Topics to cover, materials to bring..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-base sm:text-xs text-slate-900 dark:text-white"
                 />
               </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setEventModalOpen(false)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={savingPersonal}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#1E3A8A] hover:bg-blue-800 text-white disabled:opacity-50"
-                >
-                  {savingPersonal
-                    ? 'Saving...'
-                    : editingPersonalEvent
-                    ? 'Save Changes'
-                    : 'Add to Planner'}
-                </button>
-              </div>
-            </form>
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0 mt-3">
+              <button
+                type="button"
+                onClick={() => setEventModalOpen(false)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={savingPersonal}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#1E3A8A] hover:bg-blue-800 text-white disabled:opacity-50"
+              >
+                {savingPersonal
+                  ? 'Saving...'
+                  : editingPersonalEvent
+                  ? 'Save Changes'
+                  : 'Add to Planner'}
+              </button>
+            </div>
+          </form>
           </div>
         </div>
       )}
@@ -1550,8 +1555,11 @@ export function Timetable() {
       {/* Modal 2: Personal Override for an Official Exam */}
       {overrideModalTarget && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-3 mb-4">
+          <div
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden"
+            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
+          >
+            <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
               <div>
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                   Customize Official Exam ({overrideModalTarget.courseCode})
@@ -1570,7 +1578,8 @@ export function Timetable() {
               </button>
             </div>
 
-            <form onSubmit={handleSaveOfficialOverride} className="space-y-3.5">
+            <form onSubmit={handleSaveOfficialOverride} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 overscroll-contain">
               <div>
                 <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
                   Course Title
@@ -1686,8 +1695,9 @@ export function Timetable() {
                   elective)
                 </span>
               </label>
+            </div>
 
-              <div className="flex items-center justify-between gap-2 pt-2">
+            <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0 mt-3">
                 {overrideModalTarget.isOverridden && overrideModalTarget.examKey ? (
                   <button
                     type="button"
@@ -1707,14 +1717,14 @@ export function Timetable() {
                   <button
                     type="button"
                     onClick={() => setOverrideModalTarget(null)}
-                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={savingOverride}
-                    className="px-4 py-2 rounded-xl text-xs font-bold bg-[#1E3A8A] hover:bg-blue-800 text-white disabled:opacity-50"
+                    className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#1E3A8A] hover:bg-blue-800 text-white disabled:opacity-50"
                   >
                     {savingOverride ? 'Saving...' : 'Save My Adjustment'}
                   </button>
@@ -1728,8 +1738,11 @@ export function Timetable() {
       {/* Modal 3: Report Schedule Correction to Admin */}
       {reportModalTarget && (
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4">
-          <div className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-xl max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between gap-3 mb-4">
+          <div
+            className="w-full max-w-lg rounded-t-3xl sm:rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-2xl max-h-[85dvh] flex flex-col overflow-hidden"
+            style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom, 0px))' }}
+          >
+            <div className="flex items-center justify-between gap-3 mb-4 shrink-0">
               <div>
                 <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                   Report Schedule Update to Admin
@@ -1748,7 +1761,8 @@ export function Timetable() {
               </button>
             </div>
 
-            <form onSubmit={handleSubmitReport} className="space-y-3.5">
+            <form onSubmit={handleSubmitReport} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto space-y-3.5 pr-1 overscroll-contain">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 p-3 border border-slate-200 dark:border-slate-700 text-xs">
                 <p className="font-bold text-slate-900 dark:text-white">
                   {reportModalTarget.courseCode} — {reportModalTarget.title}
@@ -1839,28 +1853,29 @@ export function Timetable() {
                     setReportForm((prev) => ({ ...prev, reason: e.target.value }))
                   }
                   placeholder="e.g. Exam was shifted from 9:00 AM to 12:00 PM on the revised timetable."
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-xs text-slate-900 dark:text-white"
+                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-base sm:text-xs text-slate-900 dark:text-white"
                   required
                 />
               </div>
+            </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setReportModalTarget(null)}
-                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingReport}
-                  className="px-4 py-2 rounded-xl text-xs font-bold bg-[#1E3A8A] hover:bg-blue-800 text-white disabled:opacity-50"
-                >
-                  {submittingReport ? 'Sending...' : 'Send to Admin'}
-                </button>
-              </div>
-            </form>
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 shrink-0 mt-3">
+              <button
+                type="button"
+                onClick={() => setReportModalTarget(null)}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingReport}
+                className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#1E3A8A] hover:bg-blue-800 text-white disabled:opacity-50"
+              >
+                {submittingReport ? 'Sending...' : 'Send to Admin'}
+              </button>
+            </div>
+          </form>
           </div>
         </div>
       )}

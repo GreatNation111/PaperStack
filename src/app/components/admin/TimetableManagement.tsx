@@ -819,15 +819,15 @@ export function TimetableManagement() {
 
   return (
     <div className="space-y-8">
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-black text-foreground tracking-tight">Exam Timetables</h1>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-black text-foreground tracking-tight">Exam Timetables</h1>
           <p className="text-secondary text-sm font-medium">
             Schedule department exams, multiple same-day papers, venues, and options for Pro students
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
           <input
             ref={fileInputRef}
             type="file"
@@ -839,15 +839,16 @@ export function TimetableManagement() {
             type="button"
             onClick={() => fileInputRef.current?.click()}
             disabled={extracting || !selectedDept}
-            className="h-12 px-5 bg-card border border-border text-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:border-primary transition-colors disabled:opacity-50"
+            className="h-11 sm:h-12 px-3.5 sm:px-5 bg-card border border-border text-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:border-primary transition-colors disabled:opacity-50"
           >
             {extracting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4 text-primary" />}
-            {extracting ? 'Reading PDF...' : 'Import Official PDF / Schedule'}
+            <span>{extracting ? 'Reading...' : 'Import PDF'}</span>
+            <span className="hidden 2xl:inline">/ Schedule</span>
           </button>
           <select
             value={selectedDept}
             onChange={e => setSelectedDept(e.target.value)}
-            className="h-12 px-4 bg-card border border-border rounded-xl text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+            className="h-11 sm:h-12 px-3 sm:px-4 bg-card border border-border rounded-xl text-xs sm:text-sm font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 max-w-[180px] sm:max-w-[220px] truncate"
           >
             {departments.map(dept => (
               <option key={dept.id} value={dept.id}>
@@ -859,7 +860,7 @@ export function TimetableManagement() {
           <button
             onClick={handleSaveDraft}
             disabled={savingDraft || publishing || !selectedDept}
-            className="h-12 px-5 bg-card border border-border text-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:border-primary disabled:opacity-50"
+            className="h-11 sm:h-12 px-3.5 sm:px-5 bg-card border border-border text-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 hover:border-primary disabled:opacity-50"
           >
             {savingDraft ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4 text-primary" />}
             Save Draft
@@ -867,10 +868,10 @@ export function TimetableManagement() {
           <button
             onClick={handlePublish}
             disabled={publishing || savingDraft || !selectedDept}
-            className="h-12 px-6 bg-primary text-primary-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 shadow-lg shadow-primary/20 hover:scale-[1.02] transition-transform disabled:opacity-50"
+            className="h-11 sm:h-12 px-4 sm:px-6 bg-primary text-primary-foreground rounded-xl font-black text-xs uppercase tracking-widest flex items-center gap-2 shadow-lg shadow-primary/20 hover:scale-[1.02] transition-transform disabled:opacity-50"
           >
             {publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-            {hasUnsavedChanges || hasUnpublishedDraft ? 'Save & Publish Live' : 'Publish Timetable'}
+            <span>{hasUnsavedChanges || hasUnpublishedDraft ? 'Save & Publish Live' : 'Publish Timetable'}</span>
           </button>
         </div>
       </div>
@@ -972,26 +973,26 @@ export function TimetableManagement() {
         />
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 xl:gap-8 items-start">
         {/* Add / Edit Exam Form */}
-        <div className="lg:col-span-1">
+        <div className="xl:col-span-5 2xl:col-span-4 min-w-0">
           <form
             ref={examFormRef}
             onSubmit={handleSaveExamEntry}
-            className="bg-card border border-border rounded-[2rem] p-5 sm:p-7 transition-all lg:sticky lg:top-8"
+            className="bg-card border border-border rounded-[2rem] p-5 sm:p-7 transition-all xl:sticky xl:top-8"
           >
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="text-base sm:text-lg font-black text-foreground flex items-center gap-2">
+                <h3 className="text-base sm:text-lg font-black text-foreground flex items-center gap-2 whitespace-nowrap">
                   {editingIndex !== null ? (
                     <>
                       <Edit2 className="w-5 h-5 text-primary shrink-0" />
-                      <span className="truncate">Edit Exam</span>
+                      <span>Edit Exam</span>
                     </>
                   ) : (
                     <>
                       <Plus className="w-5 h-5 text-primary shrink-0" />
-                      <span className="truncate">Add New Exam</span>
+                      <span>Add New Exam</span>
                     </>
                   )}
                 </h3>
@@ -1060,7 +1061,7 @@ export function TimetableManagement() {
                     }
                     applyCatalogCourse(id);
                   }}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold text-foreground focus:outline-none focus:border-primary"
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-base sm:text-sm font-bold text-foreground focus:outline-none focus:border-primary"
                 >
                   <option value="">-- Manual Entry or Select Course --</option>
                   {departmentCatalogCourses.map(({ course, associations }) => (
@@ -1106,7 +1107,7 @@ export function TimetableManagement() {
                       setSharedDepartmentIds(suggested);
                     }
                   }}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-base sm:text-sm font-bold focus:outline-none focus:border-primary"
                   required
                 />
                 {matchingCatalogItems.length > 0 && (
@@ -1140,7 +1141,7 @@ export function TimetableManagement() {
                   placeholder="e.g. Industrial Safety or Electrical Workshop"
                   value={title}
                   onChange={e => setTitle(e.target.value)}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-base sm:text-sm font-bold focus:outline-none focus:border-primary"
                   required
                 />
               </div>
@@ -1187,7 +1188,7 @@ export function TimetableManagement() {
                   type="date"
                   value={date}
                   onChange={e => setDate(e.target.value)}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-base sm:text-sm font-bold focus:outline-none focus:border-primary"
                   required
                 />
               </div>
@@ -1201,7 +1202,7 @@ export function TimetableManagement() {
                     type="time"
                     value={time}
                     onChange={e => setTime(e.target.value)}
-                    className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                    className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-base sm:text-sm font-bold focus:outline-none focus:border-primary"
                     required
                   />
                 </div>
@@ -1213,7 +1214,7 @@ export function TimetableManagement() {
                     type="time"
                     value={endTime}
                     onChange={e => setEndTime(e.target.value)}
-                    className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                    className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-base sm:text-sm font-bold focus:outline-none focus:border-primary"
                   />
                 </div>
               </div>
@@ -1227,7 +1228,7 @@ export function TimetableManagement() {
                   placeholder="e.g. ETF Hall, CBT Centre, or Dept Lab"
                   value={venue}
                   onChange={e => setVenue(e.target.value)}
-                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-sm font-bold focus:outline-none focus:border-primary"
+                  className="w-full h-12 px-4 bg-muted/50 border border-border rounded-xl text-base sm:text-sm font-bold focus:outline-none focus:border-primary"
                 />
               </div>
 
@@ -1329,7 +1330,7 @@ export function TimetableManagement() {
         </div>
 
         {/* Timetable List (Bounded Container with Internal Scroll) */}
-        <div className="lg:col-span-2 min-w-0">
+        <div className="xl:col-span-7 2xl:col-span-8 min-w-0">
           <div className="bg-card border border-border rounded-[2rem] p-4 sm:p-6 lg:p-8 flex flex-col overflow-hidden">
             {/* Fixed/Accessible Section Header & Filters */}
             <div className="space-y-3 pb-4 border-b border-border/60">
