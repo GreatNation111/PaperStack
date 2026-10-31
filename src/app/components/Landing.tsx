@@ -104,7 +104,7 @@ const STUDENT_FAQS = [
   {
     question: 'Which features are free, and which require PaperStack Pro?',
     answer:
-      'Reading past questions, viewing repeated questions, using the CGPA calculator, importing results, and running up to 3 target simulations per month are 100% free. PaperStack Pro unlocks permanent cloud record saving, carryover tracking, unlimited target planning, and the full interactive exam timetable with morning reminders.',
+      'Reading past questions, using the CGPA calculator, importing results, and running up to 3 target simulations per month are free. Repeated questions and the exam timetable include a designed preview on the free plan. PaperStack Pro unlocks the full verified repeat history, live department timetable, morning reminders, permanent cloud record saving, carryover tracking, and unlimited target planning.',
   },
   {
     question: 'Why does the exam timetable only show some courses?',

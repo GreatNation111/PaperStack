@@ -30,9 +30,9 @@ const comparisonRows: { feature: string; description: string; free: PlanValue; p
     },
     {
         feature: 'Repeated questions',
-        description: 'Topics and questions that keep appearing across past papers',
-        free: { kind: 'no' },
-        pro: { kind: 'yes' },
+        description: 'Questions that keep appearing across past papers, with source history',
+        free: { kind: 'text', text: 'Preview' },
+        pro: { kind: 'text', text: 'Full groups' },
     },
     {
         feature: 'Saved courses',

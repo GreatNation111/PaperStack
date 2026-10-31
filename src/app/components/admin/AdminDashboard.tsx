@@ -530,8 +530,8 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           >
             <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
             <div className="relative z-10">
-              <div className="text-2xl font-black text-foreground tracking-tight mb-2">Question Bank</div>
-              <div className="text-[10px] font-bold text-secondary uppercase tracking-widest opacity-60">Repeated Questions Analysis</div>
+              <div className="text-2xl font-black text-foreground tracking-tight mb-2">Repeated Questions</div>
+              <div className="text-[10px] font-bold text-secondary uppercase tracking-widest opacity-60">AI analysis, review, and publish</div>
             </div>
             <div className="w-14 h-14 rounded-2xl bg-indigo-500/5 flex items-center justify-center group-hover:bg-indigo-500 text-indigo-600 group-hover:text-white transition-all duration-500 shadow-sm">
               <ArrowUpRight className="w-7 h-7" strokeWidth={2.5} />

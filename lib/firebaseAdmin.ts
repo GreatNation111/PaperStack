@@ -24,8 +24,13 @@ export function getAdminApp(): App {
         throw new Error('Firebase Admin credentials are not configured.');
     }
 
+    const storageBucket = process.env.FIREBASE_STORAGE_BUCKET?.trim()
+        || process.env.VITE_FIREBASE_STORAGE_BUCKET?.trim()
+        || undefined;
+
     return initializeApp({
         credential: cert({ projectId, clientEmail, privateKey }),
+        ...(storageBucket ? { storageBucket } : {}),
     });
 }
 
@@ -44,6 +49,34 @@ export function adminMessaging() {
 export function adminPresenceDatabase() {
     const databaseURL = process.env.FIREBASE_DATABASE_URL?.trim();
     return databaseURL ? getDatabaseWithUrl(databaseURL, getAdminApp()) : null;
+}
+
+export function adminStorageBucket() {
+    return process.env.FIREBASE_STORAGE_BUCKET?.trim()
+        || process.env.VITE_FIREBASE_STORAGE_BUCKET?.trim()
+        || '';
+}
+
+function getBearerToken(req: { headers?: Record<string, unknown> }) {
+    const authorization = String(req.headers?.authorization || req.headers?.Authorization || '');
+    return authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+}
+
+export async function assertAdminRequest(req: { headers?: Record<string, unknown> }) {
+    const token = getBearerToken(req);
+    if (!token) {
+        const error = new Error('Authentication is required.') as Error & { status: number };
+        error.status = 401;
+        throw error;
+    }
+    const caller = await verifyActiveIdToken(token);
+    const actorAdmin = await adminDb().collection('admins').doc(caller.uid).get();
+    if (!actorAdmin.exists) {
+        const error = new Error('Administrator access is required.') as Error & { status: number };
+        error.status = 403;
+        throw error;
+    }
+    return caller;
 }
 
 export async function verifyActiveIdToken(idToken: string) {

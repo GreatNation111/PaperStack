@@ -4,12 +4,22 @@
   "functions": {
     "api/curriculum-seed.ts": {
       "includeFiles": "YABATECH UNN courses.json"
+    },
+    "api/repeated-questions-process.ts": {
+      "maxDuration": 60
+    },
+    "api/repeated-questions-jobs.ts": {
+      "maxDuration": 60
     }
   },
   "crons": [
     {
       "path": "/api/exam-reminders",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/repeated-questions-process",
+      "schedule": "*/10 * * * *"
     }
   ],
   "rewrites": [

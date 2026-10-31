@@ -149,7 +149,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'departments', label: 'Departments', icon: Building2 },
     { id: 'courses', label: 'Courses', icon: BookOpen },
     { id: 'timetable', label: 'Timetable', icon: Calendar, badge: timetableCorrectionCount },
-    { id: 'repeated-questions', label: 'Question Curator', icon: MessageCircleQuestion },
+    { id: 'repeated-questions', label: 'Repeated Questions', icon: MessageCircleQuestion },
     { id: 'users', label: 'Users', icon: Users },
     { id: 'pro-users', label: 'Pro students', icon: Crown },
     { id: 'reports', label: 'Feature Requests', icon: Flag, badge: featureRequestCount },

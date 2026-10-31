@@ -340,6 +340,33 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Public course-level availability only. Full question text lives in repeated_question_groups.
+    match /repeated_question_course_summaries/{courseId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /repeated_question_groups/{groupId} {
+      allow read: if isAdmin()
+        || (
+          isCallerPremium()
+          && resource.data.status == 'published'
+        );
+      allow write: if isAdmin();
+    }
+
+    match /repeated_question_jobs/{jobId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /paper_extractions/{paperId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /extracted_questions/{questionId} {
+      allow read, write: if isAdmin();
+    }
+
     match /payments/{paymentId} {
       allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       allow write: if false;

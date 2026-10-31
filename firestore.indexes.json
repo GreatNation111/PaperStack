@@ -23,6 +23,30 @@
         { "fieldPath": "courseId", "mode": "ASCENDING" },
         { "fieldPath": "thumbnailUrl", "mode": "ASCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "repeated_question_groups",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "courseId", "mode": "ASCENDING" },
+        { "fieldPath": "status", "mode": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "repeated_question_groups",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "mode": "ASCENDING" },
+        { "fieldPath": "updatedAt", "mode": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "paper_extractions",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "status", "mode": "ASCENDING" },
+        { "fieldPath": "processedAt", "mode": "DESCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []
