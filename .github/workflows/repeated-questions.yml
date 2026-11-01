@@ -37,9 +37,25 @@ jobs:
           RQ_TICK_BUDGET_MS: '720000'
           RQ_TICK_MAX_PAPERS: '6'
         run: |
-          if [ -z "$GEMINI_API_KEY" ] || [ -z "$FB_SA_PROJECT_ID" ] || [ -z "$FB_SA_CLIENT_EMAIL" ] || [ -z "$FB_SA_PRIVATE_KEY" ]; then
-            echo "Add GitHub Actions secrets: GEMINI_API_KEY, FB_SA_PROJECT_ID, FB_SA_CLIENT_EMAIL, FB_SA_PRIVATE_KEY"
-            echo "Copy the same values from Vercel. FIREBASE_STORAGE_BUCKET is optional."
+          missing=0
+          for name in GEMINI_API_KEY FB_SA_PROJECT_ID FB_SA_CLIENT_EMAIL FB_SA_PRIVATE_KEY; do
+            eval "value=\${$name}"
+            if [ -z "$value" ]; then
+              echo "$name is MISSING"
+              missing=1
+            else
+              echo "$name is set (${#value} chars)"
+            fi
+          done
+          if [ -n "$FIREBASE_STORAGE_BUCKET" ]; then
+            echo "FIREBASE_STORAGE_BUCKET is set (${#FIREBASE_STORAGE_BUCKET} chars)"
+          else
+            echo "FIREBASE_STORAGE_BUCKET is empty (optional)"
+          fi
+          if [ "$missing" -ne 0 ]; then
+            echo "Put these on the repo, not an Environment and not the Variables tab:"
+            echo "Settings → Secrets and variables → Actions → Secrets"
+            echo "Exact names: GEMINI_API_KEY, FB_SA_PROJECT_ID, FB_SA_CLIENT_EMAIL, FB_SA_PRIVATE_KEY"
             exit 1
           fi
           npx tsx scripts/process-repeated-questions.ts
