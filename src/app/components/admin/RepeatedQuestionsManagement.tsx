@@ -447,7 +447,7 @@ function AnalysisJobs() {
           },
         }),
       });
-      notify(`Job queued for ${payload.job?.progress?.papersTotal || 0} papers. GitHub Actions will extract them; this page does not run Gemini on Vercel.`);
+      notify(`Queued ${payload.job?.progress?.papersTotal || 0} papers. GitHub Actions extracts them. If a run already finished, start a new one: Actions → Repeated questions worker → Run workflow.`);
     } catch (error: any) {
       notify(userFacingError(error, 'Could not start analysis.'));
     } finally {
@@ -462,11 +462,15 @@ function AnalysisJobs() {
         method: 'POST',
         body: JSON.stringify(jobId ? { jobId } : {}),
       });
-      notify(
-        payload.message
-        || payload.error
-        || (payload.completed ? 'Job completed.' : `Processed ${payload.processed}/${payload.total}.`)
-      );
+      if (payload.deferred) {
+        notify('This button does not extract PDFs. GitHub Actions does. Open Actions → Repeated questions worker → Run workflow.');
+      } else {
+        notify(
+          payload.message
+          || payload.error
+          || (payload.completed ? 'Job completed.' : `Processed ${payload.processed}/${payload.total}.`)
+        );
+      }
     } catch (error: any) {
       notify(userFacingError(error, 'Could not process the next paper.'));
     } finally {
@@ -483,7 +487,7 @@ function AnalysisJobs() {
             <h3 className="text-sm font-black">{ai?.configured ? 'Gemini is connected' : 'Gemini API key required'}</h3>
             <p className="text-xs text-secondary mt-1 leading-relaxed">
               {ai?.configured
-                ? `Extraction model: ${ai.extractionModel}. GitHub Actions runs Gemini (several minutes per PDF). Vercel only queues jobs. Nothing is published until you review.`
+                ? `Extraction model: ${ai.extractionModel}. Start analysis only queues papers. Then run GitHub Actions → Repeated questions worker. A run that finished before you queued a job will show complete with nothing processed.`
                 : 'Add GEMINI_API_KEY to GitHub Actions and Vercel. Analysis stays in review until you publish groups.'}
             </p>
           </div>
@@ -521,7 +525,7 @@ function AnalysisJobs() {
           Start analysis
         </button>
         <button type="button" disabled={busy} onClick={() => processNext()} className="h-12 px-5 rounded-xl bg-muted text-xs font-bold uppercase tracking-widest">
-          Process next paper
+          How to extract
         </button>
       </div>
 
