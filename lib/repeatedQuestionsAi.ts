@@ -1,5 +1,22 @@
 const EXTRACTION_MODEL = process.env.GEMINI_EXTRACTION_MODEL || 'gemini-3.8-flash';
 const MATCH_MODEL = process.env.GEMINI_MATCH_MODEL || 'gemini-3.8-flash';
+const GEMINI_TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 40000);
+const INLINE_PDF_LIMIT_BYTES = 8 * 1024 * 1024;
+
+async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = GEMINI_TIMEOUT_MS) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (error: any) {
+    if (error?.name === 'AbortError') {
+      throw new Error(`Gemini timed out after ${Math.round(timeoutMs / 1000)}s.`);
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function getGeminiKey() {
   return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
@@ -64,13 +81,14 @@ async function geminiGenerateJson(params: {
   model: string;
   parts: Array<Record<string, unknown>>;
   schema: Record<string, unknown>;
+  timeoutMs?: number;
 }) {
   const apiKey = getGeminiKey();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY is not configured.');
   }
 
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `https://generativelanguage.googleapis.com/v1beta/models/${params.model}:generateContent?key=${apiKey}`,
     {
       method: 'POST',
@@ -79,12 +97,14 @@ async function geminiGenerateJson(params: {
         contents: [{ role: 'user', parts: params.parts }],
         generationConfig: {
           temperature: 0.1,
+          maxOutputTokens: 16384,
           responseMimeType: 'application/json',
           responseSchema: params.schema,
           thinkingConfig: { thinkingLevel: 'low' },
         },
       }),
-    }
+    },
+    params.timeoutMs ?? GEMINI_TIMEOUT_MS
   );
 
   const payload = await response.json().catch(() => ({}));
@@ -101,9 +121,11 @@ async function geminiGenerateJson(params: {
   return JSON.parse(text);
 }
 
-async function uploadPdfToGemini(bytes: Buffer, displayName: string) {
+async function uploadPdfToGemini(bytes: Buffer, displayName: string, timeoutMs = GEMINI_TIMEOUT_MS) {
   const apiKey = getGeminiKey();
-  const start = await fetch(
+  const started = Date.now();
+  const remaining = () => Math.max(5000, timeoutMs - (Date.now() - started));
+  const start = await fetchWithTimeout(
     `https://generativelanguage.googleapis.com/upload/v1beta/files?key=${apiKey}`,
     {
       method: 'POST',
@@ -115,13 +137,14 @@ async function uploadPdfToGemini(bytes: Buffer, displayName: string) {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({ file: { display_name: displayName } }),
-    }
+    },
+    Math.min(10000, remaining())
   );
 
   const uploadUrl = start.headers.get('x-goog-upload-url');
   if (!uploadUrl) throw new Error('Gemini file upload did not return an upload URL.');
 
-  const uploaded = await fetch(uploadUrl, {
+  const uploaded = await fetchWithTimeout(uploadUrl, {
     method: 'POST',
     headers: {
       'Content-Length': String(bytes.length),
@@ -129,7 +152,7 @@ async function uploadPdfToGemini(bytes: Buffer, displayName: string) {
       'X-Goog-Upload-Command': 'upload, finalize',
     },
     body: bytes,
-  });
+  }, remaining());
   const fileInfo = await uploaded.json();
   if (!fileInfo?.file?.uri) throw new Error('Gemini file upload did not return a file URI.');
   return fileInfo.file as { uri: string; name: string; mimeType?: string };
@@ -141,14 +164,11 @@ export async function extractQuestionsFromPdf(params: {
   courseCode: string;
   academicYear?: string;
   examType?: string;
+  timeoutMs?: number;
 }) {
-  const file = await uploadPdfToGemini(params.pdfBytes, params.paperTitle || params.courseCode);
-  return geminiGenerateJson({
-    model: EXTRACTION_MODEL,
-    schema: extractionSchema,
-    parts: [
-      {
-        text: `You are extracting examination questions from a university past-question PDF for ${params.courseCode}${params.academicYear ? ` (${params.academicYear})` : ''}${params.examType ? `, ${params.examType}` : ''}.
+  const timeoutMs = params.timeoutMs ?? GEMINI_TIMEOUT_MS;
+  const prompt = {
+    text: `You are extracting examination questions from a university past-question PDF for ${params.courseCode}${params.academicYear ? ` (${params.academicYear})` : ''}${params.examType ? `, ${params.examType}` : ''}.
 
 Rules:
 - Extract every distinct examination question. Preserve numbering and subquestions.
@@ -158,7 +178,33 @@ Rules:
 - If the PDF is blank, corrupted, or too poorly scanned to read, return status "unreadable" and an empty questions array.
 - Do not invent questions. Do not summarise. Do not group by topic.
 - Do not treat two questions as the same just because they share a topic.`,
-      },
+  };
+
+  if (params.pdfBytes.length <= INLINE_PDF_LIMIT_BYTES) {
+    return geminiGenerateJson({
+      model: EXTRACTION_MODEL,
+      schema: extractionSchema,
+      timeoutMs,
+      parts: [
+        prompt,
+        {
+          inlineData: {
+            mimeType: 'application/pdf',
+            data: params.pdfBytes.toString('base64'),
+          },
+        },
+      ],
+    });
+  }
+
+  const started = Date.now();
+  const file = await uploadPdfToGemini(params.pdfBytes, params.paperTitle || params.courseCode, timeoutMs);
+  return geminiGenerateJson({
+    model: EXTRACTION_MODEL,
+    schema: extractionSchema,
+    timeoutMs: Math.max(8000, timeoutMs - (Date.now() - started)),
+    parts: [
+      prompt,
       {
         fileData: {
           mimeType: 'application/pdf',
@@ -173,10 +219,12 @@ export async function extractQuestionsFromRichText(params: {
   richText: string;
   paperTitle: string;
   courseCode: string;
+  timeoutMs?: number;
 }) {
   return geminiGenerateJson({
     model: EXTRACTION_MODEL,
     schema: extractionSchema,
+    timeoutMs: params.timeoutMs,
     parts: [
       {
         text: `Extract examination questions from this paper text for ${params.courseCode} (${params.paperTitle}). Follow the same rules as PDF extraction. Return JSON only.\n\n${params.richText.slice(0, 80000)}`,
@@ -185,11 +233,15 @@ export async function extractQuestionsFromRichText(params: {
   });
 }
 
-export async function classifyRepeatCandidates(candidates: Array<{ id: string; questionText: string; questionNumber?: string; academicYear?: string }>) {
+export async function classifyRepeatCandidates(
+  candidates: Array<{ id: string; questionText: string; questionNumber?: string; academicYear?: string }>,
+  timeoutMs?: number
+) {
   if (candidates.length < 2) return { groups: [] };
   return geminiGenerateJson({
     model: MATCH_MODEL,
     schema: matchSchema,
+    timeoutMs,
     parts: [
       {
         text: `Compare these examination questions from the SAME course. Identify only true repeats.

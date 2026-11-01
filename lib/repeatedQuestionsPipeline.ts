@@ -149,6 +149,7 @@ export async function createRepeatedQuestionJob(params: {
     },
     currentPaperId: null,
     currentCourseId: null,
+    pendingGroupCourseIds: [],
     error: paperIds.length ? null : 'No eligible unpublished/unprocessed papers matched this scope.',
     createdBy: params.createdBy,
     createdAt: FieldValue.serverTimestamp(),
@@ -302,7 +303,8 @@ async function groupCourseQuestions(courseId: string, jobId: string) {
         questionText: item.questionText,
         questionNumber: item.questionNumber,
         academicYear: item.academicYear,
-      }))
+      })),
+      35000
     );
     for (const group of result.groups || []) {
       if (!Array.isArray(group.questionIds) || group.questionIds.length < 2) continue;
@@ -326,12 +328,26 @@ async function groupCourseQuestions(courseId: string, jobId: string) {
   return { exact, near, related };
 }
 
-async function downloadPdf(url: string) {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not download PDF (${response.status}).`);
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (buffer.length > 40 * 1024 * 1024) throw new Error('PDF is larger than 40MB.');
-  return buffer;
+async function downloadPdf(url: string, timeoutMs = 15000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`Could not download PDF (${response.status}).`);
+    const buffer = Buffer.from(await response.arrayBuffer());
+    if (buffer.length > 40 * 1024 * 1024) throw new Error('PDF is larger than 40MB.');
+    return buffer;
+  } catch (error: any) {
+    if (error?.name === 'AbortError') throw new Error('PDF download timed out.');
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function reusableExtraction(existing: Record<string, any> | undefined, fingerprint: string) {
+  if (!existing || existing.fingerprint !== fingerprint) return false;
+  return existing.status === 'extracted' || existing.status === 'unreadable' || existing.status === 'failed';
 }
 
 export async function processRepeatedQuestionJob(jobId?: string) {
@@ -358,13 +374,51 @@ export async function processRepeatedQuestionJob(jobId?: string) {
   const job = jobDoc.data() as any;
   const paperIds: string[] = Array.isArray(job.paperIds) ? job.paperIds : [];
   const cursor = Number(job.cursor || 0);
+  const progress = { ...(job.progress || EMPTY_PROGRESS) };
+  const pendingGroupCourseIds = unique(job.pendingGroupCourseIds || []);
+
   if (cursor >= paperIds.length) {
+    const courseId = pendingGroupCourseIds[0];
+    if (!courseId) {
+      await jobDoc.ref.update({
+        status: 'completed',
+        currentPaperId: null,
+        currentCourseId: null,
+        completedAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return { ok: true, completed: true, jobId: jobDoc.id };
+    }
+
+    try {
+      const grouped = await groupCourseQuestions(courseId, jobDoc.id);
+      progress.exactGroups += grouped.exact;
+      progress.nearGroups += grouped.near;
+      progress.relatedSkipped += grouped.related;
+    } catch (error: any) {
+      progress.relatedSkipped += 1;
+      console.error(`Could not group ${courseId}:`, error?.message || error);
+    }
+
+    const remaining = pendingGroupCourseIds.slice(1);
+    const done = remaining.length === 0;
     await jobDoc.ref.update({
-      status: 'completed',
-      completedAt: FieldValue.serverTimestamp(),
+      pendingGroupCourseIds: remaining,
+      progress,
+      currentPaperId: null,
+      currentCourseId: remaining[0] || null,
+      status: done ? 'completed' : 'running',
+      completedAt: done ? FieldValue.serverTimestamp() : null,
       updatedAt: FieldValue.serverTimestamp(),
+      error: null,
     });
-    return { ok: true, completed: true, jobId: jobDoc.id };
+    return {
+      ok: true,
+      jobId: jobDoc.id,
+      groupedCourseId: courseId,
+      completed: done,
+      progress,
+    };
   }
 
   const paperId = paperIds[cursor];
@@ -377,65 +431,71 @@ export async function processRepeatedQuestionJob(jobId?: string) {
 
   const paperSnap = await db.collection('papers').doc(paperId).get();
   const paper = paperSnap.data() || {};
-  const progress = { ...(job.progress || EMPTY_PROGRESS) };
   const extractionRef = db.collection('paper_extractions').doc(paperId);
+  const fingerprint = paperFingerprint(paper);
+  const existingExtraction = (await extractionRef.get()).data();
+  let courseToGroup: string | null = null;
 
   try {
-    const pdfUrl = String(paper.pdfUrl || paper.url || '');
-    let extracted: any;
-    if (pdfUrl) {
-      const pdfBytes = await downloadPdf(pdfUrl);
-      extracted = await extractQuestionsFromPdf({
-        pdfBytes,
-        paperTitle: paper.title || paperId,
-        courseCode: paper.code || paper.courseCode || '',
-        academicYear: paper.academicYear || paper.year,
-        examType: paper.type,
-      });
+    if (reusableExtraction(existingExtraction, fingerprint)) {
+      progress.papersProcessed += 1;
+      if (existingExtraction?.status === 'unreadable') progress.papersUnreadable += 1;
+      if (existingExtraction?.status === 'failed') progress.papersFailed += 1;
+      progress.questionsExtracted += Number(existingExtraction?.questionCount || 0);
     } else {
-      extracted = await extractQuestionsFromRichText({
-        richText: String(paper.richTextContent || ''),
-        paperTitle: paper.title || paperId,
+      const pdfUrl = String(paper.pdfUrl || paper.url || '');
+      let extracted: any;
+      if (pdfUrl) {
+        const pdfBytes = await downloadPdf(pdfUrl);
+        extracted = await extractQuestionsFromPdf({
+          pdfBytes,
+          paperTitle: paper.title || paperId,
+          courseCode: paper.code || paper.courseCode || '',
+          academicYear: paper.academicYear || paper.year,
+          examType: paper.type,
+          timeoutMs: 40000,
+        });
+      } else {
+        extracted = await extractQuestionsFromRichText({
+          richText: String(paper.richTextContent || ''),
+          paperTitle: paper.title || paperId,
+          courseCode: paper.code || paper.courseCode || '',
+          timeoutMs: 40000,
+        });
+      }
+
+      const status = extracted?.status === 'unreadable' ? 'unreadable' : 'extracted';
+      const questions = Array.isArray(extracted?.questions) ? extracted.questions : [];
+      if (status === 'extracted' && questions.length) {
+        await storeExtractedQuestions({ jobId: jobDoc.id, paperId, paper, questions });
+      }
+
+      await extractionRef.set({
+        paperId,
+        courseId: paper.courseId || null,
         courseCode: paper.code || paper.courseCode || '',
+        pdfUrl,
+        fingerprint,
+        status,
+        questionCount: questions.length,
+        pageCount: extracted?.pageCount || paper.pageCount || null,
+        reason: extracted?.reason || null,
+        jobId: jobDoc.id,
+        processedAt: FieldValue.serverTimestamp(),
+        model: ai.extractionModel,
       });
+
+      progress.papersProcessed += 1;
+      if (status === 'unreadable') progress.papersUnreadable += 1;
+      progress.questionsExtracted += questions.length;
     }
-
-    const status = extracted?.status === 'unreadable' ? 'unreadable' : 'extracted';
-    const questions = Array.isArray(extracted?.questions) ? extracted.questions : [];
-    if (status === 'extracted' && questions.length) {
-      await storeExtractedQuestions({ jobId: jobDoc.id, paperId, paper, questions });
-    }
-
-    await extractionRef.set({
-      paperId,
-      courseId: paper.courseId || null,
-      courseCode: paper.code || paper.courseCode || '',
-      pdfUrl,
-      fingerprint: paperFingerprint(paper),
-      status,
-      questionCount: questions.length,
-      pageCount: extracted?.pageCount || paper.pageCount || null,
-      reason: extracted?.reason || null,
-      jobId: jobDoc.id,
-      processedAt: FieldValue.serverTimestamp(),
-      model: ai.extractionModel,
-    });
-
-    progress.papersProcessed += 1;
-    if (status === 'unreadable') progress.papersUnreadable += 1;
-    progress.questionsExtracted += questions.length;
 
     if (paper.courseId) {
       const queue: Array<{ id: string; courseId?: string | null }> = Array.isArray(job.paperQueue)
         ? job.paperQueue
         : paperIds.map((id: string) => ({ id }));
       const remainingForCourse = queue.slice(cursor + 1).some((item) => item.courseId === paper.courseId);
-      if (!remainingForCourse) {
-        const grouped = await groupCourseQuestions(paper.courseId, jobDoc.id);
-        progress.exactGroups += grouped.exact;
-        progress.nearGroups += grouped.near;
-        progress.relatedSkipped += grouped.related;
-      }
+      if (!remainingForCourse) courseToGroup = paper.courseId;
     }
   } catch (error: any) {
     progress.papersProcessed += 1;
@@ -445,7 +505,7 @@ export async function processRepeatedQuestionJob(jobId?: string) {
       courseId: paper.courseId || null,
       courseCode: paper.code || paper.courseCode || '',
       pdfUrl: paper.pdfUrl || paper.url || '',
-      fingerprint: paperFingerprint(paper),
+      fingerprint,
       status: 'failed',
       questionCount: 0,
       reason: error?.message || 'Extraction failed',
@@ -456,11 +516,15 @@ export async function processRepeatedQuestionJob(jobId?: string) {
   }
 
   const nextCursor = cursor + 1;
-  const done = nextCursor >= paperIds.length;
+  const nextPending = unique([...pendingGroupCourseIds, courseToGroup]);
+  const papersDone = nextCursor >= paperIds.length;
+  const done = papersDone && nextPending.length === 0;
   await jobDoc.ref.update({
     cursor: nextCursor,
     progress,
-    currentPaperId: done ? null : paperIds[nextCursor],
+    pendingGroupCourseIds: nextPending,
+    currentPaperId: papersDone ? null : paperIds[nextCursor],
+    currentCourseId: papersDone ? nextPending[0] || null : null,
     status: done ? 'completed' : 'running',
     completedAt: done ? FieldValue.serverTimestamp() : null,
     updatedAt: FieldValue.serverTimestamp(),

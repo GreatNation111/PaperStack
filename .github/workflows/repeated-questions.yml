@@ -44,7 +44,8 @@ jobs:
           echo
 
           # 200 = processed or idle. 409 = another tick is already running.
-          if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "409" ]; then
+          # 504 = Vercel killed the function; the next tick continues the job.
+          if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "409" ] || [ "$HTTP_CODE" = "504" ]; then
             exit 0
           fi
           exit 1
