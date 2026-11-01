@@ -416,7 +416,7 @@ function AnalysisJobs() {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    adminFetch('/api/repeated-questions-jobs')
+    adminFetch('/api/repeated-questions')
       .then((payload) => setAi(payload.ai))
       .catch(() => setAi({ configured: false }));
   }, []);
@@ -434,7 +434,7 @@ function AnalysisJobs() {
   const startJob = async () => {
     setBusy(true);
     try {
-      const payload = await adminFetch('/api/repeated-questions-jobs', {
+      const payload = await adminFetch('/api/repeated-questions', {
         method: 'POST',
         body: JSON.stringify({
           force,
@@ -448,7 +448,7 @@ function AnalysisJobs() {
       });
       notify(`Job queued for ${payload.job?.progress?.papersTotal || 0} papers.`);
       if (payload.ai?.configured) {
-        await adminFetch('/api/repeated-questions-process', {
+        await adminFetch('/api/repeated-questions?action=process', {
           method: 'POST',
           body: JSON.stringify({ jobId: payload.job.id }),
         });
@@ -463,7 +463,7 @@ function AnalysisJobs() {
   const processNext = async (jobId?: string) => {
     setBusy(true);
     try {
-      const payload = await adminFetch('/api/repeated-questions-process', {
+      const payload = await adminFetch('/api/repeated-questions?action=process', {
         method: 'POST',
         body: JSON.stringify(jobId ? { jobId } : {}),
       });

@@ -1,0 +1,102 @@
+import { FieldValue } from 'firebase-admin/firestore';
+import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
+import { getRepeatedQuestionsAiConfig } from '../lib/repeatedQuestionsAi.js';
+import { createRepeatedQuestionJob, processRepeatedQuestionJob } from '../lib/repeatedQuestionsPipeline.js';
+
+export const maxDuration = 60;
+
+function isAuthorizedCron(req: any) {
+  const cronSecret = process.env.CRON_SECRET;
+  const authHeader = String(req.headers?.authorization || '');
+  return Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+}
+
+function requestPath(req: any) {
+  return String(req.url || '').split('?')[0];
+}
+
+function requestAction(req: any) {
+  return String(req.query?.action || req.body?.action || '').toLowerCase();
+}
+
+function isProcessRoute(req: any) {
+  const action = requestAction(req);
+  const path = requestPath(req);
+  if (action === 'jobs') return false;
+  if (action === 'process') return true;
+  if (path.includes('repeated-questions-process')) return true;
+  return isAuthorizedCron(req);
+}
+
+async function handleJobs(req: any, res: any) {
+  const caller = await assertAdminRequest(req);
+
+  if (req.method === 'GET') {
+    return res.status(200).json({
+      ai: getRepeatedQuestionsAiConfig(),
+    });
+  }
+
+  if (req.method === 'POST') {
+    const scope = req.body?.scope || {};
+    const job = await createRepeatedQuestionJob({
+      scope: {
+        all: Boolean(scope.all),
+        departmentId: scope.departmentId || undefined,
+        courseId: scope.courseId || undefined,
+        level: scope.level || undefined,
+      },
+      createdBy: caller.uid,
+      force: Boolean(req.body?.force),
+    });
+    return res.status(200).json({ job, ai: getRepeatedQuestionsAiConfig() });
+  }
+
+  if (req.method === 'PATCH') {
+    const jobId = String(req.body?.jobId || req.query?.jobId || '');
+    const status = String(req.body?.status || '');
+    if (!jobId) return res.status(400).json({ error: 'jobId is required.' });
+    if (!['paused', 'queued', 'running'].includes(status)) {
+      return res.status(400).json({ error: 'Unsupported job status.' });
+    }
+    await adminDb().collection('repeated_question_jobs').doc(jobId).update({
+      status,
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+    return res.status(200).json({ ok: true, jobId, status });
+  }
+
+  return res.status(405).json({ error: 'Method not allowed.' });
+}
+
+async function handleProcess(req: any, res: any) {
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed.' });
+  }
+
+  if (!isAuthorizedCron(req)) {
+    await assertAdminRequest(req);
+  }
+
+  const jobId = req.query?.jobId || req.body?.jobId || undefined;
+  const result = await processRepeatedQuestionJob(jobId);
+  return res.status(result.ok === false ? 409 : 200).json({
+    ...result,
+    ai: getRepeatedQuestionsAiConfig(),
+  });
+}
+
+export default async function handler(req: any, res: any) {
+  try {
+    if (isProcessRoute(req)) {
+      return await handleProcess(req, res);
+    }
+    return await handleJobs(req, res);
+  } catch (error: any) {
+    const fallback = isProcessRoute(req)
+      ? 'Could not process the analysis job.'
+      : 'Could not manage analysis jobs.';
+    const status = error?.status || (error?.code === 'auth/id-token-expired' ? 401 : 500);
+    return res.status(status).json({ error: error?.message || fallback });
+  }
+}

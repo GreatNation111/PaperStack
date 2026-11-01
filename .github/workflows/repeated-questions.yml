@@ -29,7 +29,7 @@ jobs:
 
           BASE_URL="${APP_URL:-https://paperstack.com.ng}"
           BASE_URL="${BASE_URL%/}"
-          echo "POST ${BASE_URL}/api/repeated-questions-process"
+          echo "POST ${BASE_URL}/api/repeated-questions?action=process"
 
           HTTP_CODE=$(curl -sS -o /tmp/rq-tick.json -w "%{http_code}" \
             --max-time 90 \
@@ -37,7 +37,7 @@ jobs:
             -H "Authorization: Bearer ${CRON_SECRET}" \
             -H "Content-Type: application/json" \
             -H "Accept: application/json" \
-            "${BASE_URL}/api/repeated-questions-process")
+            "${BASE_URL}/api/repeated-questions?action=process")
 
           echo "HTTP ${HTTP_CODE}"
           cat /tmp/rq-tick.json || true

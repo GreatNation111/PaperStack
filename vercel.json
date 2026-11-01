@@ -5,10 +5,7 @@
     "api/curriculum-seed.ts": {
       "includeFiles": "YABATECH UNN courses.json"
     },
-    "api/repeated-questions-process.ts": {
-      "maxDuration": 60
-    },
-    "api/repeated-questions-jobs.ts": {
+    "api/repeated-questions.ts": {
       "maxDuration": 60
     }
   },
@@ -19,6 +16,14 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/repeated-questions-jobs",
+      "destination": "/api/repeated-questions?action=jobs"
+    },
+    {
+      "source": "/api/repeated-questions-process",
+      "destination": "/api/repeated-questions?action=process"
+    },
     {
       "source": "/((?!api/).*)",
       "destination": "/index.html"

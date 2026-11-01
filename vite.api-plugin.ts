@@ -12,6 +12,11 @@ function readRequestBody(req: IncomingMessage): Promise<string> {
     });
 }
 
+const API_ALIASES: Record<string, { file: string; query: Record<string, string> }> = {
+    'repeated-questions-jobs': { file: 'repeated-questions', query: { action: 'jobs' } },
+    'repeated-questions-process': { file: 'repeated-questions', query: { action: 'process' } },
+};
+
 function createApiResponse(res: ServerResponse) {
     let statusCode = 200;
     const apiRes = {
@@ -42,14 +47,16 @@ export function vercelApiDevPlugin(): Plugin {
                     return;
                 }
 
-                const name = url.slice('/api/'.length).replace(/\/$/, '');
-                if (!name || name.includes('..') || name.startsWith('_') || name.includes('\\')) {
+                const requestedName = url.slice('/api/'.length).replace(/\/$/, '');
+                if (!requestedName || requestedName.includes('..') || requestedName.startsWith('_') || requestedName.includes('\\')) {
                     res.statusCode = 404;
                     res.setHeader('Content-Type', 'application/json');
                     res.end(JSON.stringify({ error: 'Not found' }));
                     return;
                 }
 
+                const alias = API_ALIASES[requestedName];
+                const name = alias?.file || requestedName;
                 const filePath = path.resolve(process.cwd(), 'api', `${name}.ts`);
                 if (!fs.existsSync(filePath)) {
                     res.statusCode = 404;
@@ -71,7 +78,10 @@ export function vercelApiDevPlugin(): Plugin {
                     }
 
                     const search = req.url?.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '';
-                    const query = Object.fromEntries(new URLSearchParams(search));
+                    const query = {
+                        ...alias?.query,
+                        ...Object.fromEntries(new URLSearchParams(search)),
+                    };
                     const headers: Record<string, string> = {};
                     for (const [key, value] of Object.entries(req.headers)) {
                         if (typeof value === 'string') headers[key] = value;

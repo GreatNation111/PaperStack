@@ -144,7 +144,7 @@ Firebase Admin credentials, payment secrets, and cron secrets must never be pref
 
 Paystack webhook URL to add in the Paystack dashboard: `https://paperstack.com.ng/api/paystack-webhook`.
 
-Hobby Vercel only allows one daily Cron Job. Exam reminders stay on Vercel (`0 5 * * *` → `/api/exam-reminders`). Repeated Questions analysis is ticked by [`.github/workflows/repeated-questions.yml`](.github/workflows/repeated-questions.yml) every 10 minutes. Add GitHub Actions secrets `CRON_SECRET` (same value as Vercel) and optional `APP_URL` if the live site is not `https://paperstack.com.ng`. You can also click **Process next paper** in Admin → Repeated Questions.
+Hobby Vercel only allows one daily Cron Job and 12 serverless functions. Exam reminders stay on Vercel (`0 5 * * *` → `/api/exam-reminders`). Repeated Questions jobs and PDF ticks share `/api/repeated-questions` so they stay inside the function cap. Analysis is ticked by [`.github/workflows/repeated-questions.yml`](.github/workflows/repeated-questions.yml) every 10 minutes. Add GitHub Actions secrets `CRON_SECRET` (same value as Vercel) and optional `APP_URL` if the live site is not `https://paperstack.com.ng`. You can also click **Process next paper** in Admin → Repeated Questions.
 
 ## Firebase Setup
 
