@@ -1,6 +1,6 @@
 import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore } from 'firebase-admin/firestore';
+import { getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { getDatabaseWithUrl } from 'firebase-admin/database';
 
@@ -38,8 +38,13 @@ export function adminAuth() {
     return getAuth(getAdminApp());
 }
 
+let firestoreDb: Firestore | undefined;
+
 export function adminDb() {
-    return getFirestore(getAdminApp());
+    if (firestoreDb) return firestoreDb;
+    firestoreDb = getFirestore(getAdminApp());
+    firestoreDb.settings({ ignoreUndefinedProperties: true });
+    return firestoreDb;
 }
 
 export function adminMessaging() {

@@ -97,6 +97,18 @@ async function loadEligiblePapers(scope: RepeatedJobScope) {
   return papers;
 }
 
+function compactJobScope(scope: RepeatedJobScope): RepeatedJobScope {
+  const departmentId = String(scope.departmentId || '').trim();
+  const courseId = String(scope.courseId || '').trim();
+  const level = String(scope.level || '').trim();
+  return {
+    all: Boolean(scope.all || (!departmentId && !courseId)),
+    ...(departmentId ? { departmentId } : {}),
+    ...(courseId ? { courseId } : {}),
+    ...(level ? { level } : {}),
+  };
+}
+
 export async function createRepeatedQuestionJob(params: {
   scope: RepeatedJobScope;
   createdBy: string;
@@ -104,7 +116,8 @@ export async function createRepeatedQuestionJob(params: {
 }) {
   const db = adminDb();
   const ai = getRepeatedQuestionsAiConfig();
-  const papers = await loadEligiblePapers(params.scope);
+  const scope = compactJobScope(params.scope);
+  const papers = await loadEligiblePapers(scope);
   const paperIds: string[] = [];
 
   for (const paper of papers) {
@@ -126,7 +139,7 @@ export async function createRepeatedQuestionJob(params: {
   const jobRef = db.collection('repeated_question_jobs').doc();
   const job = {
     status: paperIds.length ? 'queued' : 'completed',
-    scope: params.scope,
+    scope,
     paperIds,
     paperQueue,
     cursor: 0,

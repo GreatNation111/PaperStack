@@ -42,9 +42,9 @@ async function handleJobs(req: any, res: any) {
     const job = await createRepeatedQuestionJob({
       scope: {
         all: Boolean(scope.all),
-        departmentId: scope.departmentId || undefined,
-        courseId: scope.courseId || undefined,
-        level: scope.level || undefined,
+        departmentId: scope.departmentId || '',
+        courseId: scope.courseId || '',
+        level: scope.level || '',
       },
       createdBy: caller.uid,
       force: Boolean(req.body?.force),
