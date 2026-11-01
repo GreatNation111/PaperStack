@@ -1,5 +1,5 @@
-const EXTRACTION_MODEL = process.env.GEMINI_EXTRACTION_MODEL || 'gemini-2.5-flash';
-const MATCH_MODEL = process.env.GEMINI_MATCH_MODEL || 'gemini-2.5-flash';
+const EXTRACTION_MODEL = process.env.GEMINI_EXTRACTION_MODEL || 'gemini-3.8-flash';
+const MATCH_MODEL = process.env.GEMINI_MATCH_MODEL || 'gemini-3.8-flash';
 
 function getGeminiKey() {
   return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
@@ -81,6 +81,7 @@ async function geminiGenerateJson(params: {
           temperature: 0.1,
           responseMimeType: 'application/json',
           responseSchema: params.schema,
+          thinkingConfig: { thinkingLevel: 'low' },
         },
       }),
     }
@@ -92,7 +93,10 @@ async function geminiGenerateJson(params: {
     throw new Error(message);
   }
 
-  const text = payload?.candidates?.[0]?.content?.parts?.map((part: any) => part.text).filter(Boolean).join('\n') || '';
+  const text = payload?.candidates?.[0]?.content?.parts
+    ?.filter((part: any) => !part.thought && part.text)
+    .map((part: any) => part.text)
+    .join('\n') || '';
   if (!text) throw new Error('Gemini returned an empty response.');
   return JSON.parse(text);
 }
