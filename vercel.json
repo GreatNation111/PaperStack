@@ -16,10 +16,6 @@
     {
       "path": "/api/exam-reminders",
       "schedule": "0 5 * * *"
-    },
-    {
-      "path": "/api/repeated-questions-process",
-      "schedule": "*/10 * * * *"
     }
   ],
   "rewrites": [

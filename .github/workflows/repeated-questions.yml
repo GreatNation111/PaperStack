@@ -1,0 +1,50 @@
+name: Repeated questions tick
+
+on:
+  schedule:
+    # One PDF per tick. GitHub can delay schedules by a few minutes.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: repeated-questions-tick
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  process:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Process next paper
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ secrets.APP_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "Missing GitHub secret CRON_SECRET. Use the same value as Vercel CRON_SECRET."
+            exit 1
+          fi
+
+          BASE_URL="${APP_URL:-https://paperstack.com.ng}"
+          BASE_URL="${BASE_URL%/}"
+          echo "POST ${BASE_URL}/api/repeated-questions-process"
+
+          HTTP_CODE=$(curl -sS -o /tmp/rq-tick.json -w "%{http_code}" \
+            --max-time 90 \
+            -X POST \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -H "Accept: application/json" \
+            "${BASE_URL}/api/repeated-questions-process")
+
+          echo "HTTP ${HTTP_CODE}"
+          cat /tmp/rq-tick.json || true
+          echo
+
+          # 200 = processed or idle. 409 = another tick is already running.
+          if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "409" ]; then
+            exit 0
+          fi
+          exit 1

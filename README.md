@@ -136,12 +136,15 @@ These are public identifiers. App security is enforced by [Firebase Security Rul
 | `FB_SA_PRIVATE_KEY` | Firebase Admin SDK private key |
 | `FIREBASE_DATABASE_URL` | Realtime Database URL used by admin metrics (set to the same URL as the client variable; endpoint identifier, not a credential) |
 | `PAYSTACK_SECRET_KEY` | Paystack secret key (`sk_test_...` or `sk_live_...`) |
-| `CRON_SECRET` | Shared secret that authorizes the daily exam-reminder cron |
+| `CRON_SECRET` | Shared secret for the daily exam-reminder cron and the GitHub Action that ticks Repeated Questions analysis |
 | `APP_URL` | Public site URL used in exam reminder links (defaults to `https://paperstack.com.ng`) |
+| `GEMINI_API_KEY` | Server-only Gemini key for Repeated Questions PDF extraction (never prefix with `VITE_`) |
 
 Firebase Admin credentials, payment secrets, and cron secrets must never be prefixed with `VITE_`. They are only used in `api/` serverless functions via `process.env` and are never included in the browser bundle. `FIREBASE_DATABASE_URL` is an endpoint identifier, not a credential, but is used by the server to connect to the configured Realtime Database.
 
 Paystack webhook URL to add in the Paystack dashboard: `https://paperstack.com.ng/api/paystack-webhook`.
+
+Hobby Vercel only allows one daily Cron Job. Exam reminders stay on Vercel (`0 5 * * *` → `/api/exam-reminders`). Repeated Questions analysis is ticked by [`.github/workflows/repeated-questions.yml`](.github/workflows/repeated-questions.yml) every 10 minutes. Add GitHub Actions secrets `CRON_SECRET` (same value as Vercel) and optional `APP_URL` if the live site is not `https://paperstack.com.ng`. You can also click **Process next paper** in Admin → Repeated Questions.
 
 ## Firebase Setup
 
@@ -173,7 +176,7 @@ For push notifications via the serverless function, generate a **Firebase Admin 
 paperstack/
 ├── api/                        # Vercel serverless functions
 │   ├── send-push.ts            # Push notification dispatcher
-│   ├── exam-reminders.ts       # Daily exam-day reminder cron
+│   ├── exam-reminders.ts       # Daily exam-day reminder cron (Vercel Hobby)
 │   ├── paystack-initialize.ts  # Start a Paystack checkout
 │   ├── paystack-verify.ts      # Confirm Paystack payment and grant Pro
 │   └── paystack-webhook.ts     # Paystack webhook fallback

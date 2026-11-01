@@ -484,7 +484,7 @@ function AnalysisJobs() {
             <h3 className="text-sm font-black">{ai?.configured ? 'Gemini is connected' : 'Gemini API key required'}</h3>
             <p className="text-xs text-secondary mt-1 leading-relaxed">
               {ai?.configured
-                ? `Extraction model: ${ai.extractionModel}. Jobs run one PDF at a time and never auto-publish.`
+                ? `Extraction model: ${ai.extractionModel}. Jobs run one PDF at a time via GitHub Actions (or Process next paper) and never auto-publish.`
                 : 'Add GEMINI_API_KEY to the server environment (.env.local and Vercel). Analysis stays in review until you publish groups.'}
             </p>
           </div>
