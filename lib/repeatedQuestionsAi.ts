@@ -1,6 +1,6 @@
 const EXTRACTION_MODEL = process.env.GEMINI_EXTRACTION_MODEL || 'gemini-3.8-flash';
 const MATCH_MODEL = process.env.GEMINI_MATCH_MODEL || 'gemini-3.8-flash';
-const GEMINI_TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 40000);
+const GEMINI_TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS || 180000);
 const INLINE_PDF_LIMIT_BYTES = 8 * 1024 * 1024;
 
 async function fetchWithTimeout(url: string, init: RequestInit = {}, timeoutMs = GEMINI_TIMEOUT_MS) {

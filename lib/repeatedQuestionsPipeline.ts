@@ -304,7 +304,7 @@ async function groupCourseQuestions(courseId: string, jobId: string) {
         questionNumber: item.questionNumber,
         academicYear: item.academicYear,
       })),
-      35000
+      Number(process.env.GEMINI_TIMEOUT_MS || 180000)
     );
     for (const group of result.groups || []) {
       if (!Array.isArray(group.questionIds) || group.questionIds.length < 2) continue;
@@ -347,7 +347,7 @@ async function downloadPdf(url: string, timeoutMs = 15000) {
 
 function reusableExtraction(existing: Record<string, any> | undefined, fingerprint: string) {
   if (!existing || existing.fingerprint !== fingerprint) return false;
-  return existing.status === 'extracted' || existing.status === 'unreadable' || existing.status === 'failed';
+  return existing.status === 'extracted' || existing.status === 'unreadable';
 }
 
 export async function processRepeatedQuestionJob(jobId?: string) {
@@ -453,14 +453,12 @@ export async function processRepeatedQuestionJob(jobId?: string) {
           courseCode: paper.code || paper.courseCode || '',
           academicYear: paper.academicYear || paper.year,
           examType: paper.type,
-          timeoutMs: 40000,
         });
       } else {
         extracted = await extractQuestionsFromRichText({
           richText: String(paper.richTextContent || ''),
           paperTitle: paper.title || paperId,
           courseCode: paper.code || paper.courseCode || '',
-          timeoutMs: 40000,
         });
       }
 

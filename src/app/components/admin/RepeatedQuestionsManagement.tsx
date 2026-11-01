@@ -446,13 +446,7 @@ function AnalysisJobs() {
           },
         }),
       });
-      notify(`Job queued for ${payload.job?.progress?.papersTotal || 0} papers.`);
-      if (payload.ai?.configured) {
-        await adminFetch('/api/repeated-questions?action=process', {
-          method: 'POST',
-          body: JSON.stringify({ jobId: payload.job.id }),
-        });
-      }
+      notify(`Job queued for ${payload.job?.progress?.papersTotal || 0} papers. GitHub Actions will extract them; this page does not run Gemini on Vercel.`);
     } catch (error: any) {
       notify(error?.message || 'Could not start analysis.');
     } finally {
@@ -467,7 +461,11 @@ function AnalysisJobs() {
         method: 'POST',
         body: JSON.stringify(jobId ? { jobId } : {}),
       });
-      notify(payload.error || payload.message || (payload.completed ? 'Job completed.' : `Processed ${payload.processed}/${payload.total}.`));
+      notify(
+        payload.message
+        || payload.error
+        || (payload.completed ? 'Job completed.' : `Processed ${payload.processed}/${payload.total}.`)
+      );
     } catch (error: any) {
       notify(error?.message || 'Could not process the next paper.');
     } finally {
@@ -484,8 +482,8 @@ function AnalysisJobs() {
             <h3 className="text-sm font-black">{ai?.configured ? 'Gemini is connected' : 'Gemini API key required'}</h3>
             <p className="text-xs text-secondary mt-1 leading-relaxed">
               {ai?.configured
-                ? `Extraction model: ${ai.extractionModel}. Jobs run one PDF at a time via GitHub Actions (or Process next paper) and never auto-publish.`
-                : 'Add GEMINI_API_KEY to the server environment (.env.local and Vercel). Analysis stays in review until you publish groups.'}
+                ? `Extraction model: ${ai.extractionModel}. GitHub Actions runs Gemini (several minutes per PDF). Vercel only queues jobs. Nothing is published until you review.`
+                : 'Add GEMINI_API_KEY to GitHub Actions and Vercel. Analysis stays in review until you publish groups.'}
             </p>
           </div>
         </div>

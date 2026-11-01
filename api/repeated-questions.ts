@@ -78,6 +78,15 @@ async function handleProcess(req: any, res: any) {
     await assertAdminRequest(req);
   }
 
+  if (process.env.VERCEL && process.env.RQ_ALLOW_VERCEL_PROCESS !== '1') {
+    return res.status(200).json({
+      ok: true,
+      deferred: true,
+      message: 'Job is queued. GitHub Actions extracts PDFs (Vercel Hobby stops at 60s). Open Actions → Repeated questions worker if you want a run now.',
+      ai: getRepeatedQuestionsAiConfig(),
+    });
+  }
+
   const jobId = req.query?.jobId || req.body?.jobId || undefined;
   const result = await processRepeatedQuestionJob(jobId);
   return res.status(result.ok === false ? 409 : 200).json({

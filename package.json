@@ -24,8 +24,9 @@
   "scripts": {
     "build": "vite build",
     "dev": "vite",
-    "test:reminders": "node scripts/test-exam-reminders.mjs"
-    ,"test:academic": "node --experimental-strip-types scripts/test-academic.mjs"
+    "test:reminders": "node scripts/test-exam-reminders.mjs",
+    "test:academic": "node --experimental-strip-types scripts/test-academic.mjs",
+    "process:repeated-questions": "tsx scripts/process-repeated-questions.ts"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",
@@ -110,6 +111,7 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "4.7.0",
     "tailwindcss": "4.1.12",
+    "tsx": "^4.23.15",
     "typescript": "^5.0.0",
     "vite": "6.3.5",
     "vite-plugin-pwa": "^1.2.0"

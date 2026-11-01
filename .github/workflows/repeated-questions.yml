@@ -1,8 +1,7 @@
-name: Repeated questions tick
+name: Repeated questions worker
 
 on:
   schedule:
-    # One PDF per tick. GitHub can delay schedules by a few minutes.
     - cron: '*/10 * * * *'
   workflow_dispatch:
 
@@ -10,42 +9,37 @@ concurrency:
   group: repeated-questions-tick
   cancel-in-progress: false
 
-permissions: {}
+permissions:
+  contents: read
 
 jobs:
   process:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 20
     steps:
-      - name: Process next paper
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Process queued papers
         env:
-          CRON_SECRET: ${{ secrets.CRON_SECRET }}
-          APP_URL: ${{ secrets.APP_URL }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FB_SA_PROJECT_ID: ${{ secrets.FB_SA_PROJECT_ID }}
+          FB_SA_CLIENT_EMAIL: ${{ secrets.FB_SA_CLIENT_EMAIL }}
+          FB_SA_PRIVATE_KEY: ${{ secrets.FB_SA_PRIVATE_KEY }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
+          GEMINI_TIMEOUT_MS: '180000'
+          RQ_TICK_BUDGET_MS: '720000'
+          RQ_TICK_MAX_PAPERS: '6'
         run: |
-          if [ -z "$CRON_SECRET" ]; then
-            echo "Missing GitHub secret CRON_SECRET. Use the same value as Vercel CRON_SECRET."
+          if [ -z "$GEMINI_API_KEY" ] || [ -z "$FB_SA_PROJECT_ID" ] || [ -z "$FB_SA_CLIENT_EMAIL" ] || [ -z "$FB_SA_PRIVATE_KEY" ]; then
+            echo "Add GitHub Actions secrets: GEMINI_API_KEY, FB_SA_PROJECT_ID, FB_SA_CLIENT_EMAIL, FB_SA_PRIVATE_KEY"
+            echo "Copy the same values from Vercel. FIREBASE_STORAGE_BUCKET is optional."
             exit 1
           fi
-
-          BASE_URL="${APP_URL:-https://paperstack.com.ng}"
-          BASE_URL="${BASE_URL%/}"
-          echo "POST ${BASE_URL}/api/repeated-questions?action=process"
-
-          HTTP_CODE=$(curl -sS -o /tmp/rq-tick.json -w "%{http_code}" \
-            --max-time 90 \
-            -X POST \
-            -H "Authorization: Bearer ${CRON_SECRET}" \
-            -H "Content-Type: application/json" \
-            -H "Accept: application/json" \
-            "${BASE_URL}/api/repeated-questions?action=process")
-
-          echo "HTTP ${HTTP_CODE}"
-          cat /tmp/rq-tick.json || true
-          echo
-
-          # 200 = processed or idle. 409 = another tick is already running.
-          # 504 = Vercel killed the function; the next tick continues the job.
-          if [ "$HTTP_CODE" = "200" ] || [ "$HTTP_CODE" = "409" ] || [ "$HTTP_CODE" = "504" ]; then
-            exit 0
-          fi
-          exit 1
+          npx tsx scripts/process-repeated-questions.ts
