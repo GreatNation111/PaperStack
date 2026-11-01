@@ -13,6 +13,7 @@ import {
   FileText,
 } from 'lucide-react';
 import { DocumentScannerModal } from './DocumentScannerModal';
+import { userFacingError } from '@/utils/userFacingError';
 import {
   matchFileToCourse,
   parseBatchFileName,
@@ -269,9 +270,7 @@ export function BatchPaperUploader({ isOpen, onClose, courses, departments }: Ba
         patchItem(item.id, {
           upload: 'failed',
           stage: undefined,
-          error: error?.code === 'storage/unauthorized' || error?.code === 'permission-denied'
-            ? 'Permission denied — sign in as an admin and try again.'
-            : error?.message || 'Upload failed. Retry to continue.',
+          error: userFacingError(error, 'Upload failed. Retry to continue.'),
         });
       } finally {
         inFlight.current.delete(item.id);

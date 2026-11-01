@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { doc, onSnapshot, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { userFacingError } from '@/utils/userFacingError';
 import { useAllCourses, useDepartments, RepeatedQuestionsData, RepeatedQuestion } from '@/hooks/useData';
 import {
   deleteRepeatedQuestionGroup,
@@ -141,7 +142,7 @@ function ReviewQueue() {
       await publishRepeatedQuestionGroup(group, relatedFor(group));
       notify(`${group.courseCode} group published.`);
     } catch (error: any) {
-      notify(error?.message || 'Could not publish this group.');
+      notify(userFacingError(error, 'Could not publish this group.'));
     } finally {
       setBusyId(null);
     }
@@ -153,7 +154,7 @@ function ReviewQueue() {
       await unpublishRepeatedQuestionGroup(group, relatedFor(group));
       notify('Group rejected. Students will not see it.');
     } catch (error: any) {
-      notify(error?.message || 'Could not reject this group.');
+      notify(userFacingError(error, 'Could not reject this group.'));
     } finally {
       setBusyId(null);
     }
@@ -173,7 +174,7 @@ function ReviewQueue() {
       setEditing(null);
       notify('Group updated.');
     } catch (error: any) {
-      notify(error?.message || 'Could not save edits.');
+      notify(userFacingError(error, 'Could not save edits.'));
     } finally {
       setBusyId(null);
     }
@@ -201,7 +202,7 @@ function ReviewQueue() {
       setSelectedIds([]);
       notify('Groups merged. Review the surviving group before publishing.');
     } catch (error: any) {
-      notify(error?.message || 'Could not merge groups.');
+      notify(userFacingError(error, 'Could not merge groups.'));
     } finally {
       setBusyId(null);
     }
@@ -448,7 +449,7 @@ function AnalysisJobs() {
       });
       notify(`Job queued for ${payload.job?.progress?.papersTotal || 0} papers. GitHub Actions will extract them; this page does not run Gemini on Vercel.`);
     } catch (error: any) {
-      notify(error?.message || 'Could not start analysis.');
+      notify(userFacingError(error, 'Could not start analysis.'));
     } finally {
       setBusy(false);
     }
@@ -467,7 +468,7 @@ function AnalysisJobs() {
         || (payload.completed ? 'Job completed.' : `Processed ${payload.processed}/${payload.total}.`)
       );
     } catch (error: any) {
-      notify(error?.message || 'Could not process the next paper.');
+      notify(userFacingError(error, 'Could not process the next paper.'));
     } finally {
       setBusy(false);
     }

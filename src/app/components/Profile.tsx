@@ -6,6 +6,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
+import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
@@ -120,17 +121,22 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
   const handleUpdateAvatar = async (key: string) => {
     if (!user) return;
-    await updateUserProfile(user.uid, { avatar: key });
-    if (userContributor?.id) {
-      try {
-        await updateDoc(doc(db, 'contributors', userContributor.id), {
-          avatar: key
-        });
-      } catch (error) {
-        console.error('Error syncing contributor avatar:', error);
+    try {
+      await updateUserProfile(user.uid, { avatar: key });
+      if (userContributor?.id) {
+        try {
+          await updateDoc(doc(db, 'contributors', userContributor.id), {
+            avatar: key
+          });
+        } catch (error) {
+          console.error('Error syncing contributor avatar:', error);
+        }
       }
+      setIsEditingAvatar(false);
+    } catch (error) {
+      console.error('Error updating avatar:', error);
+      setSaveError(userFacingError(error, 'Could not update your avatar. Try again.'));
     }
-    setIsEditingAvatar(false);
   };
 
   const handleSaveDetails = async () => {
@@ -141,9 +147,11 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
       const trimmedName = formData.name.trim();
       const updates: Record<string, any> = {
         departmentId: formData.departmentId,
+        department: departments.find(d => d.id === formData.departmentId)?.name || '',
         level: formData.level,
         programme: formData.programme || '',
         option: formData.option || '',
+        profileIncomplete: false,
       };
 
       if (trimmedName) {
@@ -175,7 +183,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
       window.setTimeout(() => setSaveSuccess(''), 2500);
     } catch (e: any) {
       console.error('Error saving profile details:', e);
-      setSaveError(e.message || 'Could not save profile changes.');
+      setSaveError(userFacingError(e, 'Could not save your department and option. Sign in again and try once more.'));
     } finally {
       setSaving(false);
     }

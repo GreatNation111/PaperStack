@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { useDepartments } from '@/hooks/useData';
+import { userFacingError } from '@/utils/userFacingError';
 import { normalizePaperSemester } from '@/utils/academicYear';
 
 interface Notification {
@@ -220,7 +221,7 @@ export function NotificationsManager() {
       setRecentAdditionsLoaded(true);
     } catch (error) {
       console.error('Could not load recent additions for notifications:', error);
-      setGeneratorError(error instanceof Error ? error.message : 'Could not load recent additions.');
+      setGeneratorError(userFacingError(error, 'Could not load recent additions.'));
     } finally {
       setGeneratorLoading(false);
     }

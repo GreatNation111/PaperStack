@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
+import { userFacingError } from '@/utils/userFacingError';
 import { useAuth } from '@/app/context/AuthContext';
 import { isPremiumActive, useCourses, useDepartments, useGlobalConfig, useUserProfile } from '@/hooks/useData';
 import { useAcademicRecords } from '@/hooks/useAcademicRecords';
@@ -1310,7 +1311,7 @@ export function AcademicCalculator() {
         setTargetSemesterGpaInput(data.requiredFutureGpa.toFixed(2));
       }
     } catch (error: any) {
-      setPlannerMessage(error.message || 'Could not calculate that target plan. Please try again.');
+      setPlannerMessage(userFacingError(error, 'Could not calculate that target plan. Please try again.'));
     } finally {
       setPlannerLoading(false);
     }

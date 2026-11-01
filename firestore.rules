@@ -28,7 +28,9 @@ service cloud.firestore {
     }
 
     function isOwner(userId) {
-      return isAuthenticated() && request.auth.uid == userId;
+      return request.auth != null
+        && request.auth.uid == userId
+        && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid));
     }
 
     function userCreateFields() {
@@ -36,6 +38,7 @@ service cloud.firestore {
         'name',
         'email',
         'departmentId',
+        'department',
         'level',
         'programme',
         'option',
@@ -49,12 +52,14 @@ service cloud.firestore {
         'downloadsCount',
         'avatar',
         'fcmTokens',
-        'notificationSettings'
+        'notificationSettings',
+        'autoRenew',
+        'profileIncomplete'
       ];
     }
 
     function userSelfUpdateFields() {
-      return ['name', 'departmentId', 'level', 'programme', 'option', 'avatar', 'fcmTokens', 'downloadsCount', 'notificationSettings', 'autoRenew'];
+      return ['name', 'departmentId', 'department', 'level', 'programme', 'option', 'avatar', 'fcmTokens', 'downloadsCount', 'notificationSettings', 'autoRenew', 'profileIncomplete'];
     }
 
     function callerUser() {

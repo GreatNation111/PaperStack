@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { auth } from '@/lib/firebase';
 import { clearCourseDataCaches } from '@/hooks/useData';
+import { userFacingError } from '@/utils/userFacingError';
 
 interface DepartmentBreakdownItem {
   id: string;
@@ -171,7 +172,7 @@ export function CurriculumSeedPanel() {
       const payload = await callEndpoint({ action: 'preview' });
       setPreview(payload.preview || null);
     } catch (err: any) {
-      setError(err?.message || 'Could not load curriculum preview.');
+      setError(userFacingError(err, 'Could not load curriculum preview.'));
     } finally {
       setLoading(false);
     }
@@ -193,7 +194,7 @@ export function CurriculumSeedPanel() {
       clearCourseDataCaches();
       await loadPreview();
     } catch (err: any) {
-      setError(err?.message || 'Could not seed curriculum data.');
+      setError(userFacingError(err, 'Could not seed curriculum data.'));
     } finally {
       setSeeding(false);
     }
@@ -229,7 +230,7 @@ export function CurriculumSeedPanel() {
       );
       setEditingItem(null);
     } catch (err: any) {
-      setError(err?.message || 'Could not save course resolution.');
+      setError(userFacingError(err, 'Could not save course resolution.'));
     } finally {
       setSavingResolution(false);
     }

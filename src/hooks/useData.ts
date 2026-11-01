@@ -10,6 +10,7 @@ import {
     onSnapshot,
     doc,
     setDoc,
+    updateDoc,
     addDoc,
     deleteDoc,
     documentId,
@@ -704,13 +705,67 @@ export function useUserProfile(userId: string | undefined) {
     return { profile, loading };
 }
 
+const USER_SELF_UPDATE_KEYS = [
+    'name',
+    'departmentId',
+    'department',
+    'level',
+    'programme',
+    'option',
+    'avatar',
+    'fcmTokens',
+    'downloadsCount',
+    'notificationSettings',
+    'autoRenew',
+    'profileIncomplete',
+] as const;
+
+function compactUserProfileUpdate(data: Record<string, any>) {
+    const payload: Record<string, any> = {};
+    for (const key of USER_SELF_UPDATE_KEYS) {
+        if (data[key] !== undefined) payload[key] = data[key];
+    }
+    return payload;
+}
+
 export async function updateUserProfile(userId: string, data: any) {
     if (!userId) return;
     const userRef = doc(db, 'users', userId);
-    await setDoc(userRef, data, { merge: true });
+    const payload = compactUserProfileUpdate(data || {});
+    if (Object.keys(payload).length === 0) return;
+
+    const snapshot = await getDoc(userRef);
+    if (snapshot.exists()) {
+        await updateDoc(userRef, payload);
+    } else {
+        await setDoc(userRef, {
+            name: payload.name || 'Student',
+            email: '',
+            departmentId: payload.departmentId || 'General',
+            department: payload.department || '',
+            level: payload.level || '100L',
+            programme: payload.programme || '',
+            option: payload.option || '',
+            role: 'student',
+            isPremium: false,
+            bookmarks: [],
+            readNotifications: [],
+            recentCourses: [],
+            downloadsCount: 0,
+            notificationSettings: payload.notificationSettings || {
+                pushEnabled: true,
+                swipeRightAction: 'markRead',
+                swipeLeftAction: 'delete',
+            },
+            autoRenew: false,
+            requiresEmailVerification: true,
+            createdAt: new Date(),
+            ...payload,
+        });
+    }
     const existing = readStoredUserProfile(userId);
     if (existing) {
-        writeStoredUserProfile(userId, { ...existing, ...data });
+        writeStoredUserProfile(userId, { ...existing, ...payload });
     }
 }
 

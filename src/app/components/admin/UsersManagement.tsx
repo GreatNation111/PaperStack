@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import { Search, Shield, UserCheck, MoreVertical, ChevronDown, X, Loader2, RefreshCw, Copy, Check } from 'lucide-react';
 import { doc, updateDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { userFacingError } from '@/utils/userFacingError';
 
 interface User {
   id: string;
@@ -86,7 +87,7 @@ export function UsersManagement() {
       setDirectoryError('');
     } catch (error) {
       console.error("Error fetching users:", error);
-      setDirectoryError(error instanceof Error ? error.message : 'Could not load the user directory.');
+      setDirectoryError(userFacingError(error, 'Could not load the user directory.'));
     } finally {
       setLoading(false);
     }
@@ -116,7 +117,7 @@ export function UsersManagement() {
       setAnalyticsError('');
     } catch (error) {
       console.error('Error fetching user analytics:', error);
-      setAnalyticsError(error instanceof Error ? error.message : 'Could not load account analytics.');
+      setAnalyticsError(userFacingError(error, 'Could not load account analytics.'));
     }
   }, []);
 
@@ -221,7 +222,7 @@ export function UsersManagement() {
       alert(result.message || 'The account and personal profile data were deleted.');
     } catch (error) {
       console.error("Error deleting user:", error);
-      alert(error instanceof Error ? error.message : 'Account deletion did not complete. Retry or contact support.');
+      alert(userFacingError(error, 'Account deletion did not complete. Retry or contact support.'));
     } finally {
       setDeletingUserId(null);
     }
@@ -247,7 +248,7 @@ export function UsersManagement() {
       alert(result.message || 'Profile repaired.');
     } catch (error) {
       console.error('Error repairing user profile:', error);
-      alert(error instanceof Error ? error.message : 'Could not repair this profile.');
+      alert(userFacingError(error, 'Could not repair this profile.'));
     } finally {
       setRepairingUserId(null);
     }

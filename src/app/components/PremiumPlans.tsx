@@ -6,6 +6,7 @@ import { formatNaira, getPremiumExpiryDate, hasSavedCard, usePricingConfig, useU
 import { useNavigate } from 'react-router-dom';
 import { resumePaystackTransaction } from '@/lib/paystack';
 import { format } from 'date-fns';
+import { userFacingError } from '@/utils/userFacingError';
 
 type PlanValue = { kind: 'yes' } | { kind: 'no' } | { kind: 'text'; text: string };
 
@@ -171,7 +172,7 @@ export function PremiumPlans() {
                         await verifyPayment(transaction.reference, idToken);
                         setSuccess(true);
                     } catch (verifyError: any) {
-                        setError(verifyError?.message || 'Payment went through, but Pro is not on yet. Refresh in a moment.');
+                        setError(userFacingError(verifyError, 'Payment went through, but Pro is not on yet. Refresh in a moment.'));
                     } finally {
                         setIsPaying(false);
                     }
@@ -184,12 +185,12 @@ export function PremiumPlans() {
                 onError: (paystackError) => {
                     recordCheckoutLifecycleEvent('error');
                     setIsPaying(false);
-                    setError(paystackError?.message || 'Checkout could not finish.');
+                    setError(userFacingError(paystackError, 'Checkout could not finish.'));
                 },
             });
         } catch (payError: any) {
             console.error('Paystack checkout error:', payError);
-            setError(payError?.message || 'Could not start payment.');
+            setError(userFacingError(payError, 'Could not start payment.'));
             setIsPaying(false);
         }
     };

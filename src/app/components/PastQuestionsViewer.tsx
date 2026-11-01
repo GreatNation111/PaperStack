@@ -6,6 +6,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { getOfflinePaper } from '@/lib/indexedDB';
+import { userFacingError } from '@/utils/userFacingError';
 // @ts-ignore - pdf.js ships this legacy browser build without TypeScript declarations.
 import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
 // @ts-ignore - Vite ?url import for bundling the matching legacy worker.
@@ -97,8 +98,7 @@ function PdfCanvasViewer({ source, scale, retryKey, onRetry }: { source: PdfSour
       } catch (err: any) {
         console.error('PDF load error:', err);
         if (!cancelled) {
-          const errMsg = err?.message || String(err);
-          setPdfError(`Could not load PDF: ${errMsg}`);
+          setPdfError(userFacingError(err, 'This paper could not be opened. Try again or pick another paper.'));
           setPdfLoading(false);
         }
       }
@@ -206,7 +206,7 @@ function PdfPageCanvas({ pdf, pageNumber, scale }: { pdf: any; pageNumber: numbe
     renderPage().catch(err => {
       if (!cancelled && err?.name !== 'RenderingCancelledException') {
         console.error(`PDF page ${pageNumber} render error:`, err);
-        setRenderError(err?.message || 'This page could not render.');
+        setRenderError(userFacingError(err, 'This page could not render.'));
       }
     });
 
@@ -313,7 +313,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
       setOfflinePdfData(buffer);
     } catch (err) {
       console.error('Error loading PDF for viewing:', err);
-      setPdfLoadError(err instanceof Error ? err.message : 'Could not load PDF.');
+      setPdfLoadError(userFacingError(err, 'This paper could not be opened. Try again or pick another paper.'));
     } finally {
       setPdfLoadingBytes(false);
     }

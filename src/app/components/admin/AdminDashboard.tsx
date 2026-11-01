@@ -4,6 +4,7 @@ import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { seedDatabase } from '@/utils/seed';
 import { LiftableStatCard } from './LiftableStatCard';
+import { userFacingError } from '@/utils/userFacingError';
 
 interface AdminDashboardProps {
   onNavigate: (page: string) => void;
@@ -199,7 +200,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       setUserMetricsError('');
     } catch (err) {
       console.error('Error fetching dashboard counts:', err);
-      setUserMetricsError(err instanceof Error ? err.message : 'Could not load account metrics.');
+      setUserMetricsError(userFacingError(err, 'Could not load account metrics.'));
     } finally {
       setRefreshing(false);
     }
@@ -235,7 +236,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             presence: {
               ...current.presence,
               online: null,
-              error: error instanceof Error ? error.message : 'Could not refresh live presence.',
+              error: userFacingError(error, 'Could not refresh live presence.'),
             },
           } : current);
         }

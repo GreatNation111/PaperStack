@@ -24,6 +24,7 @@ import {
   useCurriculumCatalog,
   Exam,
 } from '@/hooks/useData';
+import { userFacingError } from '@/utils/userFacingError';
 import {
   doc,
   getDocs,
@@ -719,7 +720,7 @@ export function TimetableManagement() {
         setReconcileFilter('all');
       }
     } catch (err: any) {
-      setMessage({ type: 'error', text: err.message || 'Could not extract timetable rows.' });
+      setMessage({ type: 'error', text: userFacingError(err, 'Could not extract timetable rows.') });
     } finally {
       setExtracting(false);
       event.target.value = '';

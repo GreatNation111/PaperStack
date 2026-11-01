@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Check, XCircle, Loader2, Crown } from 'lucide-react';
 import { useAuth } from '@/app/context/AuthContext';
+import { userFacingError } from '@/utils/userFacingError';
 
 type Status = 'verifying' | 'success' | 'error';
 
@@ -73,7 +74,7 @@ export function PaymentCallback() {
             } catch (err: any) {
                 if (cancelled) return;
                 setStatus('error');
-                setErrorMessage(err?.message || 'Something went wrong verifying your payment.');
+                setErrorMessage(userFacingError(err, 'We could not confirm your payment right now. If money left your account, Pro will activate within a few minutes.'));
             }
         };
 
