@@ -364,15 +364,6 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
           </motion.div>
         )}
 
-        {/* WhatsApp Student Community Invitation Banner */}
-        {showCommunityBanner && (
-          <CommunityInviteBanner
-            userId={user?.uid}
-            onDismissed={() => setCommunityBannerDismissedLocally(true)}
-            onJoined={() => setCommunityBannerDismissedLocally(true)}
-          />
-        )}
-
         {/* Search Bar */}
         <div className="mb-8">
           <div className="relative">
@@ -786,6 +777,15 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
           )}
         </div>
       </div>
+
+      {/* Floating WhatsApp Student Community Invitation Overlay Card */}
+      {showCommunityBanner && (
+        <CommunityInviteBanner
+          userId={user?.uid}
+          onDismissed={() => setCommunityBannerDismissedLocally(true)}
+          onJoined={() => setCommunityBannerDismissedLocally(true)}
+        />
+      )}
     </div>
   );
 }

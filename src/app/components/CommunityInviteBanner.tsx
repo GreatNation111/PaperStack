@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { X, ArrowUpRight } from 'lucide-react';
 import {
   trackCommunityInviteDismissed,
@@ -29,73 +29,61 @@ function CommunityNetworkArtwork() {
   return (
     <svg
       aria-hidden="true"
-      className="pointer-events-none absolute right-0 top-0 h-full w-2/5 max-w-[260px] text-emerald-600/10 dark:text-emerald-400/10 select-none overflow-visible"
+      className="pointer-events-none absolute right-0 top-0 h-full w-2/5 max-w-[220px] text-emerald-600/10 dark:text-emerald-400/10 select-none overflow-visible"
       viewBox="0 0 240 160"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
     >
       <defs>
         <linearGradient
-          id="comm-line-grad"
+          id="floating-comm-grad"
           x1="0"
           y1="0"
           x2="240"
           y2="160"
           gradientUnits="userSpaceOnUse"
         >
-          <stop stopColor="currentColor" stopOpacity="0.25" />
-          <stop offset="1" stopColor="currentColor" stopOpacity="0.85" />
+          <stop stopColor="currentColor" stopOpacity="0.2" />
+          <stop offset="1" stopColor="currentColor" stopOpacity="0.8" />
         </linearGradient>
       </defs>
-      {/* Interconnecting student network paths */}
       <path
         d="M20 70 L80 40 L160 55 L210 30"
-        stroke="url(#comm-line-grad)"
+        stroke="url(#floating-comm-grad)"
         strokeWidth="1.25"
         strokeDasharray="3 3"
       />
       <path
         d="M80 40 L120 115 L195 105"
-        stroke="url(#comm-line-grad)"
+        stroke="url(#floating-comm-grad)"
         strokeWidth="1.25"
         strokeDasharray="3 3"
       />
       <path
         d="M20 70 L120 115"
-        stroke="url(#comm-line-grad)"
+        stroke="url(#floating-comm-grad)"
         strokeWidth="1.25"
         strokeDasharray="3 3"
       />
       <path
         d="M160 55 L195 105"
-        stroke="url(#comm-line-grad)"
+        stroke="url(#floating-comm-grad)"
         strokeWidth="1.25"
         strokeDasharray="3 3"
       />
-      {/* Community student nodes */}
-      <circle cx="20" cy="70" r="3.5" fill="currentColor" />
-      <circle cx="80" cy="40" r="4.5" fill="currentColor" />
+      <circle cx="20" cy="70" r="3" fill="currentColor" />
+      <circle cx="80" cy="40" r="4" fill="currentColor" />
       <circle cx="160" cy="55" r="4" fill="currentColor" />
-      <circle cx="210" cy="30" r="3" fill="currentColor" />
-      <circle cx="120" cy="115" r="4" fill="currentColor" />
-      <circle cx="195" cy="105" r="5" fill="currentColor" />
-      {/* Concentric ripple around central community hub */}
+      <circle cx="210" cy="30" r="2.5" fill="currentColor" />
+      <circle cx="120" cy="115" r="3.5" fill="currentColor" />
+      <circle cx="195" cy="105" r="4.5" fill="currentColor" />
       <circle
         cx="160"
         cy="55"
         r="14"
         stroke="currentColor"
         strokeWidth="0.75"
-        strokeOpacity="0.6"
-      />
-      <circle
-        cx="160"
-        cy="55"
-        r="22"
-        stroke="currentColor"
-        strokeWidth="0.5"
-        strokeOpacity="0.3"
-        strokeDasharray="2 2"
+        strokeOpacity="0.5"
       />
     </svg>
   );
@@ -106,84 +94,103 @@ export function CommunityInviteBanner({
   onDismissed,
   onJoined,
 }: CommunityInviteBannerProps) {
-  const [isDismissing, setIsDismissing] = useState(false);
+  const [isVisible, setIsVisible] = useState(true);
   const shouldReduceMotion = useReducedMotion();
 
   const handleDismiss = async () => {
-    setIsDismissing(true);
+    setIsVisible(false);
     await trackCommunityInviteDismissed(userId);
     onDismissed?.();
   };
 
   const handleJoin = async () => {
-    setIsDismissing(true);
+    setIsVisible(false);
     await trackCommunityInviteClicked(userId, 'home_banner');
     onJoined?.();
   };
 
-  if (isDismissing) return null;
-
   return (
-    <motion.div
-      initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -12, scale: 0.99 }}
-      animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-      exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8, scale: 0.99 }}
-      transition={{ duration: 0.3, ease: 'easeOut' }}
-      className="mb-8 relative overflow-hidden rounded-2xl sm:rounded-3xl border border-border/80 bg-card p-5 sm:p-6 shadow-xs hover:border-emerald-500/30 transition-colors"
-      role="region"
-      aria-label="PaperStack WhatsApp Student Community Invitation"
-    >
-      {/* Subtle atmospheric glow & SVG community network background */}
-      <div className="pointer-events-none absolute -top-16 -right-16 w-48 h-48 rounded-full bg-emerald-500/[0.07] dark:bg-emerald-400/[0.08] blur-3xl" />
-      <CommunityNetworkArtwork />
+    <AnimatePresence>
+      {isVisible && (
+        <motion.div
+          key="community-floating-overlay-card"
+          initial={
+            shouldReduceMotion
+              ? { opacity: 0 }
+              : { opacity: 0, x: 80, scale: 0.96 }
+          }
+          animate={
+            shouldReduceMotion
+              ? { opacity: 1 }
+              : { opacity: 1, x: 0, scale: 1 }
+          }
+          exit={
+            shouldReduceMotion
+              ? { opacity: 0 }
+              : { opacity: 0, x: 80, scale: 0.96 }
+          }
+          transition={{
+            type: 'spring',
+            damping: 24,
+            stiffness: 220,
+          }}
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom,0px))] right-4 left-4 sm:left-auto sm:right-6 sm:bottom-6 sm:max-w-md z-[60] rounded-2xl sm:rounded-3xl border border-border/90 bg-card/95 backdrop-blur-md p-4 sm:p-5 shadow-2xl shadow-black/15 dark:shadow-black/40 overflow-hidden"
+          role="region"
+          aria-label="PaperStack WhatsApp Student Community Invitation"
+        >
+          {/* Subtle atmospheric glow & SVG community network background */}
+          <div className="pointer-events-none absolute -top-12 -right-12 w-40 h-40 rounded-full bg-emerald-500/[0.08] dark:bg-emerald-400/[0.08] blur-3xl" />
+          <CommunityNetworkArtwork />
 
-      {/* Accessible dismiss button */}
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          void handleDismiss();
-        }}
-        aria-label="Dismiss community invitation"
-        className="absolute top-3.5 right-3.5 sm:top-4 sm:right-4 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-muted/60 hover:bg-muted text-secondary hover:text-foreground flex items-center justify-center transition-colors z-20 focus:outline-none focus:ring-2 focus:ring-primary/40"
-      >
-        <X className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-      </button>
-
-      {/* Main content */}
-      <div className="relative z-10 pr-8 sm:pr-10">
-        {/* Subtle WhatsApp community badge */}
-        <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mb-2.5">
-          <WhatsAppIcon className="w-3.5 h-3.5" />
-          <span>Student Community</span>
-        </div>
-
-        {/* Headline */}
-        <h3 className="text-base sm:text-lg font-black text-foreground tracking-tight mb-1.5">
-          PaperStack is better with you in it.
-        </h3>
-
-        {/* Supporting text */}
-        <p className="text-xs sm:text-sm text-secondary leading-relaxed max-w-xl mb-4">
-          We&apos;re building more than a past-question library. Join other students, share
-          your ideas and help shape what PaperStack becomes.
-        </p>
-
-        {/* CTA Button */}
-        <div className="flex flex-wrap items-center gap-3">
+          {/* Accessible dismiss button */}
           <button
             type="button"
-            onClick={handleJoin}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-primary text-primary-foreground font-bold text-xs sm:text-sm hover:opacity-95 active:scale-[0.99] transition-all shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+            onClick={(e) => {
+              e.stopPropagation();
+              void handleDismiss();
+            }}
+            aria-label="Dismiss community invitation"
+            className="absolute top-3 right-3 sm:top-3.5 sm:right-3.5 w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-muted/70 hover:bg-muted text-secondary hover:text-foreground flex items-center justify-center transition-colors z-20 focus:outline-none focus:ring-2 focus:ring-primary/40"
           >
-            <span>Join the community</span>
-            <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+            <X className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
           </button>
-          <span className="text-[11px] text-secondary/70 font-medium">
-            Direct group invite · WhatsApp
-          </span>
-        </div>
-      </div>
-    </motion.div>
+
+          {/* Main card content */}
+          <div className="relative z-10 pr-8">
+            {/* Subtle WhatsApp community badge */}
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 dark:bg-emerald-400/10 border border-emerald-500/20 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300 mb-2">
+              <WhatsAppIcon className="w-3.5 h-3.5" />
+              <span>Student Community</span>
+            </div>
+
+            {/* Headline */}
+            <h3 className="text-sm sm:text-base font-black text-foreground tracking-tight mb-1">
+              PaperStack is better with you in it.
+            </h3>
+
+            {/* Supporting text */}
+            <p className="text-xs text-secondary leading-relaxed max-w-sm mb-3.5">
+              We&apos;re building more than a past-question library. Join other students,
+              share your ideas and help shape what PaperStack becomes.
+            </p>
+
+            {/* CTA Button */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={handleJoin}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground font-bold text-xs hover:opacity-95 active:scale-[0.99] transition-all shadow-xs focus:outline-none focus:ring-2 focus:ring-primary/40"
+              >
+                <span>Join the community</span>
+                <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
+              </button>
+              <span className="text-[11px] text-secondary/70 font-medium">
+                Official WhatsApp group
+              </span>
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

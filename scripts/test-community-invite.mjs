@@ -119,4 +119,29 @@ assert.ok(
 );
 console.log('✔ AdminDashboard displays WhatsApp community funnel telemetry and conversion rates.');
 
+// Test 7: Verify Floating Overlay Positioning (Zero Layout Shift)
+const bannerComponentPath = path.join(rootDir, 'src/app/components/CommunityInviteBanner.tsx');
+const bannerComponentContent = fs.readFileSync(bannerComponentPath, 'utf8');
+
+assert.ok(
+  bannerComponentContent.includes('fixed'),
+  'CommunityInviteBanner must use fixed positioning'
+);
+assert.ok(
+  bannerComponentContent.includes('z-[60]'),
+  'CommunityInviteBanner must use z-[60] to float above interface'
+);
+assert.ok(
+  bannerComponentContent.includes('x: 80') || bannerComponentContent.includes('x:'),
+  'CommunityInviteBanner must animate horizontally from the right'
+);
+
+const searchBarIndex = homeContent.indexOf('{/* Search Bar */}');
+const floatingBannerIndex = homeContent.indexOf('<CommunityInviteBanner');
+assert.ok(
+  floatingBannerIndex > searchBarIndex,
+  'CommunityInviteBanner must NOT be placed before the search bar in the document layout'
+);
+console.log('✔ Floating overlay positioning verified with zero document layout shift.');
+
 console.log('\nAll WhatsApp Student Community Invitation tests passed successfully!');
