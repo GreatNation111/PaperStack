@@ -127,6 +127,14 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     academicSpace: { uniqueUsers: 0, totalViews: 0 },
     savedRecordsUsers: 0,
   });
+  const [communityStats, setCommunityStats] = useState({
+    totalExposed: 0,
+    totalClicked: 0,
+    totalDismissed: 0,
+    bannerClicks: 0,
+    profileClicks: 0,
+    conversionRate: '0%',
+  });
   const [userMetricsError, setUserMetricsError] = useState('');
 
   const fetchCounts = useCallback(async () => {
@@ -134,13 +142,14 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     try {
       const currentUser = auth.currentUser;
       if (!currentUser) throw new Error('Administrator sign-in is required to load user metrics.');
-      const [depts, courses, contribs, requests, notifs, academicSnap, metricsResponse] = await Promise.all([
+      const [depts, courses, contribs, requests, notifs, academicSnap, communitySnap, metricsResponse] = await Promise.all([
         getCountFromServer(collection(db, 'departments')),
         getCountFromServer(collection(db, 'courses')),
         getCountFromServer(collection(db, 'contributors')),
         getDocs(collection(db, 'feature_interest')),
         getCountFromServer(collection(db, 'notifications')),
         getDocs(collection(db, 'academic_feature_usage')).catch(() => null),
+        getDocs(collection(db, 'community_invite_analytics')).catch(() => null),
         fetch('/api/admin-user-metrics', {
           headers: { Authorization: `Bearer ${await currentUser.getIdToken()}` },
         }),
@@ -182,6 +191,30 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           targetPlanner: { uniqueUsers: planUsers, totalUses: planUses },
           academicSpace: { uniqueUsers: spaceUsers, totalViews: spaceViews },
           savedRecordsUsers: 0,
+        });
+      }
+      if (communitySnap) {
+        let exposed = 0;
+        let clicked = 0;
+        let dismissed = 0;
+        let bClicks = 0;
+        let pClicks = 0;
+        communitySnap.docs.forEach(docSnap => {
+          const d = docSnap.data();
+          exposed++;
+          if (d.clicked) clicked++;
+          if (d.dismissed) dismissed++;
+          if (d.bannerClicks) bClicks += Number(d.bannerClicks) || 0;
+          if (d.profileClicks) pClicks += Number(d.profileClicks) || 0;
+        });
+        const rate = exposed > 0 ? `${((clicked / exposed) * 100).toFixed(1)}%` : '0%';
+        setCommunityStats({
+          totalExposed: exposed,
+          totalClicked: clicked,
+          totalDismissed: dismissed,
+          bannerClicks: bClicks,
+          profileClicks: pClicks,
+          conversionRate: rate,
         });
       }
       const uniqueFeatureRequests = new Set(requests.docs.map(requestDoc => {
@@ -459,6 +492,58 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
             description={`${academicUsage.savedRecordsUsers} Pro ${academicUsage.savedRecordsUsers === 1 ? 'student has' : 'students have'} saved semester records (${academicUsage.academicSpace.uniqueUsers} visited Academic Space).`}
           />
         </div>
+      </div>
+
+      {/* WhatsApp Community Engagement & Funnel */}
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-4 px-4">
+          <div className="flex items-center gap-3">
+            <h3 className="text-xs font-black text-secondary uppercase tracking-[0.3em] opacity-60">
+              WhatsApp Student Community
+            </h3>
+            <span className="rounded-full bg-emerald-500/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+              Student Interest &amp; Funnel
+            </span>
+          </div>
+          <div className="h-px flex-1 bg-border/50 hidden sm:block" />
+          <span className="text-xs font-bold text-secondary">
+            {communityStats.totalExposed} exposed · {communityStats.totalClicked} clicked ({communityStats.conversionRate} conversion)
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+          <StatCard
+            label="Exposed to Invitation"
+            value={communityStats.totalExposed.toString()}
+            icon={Users}
+            color="#25D366"
+            description="Unique registered students who viewed the WhatsApp community invitation on Home."
+          />
+          <StatCard
+            label="Clicked Join Invite"
+            value={communityStats.totalClicked.toString()}
+            icon={ArrowUpRight}
+            color="#10B981"
+            description={`${communityStats.conversionRate} of exposed students tapped Join to open the WhatsApp group.`}
+          />
+          <StatCard
+            label="Dismissed Banner"
+            value={communityStats.totalDismissed.toString()}
+            icon={Flag}
+            color="#64748B"
+            description="Students who dismissed the Home banner. Invitation remains active in their Profile."
+          />
+          <StatCard
+            label="Profile Card Clicks"
+            value={communityStats.profileClicks.toString()}
+            icon={Award}
+            color="#8B5CF6"
+            description="Total clicks generated permanently from the Profile community invitation card."
+          />
+        </div>
+        <p className="px-4 text-[11px] text-secondary/70 italic">
+          Note: Records invitation clicks to the official WhatsApp group link. Does not verify confirmed WhatsApp membership.
+        </p>
       </div>
 
       {/* Command Center */}

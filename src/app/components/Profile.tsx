@@ -12,6 +12,7 @@ import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
 import { getDepartmentOptions } from '@/data/curriculum';
+import { CommunityInviteCard } from './CommunityInviteCard';
 
 interface ProfileProps {
   userName: string;
@@ -847,6 +848,9 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             </button>
           )}
         </div>
+
+        {/* WhatsApp Student Community Invitation Card */}
+        <CommunityInviteCard userId={user?.uid} />
 
         {/* Footer Links */}
         <div className="space-y-3">

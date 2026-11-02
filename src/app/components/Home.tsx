@@ -61,6 +61,8 @@ import {
 } from '@/utils/timetable';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { CommunityInviteBanner } from './CommunityInviteBanner';
+import { isCommunityBannerEligible, trackCommunityInviteDisplayed } from '@/utils/communityInvite';
 
 interface HomeProps {
   userName: string;
@@ -84,6 +86,28 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
   const [examPaperCounts, setExamPaperCounts] = useState<Record<string, number>>({});
   const [now, setNow] = useState(() => new Date());
+  const [communityBannerDismissedLocally, setCommunityBannerDismissedLocally] = useState(false);
+  const [isContentLoaded, setIsContentLoaded] = useState(false);
+
+  // Allow main home page content to finish its initial render before showing promotional banner
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setIsContentLoaded(true);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  const showCommunityBanner = useMemo(() => {
+    if (communityBannerDismissedLocally || !isContentLoaded) return false;
+    return isCommunityBannerEligible(user?.uid, profile, profileLoading);
+  }, [communityBannerDismissedLocally, isContentLoaded, user?.uid, profile, profileLoading]);
+
+  // Track invitation banner impression once exposed to the user
+  useEffect(() => {
+    if (showCommunityBanner && user?.uid) {
+      void trackCommunityInviteDisplayed(user.uid);
+    }
+  }, [showCommunityBanner, user?.uid]);
 
   // Keep live countdown & same-day exam progression fresh every 30 seconds
   useEffect(() => {
@@ -338,6 +362,15 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
               </button>
             </div>
           </motion.div>
+        )}
+
+        {/* WhatsApp Student Community Invitation Banner */}
+        {showCommunityBanner && (
+          <CommunityInviteBanner
+            userId={user?.uid}
+            onDismissed={() => setCommunityBannerDismissedLocally(true)}
+            onJoined={() => setCommunityBannerDismissedLocally(true)}
+          />
         )}
 
         {/* Search Bar */}

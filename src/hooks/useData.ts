@@ -114,6 +114,13 @@ export interface UserProfile {
     paystackCardLast4?: string;
     paystackCardBank?: string;
     createdAt?: any;
+    // WhatsApp Student Community Invitation state
+    communityInviteDismissed?: boolean;
+    communityInviteClicked?: boolean;
+    communityInviteClickedAt?: any;
+    communityInviteDismissedAt?: any;
+    communityInviteSeen?: boolean;
+    communityInviteSeenAt?: any;
 }
 
 function toJsDate(value: any): Date | null {
@@ -718,6 +725,12 @@ const USER_SELF_UPDATE_KEYS = [
     'notificationSettings',
     'autoRenew',
     'profileIncomplete',
+    'communityInviteDismissed',
+    'communityInviteClicked',
+    'communityInviteClickedAt',
+    'communityInviteDismissedAt',
+    'communityInviteSeen',
+    'communityInviteSeenAt',
 ] as const;
 
 function compactUserProfileUpdate(data: Record<string, any>) {
