@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useDeferredValue } from 'react';
+import { useState, useEffect, useMemo, useDeferredValue, useRef, useCallback } from 'react';
 import {
   Bell,
   Search,
@@ -85,7 +85,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const deferredSearchQuery = useDeferredValue(searchQuery);
 
   // Intentional admin navigation shortcut: single-click opens profile; double-click opens admin login
-  const avatarClickTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const avatarClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleAvatarClick = useCallback(() => {
     if (avatarClickTimerRef.current) {
