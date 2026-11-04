@@ -1,8 +1,15 @@
-import { Layers, AlertTriangle } from 'lucide-react';
+import { useEffect } from 'react';
+import { AlertTriangle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 export function Forbidden() {
     const navigate = useNavigate();
+
+    useEffect(() => {
+        // Clear any lingering admin mode markers on authorization rejection
+        localStorage.removeItem('paperstack_admin_mode');
+        localStorage.removeItem('paperstack_is_admin');
+    }, []);
 
     return (
         <div className="min-h-screen bg-background flex flex-col items-center justify-center p-8 text-center">
@@ -16,7 +23,7 @@ export function Forbidden() {
 
             <button
                 onClick={() => navigate('/home')}
-                className="h-12 px-8 bg-primary text-primary-foreground rounded-xl font-semibold hover:opacity-90 transition-all"
+                className="h-12 px-8 bg-primary text-primary-foreground rounded-xl font-semibold hover:opacity-90 transition-all cursor-pointer"
             >
                 Return Home
             </button>

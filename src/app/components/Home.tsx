@@ -83,6 +83,38 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const { personalEvents, examOverrides } = usePersonalTimetable(user?.uid, isPremium);
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery);
+
+  // Intentional admin navigation shortcut: single-click opens profile; double-click opens admin login
+  const avatarClickTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const handleAvatarClick = useCallback(() => {
+    if (avatarClickTimerRef.current) {
+      clearTimeout(avatarClickTimerRef.current);
+      avatarClickTimerRef.current = null;
+      navigate('/admin');
+    } else {
+      avatarClickTimerRef.current = setTimeout(() => {
+        avatarClickTimerRef.current = null;
+        navigate('/profile');
+      }, 250);
+    }
+  }, [navigate]);
+
+  const handleAvatarDoubleClick = useCallback(() => {
+    if (avatarClickTimerRef.current) {
+      clearTimeout(avatarClickTimerRef.current);
+      avatarClickTimerRef.current = null;
+    }
+    navigate('/admin');
+  }, [navigate]);
+
+  useEffect(() => {
+    return () => {
+      if (avatarClickTimerRef.current) {
+        clearTimeout(avatarClickTimerRef.current);
+      }
+    };
+  }, []);
   const [showNotificationBanner, setShowNotificationBanner] = useState(false);
   const [examPaperCounts, setExamPaperCounts] = useState<Record<string, number>>({});
   const [now, setNow] = useState(() => new Date());
@@ -305,13 +337,13 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                 <span className="absolute top-2 right-2.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-muted" />
               )}
             </button>
-            <div
-              onDoubleClick={() => {
-                localStorage.setItem('paperstack_admin_mode', 'true');
-                navigate('/admin');
-              }}
-              className="cursor-default"
+            <button
+              type="button"
+              onClick={handleAvatarClick}
+              onDoubleClick={handleAvatarDoubleClick}
+              className="rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/40 transition-transform active:scale-95 select-none"
               title="Profile"
+              aria-label="Profile"
             >
               {profile?.avatar ? (
                 <div className="w-11 h-11 rounded-full overflow-hidden border-2 border-primary flex items-center justify-center">
@@ -326,7 +358,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                   {userName ? userName[0] : 'S'}
                 </div>
               )}
-            </div>
+            </button>
           </div>
         </div>
 

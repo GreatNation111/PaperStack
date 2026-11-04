@@ -31,7 +31,7 @@ export function RequireAdmin() {
         );
     }
 
-    if (!user) return <Navigate to="/welcome" replace />;
+    if (!user) return <Navigate to="/admin" replace />;
     if (!isAdmin) return <Navigate to="/403" replace />;
 
     return <Outlet />;

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { adminDb, adminMessaging, assertAdminRequest } from '../lib/firebaseAdmin.js';
+import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
+import { sendPushToTokens } from '../lib/push.js';
 import { isPremiumActive } from '../lib/premium.js';
 
 const APP_TIME_ZONE = 'Africa/Lagos';
@@ -160,11 +161,20 @@ export default async function handler(req: any, res: any) {
     }
 
     const db = adminDb();
-    const messaging = adminMessaging();
     const requestedDate = req.query?.date || req.body?.date;
     const targetDateKey = normalizeExamDateKey(requestedDate) || getDateKeyInTimeZone();
 
-    const timetablesSnap = await db.collection('timetables').get();
+    const [timetablesSnap, deptsSnap] = await Promise.all([
+      db.collection('timetables').get(),
+      db.collection('departments').get(),
+    ]);
+
+    const departmentNameMap: Record<string, string> = {};
+    deptsSnap.docs.forEach(docSnap => {
+      const data = docSnap.data() || {};
+      departmentNameMap[docSnap.id] = data.name || data.code || docSnap.id;
+    });
+
     const departmentAllExams: Record<string, any[]> = {};
 
     timetablesSnap.docs.forEach(docSnap => {
@@ -264,6 +274,7 @@ export default async function handler(req: any, res: any) {
           ? `Exam Reminder: ${effectiveTodayExams[0].courseCode || 'Today'}`
           : `Exam Reminder: ${effectiveTodayExams.length} Papers Today`;
       const userBody = `Scheduled for today (${targetDateKey}): ${userSummary}. Good luck with your paper!`;
+      const deptName = departmentNameMap[deptId] || deptId;
 
       await db.collection('notifications').add({
         title: userTitle,
@@ -272,6 +283,7 @@ export default async function handler(req: any, res: any) {
         type: 'alert',
         target: 'user',
         targetId: userDoc.id,
+        targetName: deptName,
         source: 'exam_reminder',
         examDate: targetDateKey,
         createdAt: new Date(),
@@ -290,37 +302,29 @@ export default async function handler(req: any, res: any) {
 
         if (uniqueTokens.length > 0) {
           pushTokensTargeted += uniqueTokens.length;
-          const response = await messaging.sendEachForMulticast({
-            notification: { title: userTitle, body: userBody },
-            data: {
-              type: 'alert',
-              target: 'user',
-              targetId: userDoc.id,
-              examDate: targetDateKey,
-              click_action: 'FLUTTER_NOTIFICATION_CLICK',
-            },
-            tokens: uniqueTokens,
-          });
-
-          pushSuccessCount += response.successCount;
-          userPushSuccess = response.successCount;
-
-          const invalidTokens: string[] = [];
-          response.responses.forEach((resp, idx) => {
-            if (!resp.success) {
-              const errorCode = resp.error?.code;
-              if (
-                errorCode === 'messaging/invalid-registration-token' ||
-                errorCode === 'messaging/registration-token-not-registered'
-              ) {
-                invalidTokens.push(uniqueTokens[idx]);
+          try {
+            const pushResult = await sendPushToTokens(
+              uniqueTokens,
+              userTitle,
+              userBody,
+              {
+                type: 'alert',
+                target: 'user',
+                targetId: userDoc.id,
+                departmentId: deptId,
+                examDate: targetDateKey,
               }
-            }
-          });
+            );
 
-          if (invalidTokens.length > 0) {
-            const validTokens = (userData.fcmTokens || []).filter((token: string) => !invalidTokens.includes(token));
-            await db.collection('users').doc(userDoc.id).update({ fcmTokens: validTokens });
+            userPushSuccess = pushResult.successCount;
+            pushSuccessCount += pushResult.successCount;
+
+            if (pushResult.invalidTokens && pushResult.invalidTokens.length > 0) {
+              const validTokens = (userData.fcmTokens || []).filter((token: string) => !pushResult.invalidTokens.includes(token));
+              await db.collection('users').doc(userDoc.id).update({ fcmTokens: validTokens });
+            }
+          } catch (pushErr) {
+            console.error(`[Exam Reminders] Push delivery failed for user ${userDoc.id}:`, pushErr);
           }
         }
       }
@@ -329,6 +333,7 @@ export default async function handler(req: any, res: any) {
         date: targetDateKey,
         userId: userDoc.id,
         departmentId: deptId,
+        departmentName: deptName,
         title: userTitle,
         body: userBody,
         examsCount: effectiveTodayExams.length,

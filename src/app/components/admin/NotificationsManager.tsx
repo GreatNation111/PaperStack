@@ -583,7 +583,7 @@ export function NotificationsManager() {
                     {n.type}
                   </span>
                   <span className="text-[#666] text-xs px-2 border-l border-[#333]">
-                    {n.target === 'global' ? 'All Students' : `${n.targetName}`}
+                    {n.target === 'global' ? 'All Students' : (n.targetName || (n.target === 'department' ? n.targetId : (n.target === 'user' ? 'Exam Reminder' : 'Direct')))}
                   </span>
                   {n.status === 'scheduled' && (
                     <span className="text-amber-500 text-xs flex items-center gap-1">

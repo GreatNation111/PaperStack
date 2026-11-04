@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Shield, Eye, EyeOff, Layers } from 'lucide-react';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-import { auth } from '@/lib/firebase';
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { doc, getDoc } from 'firebase/firestore';
+import { auth, db } from '@/lib/firebase';
 import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
@@ -19,11 +20,15 @@ export function AdminLogin({ onComplete }: AdminLoginProps) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // Auto-redirect if already admin
+  // Auto-redirect if already verified as admin
   useEffect(() => {
-    if (!authLoading && user && isAdmin) {
-      localStorage.setItem('paperstack_admin_mode', 'true');
-      navigate('/admin/dashboard');
+    if (!authLoading && user) {
+      if (isAdmin) {
+        localStorage.setItem('paperstack_admin_mode', 'true');
+        navigate('/admin/dashboard', { replace: true });
+      } else {
+        localStorage.removeItem('paperstack_admin_mode');
+      }
     }
   }, [user, isAdmin, authLoading, navigate]);
 
@@ -33,14 +38,20 @@ export function AdminLogin({ onComplete }: AdminLoginProps) {
 
     try {
       // Sign in with email and password
-      await signInWithEmailAndPassword(auth, email, password);
+      const cred = await signInWithEmailAndPassword(auth, email, password);
 
-      // Persist admin mode so PWA relaunches go straight to admin dashboard
+      // Explicitly verify administrator document in Firestore before granting entry
+      const adminDoc = await getDoc(doc(db, 'admins', cred.user.uid));
+      if (!adminDoc.exists()) {
+        await signOut(auth);
+        localStorage.removeItem('paperstack_admin_mode');
+        setError('This account does not have administrator privileges.');
+        setLoading(false);
+        return;
+      }
+
+      // Persist admin workspace preference only for confirmed administrators
       localStorage.setItem('paperstack_admin_mode', 'true');
-
-      // AuthContext will check if user is admin automatically
-      // If they are, the RequireAdmin guard will let them through
-
       onComplete();
     } catch (err: any) {
       if (import.meta.env.DEV) console.error('Admin login error:', err);

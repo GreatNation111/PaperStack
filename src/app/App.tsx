@@ -128,7 +128,8 @@ function AppContent() {
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
 
-  const adminPersisted = localStorage.getItem('paperstack_admin_mode') === 'true';
+  // Admin workspace preference is only valid if the user is verified as an active admin
+  const adminPersisted = Boolean(!authLoading && user && isAdmin && localStorage.getItem('paperstack_admin_mode') === 'true');
 
   // Track page views on route change
   useEffect(() => {
@@ -196,13 +197,18 @@ function AppContent() {
     }
   }, [isOffline, user, adminPersisted, authLoading, location.pathname, navigate]);
 
-  // If admin mode is active and we're not on an admin route, immediately redirect
-  // This bypasses the student UI entirely on reload
+  // If authenticated admin has persisted admin workspace preference and is not on an admin route, redirect.
+  // Non-admins never redirect to admin routes and clean up any lingering local storage markers.
   useEffect(() => {
-    if (adminPersisted && !location.pathname.startsWith('/admin')) {
-      navigate('/admin/dashboard', { replace: true });
+    if (!authLoading) {
+      if (!isAdmin && localStorage.getItem('paperstack_admin_mode')) {
+        localStorage.removeItem('paperstack_admin_mode');
+      }
+      if (isAdmin && adminPersisted && !location.pathname.startsWith('/admin')) {
+        navigate('/admin/dashboard', { replace: true });
+      }
     }
-  }, [adminPersisted, location.pathname, navigate]);
+  }, [authLoading, isAdmin, adminPersisted, location.pathname, navigate]);
 
   // Theme management
   useEffect(() => {
@@ -224,7 +230,7 @@ function AppContent() {
   const handleSignInStart = () => navigate('/signin');
   const handleSignUpStart = () => navigate('/signup');
   const handleAuthComplete = () => {
-    if (adminPersisted || isAdmin) {
+    if (isAdmin) {
       navigate('/admin/dashboard', { replace: true });
     } else {
       navigate('/home');
@@ -265,6 +271,7 @@ function AppContent() {
     try {
       await logout();
       localStorage.removeItem('paperstack_admin_mode');
+      localStorage.removeItem('paperstack_is_admin');
       setShowSignOutDialog(false);
       navigate('/welcome', { replace: true });
     } catch (error) {
@@ -287,12 +294,22 @@ function AppContent() {
     return 'home';
   };
 
-  const showBottomNav = ['/home', '/explore', '/library', '/profile', '/past-questions'].includes(location.pathname)
-    || location.pathname.startsWith('/course/');
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isLandingRoute = location.pathname === '/';
   const isFullWidthRoute = isAdminRoute || isLandingRoute;
   const needsAcademicProfile = !userProfile?.departmentId || userProfile.departmentId === 'General' || !userProfile?.level;
+  const hasAdminPreference = localStorage.getItem('paperstack_admin_mode') === 'true';
+  const showBottomNav = (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
+    (['/home', '/explore', '/library', '/profile', '/past-questions'].includes(location.pathname)
+    || location.pathname.startsWith('/course/'));
+
+  if (authLoading && hasAdminPreference && !isAdminRoute) {
+    return (
+      <div className="flex h-screen w-full items-center justify-center bg-[#0F1115] text-[#4F46E5]">
+        <GlobalLoader />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background font-[Inter,system-ui,sans-serif]">

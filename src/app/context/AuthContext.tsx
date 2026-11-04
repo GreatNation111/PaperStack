@@ -59,6 +59,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 setIsAdmin(false);
                 setEmailVerificationPending(false);
                 localStorage.removeItem('paperstack_is_admin');
+                localStorage.removeItem('paperstack_admin_mode');
                 setLoading(false);
                 return;
             }
@@ -92,16 +93,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 console.error("[AuthContext] Error in profile onSnapshot:", error);
             });
 
-            // Verify admin status
+            // Verify admin status against authoritative Firestore collection
             try {
                 const adminDoc = await getDoc(doc(db, 'admins', currentUser.uid));
                 const isAdminUser = adminDoc.exists();
                 if (import.meta.env.DEV) console.log('[AuthContext] Admin status verified:', isAdminUser);
                 setIsAdmin(isAdminUser);
-                if (isAdminUser) {
-                    localStorage.setItem('paperstack_is_admin', 'true');
-                } else {
-                    localStorage.removeItem('paperstack_is_admin');
+                // Purge any legacy client-side role markers; roles are never trusted from client storage
+                localStorage.removeItem('paperstack_is_admin');
+                if (!isAdminUser) {
+                    localStorage.removeItem('paperstack_admin_mode');
                 }
 
                 // A successful Auth account must have a matching profile. This is
@@ -135,6 +136,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 console.error("[AuthContext] Error checking admin status:", error);
                 setIsAdmin(false);
                 localStorage.removeItem('paperstack_is_admin');
+                localStorage.removeItem('paperstack_admin_mode');
             } finally {
                 setLoading(false);
             }
