@@ -214,7 +214,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
   const handleBecomeContributor = () => {
     const msg = `Hello, I'd like to become a contributor on PaperStack.%0A%0AName: ${displayName}%0ADepartment: ${currentDepartmentName}%0ALevel: ${formData.level || 'Not set'}`;
-    window.open(`https://wa.me/2349151782993?text=${msg}`, '_blank');
+    window.open(`https://wa.me/2349060725597?text=${msg}`, '_blank');
   };
 
   const saveNotificationSettings = async (nextSettings: typeof notificationSettings) => {
