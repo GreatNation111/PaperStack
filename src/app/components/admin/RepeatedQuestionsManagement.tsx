@@ -22,7 +22,9 @@ import { useAllCourses, useDepartments, RepeatedQuestionsData, RepeatedQuestion 
 import {
   deleteRepeatedQuestionGroup,
   publishRepeatedQuestionGroup,
+  refreshCourseSummary,
   saveRepeatedQuestionGroup,
+  syncPublishedCourseSummaries,
   unpublishRepeatedQuestionGroup,
   updateRepeatedQuestionGroup,
   useAdminPaperExtractions,
@@ -129,7 +131,47 @@ function ReviewQueue() {
   }, [groups, query, status]);
 
   const relatedFor = (group: RepeatedQuestionGroup) =>
-    groups.filter((item) => item.courseId && item.courseId === group.courseId);
+    groups.filter(
+      (item) =>
+        (item.courseId && group.courseId && item.courseId === group.courseId) ||
+        (item.courseCode &&
+          group.courseCode &&
+          item.courseCode.trim().toUpperCase() === group.courseCode.trim().toUpperCase() &&
+          (!group.departmentId || !item.departmentId || item.departmentId === group.departmentId))
+    );
+
+  const enrichGroupWithCatalog = (group: RepeatedQuestionGroup): RepeatedQuestionGroup => {
+    const matchedCourse =
+      courses.find((c) => c.id === group.courseId) ||
+      courses.find(
+        (c) =>
+          c.code?.trim().toUpperCase() === group.courseCode?.trim().toUpperCase() &&
+          (!group.departmentId || c.departmentId === group.departmentId || c.departmentIds?.includes(group.departmentId))
+      );
+    if (!matchedCourse) return group;
+    const deptIds = [
+      ...new Set(
+        [...(group.departmentIds || []), group.departmentId, matchedCourse.departmentId, ...(matchedCourse.departmentIds || [])].filter(
+          Boolean
+        ) as string[]
+      ),
+    ];
+    return {
+      ...group,
+      courseId: group.courseId || matchedCourse.id,
+      courseTitle: group.courseTitle || matchedCourse.title,
+      departmentId: group.departmentId || matchedCourse.departmentId,
+      departmentIds: deptIds,
+      level: group.level || matchedCourse.level,
+      option: group.option ?? matchedCourse.option ?? null,
+    };
+  };
+
+  useEffect(() => {
+    if (loading || groups.length === 0) return;
+    const enriched = groups.map(enrichGroupWithCatalog);
+    syncPublishedCourseSummaries(enriched).catch(() => undefined);
+  }, [loading, groups.length, courses.length]);
 
   const notify = (text: string) => {
     setMessage(text);
@@ -139,7 +181,9 @@ function ReviewQueue() {
   const handlePublish = async (group: RepeatedQuestionGroup) => {
     setBusyId(group.id);
     try {
-      await publishRepeatedQuestionGroup(group, relatedFor(group));
+      const enriched = enrichGroupWithCatalog(group);
+      const related = relatedFor(enriched).map(enrichGroupWithCatalog);
+      await publishRepeatedQuestionGroup(enriched, related);
       notify(`${group.courseCode} group published.`);
     } catch (error: any) {
       notify(userFacingError(error, 'Could not publish this group.'));
@@ -151,7 +195,9 @@ function ReviewQueue() {
   const handleReject = async (group: RepeatedQuestionGroup) => {
     setBusyId(group.id);
     try {
-      await unpublishRepeatedQuestionGroup(group, relatedFor(group));
+      const enriched = enrichGroupWithCatalog(group);
+      const related = relatedFor(enriched).map(enrichGroupWithCatalog);
+      await unpublishRepeatedQuestionGroup(enriched, related);
       notify('Group rejected. Students will not see it.');
     } catch (error: any) {
       notify(userFacingError(error, 'Could not reject this group.'));
@@ -171,6 +217,22 @@ function ReviewQueue() {
         level: editing.level,
         option: editing.option,
       });
+      const enriched = enrichGroupWithCatalog(editing);
+      const related = relatedFor(enriched).map((item) =>
+        item.id === enriched.id ? enriched : enrichGroupWithCatalog(item)
+      );
+      if (enriched.courseId) {
+        await refreshCourseSummary({
+          courseId: enriched.courseId,
+          courseCode: enriched.courseCode,
+          courseTitle: enriched.courseTitle,
+          departmentId: enriched.departmentId,
+          departmentIds: enriched.departmentIds,
+          level: enriched.level,
+          option: enriched.option,
+          groups: related,
+        });
+      }
       setEditing(null);
       notify('Group updated.');
     } catch (error: any) {

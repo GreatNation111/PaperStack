@@ -92,7 +92,7 @@ export function RepeatedQuestions() {
   }, [rawDept, departments]);
 
   const { courses, loading: coursesLoading } = useCourses(resolvedDeptId);
-  const { summaries, loading: summariesLoading } = useRepeatedQuestionSummaries(resolvedDeptId);
+  const { summaries, loading: summariesLoading } = useRepeatedQuestionSummaries(resolvedDeptId, isPremium);
   const { data: legacyData, loading: legacyLoading } = useRepeatedQuestions(resolvedDeptId, isPremium);
 
   const selectedCourseId = searchParams.get('course') || '';
@@ -119,7 +119,7 @@ export function RepeatedQuestions() {
   const realCards = useMemo(() => {
     if (!resolvedDeptId) return [];
     const cards = buildCourseRepeatCards({
-      courses: relevantCourses,
+      courses,
       summaries,
       legacyItems: isPremium ? legacyData?.items || [] : [],
       departmentId: resolvedDeptId,
@@ -130,7 +130,7 @@ export function RepeatedQuestions() {
       includeAllLevels,
       courses: relevantCourses,
     });
-  }, [relevantCourses, summaries, legacyData?.items, isPremium, resolvedDeptId, profile?.level, includeAllLevels]);
+  }, [courses, relevantCourses, summaries, legacyData?.items, isPremium, resolvedDeptId, profile?.level, includeAllLevels]);
 
   const usingSample = !isPremium && !summariesLoading && !coursesLoading && realCards.length === 0;
   const catalogCards = usingSample ? sampleCards : realCards;
@@ -139,7 +139,14 @@ export function RepeatedQuestions() {
     [catalogCards, searchQuery]
   );
 
-  const selectedCard = catalogCards.find((card) => card.courseId === selectedCourseId);
+  const selectedCard = useMemo(() => {
+    if (!selectedCourseId) return undefined;
+    const direct = catalogCards.find((card) => card.courseId === selectedCourseId);
+    if (direct) return direct;
+    const matchedCourse = courses.find((course) => course.id === selectedCourseId);
+    const codeTarget = (matchedCourse?.code || selectedCourseId).trim().toUpperCase();
+    return catalogCards.find((card) => card.courseCode?.trim().toUpperCase() === codeTarget);
+  }, [catalogCards, courses, selectedCourseId]);
   const selectedIsSample = Boolean(selectedCard?.isSample);
   const mayOpenSelected = Boolean(
     selectedCard &&
@@ -154,9 +161,10 @@ export function RepeatedQuestions() {
   const canLoadLiveGroups = Boolean(isPremium && mayOpenSelected && !selectedIsSample);
 
   const { groups: liveGroups, loading: groupsLoading } = usePublishedRepeatedGroups(
-    canLoadLiveGroups ? selectedCourseId : undefined,
+    canLoadLiveGroups ? selectedCard?.courseId || selectedCourseId : undefined,
     canLoadLiveGroups,
-    resolvedDeptId
+    resolvedDeptId,
+    selectedCard?.courseCode
   );
 
   const courseGroups = useMemo(() => {

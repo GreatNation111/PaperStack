@@ -48,7 +48,53 @@ function mapGroup(id: string, data: Record<string, any>): RepeatedQuestionGroup 
   };
 }
 
-export function useRepeatedQuestionSummaries(departmentId?: string) {
+function sanitizeFirestoreRecord<T extends Record<string, any>>(input: T): Record<string, any> {
+  const output: Record<string, any> = {};
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined) continue;
+    if (value && typeof value === 'object' && !Array.isArray(value) && !(value instanceof Date) && typeof value.toMillis !== 'function' && !('_methodName' in value)) {
+      output[key] = sanitizeFirestoreRecord(value);
+    } else {
+      output[key] = value;
+    }
+  }
+  return output;
+}
+
+function buildSummariesFromPublishedGroups(groups: RepeatedQuestionGroup[], departmentId?: string): RepeatedQuestionCourseSummary[] {
+  const filtered = departmentId ? filterGroupsForDepartment(groups, departmentId) : groups;
+  const byCourseKey = new Map<string, RepeatedQuestionGroup[]>();
+  for (const group of filtered) {
+    if (group.status !== 'published') continue;
+    const key = group.courseId || group.courseCode?.trim().toUpperCase();
+    if (!key) continue;
+    const list = byCourseKey.get(key) || [];
+    list.push(group);
+    byCourseKey.set(key, list);
+  }
+  const result: RepeatedQuestionCourseSummary[] = [];
+  for (const [key, list] of byCourseKey.entries()) {
+    const first = list[0];
+    const summary = buildSummaryFromGroups(
+      {
+        id: first.courseId || key,
+        code: first.courseCode,
+        title: first.courseTitle,
+        departmentId: first.departmentId,
+        departmentIds: first.departmentIds,
+        level: first.level,
+        option: first.option,
+      },
+      list
+    );
+    if (summary.publishedGroupCount > 0) {
+      result.push(summary);
+    }
+  }
+  return result;
+}
+
+export function useRepeatedQuestionSummaries(departmentId?: string, isPremium = false) {
   const [summaries, setSummaries] = useState<RepeatedQuestionCourseSummary[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -59,49 +105,124 @@ export function useRepeatedQuestionSummaries(departmentId?: string) {
       setLoading(false);
       return;
     }
-    const load = async () => {
-      setLoading(true);
-      try {
-        let snapshot;
-        try {
-          snapshot = departmentId
-            ? await getDocs(
-                query(
-                  collection(db, 'repeated_question_course_summaries'),
-                  where('departmentIds', 'array-contains', departmentId)
-                )
-              )
-            : await getDocs(collection(db, 'repeated_question_course_summaries'));
-        } catch {
-          snapshot = await getDocs(collection(db, 'repeated_question_course_summaries'));
+
+    setLoading(true);
+    let docSummaries: RepeatedQuestionCourseSummary[] = [];
+    let groupSummaries: RepeatedQuestionCourseSummary[] = [];
+    let docsLoaded = false;
+    let groupsLoaded = !isPremium;
+
+    const mergeAndPublish = () => {
+      if (!isMounted) return;
+      const merged = new Map<string, RepeatedQuestionCourseSummary>();
+      for (const item of docSummaries) {
+        const key = item.courseId || item.id || item.courseCode;
+        if (key) merged.set(key, item);
+      }
+      for (const fallbackItem of groupSummaries) {
+        const key = fallbackItem.courseId || fallbackItem.id || fallbackItem.courseCode;
+        if (!key) continue;
+        const existing = merged.get(key);
+        if (!existing || fallbackItem.publishedGroupCount > existing.publishedGroupCount) {
+          merged.set(key, fallbackItem);
         }
-        if (!isMounted) return;
+      }
+      setSummaries([...merged.values()]);
+      if (docsLoaded && groupsLoaded) {
+        setLoading(false);
+      }
+    };
+
+    const filterDept = (items: RepeatedQuestionCourseSummary[]) =>
+      departmentId
+        ? items.filter((item) => (item.departmentIds || []).includes(departmentId) || item.departmentId === departmentId)
+        : items;
+
+    let unsubFallbackDocs: undefined | (() => void);
+    const unsubDocs = onSnapshot(
+      query(collection(db, 'repeated_question_course_summaries'), where('departmentIds', 'array-contains', departmentId)),
+      (snapshot) => {
         const next = snapshot.docs.map((item) => ({
           id: item.id,
           ...(item.data() as Omit<RepeatedQuestionCourseSummary, 'id'>),
         }));
-        setSummaries(
-          departmentId
-            ? next.filter((item) => (item.departmentIds || []).includes(departmentId) || item.departmentId === departmentId)
-            : next
+        if (next.length > 0) {
+          docSummaries = filterDept(next);
+          docsLoaded = true;
+          mergeAndPublish();
+        } else {
+          getDocs(collection(db, 'repeated_question_course_summaries'))
+            .then((allSnap) => {
+              const allItems = allSnap.docs.map((item) => ({
+                id: item.id,
+                ...(item.data() as Omit<RepeatedQuestionCourseSummary, 'id'>),
+              }));
+              docSummaries = filterDept(allItems);
+            })
+            .catch(() => {
+              docSummaries = [];
+            })
+            .finally(() => {
+              docsLoaded = true;
+              mergeAndPublish();
+            });
+        }
+      },
+      () => {
+        unsubFallbackDocs = onSnapshot(
+          collection(db, 'repeated_question_course_summaries'),
+          (snapshot) => {
+            const next = snapshot.docs.map((item) => ({
+              id: item.id,
+              ...(item.data() as Omit<RepeatedQuestionCourseSummary, 'id'>),
+            }));
+            docSummaries = filterDept(next);
+            docsLoaded = true;
+            mergeAndPublish();
+          },
+          (error) => {
+            console.error('Could not load repeated-question summaries:', error);
+            docsLoaded = true;
+            mergeAndPublish();
+          }
         );
-      } catch (error) {
-        console.error('Could not load repeated-question summaries:', error);
-        if (isMounted) setSummaries([]);
-      } finally {
-        if (isMounted) setLoading(false);
       }
-    };
-    load();
+    );
+
+    let unsubGroups: undefined | (() => void);
+    if (isPremium) {
+      unsubGroups = onSnapshot(
+        query(collection(db, 'repeated_question_groups'), where('status', '==', 'published')),
+        (snapshot) => {
+          const allPublished = snapshot.docs.map((item) => mapGroup(item.id, item.data()));
+          groupSummaries = buildSummariesFromPublishedGroups(allPublished, departmentId);
+          groupsLoaded = true;
+          mergeAndPublish();
+        },
+        () => {
+          groupsLoaded = true;
+          mergeAndPublish();
+        }
+      );
+    }
+
     return () => {
       isMounted = false;
+      unsubDocs();
+      unsubFallbackDocs?.();
+      unsubGroups?.();
     };
-  }, [departmentId]);
+  }, [departmentId, isPremium]);
 
   return { summaries, loading };
 }
 
-export function usePublishedRepeatedGroups(courseId: string | undefined, enabled = true, departmentId?: string) {
+export function usePublishedRepeatedGroups(
+  courseId: string | undefined,
+  enabled = true,
+  departmentId?: string,
+  courseCode?: string
+) {
   const [groups, setGroups] = useState<RepeatedQuestionGroup[]>([]);
   const [loading, setLoading] = useState(Boolean(courseId && enabled));
 
@@ -114,6 +235,33 @@ export function usePublishedRepeatedGroups(courseId: string | undefined, enabled
 
     setLoading(true);
     let unsubFallback: undefined | (() => void);
+    const normalizedCode = courseCode?.trim().toUpperCase();
+    const matchesTarget = (group: RepeatedQuestionGroup) =>
+      group.courseId === courseId ||
+      Boolean(normalizedCode && group.courseCode?.trim().toUpperCase() === normalizedCode);
+
+    const loadAllPublishedFallback = () => {
+      unsubFallback?.();
+      unsubFallback = onSnapshot(
+        query(collection(db, 'repeated_question_groups'), where('status', '==', 'published')),
+        (snapshot) => {
+          setGroups(
+            filterGroupsForDepartment(
+              snapshot.docs
+                .map((item) => mapGroup(item.id, item.data()))
+                .filter(matchesTarget),
+              departmentId
+            )
+          );
+          setLoading(false);
+        },
+        () => {
+          setGroups([]);
+          setLoading(false);
+        }
+      );
+    };
+
     const q = query(
       collection(db, 'repeated_question_groups'),
       where('courseId', '==', courseId),
@@ -122,30 +270,20 @@ export function usePublishedRepeatedGroups(courseId: string | undefined, enabled
     const unsub = onSnapshot(
       q,
       (snapshot) => {
-        setGroups(filterGroupsForDepartment(snapshot.docs.map((item) => mapGroup(item.id, item.data())), departmentId));
+        const matched = filterGroupsForDepartment(
+          snapshot.docs.map((item) => mapGroup(item.id, item.data())),
+          departmentId
+        );
+        if (matched.length === 0 && normalizedCode) {
+          loadAllPublishedFallback();
+          return;
+        }
+        setGroups(matched);
         setLoading(false);
       },
       (error) => {
         if (error?.code === 'failed-precondition') {
-          const fallback = onSnapshot(
-            query(collection(db, 'repeated_question_groups'), where('status', '==', 'published')),
-            (snapshot) => {
-              setGroups(
-                filterGroupsForDepartment(
-                  snapshot.docs
-                    .map((item) => mapGroup(item.id, item.data()))
-                    .filter((group) => group.courseId === courseId),
-                  departmentId
-                )
-              );
-              setLoading(false);
-            },
-            () => {
-              setGroups([]);
-              setLoading(false);
-            }
-          );
-          unsubFallback = fallback;
+          loadAllPublishedFallback();
           return;
         }
         if (error?.code !== 'permission-denied') {
@@ -159,7 +297,7 @@ export function usePublishedRepeatedGroups(courseId: string | undefined, enabled
       unsub();
       unsubFallback?.();
     };
-  }, [courseId, enabled, departmentId]);
+  }, [courseId, courseCode, enabled, departmentId]);
 
   return { groups, loading };
 }
@@ -301,9 +439,11 @@ export async function refreshCourseSummary(params: {
   semester?: string;
   groups: RepeatedQuestionGroup[];
 }) {
+  const summaryId = params.courseId || params.courseCode.trim().toLowerCase().replace(/\s+/g, '');
+  if (!summaryId) return;
   const summary = buildSummaryFromGroups(
     {
-      id: params.courseId,
+      id: summaryId,
       code: params.courseCode,
       title: params.courseTitle,
       departmentId: params.departmentId,
@@ -314,15 +454,46 @@ export async function refreshCourseSummary(params: {
     },
     params.groups
   );
-  const ref = doc(db, 'repeated_question_course_summaries', params.courseId);
+  const ref = doc(db, 'repeated_question_course_summaries', summaryId);
   if (summary.publishedGroupCount <= 0) {
     await deleteDoc(ref).catch(() => undefined);
     return;
   }
-  await setDoc(ref, {
-    ...summary,
-    lastPublishedAt: serverTimestamp(),
-  });
+  await setDoc(
+    ref,
+    sanitizeFirestoreRecord({
+      ...summary,
+      lastPublishedAt: serverTimestamp(),
+    })
+  );
+}
+
+export async function syncPublishedCourseSummaries(groups: RepeatedQuestionGroup[]) {
+  const byCourseKey = new Map<string, RepeatedQuestionGroup[]>();
+  for (const group of groups) {
+    const key = group.courseId || group.courseCode?.trim().toLowerCase().replace(/\s+/g, '');
+    if (!key) continue;
+    const list = byCourseKey.get(key) || [];
+    list.push(group);
+    byCourseKey.set(key, list);
+  }
+  for (const [courseId, courseGroups] of byCourseKey.entries()) {
+    const published = courseGroups.filter((item) => item.status === 'published');
+    if (published.length === 0) continue;
+    const primary = published[0];
+    await refreshCourseSummary({
+      courseId,
+      courseCode: primary.courseCode,
+      courseTitle: primary.courseTitle || courseGroups.find((item) => item.courseTitle)?.courseTitle,
+      departmentId: primary.departmentId || courseGroups.find((item) => item.departmentId)?.departmentId,
+      departmentIds: [...new Set(courseGroups.flatMap((item) => [...(item.departmentIds || []), item.departmentId]).filter(Boolean) as string[])],
+      level: primary.level || courseGroups.find((item) => item.level)?.level,
+      option: primary.option ?? courseGroups.find((item) => item.option)?.option ?? null,
+      groups: courseGroups,
+    }).catch((err) => {
+      console.warn(`Could not sync summary for ${courseId}:`, err);
+    });
+  }
 }
 
 export async function publishRepeatedQuestionGroup(
@@ -338,16 +509,20 @@ export async function publishRepeatedQuestionGroup(
     status: 'published',
     publishedAt: new Date(),
   } as Partial<RepeatedQuestionGroup>);
-  if (group.courseId) {
+  const courseId = group.courseId || group.courseCode?.trim().toLowerCase().replace(/\s+/g, '');
+  if (courseId) {
+    const updatedGroups = relatedGroups.some((item) => item.id === group.id)
+      ? relatedGroups.map((item) => (item.id === group.id ? next : item))
+      : [...relatedGroups, next];
     await refreshCourseSummary({
-      courseId: group.courseId,
+      courseId,
       courseCode: group.courseCode,
       courseTitle: group.courseTitle,
       departmentId: group.departmentId,
       departmentIds: group.departmentIds,
       level: group.level,
       option: group.option,
-      groups: relatedGroups.map((item) => (item.id === group.id ? next : item)),
+      groups: updatedGroups,
     });
   }
 }
@@ -357,9 +532,10 @@ export async function unpublishRepeatedQuestionGroup(
   relatedGroups: RepeatedQuestionGroup[]
 ) {
   await updateRepeatedQuestionGroup(group.id, { status: 'rejected' });
-  if (group.courseId) {
+  const courseId = group.courseId || group.courseCode?.trim().toLowerCase().replace(/\s+/g, '');
+  if (courseId) {
     await refreshCourseSummary({
-      courseId: group.courseId,
+      courseId,
       courseCode: group.courseCode,
       courseTitle: group.courseTitle,
       departmentId: group.departmentId,

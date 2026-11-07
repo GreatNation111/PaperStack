@@ -638,16 +638,26 @@ export function buildSummaryFromGroups(
   const exact = published.filter((group) => group.classification === 'exact');
   const near = published.filter((group) => group.classification === 'near');
   const previewSource = [...published].sort((a, b) => b.appearanceCount - a.appearanceCount)[0];
+  const deptIds = uniqueSorted([
+    ...(course.departmentIds || []),
+    course.departmentId,
+    ...published.flatMap((group) => [...(group.departmentIds || []), group.departmentId]),
+  ]);
+  const primaryDeptId = course.departmentId || previewSource?.departmentId || deptIds[0] || '';
+  const resolvedLevel = course.level || previewSource?.level || published.find((g) => g.level)?.level || '';
+  const resolvedOption = course.option ?? previewSource?.option ?? published.find((g) => g.option)?.option ?? null;
+  const resolvedSemester = course.semester || published.flatMap((g) => g.semesters || []).find(Boolean) || '';
+
   return {
     id: course.id || course.code || '',
     courseId: course.id || '',
     courseCode: course.code || previewSource?.courseCode || '',
     courseTitle: course.title || previewSource?.courseTitle || '',
-    departmentId: course.departmentId,
-    departmentIds: uniqueSorted([...(course.departmentIds || []), course.departmentId]),
-    level: course.level,
-    option: course.option,
-    semester: course.semester,
+    departmentId: primaryDeptId,
+    departmentIds: deptIds,
+    level: resolvedLevel,
+    option: resolvedOption,
+    semester: resolvedSemester,
     publishedGroupCount: published.length,
     exactCount: exact.length,
     nearCount: near.length,
