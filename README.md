@@ -146,6 +146,13 @@ Paystack webhook URL to add in the Paystack dashboard: `https://paperstack.com.n
 
 Hobby Vercel only allows one daily Cron Job, 12 serverless functions, and 60s per function. Exam reminders stay on Vercel (`0 5 * * *` → `/api/exam-reminders`). Repeated Questions PDF extraction runs on GitHub Actions ([`.github/workflows/repeated-questions.yml`](.github/workflows/repeated-questions.yml)), not on Vercel. Copy these Vercel values into GitHub Actions secrets: `GEMINI_API_KEY`, `FB_SA_PROJECT_ID`, `FB_SA_CLIENT_EMAIL`, `FB_SA_PRIVATE_KEY`, and optional `FIREBASE_STORAGE_BUCKET`. Admin → Repeated Questions only queues jobs; the worker extracts up to 6 PDFs every 10 minutes. Run the workflow manually for an immediate tick.
 
+A separate local pipeline reads every past-question PDF, finds repeats without calling Gemini, and writes a review file. Dry-run is the default. `--write` upserts `repeated_question_groups` as `pending` so an admin can publish them. See [docs/REPEATED_QUESTIONS_SEED.md](docs/REPEATED_QUESTIONS_SEED.md).
+
+```bash
+npm run seed:repeated-questions -- --sample --dry-run
+npm run test:repeated-questions
+```
+
 ## Firebase Setup
 
 1. Create a Firebase project at [console.firebase.google.com](https://console.firebase.google.com).

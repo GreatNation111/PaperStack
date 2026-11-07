@@ -23,6 +23,7 @@ export type RepeatClassification = 'exact' | 'near';
 export type RepeatedGroupStatus = 'pending' | 'approved' | 'rejected' | 'published';
 export type RepeatedJobStatus = 'queued' | 'running' | 'paused' | 'completed' | 'failed';
 export type ExtractionStatus = 'extracted' | 'unreadable' | 'failed' | 'skipped';
+export type RepeatedQuestionSource = 'ai' | 'manual' | 'legacy' | 'sample' | 'seed';
 
 export interface RepeatedQuestionAppearance {
   paperId: string;
@@ -39,6 +40,7 @@ export interface RepeatedQuestionAppearance {
   level?: string;
   questionText?: string;
   hasDiagram?: boolean;
+  storagePath?: string;
 }
 
 export interface RepeatedQuestionGroup {
@@ -59,8 +61,11 @@ export interface RepeatedQuestionGroup {
   examTypes: string[];
   appearances: RepeatedQuestionAppearance[];
   confidence?: number;
-  source?: 'ai' | 'manual' | 'legacy' | 'sample';
+  source?: RepeatedQuestionSource;
   jobId?: string;
+  seedKey?: string;
+  seedCanonicalText?: string;
+  sourceFilePaths?: string[];
   publishedAt?: any;
   updatedAt?: any;
   createdAt?: any;
@@ -204,14 +209,56 @@ export function sourcePaperHref(pdfUrl?: string, pageNumber?: number | null): st
   return pdfUrl;
 }
 
+export function departmentIdsOfRecord(record?: { departmentId?: string | null; departmentIds?: Array<string | null | undefined> | null } | null): string[] {
+  const listed = Array.isArray(record?.departmentIds)
+    ? record.departmentIds.map((value) => String(value || '').trim()).filter(Boolean)
+    : [];
+  if (listed.length) return uniqueSorted(listed);
+  const primary = String(record?.departmentId || '').trim();
+  return primary ? [primary] : [];
+}
+
 export function courseBelongsToDepartment(course: Pick<CourseLike, 'departmentId' | 'departmentIds'>, departmentId?: string) {
   if (!departmentId) return true;
-  const ids = Array.isArray(course.departmentIds) && course.departmentIds.length
-    ? course.departmentIds
-    : course.departmentId
-      ? [course.departmentId]
-      : [];
-  return ids.includes(departmentId);
+  return departmentIdsOfRecord(course).includes(departmentId);
+}
+
+/**
+ * A repeated-question record is visible to a department only when it is tagged
+ * with that department. Untagged records are not treated as global.
+ */
+export function recordTaggedForDepartment(
+  record: { departmentId?: string | null; departmentIds?: Array<string | null | undefined> | null } | null | undefined,
+  departmentId?: string
+) {
+  if (!departmentId) return false;
+  const ids = departmentIdsOfRecord(record);
+  return ids.length > 0 && ids.includes(departmentId);
+}
+
+export function filterGroupsForDepartment<T extends { departmentId?: string | null; departmentIds?: string[] | null }>(
+  groups: T[],
+  departmentId?: string
+): T[] {
+  if (!departmentId) return [];
+  return groups.filter((group) => {
+    const ids = departmentIdsOfRecord(group);
+    if (!ids.length) return true;
+    return ids.includes(departmentId);
+  });
+}
+
+export function studentMayOpenRepeatedCourse(params: {
+  courseId?: string;
+  departmentId?: string;
+  isSample?: boolean;
+  departmentCourseIds?: string[];
+  visibleCardIds?: string[];
+}) {
+  if (!params.courseId || params.isSample) return Boolean(params.isSample && params.courseId);
+  if (!params.departmentId) return false;
+  if ((params.visibleCardIds || []).includes(params.courseId)) return true;
+  return (params.departmentCourseIds || []).includes(params.courseId);
 }
 
 export function filterCoursesForStudentContext(
@@ -244,12 +291,12 @@ export function buildCourseRepeatCards(params: {
   for (const summary of summaries) {
     if (summary.publishedGroupCount <= 0) continue;
     if (departmentId) {
-      const ids = summary.departmentIds?.length
-        ? summary.departmentIds
-        : summary.departmentId
-          ? [summary.departmentId]
-          : [];
+      const ids = departmentIdsOfRecord(summary);
       if (ids.length > 0 && !ids.includes(departmentId)) continue;
+      if (ids.length === 0) {
+        const linked = courses.find((item) => item.id && item.id === summary.courseId);
+        if (!linked || !courseBelongsToDepartment(linked, departmentId)) continue;
+      }
     }
     const course = courses.find((item) => item.id === summary.courseId)
       || courses.find((item) => item.code?.toUpperCase() === summary.courseCode?.toUpperCase());
@@ -319,6 +366,32 @@ export function buildCourseRepeatCards(params: {
   }
 
   return [...cardsByCourseId.values()].sort((a, b) => a.courseCode.localeCompare(b.courseCode));
+}
+
+export function filterRepeatCardsForStudent(
+  cards: CourseRepeatCard[],
+  context: {
+    departmentId?: string;
+    level?: string | null;
+    includeAllLevels?: boolean;
+    courses: Array<{ id: string; code?: string }>;
+  }
+) {
+  if (!context.departmentId) return [];
+  return cards.filter((card) => {
+    if (card.isSample) return false;
+    const ids = departmentIdsOfRecord(card);
+    if (ids.length > 0 && !ids.includes(context.departmentId!)) return false;
+    const course = context.courses.find(
+      (item) => item.id === card.courseId || (item.code && card.courseCode && item.code.toUpperCase() === card.courseCode.toUpperCase())
+    );
+    if (!course && !card.isLegacy) {
+      if (!ids.includes(context.departmentId!)) return false;
+      if (!context.level || context.includeAllLevels || !card.level) return true;
+      return levelsMatch(context.level, card.level);
+    }
+    return true;
+  });
 }
 
 export function searchCourseRepeatCards(cards: CourseRepeatCard[], query: string) {

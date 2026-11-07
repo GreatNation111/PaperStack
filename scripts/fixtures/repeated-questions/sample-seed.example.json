@@ -1,0 +1,359 @@
+{
+  "version": 1,
+  "generatedAt": "2026-11-07T18:25:57.459Z",
+  "groups": [
+    {
+      "id": "seed_ite106_58a368a8df24fdf79d06c950",
+      "seedKey": "seed_ite106_58a368a8df24fdf79d06c950",
+      "courseId": "ite106",
+      "courseCode": "ITE 106",
+      "courseTitle": "Ceramics, Plastic and Rubber",
+      "departmentId": "industrial_tech",
+      "departmentIds": [
+        "industrial_tech"
+      ],
+      "level": "100L",
+      "option": null,
+      "classification": "exact",
+      "status": "pending",
+      "canonicalText": "2. (a) Define ceramics. (b) State four properties of ceramic materials.",
+      "seedCanonicalText": "2. (a) Define ceramics. (b) State four properties of ceramic materials.",
+      "appearanceCount": 2,
+      "years": [
+        "2023/2024",
+        "2024/2025"
+      ],
+      "semesters": [
+        "Second"
+      ],
+      "examTypes": [
+        "Exam"
+      ],
+      "appearances": [
+        {
+          "paperId": "ite106-2023",
+          "paperTitle": "ITE 106 Exam 2023/2024",
+          "pdfUrl": "",
+          "storagePath": "papers/ite106/1710000000000_ITE_106_exam.pdf",
+          "pageNumber": 1,
+          "questionNumber": "2",
+          "academicYear": "2023/2024",
+          "academicYearKey": "2023-2024",
+          "semester": "Second",
+          "examType": "Exam",
+          "departmentId": "industrial_tech",
+          "departmentIds": [
+            "industrial_tech"
+          ],
+          "level": "100L",
+          "questionText": "2. (a) Define ceramics. (b) State four properties of ceramic materials.",
+          "hasDiagram": false
+        },
+        {
+          "paperId": "ite106-2024",
+          "paperTitle": "ITE 106 Exam 2024/2025",
+          "pdfUrl": "",
+          "storagePath": "papers/ite106/1720000000000_ITE_106_exam.pdf",
+          "pageNumber": 1,
+          "questionNumber": "2",
+          "academicYear": "2024/2025",
+          "academicYearKey": "2024-2025",
+          "semester": "Second",
+          "examType": "Exam",
+          "departmentId": "industrial_tech",
+          "departmentIds": [
+            "industrial_tech"
+          ],
+          "level": "100L",
+          "questionText": "2. (a) Define ceramics. (b) State four properties of ceramic materials.",
+          "hasDiagram": false
+        }
+      ],
+      "confidence": 1,
+      "source": "seed",
+      "sourceFilePaths": [
+        "papers/ite106/1710000000000_ITE_106_exam.pdf",
+        "papers/ite106/1720000000000_ITE_106_exam.pdf"
+      ],
+      "publishedAt": null
+    },
+    {
+      "id": "seed_ite106_ac1ec6f1f59a8fd935189edf",
+      "seedKey": "seed_ite106_ac1ec6f1f59a8fd935189edf",
+      "courseId": "ite106",
+      "courseCode": "ITE 106",
+      "courseTitle": "Ceramics, Plastic and Rubber",
+      "departmentId": "industrial_tech",
+      "departmentIds": [
+        "industrial_tech"
+      ],
+      "level": "100L",
+      "option": null,
+      "classification": "near",
+      "status": "pending",
+      "canonicalText": "1. Define rubber, then list five industrial uses of rubber.",
+      "seedCanonicalText": "1. Define rubber, then list five industrial uses of rubber.",
+      "appearanceCount": 2,
+      "years": [
+        "2023/2024",
+        "2024/2025"
+      ],
+      "semesters": [
+        "Second"
+      ],
+      "examTypes": [
+        "Exam"
+      ],
+      "appearances": [
+        {
+          "paperId": "ite106-2023",
+          "paperTitle": "ITE 106 Exam 2023/2024",
+          "pdfUrl": "",
+          "storagePath": "papers/ite106/1710000000000_ITE_106_exam.pdf",
+          "pageNumber": 1,
+          "questionNumber": "1",
+          "academicYear": "2023/2024",
+          "academicYearKey": "2023-2024",
+          "semester": "Second",
+          "examType": "Exam",
+          "departmentId": "industrial_tech",
+          "departmentIds": [
+            "industrial_tech"
+          ],
+          "level": "100L",
+          "questionText": "1. Define rubber and list five uses of rubber in industry.",
+          "hasDiagram": false
+        },
+        {
+          "paperId": "ite106-2024",
+          "paperTitle": "ITE 106 Exam 2024/2025",
+          "pdfUrl": "",
+          "storagePath": "papers/ite106/1720000000000_ITE_106_exam.pdf",
+          "pageNumber": 1,
+          "questionNumber": "1",
+          "academicYear": "2024/2025",
+          "academicYearKey": "2024-2025",
+          "semester": "Second",
+          "examType": "Exam",
+          "departmentId": "industrial_tech",
+          "departmentIds": [
+            "industrial_tech"
+          ],
+          "level": "100L",
+          "questionText": "1. Define rubber, then list five industrial uses of rubber.",
+          "hasDiagram": false
+        }
+      ],
+      "confidence": 0.82,
+      "source": "seed",
+      "sourceFilePaths": [
+        "papers/ite106/1710000000000_ITE_106_exam.pdf",
+        "papers/ite106/1720000000000_ITE_106_exam.pdf"
+      ],
+      "publishedAt": null
+    },
+    {
+      "id": "seed_zeb404_f73475bd8fc1255faa5c30ec",
+      "seedKey": "seed_zeb404_f73475bd8fc1255faa5c30ec",
+      "courseId": "zeb404",
+      "courseCode": "ZEB 404",
+      "courseTitle": "Systematic Zoology and Evolution",
+      "departmentId": "biology_ed",
+      "departmentIds": [
+        "biology_ed"
+      ],
+      "level": "400L",
+      "option": null,
+      "classification": "near",
+      "status": "pending",
+      "canonicalText": "2. Compare homologous structures and analogous structures, then give one example of each.",
+      "seedCanonicalText": "2. Compare homologous structures and analogous structures, then give one example of each.",
+      "appearanceCount": 2,
+      "years": [
+        "2024/2025",
+        "2025/2026"
+      ],
+      "semesters": [
+        "First"
+      ],
+      "examTypes": [
+        "Exam"
+      ],
+      "appearances": [
+        {
+          "paperId": "zeb404-2024",
+          "paperTitle": "ZEB 404 Exam 2024/2025",
+          "pdfUrl": "",
+          "storagePath": "papers/zeb404/1711000000000_ZEB_404.pdf",
+          "pageNumber": 1,
+          "questionNumber": "2",
+          "academicYear": "2024/2025",
+          "academicYearKey": "2024-2025",
+          "semester": "First",
+          "examType": "Exam",
+          "departmentId": "biology_ed",
+          "departmentIds": [
+            "biology_ed"
+          ],
+          "level": "400L",
+          "questionText": "2. Compare homologous structures with analogous structures and give one example.",
+          "hasDiagram": false
+        },
+        {
+          "paperId": "zeb404-2025",
+          "paperTitle": "ZEB 404 Exam 2025/2026",
+          "pdfUrl": "",
+          "storagePath": "papers/zeb404/1730000000000_ZEB_404.pdf",
+          "pageNumber": 1,
+          "questionNumber": "2",
+          "academicYear": "2025/2026",
+          "academicYearKey": "2025-2026",
+          "semester": "First",
+          "examType": "Exam",
+          "departmentId": "biology_ed",
+          "departmentIds": [
+            "biology_ed"
+          ],
+          "level": "400L",
+          "questionText": "2. Compare homologous structures and analogous structures, then give one example of each.",
+          "hasDiagram": false
+        }
+      ],
+      "confidence": 0.91,
+      "source": "seed",
+      "sourceFilePaths": [
+        "papers/zeb404/1711000000000_ZEB_404.pdf",
+        "papers/zeb404/1730000000000_ZEB_404.pdf"
+      ],
+      "publishedAt": null
+    },
+    {
+      "id": "seed_zeb404_b9f6ccbb0f942481b74912eb",
+      "seedKey": "seed_zeb404_b9f6ccbb0f942481b74912eb",
+      "courseId": "zeb404",
+      "courseCode": "ZEB 404",
+      "courseTitle": "Systematic Zoology and Evolution",
+      "departmentId": "biology_ed",
+      "departmentIds": [
+        "biology_ed"
+      ],
+      "level": "400L",
+      "option": null,
+      "classification": "exact",
+      "status": "pending",
+      "canonicalText": "1. Define phylogeny and explain what a monophyletic group means in zoology.",
+      "seedCanonicalText": "1. Define phylogeny and explain what a monophyletic group means in zoology.",
+      "appearanceCount": 2,
+      "years": [
+        "2024/2025",
+        "2025/2026"
+      ],
+      "semesters": [
+        "First"
+      ],
+      "examTypes": [
+        "Exam"
+      ],
+      "appearances": [
+        {
+          "paperId": "zeb404-2024",
+          "paperTitle": "ZEB 404 Exam 2024/2025",
+          "pdfUrl": "",
+          "storagePath": "papers/zeb404/1711000000000_ZEB_404.pdf",
+          "pageNumber": 1,
+          "questionNumber": "1",
+          "academicYear": "2024/2025",
+          "academicYearKey": "2024-2025",
+          "semester": "First",
+          "examType": "Exam",
+          "departmentId": "biology_ed",
+          "departmentIds": [
+            "biology_ed"
+          ],
+          "level": "400L",
+          "questionText": "1. Define phylogeny and explain what a monophyletic group means in zoology.",
+          "hasDiagram": false
+        },
+        {
+          "paperId": "zeb404-2025",
+          "paperTitle": "ZEB 404 Exam 2025/2026",
+          "pdfUrl": "",
+          "storagePath": "papers/zeb404/1730000000000_ZEB_404.pdf",
+          "pageNumber": 1,
+          "questionNumber": "1",
+          "academicYear": "2025/2026",
+          "academicYearKey": "2025-2026",
+          "semester": "First",
+          "examType": "Exam",
+          "departmentId": "biology_ed",
+          "departmentIds": [
+            "biology_ed"
+          ],
+          "level": "400L",
+          "questionText": "1. Define phylogeny and explain what a monophyletic group means in zoology.",
+          "hasDiagram": false
+        }
+      ],
+      "confidence": 1,
+      "source": "seed",
+      "sourceFilePaths": [
+        "papers/zeb404/1711000000000_ZEB_404.pdf",
+        "papers/zeb404/1730000000000_ZEB_404.pdf"
+      ],
+      "publishedAt": null
+    }
+  ],
+  "failures": [],
+  "summary": {
+    "papersSeen": 4,
+    "papersExtracted": 4,
+    "papersFailed": 0,
+    "papersUnreadable": 0,
+    "papersWithoutQuestions": 0,
+    "papersUnmapped": 0,
+    "questionsExtracted": 10,
+    "groupCount": 4,
+    "exactGroups": 2,
+    "nearGroups": 2,
+    "byDepartment": {
+      "industrial_tech": {
+        "name": "Industrial Tech Education",
+        "papers": 2,
+        "groups": 2,
+        "levels": {
+          "100L": 2
+        }
+      },
+      "biology_ed": {
+        "name": "Biology Education",
+        "papers": 2,
+        "groups": 2,
+        "levels": {
+          "400L": 2
+        }
+      }
+    },
+    "byCourse": [
+      {
+        "courseId": "zeb404",
+        "courseCode": "ZEB 404",
+        "courseTitle": "Systematic Zoology and Evolution",
+        "departmentId": "biology_ed",
+        "level": "400L",
+        "groups": 2,
+        "exact": 1,
+        "near": 1
+      },
+      {
+        "courseId": "ite106",
+        "courseCode": "ITE 106",
+        "courseTitle": "Ceramics, Plastic and Rubber",
+        "departmentId": "industrial_tech",
+        "level": "100L",
+        "groups": 2,
+        "exact": 1,
+        "near": 1
+      }
+    ]
+  }
+}

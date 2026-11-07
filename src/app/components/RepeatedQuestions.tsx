@@ -25,6 +25,8 @@ import { resolveDepartmentSpec } from '@/data/curriculum';
 import {
   buildCourseRepeatCards,
   filterCoursesForStudentContext,
+  filterGroupsForDepartment,
+  filterRepeatCardsForStudent,
   formatAppearanceCount,
   formatGroupCount,
   getSampleRepeatedCourses,
@@ -32,6 +34,7 @@ import {
   groupsFromLegacyItem,
   paperViewerPath,
   searchCourseRepeatCards,
+  studentMayOpenRepeatedCourse,
   uniqueSorted,
   type CourseRepeatCard,
   type RepeatClassification,
@@ -114,18 +117,18 @@ export function RepeatedQuestions() {
   );
 
   const realCards = useMemo(() => {
+    if (!resolvedDeptId) return [];
     const cards = buildCourseRepeatCards({
       courses: relevantCourses,
       summaries,
       legacyItems: isPremium ? legacyData?.items || [] : [],
       departmentId: resolvedDeptId,
     });
-    return cards.filter((card) => {
-      const course = relevantCourses.find((item) => item.id === card.courseId || item.code === card.courseCode);
-      if (!course && !card.isLegacy) {
-        return !profile?.level || includeAllLevels || !card.level || card.level === profile.level;
-      }
-      return true;
+    return filterRepeatCardsForStudent(cards, {
+      departmentId: resolvedDeptId,
+      level: profile?.level,
+      includeAllLevels,
+      courses: relevantCourses,
     });
   }, [relevantCourses, summaries, legacyData?.items, isPremium, resolvedDeptId, profile?.level, includeAllLevels]);
 
@@ -138,17 +141,28 @@ export function RepeatedQuestions() {
 
   const selectedCard = catalogCards.find((card) => card.courseId === selectedCourseId);
   const selectedIsSample = Boolean(selectedCard?.isSample);
-  const canLoadLiveGroups = Boolean(isPremium && selectedCourseId && !selectedIsSample);
+  const mayOpenSelected = Boolean(
+    selectedCard &&
+      studentMayOpenRepeatedCourse({
+        courseId: selectedCard.courseId,
+        departmentId: resolvedDeptId,
+        isSample: selectedIsSample,
+        departmentCourseIds: courses.map((course) => course.id),
+        visibleCardIds: realCards.map((card) => card.courseId),
+      })
+  );
+  const canLoadLiveGroups = Boolean(isPremium && mayOpenSelected && !selectedIsSample);
 
   const { groups: liveGroups, loading: groupsLoading } = usePublishedRepeatedGroups(
     canLoadLiveGroups ? selectedCourseId : undefined,
-    canLoadLiveGroups
+    canLoadLiveGroups,
+    resolvedDeptId
   );
 
   const courseGroups = useMemo(() => {
-    if (!selectedCourseId) return [] as RepeatedQuestionGroup[];
+    if (!mayOpenSelected || !selectedCourseId) return [] as RepeatedQuestionGroup[];
     if (selectedIsSample) return getSampleRepeatedGroups(selectedCourseId);
-    if (liveGroups.length > 0) return liveGroups;
+    if (liveGroups.length > 0) return filterGroupsForDepartment(liveGroups, resolvedDeptId);
     if (!isPremium && selectedCard?.preview) {
       return [
         {
@@ -178,7 +192,7 @@ export function RepeatedQuestions() {
       (item) => item.courseId === selectedCourseId || item.courseCode?.toUpperCase() === selectedCard?.courseCode
     );
     return legacyItem ? groupsFromLegacyItem(legacyItem, resolvedDeptId) : [];
-  }, [selectedCourseId, selectedIsSample, liveGroups, isPremium, selectedCard, legacyData?.items, resolvedDeptId]);
+  }, [selectedCourseId, selectedIsSample, mayOpenSelected, liveGroups, isPremium, selectedCard, legacyData?.items, resolvedDeptId]);
 
   const yearOptions = uniqueSorted(courseGroups.flatMap((group) => group.years));
   const semesterOptions = uniqueSorted(courseGroups.flatMap((group) => group.semesters));
@@ -309,7 +323,7 @@ export function RepeatedQuestions() {
           </div>
         )}
 
-        {!selectedCourseId && (
+        {!mayOpenSelected && (
           <>
             <div className="flex flex-col sm:flex-row gap-2.5">
               <label className="flex-1 relative">
@@ -423,7 +437,7 @@ export function RepeatedQuestions() {
           </>
         )}
 
-        {selectedCourseId && selectedCard && (
+        {mayOpenSelected && selectedCard && (
           <CourseRepeatView
             card={selectedCard}
             groups={filteredGroups}
