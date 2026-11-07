@@ -36,6 +36,7 @@ firebase-debug.log
 # Firebase
 serviceAccountKey.json
 .firebase
+data/repeated-questions/.cache/
 
 # Testing
 coverage

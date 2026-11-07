@@ -14,6 +14,7 @@ import {
 import { db } from '@/lib/firebase';
 import {
   buildSummaryFromGroups,
+  filterGroupsForDepartment,
   type PaperExtractionRecord,
   type RepeatedQuestionCourseSummary,
   type RepeatedQuestionGroup,
@@ -53,6 +54,11 @@ export function useRepeatedQuestionSummaries(departmentId?: string) {
 
   useEffect(() => {
     let isMounted = true;
+    if (!departmentId) {
+      setSummaries([]);
+      setLoading(false);
+      return;
+    }
     const load = async () => {
       setLoading(true);
       try {
@@ -95,7 +101,7 @@ export function useRepeatedQuestionSummaries(departmentId?: string) {
   return { summaries, loading };
 }
 
-export function usePublishedRepeatedGroups(courseId: string | undefined, enabled = true) {
+export function usePublishedRepeatedGroups(courseId: string | undefined, enabled = true, departmentId?: string) {
   const [groups, setGroups] = useState<RepeatedQuestionGroup[]>([]);
   const [loading, setLoading] = useState(Boolean(courseId && enabled));
 
@@ -116,7 +122,7 @@ export function usePublishedRepeatedGroups(courseId: string | undefined, enabled
     const unsub = onSnapshot(
       q,
       (snapshot) => {
-        setGroups(snapshot.docs.map((item) => mapGroup(item.id, item.data())));
+        setGroups(filterGroupsForDepartment(snapshot.docs.map((item) => mapGroup(item.id, item.data())), departmentId));
         setLoading(false);
       },
       (error) => {
@@ -125,9 +131,12 @@ export function usePublishedRepeatedGroups(courseId: string | undefined, enabled
             query(collection(db, 'repeated_question_groups'), where('status', '==', 'published')),
             (snapshot) => {
               setGroups(
-                snapshot.docs
-                  .map((item) => mapGroup(item.id, item.data()))
-                  .filter((group) => group.courseId === courseId)
+                filterGroupsForDepartment(
+                  snapshot.docs
+                    .map((item) => mapGroup(item.id, item.data()))
+                    .filter((group) => group.courseId === courseId),
+                  departmentId
+                )
               );
               setLoading(false);
             },
@@ -150,7 +159,7 @@ export function usePublishedRepeatedGroups(courseId: string | undefined, enabled
       unsub();
       unsubFallback?.();
     };
-  }, [courseId, enabled]);
+  }, [courseId, enabled, departmentId]);
 
   return { groups, loading };
 }

@@ -26,7 +26,9 @@
     "dev": "vite",
     "test:reminders": "node scripts/test-exam-reminders.mjs",
     "test:academic": "node --experimental-strip-types scripts/test-academic.mjs",
-    "process:repeated-questions": "tsx scripts/process-repeated-questions.ts"
+    "process:repeated-questions": "tsx scripts/process-repeated-questions.ts",
+    "seed:repeated-questions": "tsx scripts/seed-repeated-questions.ts",
+    "test:repeated-questions": "tsx scripts/test-repeated-questions.ts"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",

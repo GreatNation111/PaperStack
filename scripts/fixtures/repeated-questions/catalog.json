@@ -1,0 +1,89 @@
+{
+  "departments": [
+    { "id": "industrial_tech", "name": "Industrial Tech Education", "code": "IND TECH" },
+    { "id": "biology_ed", "name": "Biology Education", "code": "BIO ED" }
+  ],
+  "courses": [
+    {
+      "id": "ite106",
+      "code": "ITE 106",
+      "title": "Ceramics, Plastic and Rubber",
+      "departmentId": "industrial_tech",
+      "departmentIds": ["industrial_tech"],
+      "level": "100L",
+      "semester": "Second",
+      "option": null
+    },
+    {
+      "id": "zeb404",
+      "code": "ZEB 404",
+      "title": "Systematic Zoology and Evolution",
+      "departmentId": "biology_ed",
+      "departmentIds": ["biology_ed"],
+      "level": "400L",
+      "semester": "First",
+      "option": null
+    }
+  ],
+  "papers": [
+    {
+      "id": "ite106-2023",
+      "code": "ITE 106",
+      "courseId": "ite106",
+      "departmentId": "industrial_tech",
+      "departmentIds": ["industrial_tech"],
+      "title": "ITE 106 Exam 2023/2024",
+      "academicYear": "2023/2024",
+      "academicYearKey": "2023-2024",
+      "semester": "Second",
+      "type": "Exam",
+      "status": "published",
+      "storagePath": "papers/ite106/1710000000000_ITE_106_exam.pdf",
+      "pdfFile": "ite106-2023.pdf"
+    },
+    {
+      "id": "ite106-2024",
+      "code": "ITE 106",
+      "courseId": "",
+      "departmentId": "industrial_tech",
+      "title": "ITE 106 Exam 2024/2025",
+      "academicYear": "2024/2025",
+      "academicYearKey": "2024-2025",
+      "semester": "Second",
+      "type": "Exam",
+      "status": "published",
+      "storagePath": "papers/ite106/1720000000000_ITE_106_exam.pdf",
+      "pdfFile": "ite106-2024.pdf"
+    },
+    {
+      "id": "zeb404-2024",
+      "code": "ZEB 404",
+      "courseId": "zeb404",
+      "departmentId": "biology_ed",
+      "departmentIds": ["biology_ed"],
+      "title": "ZEB 404 Exam 2024/2025",
+      "academicYear": "2024/2025",
+      "academicYearKey": "2024-2025",
+      "semester": "First",
+      "type": "Exam",
+      "status": "published",
+      "storagePath": "papers/zeb404/1711000000000_ZEB_404.pdf",
+      "pdfFile": "zeb404-2024.pdf"
+    },
+    {
+      "id": "zeb404-2025",
+      "code": "ZEB 404",
+      "courseId": "zeb404",
+      "departmentId": "biology_ed",
+      "departmentIds": ["biology_ed"],
+      "title": "ZEB 404 Exam 2025/2026",
+      "academicYear": "2025/2026",
+      "academicYearKey": "2025-2026",
+      "semester": "First",
+      "type": "Exam",
+      "status": "published",
+      "storagePath": "papers/zeb404/1730000000000_ZEB_404.pdf",
+      "pdfFile": "zeb404-2025.pdf"
+    }
+  ]
+}
