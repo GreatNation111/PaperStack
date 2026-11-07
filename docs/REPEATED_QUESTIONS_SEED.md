@@ -116,7 +116,7 @@ Each group becomes one `repeated_question_groups` document. `status` in the file
 | `option` | string or null | no | Course option, or null. |
 | `classification` | `"exact"` or `"near"` | yes | Exact wording versus a near rewording. |
 | `status` | `"pending"` | ignored on write | Always stored as `pending`. |
-| `canonicalText` | string | yes | The question students will read. At least 20 characters. |
+| `canonicalText` | string | yes | The question students will read. At least 12 characters, so a short prompt such as "Define fecundity." is kept. |
 | `seedCanonicalText` | string | no | Copy of `canonicalText` at seed time. An admin edit is detected when these differ. |
 | `appearanceCount` | number | no | Set from `appearances.length`. |
 | `years` | string[] | no | Academic years such as `2024/2025`. Filled from appearances when omitted. |

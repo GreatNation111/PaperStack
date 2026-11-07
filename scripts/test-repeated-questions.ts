@@ -15,6 +15,7 @@ import { buildGrayImagePdf, buildSimpleTextPdf, extractQuestionsFromPdfBuffer } 
 import {
   commitSeedPlans,
   extractRepeatedQuestionSeed,
+  mergeProvenancePaths,
   parseSeedFile,
   type RepeatedQuestionsSeedFile,
 } from '../lib/repeatedQuestionSeed.js';
@@ -312,5 +313,47 @@ const scannedPdf = buildGrayImagePdf(
 const ocrResult = await extractQuestionsFromPdfBuffer(scannedPdf, { ocr: true });
 assert.equal(ocrResult.method, 'ocr', JSON.stringify({ status: ocrResult.status, reason: ocrResult.reason, method: ocrResult.method }));
 assert.match(ocrResult.questions.map((question) => question.questionText).join(' '), /define rubber/i);
+
+const shortQuestion = parseSeedFile({
+  version: 1,
+  groups: [{
+    id: 'rq_69e526b60609f0a7cf647673',
+    courseId: 'zeb441--biology_ed--400l--first',
+    courseCode: 'ZEB 441',
+    departmentId: 'biology_ed',
+    departmentIds: ['biology_ed'],
+    level: '400L',
+    classification: 'near',
+    canonicalText: 'Define fecundity.',
+    appearances: [
+      { paperId: 'paper-a', questionNumber: '7b', questionText: 'Define fecundity according to Bagenal and Hansson.' },
+      { paperId: 'paper-b', questionNumber: '4', questionText: 'Define fecundity.' },
+    ],
+  }],
+});
+assert.equal(shortQuestion.groups[0].canonicalText, 'Define fecundity.');
+assert.equal(shortQuestion.groups[0].status, 'pending');
+const withPaths = mergeProvenancePaths(shortQuestion, {
+  rq_69e526b60609f0a7cf647673: [
+    { paperId: 'paper-a', questionNumber: '7b', storagePath: 'papers/zeb441/1_a.pdf', duplicateUploadPaths: ['papers/zeb441/1_a-copy.pdf'] },
+    { paperId: 'paper-b', questionNumber: '4', storagePath: 'papers/zeb441/2_b.pdf' },
+  ],
+});
+assert.equal(withPaths.groups[0].appearances[0].storagePath, 'papers/zeb441/1_a.pdf');
+assert.equal(withPaths.groups[0].appearances[1].storagePath, 'papers/zeb441/2_b.pdf');
+assert.ok(withPaths.groups[0].sourceFilePaths.includes('papers/zeb441/1_a-copy.pdf'));
+assert.throws(() => parseSeedFile({
+  version: 1,
+  groups: [{
+    courseId: 'x',
+    courseCode: 'X 1',
+    classification: 'exact',
+    canonicalText: 'Too short',
+    appearances: [
+      { paperId: 'a', questionText: 'Too short' },
+      { paperId: 'b', questionText: 'Too short' },
+    ],
+  }],
+}));
 
 console.log(`Repeated-question seed tests passed (${seed.groups.length} sample groups).`);

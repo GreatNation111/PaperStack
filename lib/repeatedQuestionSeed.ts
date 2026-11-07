@@ -103,24 +103,26 @@ export function summarizeSeed(groups: SeedGroup[], failures: PaperFailure[], dep
     summary.groupCount += 1;
     if (group.classification === 'exact') summary.exactGroups += 1;
     else summary.nearGroups += 1;
-    const departmentId = group.departmentId || 'unassigned';
     const level = group.level || 'unspecified';
-    const bucket = summary.byDepartment[departmentId] || {
-      name: departmentNames[departmentId] || departmentId,
-      papers: 0,
-      groups: 0,
-      levels: {},
-    };
-    bucket.groups += 1;
-    bucket.levels[level] = (bucket.levels[level] || 0) + 1;
-    summary.byDepartment[departmentId] = bucket;
-    const seen = papersByDepartment.get(departmentId) || new Set<string>();
-    for (const appearance of group.appearances) {
-      if (!appearance.paperId) continue;
-      papers.add(appearance.paperId);
-      seen.add(appearance.paperId);
+    const departmentIds = group.departmentIds.length ? group.departmentIds : [group.departmentId || 'unassigned'];
+    for (const departmentId of departmentIds) {
+      const bucket = summary.byDepartment[departmentId] || {
+        name: departmentNames[departmentId] || departmentId,
+        papers: 0,
+        groups: 0,
+        levels: {},
+      };
+      bucket.groups += 1;
+      bucket.levels[level] = (bucket.levels[level] || 0) + 1;
+      summary.byDepartment[departmentId] = bucket;
+      const seen = papersByDepartment.get(departmentId) || new Set<string>();
+      for (const appearance of group.appearances) {
+        if (!appearance.paperId) continue;
+        papers.add(appearance.paperId);
+        seen.add(appearance.paperId);
+      }
+      papersByDepartment.set(departmentId, seen);
     }
-    papersByDepartment.set(departmentId, seen);
   }
   for (const [departmentId, seen] of papersByDepartment) {
     if (summary.byDepartment[departmentId]) summary.byDepartment[departmentId].papers = seen.size;
@@ -153,7 +155,8 @@ export function summarizeSeed(groups: SeedGroup[], failures: PaperFailure[], dep
     else if (failure.status === 'unmapped') summary.papersUnmapped += 1;
     else if (failure.status === 'no_file') summary.papersFailed += 1;
   }
-  summary.papersSeen = failures.length;
+  summary.papersSeen = Math.max(failures.length, papers.size);
+  summary.papersExtracted = summary.papersExtracted || papers.size;
   return summary;
 }
 
@@ -174,7 +177,8 @@ export function normalizeSeedGroup(value: unknown, index: number): SeedGroup {
   const canonicalText = asString(raw.canonicalText);
   if (!courseId) throw new Error(`groups[${index}] is missing courseId.`);
   if (!courseCode) throw new Error(`groups[${index}] is missing courseCode.`);
-  if (canonicalText.length < 20) throw new Error(`groups[${index}] (${courseCode}) canonicalText is missing or too short.`);
+  // Short genuine prompts such as "Define fecundity." are kept. Empty and one-word scraps are not.
+  if (canonicalText.length < 12) throw new Error(`groups[${index}] (${courseCode}) canonicalText is missing or too short.`);
   const classification = asString(raw.classification) === 'exact' ? 'exact' : asString(raw.classification) === 'near' ? 'near' : '';
   if (!classification) throw new Error(`groups[${index}] (${courseCode}) classification must be "exact" or "near".`);
   if (!Array.isArray(raw.appearances) || raw.appearances.length < 2) {
@@ -240,6 +244,45 @@ export function normalizeSeedGroup(value: unknown, index: number): SeedGroup {
   };
 }
 
+export interface ProvenanceAppearance {
+  paperId?: string;
+  storagePath?: string;
+  questionNumber?: string;
+  pageNumber?: number | null;
+  duplicateUploadPaths?: string[];
+}
+
+/** Copy Storage object paths from the extraction provenance onto each appearance. */
+export function mergeProvenancePaths(
+  file: RepeatedQuestionsSeedFile,
+  provenance: Record<string, ProvenanceAppearance[]>
+): RepeatedQuestionsSeedFile {
+  const groups = file.groups.map((group) => {
+    const entries = Array.isArray(provenance[group.id]) ? provenance[group.id] : [];
+    const appearances = group.appearances.map((appearance) => {
+      const match = entries.find((entry) =>
+        asString(entry.paperId) === appearance.paperId
+        && asString(entry.questionNumber) === asString(appearance.questionNumber)
+      ) || entries.find((entry) => asString(entry.paperId) === appearance.paperId);
+      const storagePath = appearance.storagePath || asString(match?.storagePath);
+      return storagePath ? { ...appearance, storagePath } : appearance;
+    });
+    const duplicatePaths = entries.flatMap((entry) => asStringList(entry.duplicateUploadPaths));
+    const sourceFilePaths = asStringList([
+      ...group.sourceFilePaths,
+      ...appearances.map((appearance) => appearance.storagePath),
+      ...duplicatePaths,
+    ]);
+    return {
+      ...group,
+      appearances,
+      sourceFilePaths,
+      appearanceCount: appearances.length,
+    };
+  });
+  return { ...file, groups };
+}
+
 export function parseSeedFile(value: unknown): RepeatedQuestionsSeedFile {
   if (!value || typeof value !== 'object') throw new Error('Seed file must be a JSON object.');
   const raw = value as Record<string, unknown>;
@@ -248,7 +291,7 @@ export function parseSeedFile(value: unknown): RepeatedQuestionsSeedFile {
   if (raw.version != null && raw.version !== 1) throw new Error(`Unsupported seed file version ${String(raw.version)}. Expected 1.`);
   const groups = groupsValue.map((group, index) => normalizeSeedGroup(group, index));
   const failures = Array.isArray(raw.failures) ? raw.failures as PaperFailure[] : [];
-  const summary = raw.summary && typeof raw.summary === 'object' ? raw.summary as SeedSummary : summarizeSeed(groups, failures);
+  const summary = summarizeSeed(groups, failures);
   return {
     version: 1,
     generatedAt: asString(raw.generatedAt) || new Date().toISOString(),
