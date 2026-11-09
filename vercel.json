@@ -25,11 +25,32 @@
       "destination": "/api/repeated-questions?action=process"
     },
     {
+      "source": "/(admin|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|terms|403)(.*)",
+      "destination": "/noindex.html"
+    },
+    {
+      "source": "/privacy",
+      "destination": "/privacy/index.html"
+    },
+    {
+      "source": "/tos",
+      "destination": "/tos/index.html"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
   ],
   "headers": [
+    {
+      "source": "/(admin|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|terms|403)(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    },
     {
       "source": "/(.*)\\.(css|js|woff2|woff|ttf|svg|jpg|jpeg|png|webp|gif|json|ico)$",
       "headers": [

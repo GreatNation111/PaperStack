@@ -1,0 +1,17 @@
+{
+  "origin": "https://paperstack.ng",
+  "indexablePages": {
+    "/": {
+      "title": "PaperStack | Past Questions & Academic Resources for Students",
+      "description": "Find past examination questions, prepare for exams, track your CGPA and access academic resources with PaperStack."
+    },
+    "/privacy": {
+      "title": "Privacy Policy | PaperStack",
+      "description": "Read how PaperStack collects, uses and protects information when you use its academic study platform."
+    },
+    "/tos": {
+      "title": "Terms of Service | PaperStack",
+      "description": "Review the terms that apply when using PaperStack academic resources and study tools."
+    }
+  }
+}

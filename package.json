@@ -19,10 +19,10 @@
     "type": "git",
     "url": "https://github.com/yourusername/paperstack.git"
   },
-  "homepage": "https://paperstack.com.ng",
+  "homepage": "https://paperstack.ng",
   "type": "module",
   "scripts": {
-    "build": "vite build",
+    "build": "vite build && node scripts/validate-seo.mjs",
     "dev": "vite",
     "test:reminders": "node scripts/test-exam-reminders.mjs",
     "test:academic": "node --experimental-strip-types scripts/test-academic.mjs",

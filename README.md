@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://paperstack.com.ng">Live Demo</a> · 
+  <a href="https://paperstack.ng">Live Demo</a> ·
   <a href="#getting-started">Getting Started</a> · 
   <a href="CONTRIBUTING.md">Contributing</a> · 
   <a href="ROADMAP.md">Roadmap</a>
@@ -137,12 +137,12 @@ These are public identifiers. App security is enforced by [Firebase Security Rul
 | `FIREBASE_DATABASE_URL` | Realtime Database URL used by admin metrics (set to the same URL as the client variable; endpoint identifier, not a credential) |
 | `PAYSTACK_SECRET_KEY` | Paystack secret key (`sk_test_...` or `sk_live_...`) |
 | `CRON_SECRET` | Shared secret for the daily exam-reminder cron |
-| `APP_URL` | Public site URL used in exam reminder links (defaults to `https://paperstack.com.ng`) |
+| `APP_URL` | Public site URL used in payment and exam reminder links (set to `https://paperstack.ng` in Vercel) |
 | `GEMINI_API_KEY` | Server-only Gemini key for Repeated Questions PDF extraction (never prefix with `VITE_`) |
 
 Firebase Admin credentials, payment secrets, and cron secrets must never be prefixed with `VITE_`. They are only used in `api/` serverless functions via `process.env` and are never included in the browser bundle. `FIREBASE_DATABASE_URL` is an endpoint identifier, not a credential, but is used by the server to connect to the configured Realtime Database.
 
-Paystack webhook URL to add in the Paystack dashboard: `https://paperstack.com.ng/api/paystack-webhook`.
+Paystack webhook URL to add in the Paystack dashboard: `https://paperstack.ng/api/paystack-webhook`.
 
 Hobby Vercel only allows one daily Cron Job, 12 serverless functions, and 60s per function. Exam reminders stay on Vercel (`0 5 * * *` → `/api/exam-reminders`). Repeated Questions PDF extraction runs on GitHub Actions ([`.github/workflows/repeated-questions.yml`](.github/workflows/repeated-questions.yml)), not on Vercel. Copy these Vercel values into GitHub Actions secrets: `GEMINI_API_KEY`, `FB_SA_PROJECT_ID`, `FB_SA_CLIENT_EMAIL`, `FB_SA_PRIVATE_KEY`, and optional `FIREBASE_STORAGE_BUCKET`. Admin → Repeated Questions only queues jobs; the worker extracts up to 6 PDFs every 10 minutes. Run the workflow manually for an immediate tick.
 

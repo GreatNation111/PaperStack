@@ -520,7 +520,7 @@ export function Landing() {
                     <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">1</div>
                     <div>
                       <h4 className="text-xl font-bold text-[#0A2540] mb-2">Open Safari</h4>
-                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">paperstack.com.ng</span> in your Safari browser.</p>
+                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">paperstack.ng</span> in your Safari browser.</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-4">
@@ -555,7 +555,7 @@ export function Landing() {
                     <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">1</div>
                     <div>
                       <h4 className="text-xl font-bold text-[#0A2540] mb-2">Open Chrome</h4>
-                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">paperstack.com.ng</span> in Chrome or Edge.</p>
+                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">paperstack.ng</span> in Chrome or Edge.</p>
                     </div>
                   </div>
                   <div className="flex items-start gap-4">

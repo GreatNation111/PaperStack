@@ -1,9 +1,69 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
 import { vercelApiDevPlugin } from './vite.api-plugin'
+import siteConfig from './site.config.json'
+
+const SITE_ORIGIN = siteConfig.origin
+const SITE_INDEXABLE_PAGES = siteConfig.indexablePages
+
+function siteHtmlPlugin(indexableBuild: boolean, isBuild: boolean): Plugin {
+  let projectRoot = process.cwd()
+  let outputDirectory = 'dist'
+
+  return {
+    name: 'paperstack-site-html',
+    configResolved(config) {
+      projectRoot = config.root
+      outputDirectory = config.build.outDir
+    },
+    transformIndexHtml(html) {
+      const canonical = indexableBuild ? `<link rel="canonical" href="${SITE_ORIGIN}/" />` : ''
+      return html
+        .replaceAll('__SITE_ORIGIN__', SITE_ORIGIN)
+        .replace('__ROBOTS_DIRECTIVE__', indexableBuild ? 'index, follow' : 'noindex, nofollow')
+        .replace('<!-- SITE_CANONICAL -->', canonical)
+    },
+    async writeBundle(options) {
+      if (!isBuild) return
+      const outDir = options.dir ? path.resolve(options.dir) : path.resolve(projectRoot, outputDirectory)
+      const source = await readFile(path.join(outDir, 'index.html'), 'utf8')
+
+      for (const [route, page] of Object.entries(SITE_INDEXABLE_PAGES)) {
+        if (route === '/') continue
+        const canonicalUrl = `${SITE_ORIGIN}${route}`
+        const escapedTitle = page.title
+          .replaceAll('&', '&amp;')
+          .replaceAll('"', '&quot;')
+          .replaceAll('<', '&lt;')
+          .replaceAll('>', '&gt;')
+        const routeHtml = source
+          .replace(/<title>[^<]*<\/title>/, `<title>${escapedTitle}</title>`)
+          .replace(/<meta name="description" content="[^"]*" \/>/, `<meta name="description" content="${page.description}" />`)
+          .replace(/<link rel="canonical" href="[^"]*" \/>/, `<link rel="canonical" href="${canonicalUrl}" />`)
+          .replace(/<meta property="og:title" content="[^"]*">/, `<meta property="og:title" content="${escapedTitle}">`)
+          .replace(/<meta property="og:description" content="[^"]*">/, `<meta property="og:description" content="${page.description}">`)
+          .replace(/<meta property="og:url" content="[^"]*">/, `<meta property="og:url" content="${canonicalUrl}">`)
+          .replace(/<meta name="twitter:url" content="[^"]*">/, `<meta name="twitter:url" content="${canonicalUrl}">`)
+          .replace(/<meta name="twitter:title" content="[^"]*">/, `<meta name="twitter:title" content="${escapedTitle}">`)
+          .replace(/<meta name="twitter:description" content="[^"]*">/, `<meta name="twitter:description" content="${page.description}">`)
+
+        const routeFile = path.join(outDir, route.slice(1), 'index.html')
+        await mkdir(path.dirname(routeFile), { recursive: true })
+        await writeFile(routeFile, routeHtml)
+      }
+
+      const noindexHtml = source
+        .replace('<meta name="robots" content="index, follow" />', '<meta name="robots" content="noindex, nofollow" />')
+        .replace(/<link rel="canonical" href="[^"]*" \/>/, '')
+        .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
+      await writeFile(path.join(outDir, 'noindex.html'), noindexHtml)
+    },
+  }
+}
 
 function versionManifestPlugin(buildId: string): Plugin {
   const payload = JSON.stringify({
@@ -30,7 +90,7 @@ function versionManifestPlugin(buildId: string): Plugin {
   }
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd(), '')
   for (const [key, value] of Object.entries(env)) {
     if (process.env[key] === undefined) {
@@ -39,13 +99,16 @@ export default defineConfig(({ mode }) => {
   }
 
   const buildId = String(Date.now())
+  const indexableBuild = mode === 'production' && process.env.VERCEL_ENV !== 'preview'
 
   return {
   define: {
     __APP_BUILD_ID__: JSON.stringify(buildId),
+    __SITE_INDEXABLE_BUILD__: JSON.stringify(indexableBuild),
   },
   plugins: [
     versionManifestPlugin(buildId),
+    siteHtmlPlugin(indexableBuild, command === 'build'),
     vercelApiDevPlugin(),
     react(),
     tailwindcss(),
@@ -53,9 +116,12 @@ export default defineConfig(({ mode }) => {
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg', 'pdf.worker.min.mjs'],
       manifest: {
+        id: '/',
         name: 'PaperStack',
         short_name: 'PaperStack',
         description: 'Your Ultimate Past Questions Repository',
+        start_url: '/',
+        scope: '/',
         theme_color: '#0A2540',
         background_color: '#0F1115',
         display: 'standalone',

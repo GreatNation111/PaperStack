@@ -1,26 +1,26 @@
 # Firebase Auth Custom Domain Checklist
 
-Goal: stop Google/Firebase sign-in from showing `paperstack-96201.firebaseapp.com` and make it use a branded PaperStack auth domain instead.
+Optional setup only: the app currently uses Firebase's default `paperstack-96201.firebaseapp.com` auth domain. A branded auth helper is not required for the website domain migration; use these steps only if you separately decide to configure Firebase Hosting for it.
 
 ## What You Need
 
 You do not need to buy a new domain if you already own:
 
 ```txt
-paperstack.com.ng
+paperstack.ng
 ```
 
 Use a free subdomain:
 
 ```txt
-auth.paperstack.com.ng
+auth.paperstack.ng
 ```
 
 Recommended setup:
 
 ```txt
-Main app: https://paperstack.com.ng
-Firebase auth helper: https://auth.paperstack.com.ng
+Main app: https://paperstack.ng
+Firebase auth helper: https://auth.paperstack.ng
 ```
 
 ## Why This Happens
@@ -36,7 +36,7 @@ https://paperstack-96201.firebaseapp.com/__/auth/handler...
 After the custom domain setup, it should look like:
 
 ```txt
-https://auth.paperstack.com.ng/__/auth/handler...
+https://auth.paperstack.ng/__/auth/handler...
 ```
 
 Firebase still needs an auth handler page, but it can be on your branded domain.
@@ -45,10 +45,10 @@ Firebase still needs an auth handler page, but it can be on your branded domain.
 
 ### 1. Create The Subdomain In DNS
 
-Go to wherever `paperstack.com.ng` DNS is managed and create:
+Go to wherever `paperstack.ng` DNS is managed and create:
 
 ```txt
-auth.paperstack.com.ng
+auth.paperstack.ng
 ```
 
 Point it to Firebase Hosting using the DNS records Firebase gives you during custom domain setup.
@@ -64,7 +64,7 @@ Firebase Console -> Hosting -> Add custom domain
 Add:
 
 ```txt
-auth.paperstack.com.ng
+auth.paperstack.ng
 ```
 
 Follow Firebase's verification and DNS instructions until the domain is connected.
@@ -80,8 +80,8 @@ Authentication -> Settings -> Authorized domains
 Make sure these are listed:
 
 ```txt
-paperstack.com.ng
-auth.paperstack.com.ng
+paperstack.ng
+auth.paperstack.ng
 localhost
 ```
 
@@ -94,13 +94,13 @@ In Google Cloud Console, open the OAuth client used by Firebase Auth.
 Add this to **Authorized JavaScript origins**:
 
 ```txt
-https://auth.paperstack.com.ng
+https://auth.paperstack.ng
 ```
 
 Add this to **Authorized redirect URIs**:
 
 ```txt
-https://auth.paperstack.com.ng/__/auth/handler
+https://auth.paperstack.ng/__/auth/handler
 ```
 
 ### 5. Update Firebase Config In The App
@@ -120,7 +120,7 @@ authDomain: "paperstack-96201.firebaseapp.com"
 to:
 
 ```ts
-authDomain: "auth.paperstack.com.ng"
+authDomain: "auth.paperstack.ng"
 ```
 
 ### 6. Build And Deploy
@@ -147,7 +147,7 @@ Test these flows:
 - Sign in with Google.
 - Test on local dev.
 - Test on the live domain.
-- Confirm the popup/redirect uses `auth.paperstack.com.ng`, not `paperstack-96201.firebaseapp.com`.
+- If configured, confirm the popup/redirect uses `auth.paperstack.ng`; otherwise the existing Firebase-hosted auth handler remains expected.
 
 ## Notes
 

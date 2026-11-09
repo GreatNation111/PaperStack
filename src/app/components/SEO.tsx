@@ -1,60 +1,53 @@
-import { Helmet } from 'react-helmet-async';
+import { useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
+import { SITE_INDEXABLE_PAGES, SITE_NAME, SITE_ORIGIN, SITE_SOCIAL_IMAGE } from '@/lib/siteConfig';
 
-interface SEOProps {
-    title?: string;
-    description?: string;
-    name?: string;
-    type?: string;
-    image?: string;
-    url?: string;
+declare const __SITE_INDEXABLE_BUILD__: boolean;
+
+function setMeta(attribute: 'name' | 'property', key: string, value: string) {
+    let element = document.head.querySelector<HTMLMetaElement>(`meta[${attribute}="${key}"]`);
+    if (!element) {
+        element = document.createElement('meta');
+        element.setAttribute(attribute, key);
+        document.head.appendChild(element);
+    }
+    element.content = value;
 }
 
-export function SEO({
-    title = 'PaperStack for UNN Students - Past Questions and Offline Study',
-    description = 'PaperStack helps UNN students in affiliation with YABATECH find verified past questions, course materials, timetables, repeated questions and offline study resources by department, level and semester.',
-    name = 'PaperStack',
-    type = 'website',
-    image = 'https://paperstack.com.ng/pwa-512x512.png',
-    url = 'https://paperstack.com.ng/'
-}: SEOProps) {
-    const structuredData = {
-        '@context': 'https://schema.org',
-        '@type': 'WebApplication',
-        name,
-        applicationCategory: 'EducationalApplication',
-        operatingSystem: 'Web',
-        description,
-        url,
-        image,
-        offers: {
-            '@type': 'Offer',
-            price: '0',
-            priceCurrency: 'NGN'
+export function SEO() {
+    const { pathname } = useLocation();
+    const page = SITE_INDEXABLE_PAGES[pathname as keyof typeof SITE_INDEXABLE_PAGES];
+
+    useEffect(() => {
+        const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+        const hostIsCanonical = window.location.hostname === new URL(SITE_ORIGIN).hostname;
+        const isIndexable = Boolean(page && hostIsCanonical && __SITE_INDEXABLE_BUILD__);
+        const canonicalUrl = `${SITE_ORIGIN}${pathname === '/' ? '/' : pathname}`;
+
+        document.title = page?.title || SITE_NAME;
+        setMeta('name', 'robots', isIndexable ? 'index, follow' : 'noindex, nofollow');
+        if (page) setMeta('name', 'description', page.description);
+
+        if (isIndexable) {
+            const canonicalElement = canonical || document.createElement('link');
+            canonicalElement.rel = 'canonical';
+            canonicalElement.href = canonicalUrl;
+            if (!canonical) document.head.appendChild(canonicalElement);
+            setMeta('property', 'og:type', 'website');
+            setMeta('property', 'og:site_name', SITE_NAME);
+            setMeta('property', 'og:title', page.title);
+            setMeta('property', 'og:description', page.description);
+            setMeta('property', 'og:image', SITE_SOCIAL_IMAGE);
+            setMeta('property', 'og:url', canonicalUrl);
+            setMeta('property', 'og:locale', 'en_NG');
+            setMeta('name', 'twitter:card', 'summary_large_image');
+            setMeta('name', 'twitter:title', page.title);
+            setMeta('name', 'twitter:description', page.description);
+            setMeta('name', 'twitter:image', SITE_SOCIAL_IMAGE);
+        } else {
+            canonical?.remove();
         }
-    };
+    }, [page, pathname]);
 
-    return (
-        <Helmet>
-            <title>{title}</title>
-            <meta name="description" content={description} />
-            <meta name="robots" content="index, follow" />
-            <link rel="canonical" href={url} />
-
-            <meta property="og:type" content={type} />
-            <meta property="og:site_name" content="PaperStack" />
-            <meta property="og:title" content={title} />
-            <meta property="og:description" content={description} />
-            <meta property="og:image" content={image} />
-            <meta property="og:url" content={url} />
-
-            <meta name="twitter:card" content="summary_large_image" />
-            <meta name="twitter:title" content={title} />
-            <meta name="twitter:description" content={description} />
-            <meta name="twitter:image" content={image} />
-
-            <script type="application/ld+json">
-                {JSON.stringify(structuredData)}
-            </script>
-        </Helmet>
-    );
+    return null;
 }

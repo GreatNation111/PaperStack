@@ -1,6 +1,6 @@
 User-agent: *
 Allow: /
 Disallow: /admin
-Disallow: /admin/dashboard
+Disallow: /api/
 
-Sitemap: https://paperstack.com.ng/sitemap.xml
+Sitemap: https://paperstack.ng/sitemap.xml
