@@ -494,9 +494,9 @@ export function Timetable() {
           personalForm.courseCode.trim().toUpperCase(),
         date: personalForm.date,
         startTime: personalForm.startTime,
-        endTime: personalForm.endTime.trim() || undefined,
-        venue: personalForm.venue.trim() || undefined,
-        notes: personalForm.notes.trim() || undefined,
+        endTime: personalForm.endTime.trim(),
+        venue: personalForm.venue.trim(),
+        notes: personalForm.notes.trim(),
         category: personalForm.category,
         color: personalForm.color,
       });
@@ -552,7 +552,7 @@ export function Timetable() {
     try {
       await savePersonalExamOverride(user.uid, {
         examKey,
-        courseCode: overrideModalTarget.courseCode,
+        courseCode: overrideModalTarget.courseCode || '',
         hidden: overrideForm.hidden,
         customTitle: overrideForm.customTitle.trim(),
         customDate: overrideForm.customDate,
@@ -561,13 +561,13 @@ export function Timetable() {
         customVenue: overrideForm.customVenue.trim(),
         notes: overrideForm.notes.trim(),
         baseOfficialDate:
-          overrideModalTarget.originalExam?.date || overrideModalTarget.date,
+          overrideModalTarget.originalExam?.date || overrideModalTarget.date || '',
         baseOfficialTime:
-          overrideModalTarget.originalExam?.time || overrideModalTarget.startTime,
-        baseOfficialEndTime: overrideModalTarget.originalExam?.endTime,
+          overrideModalTarget.originalExam?.time || overrideModalTarget.startTime || '',
+        baseOfficialEndTime: overrideModalTarget.originalExam?.endTime || '',
         baseOfficialVenue: overrideModalTarget.originalExam?.venue || '',
         baseOfficialTitle:
-          overrideModalTarget.originalExam?.title || overrideModalTarget.title,
+          overrideModalTarget.originalExam?.title || overrideModalTarget.title || '',
       });
       if (overrideForm.customDate && !overrideForm.hidden) {
         setSelectedDate(overrideForm.customDate);
@@ -593,11 +593,11 @@ export function Timetable() {
       await savePersonalExamOverride(user.uid, {
         ...currentOverride,
         examKey: event.examKey,
-        baseOfficialDate: event.originalExam?.date || event.date,
-        baseOfficialTime: event.originalExam?.time || event.startTime,
-        baseOfficialEndTime: event.originalExam?.endTime,
+        baseOfficialDate: event.originalExam?.date || event.date || '',
+        baseOfficialTime: event.originalExam?.time || event.startTime || '',
+        baseOfficialEndTime: event.originalExam?.endTime || '',
         baseOfficialVenue: event.originalExam?.venue || '',
-        baseOfficialTitle: event.originalExam?.title || event.title,
+        baseOfficialTitle: event.originalExam?.title || event.title || '',
       });
       toast.success('Kept your custom exam time and dismissed the conflict notice.');
     } catch {
@@ -643,20 +643,20 @@ export function Timetable() {
     try {
       await submitTimetableCorrectionReport({
         userId: user.uid,
-        userName: profile?.name,
-        userEmail: user.email || profile?.email,
+        userName: profile?.name || '',
+        userEmail: user.email || profile?.email || '',
         departmentId: resolvedDeptId || '',
-        level: reportModalTarget.level || profile?.level,
+        level: reportModalTarget.level || profile?.level || '',
         examKey: reportModalTarget.examKey || reportModalTarget.id,
         courseCode: reportModalTarget.courseCode,
-        originalTitle: reportModalTarget.title,
-        originalDate: reportModalTarget.date,
-        originalTime: reportModalTarget.startTime,
-        proposedTitle: reportModalTarget.title,
+        originalTitle: reportModalTarget.title || '',
+        originalDate: reportModalTarget.date || '',
+        originalTime: reportModalTarget.startTime || '',
+        proposedTitle: reportModalTarget.title || '',
         proposedDate: reportForm.proposedDate,
         proposedTime: reportForm.proposedTime,
-        proposedEndTime: reportForm.proposedEndTime || undefined,
-        proposedVenue: reportForm.proposedVenue || undefined,
+        proposedEndTime: reportForm.proposedEndTime || '',
+        proposedVenue: reportForm.proposedVenue || '',
         reason: reportForm.reason.trim(),
       });
       setReportModalTarget(null);

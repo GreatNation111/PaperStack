@@ -1800,6 +1800,31 @@ export function usePersonalTimetable(userId: string | undefined, enabled = true)
     return { personalEvents, examOverrides, loading };
 }
 
+/**
+ * Recursively strips keys whose value is undefined from an object or array.
+ * Firestore strictly forbids `undefined` field values.
+ */
+export function sanitizeFirestoreData<T>(data: T): T {
+    if (data === null || data === undefined) {
+        return data;
+    }
+    if (Array.isArray(data)) {
+        return data
+            .filter((item) => item !== undefined)
+            .map((item) => sanitizeFirestoreData(item)) as unknown as T;
+    }
+    if (typeof data === 'object' && !(data instanceof Date)) {
+        const result: Record<string, any> = {};
+        for (const [key, value] of Object.entries(data)) {
+            if (value !== undefined) {
+                result[key] = sanitizeFirestoreData(value);
+            }
+        }
+        return result as T;
+    }
+    return data;
+}
+
 export async function savePersonalTimetableEvent(
     userId: string,
     event: Omit<PersonalTimetableEvent, 'id'> & { id?: string }
@@ -1807,24 +1832,24 @@ export async function savePersonalTimetableEvent(
     if (!userId) return null;
     const eventId = event.id || `evt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
     const parsedDate = new Date(`${event.date}T00:00:00`);
-    const dayOfWeek = Number.isNaN(parsedDate.getTime()) ? undefined : parsedDate.getDay();
+    const dayOfWeek = Number.isNaN(parsedDate.getTime()) ? null : parsedDate.getDay();
 
-    const payload: PersonalTimetableEvent = {
+    const payload: PersonalTimetableEvent = sanitizeFirestoreData({
         id: eventId,
         title: event.title.trim(),
         courseCode: event.courseCode?.trim().toUpperCase() || '',
         category: event.category || 'study',
         date: event.date,
         startTime: event.startTime,
-        endTime: event.endTime || '',
+        endTime: event.endTime?.trim() || '',
         venue: event.venue?.trim() || '',
         notes: event.notes?.trim() || '',
         color: event.color || '',
         recurringWeekly: Boolean(event.recurringWeekly),
-        dayOfWeek: event.dayOfWeek ?? dayOfWeek,
+        dayOfWeek: event.dayOfWeek ?? dayOfWeek ?? null,
         updatedAt: new Date().toISOString(),
         createdAt: event.createdAt || new Date().toISOString(),
-    };
+    });
 
     await setDoc(doc(db, 'users', userId, 'personal_timetable_events', eventId), payload, { merge: true });
     return payload;
@@ -1838,12 +1863,27 @@ export async function deletePersonalTimetableEvent(userId: string, eventId: stri
 export async function savePersonalExamOverride(userId: string, override: PersonalExamOverride) {
     if (!userId || !override.examKey) return;
     const docId = override.examKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
+    const payload = sanitizeFirestoreData({
+        examKey: override.examKey,
+        courseCode: override.courseCode || '',
+        hidden: Boolean(override.hidden),
+        customTitle: override.customTitle?.trim() || '',
+        customDate: override.customDate || '',
+        customTime: override.customTime || '',
+        customEndTime: override.customEndTime?.trim() || '',
+        customVenue: override.customVenue?.trim() || '',
+        notes: override.notes?.trim() || '',
+        baseOfficialDate: override.baseOfficialDate || '',
+        baseOfficialTime: override.baseOfficialTime || '',
+        baseOfficialEndTime: override.baseOfficialEndTime || '',
+        baseOfficialVenue: override.baseOfficialVenue || '',
+        baseOfficialTitle: override.baseOfficialTitle || '',
+        updatedAt: new Date().toISOString(),
+    });
+
     await setDoc(
         doc(db, 'users', userId, 'timetable_overrides', docId),
-        {
-            ...override,
-            updatedAt: new Date().toISOString(),
-        },
+        payload,
         { merge: true }
     );
 }
@@ -1873,12 +1913,28 @@ export async function submitTimetableCorrectionReport(payload: {
     reason: string;
 }) {
     if (!payload.userId) return;
-    await addDoc(collection(db, 'admin_submissions'), {
+    const cleanPayload = sanitizeFirestoreData({
         type: 'timetable_correction',
         status: 'pending',
-        ...payload,
+        userId: payload.userId,
+        userName: payload.userName || '',
+        userEmail: payload.userEmail || '',
+        departmentId: payload.departmentId || '',
+        level: payload.level || '',
+        examKey: payload.examKey || '',
+        courseCode: payload.courseCode || '',
+        originalTitle: payload.originalTitle || '',
+        originalDate: payload.originalDate || '',
+        originalTime: payload.originalTime || '',
+        proposedTitle: payload.proposedTitle || '',
+        proposedDate: payload.proposedDate || '',
+        proposedTime: payload.proposedTime || '',
+        proposedEndTime: payload.proposedEndTime || '',
+        proposedVenue: payload.proposedVenue || '',
+        reason: payload.reason || '',
         createdAt: new Date(),
     });
+    await addDoc(collection(db, 'admin_submissions'), cleanPayload);
 }
 
 export interface RepeatedQuestion {

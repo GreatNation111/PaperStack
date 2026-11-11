@@ -202,35 +202,35 @@ service cloud.firestore {
       
       // --- USER SUBCOLLECTIONS ---
       match /bookmarks/{paperId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+        allow read, write: if isOwner(userId) || isAdmin();
       }
       
       match /read_notifications/{notificationId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+        allow read, write: if isOwner(userId) || isAdmin();
       }
 
       match /deleted_notifications/{notificationId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+        allow read, write: if isOwner(userId) || isAdmin();
       }
       
       match /recent_courses/{courseId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+        allow read, write: if isOwner(userId) || isAdmin();
       }
       
       match /downloaded_papers/{paperId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+        allow read, write: if isOwner(userId) || isAdmin();
       }
 
       match /prompt_state/{promptId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+        allow read, write: if isOwner(userId) || isAdmin();
       }
 
       match /personal_timetable_events/{eventId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+        allow read, write: if isOwner(userId) || isAdmin();
       }
 
       match /timetable_overrides/{examId} {
-        allow read, write: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
+        allow read, write: if isOwner(userId) || isAdmin();
       }
     }
 
@@ -243,7 +243,11 @@ service cloud.firestore {
 
     // --- ADMIN COLLECTIONS ---
     match /admin_submissions/{submissionId} {
-      allow create: if isAuthenticated();
+      allow create: if isAuthenticated() || (
+        request.auth != null
+        && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid))
+        && request.resource.data.userId == request.auth.uid
+      );
       allow read, update, delete: if isAdmin();
     }
 
