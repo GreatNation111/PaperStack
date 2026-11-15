@@ -7,13 +7,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { getOfflinePaper } from '@/lib/indexedDB';
 import { userFacingError } from '@/utils/userFacingError';
-// @ts-ignore - pdf.js ships this legacy browser build without TypeScript declarations.
-import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
-// @ts-ignore - Vite ?url import for bundling the matching legacy worker.
-import pdfjsWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-
-// Keep the worker version/build matched with the main pdf.js bundle.
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
+import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
 
 /**
  * Canvas-based PDF viewer using pdf.js.
@@ -85,7 +79,8 @@ function PdfCanvasViewer({ source, scale, retryKey, onRetry }: { source: PdfSour
 
     const loadPdf = async () => {
       try {
-        const loadingTask = pdfjsLib.getDocument({
+        const pdfjs = await getConfiguredPdfJs();
+        const loadingTask = pdfjs.getDocument({
           data: new Uint8Array(source.data.slice(0)),
           disableAutoFetch: false,
           disableStream: false,

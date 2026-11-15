@@ -1,15 +1,23 @@
-export const SITE_NAME = 'PaperStack';
+export const SITE_NAME = 'PaperStack Nigeria';
+export const SITE_ALTERNATE_NAME = 'PaperStack';
+export const SITE_SAME_AS = ['https://x.com/obaibiolorun'] as const;
+export const SITE_AREA_SERVED = 'Nigeria';
 // Keep this string equal to site.config.json "origin". Do not import that JSON
 // here: api/ and lib/push.ts import this module, and Vercel serverless ESM
 // cannot load the JSON import (see the paystack/push fix). The production
 // build asserts the two origins match. APP_URL overrides this on staging.
 export const SITE_ORIGIN = 'https://paperstack.ng';
+export const SITE_LOGO = {
+  url: `${SITE_ORIGIN}/pwa-512x512.png`,
+  width: 512,
+  height: 512,
+} as const;
 export const SITE_SOCIAL_IMAGE = `${SITE_ORIGIN}/pwa-512x512.png`;
 export const SITE_INDEXABLE_PAGES: Record<string, { title: string; description: string }> = {
   '/': {
-    title: 'PaperStack | Past Questions & Academic Resources for Students',
+    title: 'PaperStack Nigeria – Past Questions for YABATECH, UNN & more',
     description:
-      'Find past examination questions, prepare for exams, track your CGPA and access academic resources with PaperStack.',
+      'Past questions for Nigerian students at YABATECH (in affiliation with UNN) and UNN GSP courses. Browse by school, department, and course code on PaperStack Nigeria.',
   },
   '/privacy': {
     title: 'Privacy Policy | PaperStack',

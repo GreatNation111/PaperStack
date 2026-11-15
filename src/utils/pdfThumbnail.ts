@@ -1,10 +1,4 @@
-// @ts-ignore - pdf.js ships this legacy browser build without TypeScript declarations.
-import * as pdfjsLib from 'pdfjs-dist/legacy/build/pdf.mjs';
-// @ts-ignore - Vite ?url import for bundling the matching legacy worker.
-import pdfjsWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
-
-// Keep the worker version/build matched with the main pdf.js bundle.
-pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorkerUrl;
+import { getConfiguredPdfJs } from './pdfjsConfig';
 
 /** Maximum allowed PDF file size in bytes (20MB) */
 export const MAX_PDF_SIZE_BYTES = 20 * 1024 * 1024;
@@ -20,7 +14,8 @@ export const MAX_PDF_SIZE_LABEL = '20MB';
  */
 export async function generatePdfThumbnail(file: File, scale = 0.5): Promise<Blob> {
   const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+  const pdfjs = await getConfiguredPdfJs();
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
   const page = await pdf.getPage(1);
   const viewport = page.getViewport({ scale });
 
@@ -51,7 +46,8 @@ export async function generatePdfThumbnail(file: File, scale = 0.5): Promise<Blo
  */
 export async function getPdfPageCount(file: File): Promise<number> {
   const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+  const pdfjs = await getConfiguredPdfJs();
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
   const pageCount = pdf.numPages;
   await pdf.destroy();
   return pageCount;
@@ -62,7 +58,8 @@ export async function getPdfPageCount(file: File): Promise<number> {
  * Useful for generating thumbnails for already-uploaded PDFs.
  */
 export async function generatePdfThumbnailFromUrl(pdfUrl: string, scale = 0.5): Promise<Blob> {
-  const pdf = await pdfjsLib.getDocument(pdfUrl).promise;
+  const pdfjs = await getConfiguredPdfJs();
+  const pdf = await pdfjs.getDocument(pdfUrl).promise;
   const page = await pdf.getPage(1);
   const viewport = page.getViewport({ scale });
 

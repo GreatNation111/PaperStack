@@ -123,7 +123,7 @@ export default defineConfig(({ mode, command }) => {
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg', 'pdf.worker.min.mjs'],
+      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
       manifest: {
         id: '/',
         name: 'PaperStack',
@@ -161,13 +161,57 @@ export default defineConfig(({ mode, command }) => {
         clientsClaim: true,
         // Remove outdated precache entries so old hashed filenames don't linger
         cleanupOutdatedCaches: true,
-        // Include .mjs files (pdf.js worker) in precache – this is THE fix for offline PDF rendering
+        // Public pages are fetched from the network. The app shell for signed-in routes is noindex.html.
+        navigateFallback: '/noindex.html',
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2}'],
-        globIgnores: ['**/version.json'],
+        globIgnores: [
+          '**/version.json',
+          'index.html',
+          '**/*pdf.worker*',
+          '**/pdfjs-*.js',
+          '**/tiptap-vendor-*.js',
+          '**/mammoth-*.js',
+          '**/docx-*.js',
+          '**/schools/**',
+          '**/yabatech/**',
+          '**/unn/**',
+          '**/404.html',
+        ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB – pdf.worker.min.mjs is ~1.5MB
         // Do not apply SPA navigation fallback to proxied Firebase helpers.
         navigateFallbackDenylist: [/^\/__\//, /^\/api\//, /^\/version\.json$/],
+        navigateFallbackAllowlist: [
+          /^\/admin(?:\/.*)?$/,
+          /^\/home(?:\/.*)?$/,
+          /^\/explore(?:\/.*)?$/,
+          /^\/library(?:\/.*)?$/,
+          /^\/profile(?:\/.*)?$/,
+          /^\/notifications(?:\/.*)?$/,
+          /^\/past-questions(?:\/.*)?$/,
+          /^\/view-paper(?:\/.*)?$/,
+          /^\/course(?:\/.*)?$/,
+          /^\/timetable(?:\/.*)?$/,
+          /^\/premium(?:\/.*)?$/,
+          /^\/payment(?:\/.*)?$/,
+          /^\/repeated-questions(?:\/.*)?$/,
+          /^\/academic(?:\/.*)?$/,
+          /^\/calculator(?:\/.*)?$/,
+          /^\/help(?:\/.*)?$/,
+          /^\/welcome(?:\/.*)?$/,
+          /^\/signin(?:\/.*)?$/,
+          /^\/signup(?:\/.*)?$/,
+          /^\/splash(?:\/.*)?$/,
+          /^\/terms(?:\/.*)?$/,
+          /^\/403(?:\/.*)?$/,
+        ],
         runtimeCaching: [
+          {
+            urlPattern: ({ url }) => /pdf\.worker|\/pdfjs-|tiptap-vendor|mammoth|docx-/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'heavy-asset-runtime',
+            },
+          },
           {
             urlPattern: ({ url }) => url.pathname === '/version.json',
             handler: 'NetworkOnly',
@@ -222,6 +266,7 @@ export default defineConfig(({ mode, command }) => {
         manualChunks(id) {
           if (!id.includes('node_modules')) return undefined;
 
+          if (id.includes('node_modules/pdfjs-dist')) return 'pdfjs';
           if (id.includes('node_modules/@tiptap/')) {
             return 'tiptap-vendor';
           }

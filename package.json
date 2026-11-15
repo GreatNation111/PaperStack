@@ -22,7 +22,7 @@
   "homepage": "https://paperstack.ng",
   "type": "module",
   "scripts": {
-    "build": "vite build && node scripts/validate-seo.mjs",
+    "build": "node scripts/build-public-catalog.mjs && vite build && tsx scripts/prerender-public.tsx && node scripts/validate-seo.mjs",
     "dev": "vite",
     "test:reminders": "node scripts/test-exam-reminders.mjs",
     "test:academic": "node --experimental-strip-types scripts/test-academic.mjs",
