@@ -181,8 +181,8 @@ function normalizeCode(value) {
 
 function displayCode(value) {
   const compact = normalizeCode(value);
-  const match = compact.match(/^([A-Z]{2,8})(\d{3,4}[A-Z]?)$/);
-  return match ? `${match[1]} ${match[2]}` : String(value || '').trim().toUpperCase();
+  const match = compact.match(/^([A-Z]{2,6})(\d{3,4}[A-Z]?)$/);
+  return match ? `${match[1]} ${match[2]}` : '';
 }
 
 function slugify(value) {
