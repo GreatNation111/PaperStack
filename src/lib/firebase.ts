@@ -4,10 +4,15 @@ import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager
 import { getStorage } from 'firebase/storage';
 import { getAnalytics, isSupported } from 'firebase/analytics';
 import { getDatabase } from 'firebase/database';
+import { resolveBrowserAuthDomain } from './firebaseAuthDomain';
 
+// Google sign-in uses signInWithPopup (SignIn and SignUp). signInWithRedirect
+// is not called. Both load /__/auth/handler and /__/auth/iframe on authDomain.
+// On paperstack.ng those paths are proxied by vercel.json and the service
+// worker does not intercept them, so either flow stays off *.firebaseapp.com.
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN,
+  authDomain: resolveBrowserAuthDomain(),
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID,
   databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL,
   storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET,

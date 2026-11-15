@@ -1,5 +1,5 @@
 import { adminMessaging } from './firebaseAdmin.js';
-import { SITE_ORIGIN } from '../src/lib/siteConfig.js';
+import { getPublicAppUrl } from '../src/lib/siteConfig.js';
 
 const TOKEN_CHUNK = 500;
 
@@ -23,7 +23,7 @@ export async function sendPushToTokens(
 
     for (let i = 0; i < unique.length; i += TOKEN_CHUNK) {
         const chunk = unique.slice(i, i + TOKEN_CHUNK);
-        const appUrl = (process.env.APP_URL || SITE_ORIGIN).replace(/\/$/, '');
+        const appUrl = getPublicAppUrl();
         const response = await adminMessaging().sendEachForMulticast({
             tokens: chunk,
             notification: { title, body },

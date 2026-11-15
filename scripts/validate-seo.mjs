@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SITE_ORIGIN, robotsTxt, sitemapXml, siteConfig } from './publicSite.mjs';
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const distRoot = path.join(projectRoot, 'dist');
-const origin = 'https://paperstack.ng';
+const origin = SITE_ORIGIN;
 const readDist = (file) => readFileSync(path.join(distRoot, file), 'utf8');
 const isPreview = /<meta name="robots" content="noindex, nofollow"\s*\/>/.test(readDist('index.html'));
 
@@ -61,6 +62,10 @@ sitemapUrls.forEach((value) => {
 });
 
 const robots = readDist('robots.txt');
+assert.equal(robots, robotsTxt());
+assert.equal(readDist('sitemap.xml'), sitemapXml());
+assert.equal(readFileSync(path.join(projectRoot, 'public/robots.txt'), 'utf8'), robotsTxt());
+assert.equal(readFileSync(path.join(projectRoot, 'public/sitemap.xml'), 'utf8'), sitemapXml());
 assert.match(robots, /^User-agent: \*/m);
 assert.match(robots, /^Allow: \/$/m);
 assert.match(robots, new RegExp(`^Sitemap: ${origin.replaceAll('.', '\\.')}\\/sitemap\\.xml$`, 'm'));
@@ -82,5 +87,29 @@ assert.ok(structuredData['@graph'].every((item) => item.url?.startsWith(`${origi
 const vercel = JSON.parse(readFileSync(path.join(projectRoot, 'vercel.json'), 'utf8'));
 assert.ok(vercel.rewrites.some((rule) => rule.destination === '/noindex.html'));
 assert.ok(vercel.headers.some((rule) => rule.headers?.some((header) => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
+
+const siteConfigTs = readFileSync(path.join(projectRoot, 'src/lib/siteConfig.ts'), 'utf8');
+assert.match(siteConfigTs, new RegExp(`export const SITE_ORIGIN = '${origin}';`));
+assert.doesNotMatch(siteConfigTs, /import\s+.*site\.config\.json/);
+for (const [route, page] of Object.entries(siteConfig.indexablePages)) {
+  assert.match(siteConfigTs, new RegExp(page.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+  assert.match(siteConfigTs, new RegExp(`'${route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`));
+}
+
+const proxyOrigin = `https://${siteConfig.firebaseAuthDomain}`;
+const catchAllIndex = vercel.rewrites.findIndex((rule) => rule.destination === '/index.html');
+const authProxyIndex = vercel.rewrites.findIndex((rule) => rule.source === '/__/auth/:path*');
+const firebaseProxyIndex = vercel.rewrites.findIndex((rule) => rule.source === '/__/firebase/:path*');
+assert.ok(catchAllIndex > 0, 'SPA catch-all rewrite must exist');
+assert.ok(authProxyIndex >= 0 && authProxyIndex < catchAllIndex, '/__/auth proxy must be before the SPA catch-all');
+assert.ok(firebaseProxyIndex >= 0 && firebaseProxyIndex < catchAllIndex, '/__/firebase proxy must be before the SPA catch-all');
+assert.equal(vercel.rewrites[authProxyIndex].destination, `${proxyOrigin}/__/auth/:path*`);
+assert.equal(vercel.rewrites[firebaseProxyIndex].destination, `${proxyOrigin}/__/firebase/:path*`);
+assert.ok(!vercel.redirects, 'vercel.json must not redirect /__/ paths');
+const immutableHeader = vercel.headers.find((rule) => rule.headers?.some((header) => header.value === 'public, max-age=31536000, immutable'));
+assert.ok(immutableHeader, 'hashed asset cache header must exist');
+assert.match(immutableHeader.source, /\(\?!__\)/, 'immutable cache header must not apply to /__/*');
+const reservedHeader = vercel.headers.find((rule) => rule.source === '/__/:path*');
+assert.ok(reservedHeader?.headers?.some((header) => header.key === 'Cache-Control' && header.value === 'private, no-store'));
 
 console.log(`SEO validation passed (${isPreview ? 'preview noindex' : 'production indexable'} build).`);

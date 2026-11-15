@@ -4,9 +4,20 @@ importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging-comp
 // Firebase client configuration is intentionally included here.
 // These are public identifiers, not secrets. App security is enforced
 // by Firebase Security Rules, not by keeping client config private.
+// Keep in sync with site.config.json productionHosts / firebaseAuthDomain
+// and src/lib/firebaseAuthDomain.ts. Messaging does not run the OAuth helper;
+// authDomain is aligned so this worker does not point production at firebaseapp.com.
+function resolveMessagingAuthDomain() {
+    const hostname = self.location.hostname.toLowerCase();
+    if (hostname === 'paperstack.ng' || hostname === 'www.paperstack.ng') {
+        return self.location.host || 'paperstack.ng';
+    }
+    return 'paperstack-96201.firebaseapp.com';
+}
+
 const firebaseConfig = {
     apiKey: "AIzaSyAW02_7RDWZEZl7osaIW9mxEVGDSJxpK4k",
-    authDomain: "paperstack-96201.firebaseapp.com",
+    authDomain: resolveMessagingAuthDomain(),
     projectId: "paperstack-96201",
     storageBucket: "paperstack-96201.firebasestorage.app",
     messagingSenderId: "437115304573",

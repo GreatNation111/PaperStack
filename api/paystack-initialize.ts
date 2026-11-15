@@ -1,6 +1,6 @@
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { getProPriceAmount } from '../lib/premium.js';
-import { SITE_ORIGIN } from '../src/lib/siteConfig.js';
+import { getPublicAppUrl } from '../src/lib/siteConfig.js';
 
 export default async function handler(req: any, res: any) {
     if (req.method !== 'POST') {
@@ -29,7 +29,7 @@ export default async function handler(req: any, res: any) {
             return res.status(400).json({ error: 'Your account needs an email address to pay.' });
         }
 
-        const appUrl = (process.env.APP_URL || SITE_ORIGIN).replace(/\/+$/, '');
+        const appUrl = getPublicAppUrl();
         const initResponse = await fetch('https://api.paystack.co/transaction/initialize', {
             method: 'POST',
             headers: {

@@ -4,6 +4,7 @@ import { Shield, Eye, EyeOff, Layers } from 'lucide-react';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { authContinueUrl } from '@/lib/firebaseAuthDomain';
 import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 
@@ -209,7 +210,10 @@ export function AdminLogin({ onComplete }: AdminLoginProps) {
               }
               try {
                 const { sendPasswordResetEmail } = await import('firebase/auth');
-                await sendPasswordResetEmail(auth, email);
+                await sendPasswordResetEmail(auth, email, {
+                  url: authContinueUrl('/admin'),
+                  handleCodeInApp: false,
+                });
                 setError('');
                 alert('Password reset link sent to your email! (Check spam folder if not seen)');
               } catch (err: any) {

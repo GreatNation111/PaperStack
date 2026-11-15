@@ -17,6 +17,14 @@
   ],
   "rewrites": [
     {
+      "source": "/__/auth/:path*",
+      "destination": "https://paperstack-96201.firebaseapp.com/__/auth/:path*"
+    },
+    {
+      "source": "/__/firebase/:path*",
+      "destination": "https://paperstack-96201.firebaseapp.com/__/firebase/:path*"
+    },
+    {
       "source": "/api/repeated-questions-jobs",
       "destination": "/api/repeated-questions?action=jobs"
     },
@@ -52,11 +60,24 @@
       ]
     },
     {
-      "source": "/(.*)\\.(css|js|woff2|woff|ttf|svg|jpg|jpeg|png|webp|gif|json|ico)$",
+      "source": "/((?!__).*)\\.(css|js|woff2|woff|ttf|svg|jpg|jpeg|png|webp|gif|json|ico)$",
       "headers": [
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/__/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "private, no-store"
+        },
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         }
       ]
     },

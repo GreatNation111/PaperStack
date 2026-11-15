@@ -1,5 +1,6 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { pathToFileURL } from 'node:url'
 import path from 'path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
@@ -61,6 +62,14 @@ function siteHtmlPlugin(indexableBuild: boolean, isBuild: boolean): Plugin {
         .replace(/<link rel="canonical" href="[^"]*" \/>/, '')
         .replace(/<script type="application\/ld\+json">[\s\S]*?<\/script>/, '')
       await writeFile(path.join(outDir, 'noindex.html'), noindexHtml)
+
+      const siteFilesUrl = pathToFileURL(path.join(projectRoot, 'scripts/publicSite.mjs')).href
+      const { robotsTxt, sitemapXml } = await import(siteFilesUrl) as {
+        robotsTxt: () => string
+        sitemapXml: () => string
+      }
+      await writeFile(path.join(outDir, 'robots.txt'), robotsTxt())
+      await writeFile(path.join(outDir, 'sitemap.xml'), sitemapXml())
     },
   }
 }
@@ -156,8 +165,8 @@ export default defineConfig(({ mode, command }) => {
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2}'],
         globIgnores: ['**/version.json'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB – pdf.worker.min.mjs is ~1.5MB
-        // Do not apply SPA navigation fallback to auth handlers
-        navigateFallbackDenylist: [/^\/__\/auth\//, /^\/api\//, /^\/version\.json$/],
+        // Do not apply SPA navigation fallback to proxied Firebase helpers.
+        navigateFallbackDenylist: [/^\/__\//, /^\/api\//, /^\/version\.json$/],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname === '/version.json',
@@ -174,11 +183,12 @@ export default defineConfig(({ mode, command }) => {
             },
           },
           {
-            // Bypass same-origin requests to /__/auth/* (if any)
-            urlPattern: ({ url }) => url.pathname.startsWith('/__/auth/'),
+            // Same-origin /__/auth and /__/firebase are reverse-proxied in production.
+            // Never cache them or let the service worker answer with the SPA shell.
+            urlPattern: ({ url }) => url.pathname.startsWith('/__/'),
             handler: 'NetworkOnly',
             options: {
-              cacheName: 'firebase-auth-bypass-local',
+              cacheName: 'firebase-reserved-bypass',
             },
           },
           {
