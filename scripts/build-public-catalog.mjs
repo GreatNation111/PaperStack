@@ -709,9 +709,11 @@ function serializeCatalog(directory, unnCourses, source, generatedAt) {
 
   const paths = [index.path, yabatech.path, unn.path];
   let courseCount = unnCourseList.length;
+  let indexableCourses = unnCourseList.filter((course) => course.paperCount > 0).length;
   for (const department of yabatech.departments) {
     paths.push(department.path);
     courseCount += department.courses.length;
+    indexableCourses += department.courses.filter((course) => course.paperCount > 0).length;
     for (const course of department.courses) paths.push(course.path);
   }
   for (const course of unnCourseList) paths.push(course.path);
@@ -733,6 +735,8 @@ function serializeCatalog(directory, unnCourses, source, generatedAt) {
       schools: 2,
       departments: yabatech.departments.length,
       courses: courseCount,
+      indexableCourses,
+      noindexCourses: courseCount - indexableCourses,
       pages: paths.length + 1,
     },
   };
@@ -798,5 +802,5 @@ writeFileSync(OUTPUT, `${JSON.stringify(catalog, null, 2)}\n`);
 writeFileSync(path.join(root, 'public/sitemap.xml'), sitemapXml());
 writeFileSync(path.join(root, 'public/robots.txt'), robotsTxt());
 console.log(
-  `Public catalog (${catalog.source}): ${catalog.stats.departments} departments, ${catalog.stats.courses} courses, ${catalog.stats.pages} public pages including home.`
+  `Public catalog (${catalog.source}): ${catalog.stats.departments} departments, ${catalog.stats.courses} courses, ${catalog.stats.indexableCourses} indexable course pages, ${catalog.stats.noindexCourses} noindex course pages, ${catalog.stats.pages} public pages including home.`
 );

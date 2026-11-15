@@ -31,11 +31,18 @@ function renderPage(url: string) {
     </StaticRouter>
   );
   const head = buildHead(url);
-  const indexable = !/<meta name="robots" content="noindex, nofollow"/.test(template);
+  const preview = /<meta name="robots" content="noindex, nofollow"/.test(template);
+  const robots = preview ? 'noindex, nofollow' : head.robots;
   const jsonLd = JSON.stringify(head.jsonLd).replace(/</g, '\\u003c');
   let html = template.replace(/<div id="root">[\s\S]*?<\/div>/, `<div id="root">${body}</div>`);
-  html = html.replace(/<html lang="en"(?: data-seo-path="[^"]*")?>/, `<html lang="en" data-seo-path="${head.path}">`);
+  const previewAttr = preview ? ' data-seo-preview="true"' : '';
+  html = html.replace(/<html lang="en"(?: data-seo-path="[^"]*")?(?: data-seo-preview="true")?>/, `<html lang="en" data-seo-path="${head.path}"${previewAttr}>`);
   html = html.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(head.title)}</title>`);
+  html = replaceMeta(
+    html,
+    /<meta name="robots" content="[^"]*"\s*\/?>/,
+    `<meta name="robots" content="${robots}" />`
+  );
   html = replaceMeta(
     html,
     /<meta name="description" content="[^"]*"\s*\/?>/,
@@ -61,7 +68,7 @@ function renderPage(url: string) {
   html = replaceMeta(html, /<meta name="twitter:url" content="[^"]*"\s*\/?>/, `<meta name="twitter:url" content="${head.canonical}">`);
   html = html.replace(/<meta property="og:site_name" content="[^"]*"\s*\/?>/, '<meta property="og:site_name" content="PaperStack Nigeria">');
 
-  if (indexable) {
+  if (!preview) {
     const canonicalTag = `<link rel="canonical" href="${head.canonical}" />`;
     if (/<link rel="canonical" href="[^"]*"\s*\/?>/.test(html)) {
       html = html.replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, canonicalTag);

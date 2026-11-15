@@ -16,7 +16,12 @@ export interface PageHead {
   title: string;
   description: string;
   canonical: string;
+  robots: string;
   jsonLd: Record<string, unknown>;
+}
+
+function withRobots(page: Omit<PageHead, 'robots'>, robots = 'index, follow'): PageHead {
+  return { ...page, robots };
 }
 
 const ORGANIZATION_ID = `${SITE_ORIGIN}/#organization`;
@@ -75,7 +80,7 @@ function breadcrumbNode(items: Array<{ name: string; path: string }>) {
 
 function homeHead(): PageHead {
   const page = SITE_INDEXABLE_PAGES['/'];
-  return {
+  return withRobots({
     path: '/',
     title: page.title,
     description: page.description,
@@ -107,7 +112,7 @@ function homeHead(): PageHead {
         })),
       }
     ),
-  };
+  });
 }
 
 function courseNode(course: CatalogCourse, canonical: string) {
@@ -127,7 +132,7 @@ function courseNode(course: CatalogCourse, canonical: string) {
 function headForMatch(match: CatalogMatch): PageHead {
   if (match.kind === 'index') {
     const canonical = `${SITE_ORIGIN}${match.index.path}`;
-    return {
+    return withRobots({
       path: match.index.path,
       title: match.index.titleTag,
       description: match.index.description,
@@ -139,12 +144,12 @@ function headForMatch(match: CatalogMatch): PageHead {
           { name: 'Schools', path: match.index.path },
         ])
       ),
-    };
+    });
   }
 
   if (match.kind === 'school') {
     const canonical = `${SITE_ORIGIN}${match.school.path}`;
-    return {
+    return withRobots({
       path: match.school.path,
       title: match.school.titleTag,
       description: match.school.description,
@@ -157,12 +162,12 @@ function headForMatch(match: CatalogMatch): PageHead {
           { name: match.school.shortName, path: match.school.path },
         ])
       ),
-    };
+    });
   }
 
   if (match.kind === 'department') {
     const canonical = `${SITE_ORIGIN}${match.department.path}`;
-    return {
+    return withRobots({
       path: match.department.path,
       title: match.department.titleTag,
       description: match.department.description,
@@ -176,7 +181,7 @@ function headForMatch(match: CatalogMatch): PageHead {
           { name: match.department.name, path: match.department.path },
         ])
       ),
-    };
+    });
   }
 
   const canonical = `${SITE_ORIGIN}${match.course.path}`;
@@ -189,13 +194,13 @@ function headForMatch(match: CatalogMatch): PageHead {
     crumbs.push({ name: match.department.name, path: match.department.path });
   }
   crumbs.push({ name: match.course.code, path: match.course.path });
-  return {
+  return withRobots({
     path: match.course.path,
     title: match.course.titleTag,
     description: match.course.description,
     canonical,
     jsonLd: graph(organizationNode(), courseNode(match.course, canonical), breadcrumbNode(crumbs)),
-  };
+  }, match.course.paperCount > 0 ? 'index, follow' : 'noindex, follow');
 }
 
 export function buildHead(pathname: string): PageHead {
@@ -203,13 +208,13 @@ export function buildHead(pathname: string): PageHead {
   if (path === '/') return homeHead();
   const match = resolveCatalogPath(path);
   if (match) return headForMatch(match);
-  return {
+  return withRobots({
     path,
     title: 'Page not found | PaperStack Nigeria',
     description: 'This page is not part of PaperStack Nigeria. Browse past questions by school or course code.',
     canonical: `${SITE_ORIGIN}${path}`,
     jsonLd: graph(organizationNode()),
-  };
+  }, 'noindex, nofollow');
 }
 
 export function listPrerenderPaths(): string[] {

@@ -13419,6 +13419,8 @@
     "schools": 2,
     "departments": 10,
     "courses": 874,
+    "indexableCourses": 43,
+    "noindexCourses": 831,
     "pages": 888
   }
 }

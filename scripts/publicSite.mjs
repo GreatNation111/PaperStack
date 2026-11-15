@@ -38,13 +38,17 @@ export function publicPageEntries() {
       changefreq,
     });
   };
+  const pushCourse = (course) => {
+    if (!course?.path || Number(course.paperCount) < 1) return;
+    push(course, '0.5', 'monthly');
+  };
   push(catalog.index, '0.8', 'weekly');
   for (const school of catalog.schools || []) {
     push(school, '0.7', 'weekly');
-    for (const course of school.courses || []) push(course, '0.5', 'monthly');
+    for (const course of school.courses || []) pushCourse(course);
     for (const department of school.departments || []) {
       push(department, '0.6', 'weekly');
-      for (const course of department.courses || []) push(course, '0.5', 'monthly');
+      for (const course of department.courses || []) pushCourse(course);
     }
   }
   return entries;

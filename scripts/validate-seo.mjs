@@ -60,14 +60,15 @@ const requiredUrls = [
   `${origin}/schools`,
   `${origin}/yabatech`,
   `${origin}/unn`,
-  `${origin}/unn/gsp-202-past-questions`,
+  `${origin}/yabatech/biology-education`,
   `${origin}/yabatech/biology-education/mcb-201-past-questions`,
 ];
 for (const value of requiredUrls) {
   assert.ok(sitemapUrls.includes(value), `sitemap missing ${value}`);
 }
 assert.equal(new Set(sitemapUrls).size, sitemapUrls.length, 'sitemap URLs must be unique');
-assert.ok(sitemapUrls.length > 100, 'sitemap should include the public catalog');
+assert.ok(sitemapUrls.length > 20, 'sitemap should include hub pages and courses that have papers');
+assert.doesNotMatch(sitemap, /gsp-202-past-questions/);
 sitemapUrls.forEach((value) => {
   const url = new URL(value);
   assert.equal(url.protocol, 'https:');
@@ -116,17 +117,23 @@ assert.match(homeHtml, /href="\/schools"/);
 assert.match(homeHtml, /href="\/unn\/gsp-202-past-questions"/);
 assert.match(homeHtml, /Browse past questions by school and course/);
 
-function assertCatalogPage(file, { code, school }) {
+function assertCatalogPage(file, { code, school, indexable = true }) {
   assert.ok(existsSync(path.join(distRoot, file)), `${file} must be prerendered`);
   const html = readDist(file);
   assert.match(html, /<h1[\s\S]*past questions/i);
-  assert.match(html, new RegExp(code.replace(' ', '\\s*')));
+  if (code) assert.match(html, new RegExp(code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(' ', '\\s*')));
   assert.match(html, new RegExp(school));
   assert.match(html, /past questions/i);
   assert.match(html, /href="\/signup"/);
   assert.match(html, /href="\/signin"/);
   assert.doesNotMatch(html, /firebasestorage|pdfUrl|storagePath|googleapis\.com\/v0/);
   if (!isPreview) {
+    assert.match(
+      html,
+      indexable
+        ? /<meta name="robots" content="index, follow"\s*\/>/
+        : /<meta name="robots" content="noindex, follow"\s*\/>/
+    );
     const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
     assert.ok(match, `${file} JSON-LD must exist`);
     const data = JSON.parse(match[1]);
@@ -138,7 +145,7 @@ function assertCatalogPage(file, { code, school }) {
     if (code) {
       const course = data['@graph'].find((item) => item['@type'] === 'Course');
       assert.ok(course, `${file} needs Course schema`);
-      assert.match(course.name, new RegExp(code.replace(' ', '\\s*')));
+      assert.match(course.name, new RegExp(code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(' ', '\\s*')));
       assert.match(course.description, /past questions/i);
       assert.match(course.description, new RegExp(school));
     }
@@ -150,11 +157,48 @@ function assertCatalogPage(file, { code, school }) {
 assert.ok(existsSync(path.join(distRoot, 'schools/index.html')));
 assert.ok(existsSync(path.join(distRoot, 'yabatech/index.html')));
 assert.ok(existsSync(path.join(distRoot, 'unn/index.html')));
-assertCatalogPage('unn/gsp-202-past-questions/index.html', { code: 'GSP 202', school: 'UNN' });
-assertCatalogPage('yabatech/biology-education/mcb-201-past-questions/index.html', { code: 'MCB 201', school: 'YABATECH' });
-assertCatalogPage('yabatech/biology-education/index.html', { code: '', school: 'YABATECH' });
 const catalogRaw = readFileSync(path.join(projectRoot, 'src/data/public-catalog.json'), 'utf8');
 assert.doesNotMatch(catalogRaw, /firebasestorage|pdfUrl|storagePath|FB_SA_PRIVATE_KEY/);
+const catalog = JSON.parse(catalogRaw);
+const zeroPaperCourses = [];
+const indexedCourses = [];
+for (const school of catalog.schools) {
+  for (const course of school.courses || []) {
+    (course.paperCount > 0 ? indexedCourses : zeroPaperCourses).push(course);
+  }
+  for (const department of school.departments || []) {
+    for (const course of department.courses || []) {
+      (course.paperCount > 0 ? indexedCourses : zeroPaperCourses).push(course);
+    }
+  }
+}
+assert.ok(zeroPaperCourses.length > 0, 'repository catalog should include courses with no papers');
+assert.ok(indexedCourses.length > 0, 'repository catalog should include courses with papers');
+for (const course of zeroPaperCourses) {
+  assert.ok(!sitemapUrls.includes(`${origin}${course.path}`), `${course.path} has no papers and must stay out of the sitemap`);
+}
+for (const course of indexedCourses) {
+  assert.ok(sitemapUrls.includes(`${origin}${course.path}`), `${course.path} has papers and must be in the sitemap`);
+}
+assert.equal(catalog.stats.indexableCourses, indexedCourses.length);
+assert.equal(catalog.stats.noindexCourses, zeroPaperCourses.length);
+const gsp202 = catalog.schools.find((school) => school.slug === 'unn')?.courses.find((course) => course.code === 'GSP 202');
+const mcb201 = catalog.schools
+  .find((school) => school.slug === 'yabatech')
+  ?.departments.find((department) => department.slug === 'biology-education')
+  ?.courses.find((course) => course.code === 'MCB 201');
+assert.ok(gsp202 && mcb201);
+assertCatalogPage('unn/gsp-202-past-questions/index.html', { code: 'GSP 202', school: 'UNN', indexable: gsp202.paperCount > 0 });
+assertCatalogPage('yabatech/biology-education/mcb-201-past-questions/index.html', { code: 'MCB 201', school: 'YABATECH', indexable: mcb201.paperCount > 0 });
+assertCatalogPage('yabatech/biology-education/index.html', { code: '', school: 'YABATECH', indexable: true });
+const biologyHtml = readDist('yabatech/biology-education/index.html');
+assert.match(biologyHtml, /href="\/yabatech\/biology-education\/mcb-201-past-questions"/);
+const sampleZero = zeroPaperCourses.find((course) => course.path.startsWith('/yabatech/biology-education/'));
+assert.ok(sampleZero, 'biology education should still list a course with no papers');
+assert.match(biologyHtml, new RegExp(`href="${sampleZero.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+if (!isPreview && gsp202.paperCount < 1) {
+  assert.match(readDist('unn/gsp-202-past-questions/index.html'), /<meta name="robots" content="noindex, follow"\s*\/>/);
+}
 const notFound = readDist('404.html');
 assert.match(notFound, /<meta name="robots" content="noindex, nofollow"\s*\/>/);
 assert.match(notFound, /<h1>This page is not on PaperStack Nigeria<\/h1>/);

@@ -16,10 +16,13 @@ function jsonLdText(value: PageHead['jsonLd']) {
   return JSON.stringify(value).replace(/</g, '\\u003c');
 }
 
-export function applyPublicHead(meta: PageHead, indexable: boolean) {
+export function applyPublicHead(meta: PageHead) {
+  const preview = document.documentElement.dataset.seoPreview === 'true';
+  const robots = preview ? 'noindex, nofollow' : meta.robots;
+  const indexable = robots === 'index, follow';
   if (document.title !== meta.title) document.title = meta.title;
   upsertMeta('name', 'description', meta.description);
-  upsertMeta('name', 'robots', indexable ? 'index, follow' : 'noindex, nofollow');
+  upsertMeta('name', 'robots', robots);
   upsertMeta('property', 'og:type', 'website');
   upsertMeta('property', 'og:site_name', 'PaperStack Nigeria');
   upsertMeta('property', 'og:title', meta.title);
@@ -62,10 +65,17 @@ export function PublicHead() {
 
   useEffect(() => {
     const meta = buildHead(pathname);
-    const robots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content || '';
-    const indexable = !/noindex/i.test(robots);
-    if (document.documentElement.dataset.seoPath === meta.path && document.title === meta.title) return;
-    applyPublicHead(meta, indexable);
+    const preview = document.documentElement.dataset.seoPreview === 'true';
+    const robots = preview ? 'noindex, nofollow' : meta.robots;
+    const currentRobots = document.head.querySelector<HTMLMetaElement>('meta[name="robots"]')?.content;
+    if (
+      document.documentElement.dataset.seoPath === meta.path &&
+      document.title === meta.title &&
+      currentRobots === robots
+    ) {
+      return;
+    }
+    applyPublicHead(meta);
   }, [pathname]);
 
   return null;
