@@ -1,5 +1,7 @@
 {
   "origin": "https://paperstack.ng",
+  "productionHosts": ["paperstack.ng", "www.paperstack.ng"],
+  "firebaseAuthDomain": "paperstack-96201.firebaseapp.com",
   "indexablePages": {
     "/": {
       "title": "PaperStack | Past Questions & Academic Resources for Students",

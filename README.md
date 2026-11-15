@@ -116,7 +116,7 @@ Copy `.env.example` to `.env.local` and fill in your values. **Never commit `.en
 | Variable | Description |
 |---|---|
 | `VITE_FIREBASE_API_KEY` | Firebase API key |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Firebase Auth domain |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Auth helper host. Production: `paperstack.ng`. Preview and local: `paperstack-96201.firebaseapp.com`. See [docs/custom-domain.md](docs/custom-domain.md). |
 | `VITE_FIREBASE_PROJECT_ID` | Firebase project ID |
 | `VITE_FIREBASE_DATABASE_URL` | Realtime Database URL for live presence |
 | `VITE_FIREBASE_STORAGE_BUCKET` | Firebase Storage bucket |
@@ -137,7 +137,7 @@ These are public identifiers. App security is enforced by [Firebase Security Rul
 | `FIREBASE_DATABASE_URL` | Realtime Database URL used by admin metrics (set to the same URL as the client variable; endpoint identifier, not a credential) |
 | `PAYSTACK_SECRET_KEY` | Paystack secret key (`sk_test_...` or `sk_live_...`) |
 | `CRON_SECRET` | Shared secret for the daily exam-reminder cron |
-| `APP_URL` | Public site URL used in payment and exam reminder links (set to `https://paperstack.ng` in Vercel) |
+| `APP_URL` | Public site URL used in payment and exam reminder links. Production: `https://paperstack.ng`. Preview may set its own origin; unset falls back to `https://paperstack.ng`. |
 | `GEMINI_API_KEY` | Server-only Gemini key for Repeated Questions PDF extraction (never prefix with `VITE_`) |
 
 Firebase Admin credentials, payment secrets, and cron secrets must never be prefixed with `VITE_`. They are only used in `api/` serverless functions via `process.env` and are never included in the browser bundle. `FIREBASE_DATABASE_URL` is an endpoint identifier, not a credential, but is used by the server to connect to the configured Realtime Database.
@@ -162,7 +162,8 @@ npm run test:repeated-questions
 5. Enable **Cloud Messaging** and generate a VAPID key pair.
 6. Copy the Firebase config values into your `.env.local`.
 7. Deploy the Firestore rules from `firestore.rules` and Storage rules from `storage.rules`.
-8. For live presence, create a Realtime Database in Firebase Console, set `VITE_FIREBASE_DATABASE_URL` locally and in the Vercel build environment, set `FIREBASE_DATABASE_URL` in the Vercel server environment to the same database URL, and deploy all rules:
+8. For the live domain, finish the non-code steps in [docs/custom-domain.md](docs/custom-domain.md) (Firebase authorized domains, Google OAuth client, Production env vars, Auth email action URL).
+9. For live presence, create a Realtime Database in Firebase Console, set `VITE_FIREBASE_DATABASE_URL` locally and in the Vercel build environment, set `FIREBASE_DATABASE_URL` in the Vercel server environment to the same database URL, and deploy all rules:
 
 ```bash
 firebase deploy --only database,firestore:rules,storage --project YOUR_PROJECT_ID

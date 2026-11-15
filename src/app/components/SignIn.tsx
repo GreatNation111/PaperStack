@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { signInWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
+import { authContinueUrl } from '@/lib/firebaseAuthDomain';
 
 interface SignInProps {
   onBack: () => void;
@@ -72,7 +73,7 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
 
     try {
       await sendPasswordResetEmail(auth, email.trim(), {
-        url: `${window.location.origin}/signin`,
+        url: authContinueUrl('/signin'),
         handleCodeInApp: false,
       });
     } catch (err: any) {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Mail, Lock, Eye, EyeOff, User, Loader2, CheckCircle } from 'lucide-react';
 import { createUserWithEmailAndPassword, GoogleAuthProvider, reload, sendEmailVerification, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
+import { authContinueUrl } from '@/lib/firebaseAuthDomain';
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
 
@@ -112,7 +113,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
       setVerificationPending(true);
       try {
         await sendEmailVerification(user, {
-          url: `${window.location.origin}/signup`,
+          url: authContinueUrl('/signup'),
           handleCodeInApp: false,
         });
         setVerificationMessage(`We sent a verification link to ${normalizedEmail}. Open it, then come back here and confirm your email.`);
@@ -150,7 +151,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
     setVerificationMessage('');
     try {
       await sendEmailVerification(currentUser, {
-        url: `${window.location.origin}/signup`,
+        url: authContinueUrl('/signup'),
         handleCodeInApp: false,
       });
       setVerificationMessage(`A new verification link was sent to ${currentUser.email || email}. Check your inbox and spam folder.`);

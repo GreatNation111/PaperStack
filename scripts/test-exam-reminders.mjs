@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { cert, getApps, initializeApp } from 'firebase-admin/app';
 import { getFirestore } from 'firebase-admin/firestore';
+import { SITE_ORIGIN } from './publicSite.mjs';
 
 function loadEnvLocal() {
     const path = resolve(process.cwd(), '.env.local');
@@ -176,7 +177,7 @@ async function checkRemindersDryRun() {
 }
 
 async function checkDeployedRoute() {
-    const appUrl = (process.env.APP_URL || 'https://papers-stack.vercel.app').replace(/\/$/, '');
+    const appUrl = (process.env.APP_URL || SITE_ORIGIN).replace(/\/$/, '');
     const secret = process.env.CRON_SECRET || '';
     try {
         const response = await fetch(`${appUrl}/api/exam-reminders?dryRun=1`, {
