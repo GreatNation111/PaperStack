@@ -18,7 +18,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve(image);
-    image.onerror = () => reject(new Error('Could not read that photo. Try a JPEG or PNG.'));
+    image.onerror = () => reject(new Error("Couldn't use that photo. Try again."));
     image.src = src;
   });
 }
@@ -33,7 +33,7 @@ export async function renderAvatarBlob(imageSrc: string, crop: CropPixels): Prom
   canvas.width = AVATAR_EDGE;
   canvas.height = AVATAR_EDGE;
   const context = canvas.getContext('2d');
-  if (!context) throw new Error('Could not prepare that photo.');
+  if (!context) throw new Error("Couldn't use that photo. Try again.");
 
   context.imageSmoothingEnabled = true;
   context.imageSmoothingQuality = 'high';
@@ -60,9 +60,9 @@ export async function renderAvatarBlob(imageSrc: string, crop: CropPixels): Prom
     quality -= 0.1;
     jpeg = await canvasToBlob(canvas, 'image/jpeg', quality);
   }
-  if (!jpeg || jpeg.size === 0) throw new Error('Could not compress that photo.');
+  if (!jpeg || jpeg.size === 0) throw new Error("Couldn't use that photo. Try again.");
   if (jpeg.size > AVATAR_MAX_BYTES) {
-    throw new Error('That photo is still too large. Try a different one.');
+    throw new Error('That photo is too large. Try a smaller one.');
   }
   return jpeg;
 }

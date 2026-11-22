@@ -19,6 +19,7 @@ interface User {
   lastSignInAt?: any;
   lastSeenAt?: any;
   avatar?: string;
+  avatarMode?: 'photo' | 'google' | 'blob';
   photoURL?: string;
   isPremium?: boolean;
   downloadsCount?: number;
@@ -512,7 +513,7 @@ export function UsersManagement() {
                   >
                     <td className="px-4 py-4 text-sm font-medium text-[#E5E5E5]">
                       <div className="flex items-center gap-3 min-w-0">
-                        <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL }} size={32} />
+                        <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }} size={32} />
                         <div className="min-w-0">
                           <div className="truncate">{user.name || 'Unknown'}</div>
                           {!user.hasProfile && <span className="text-[10px] text-amber-300">Profile missing</span>}
@@ -624,7 +625,7 @@ export function UsersManagement() {
             >
               <div className="flex items-start justify-between">
                 <div className="flex min-w-0 flex-1 items-start gap-3 pr-2">
-                  <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL }} size={36} />
+                  <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }} size={36} />
                   <div className="min-w-0">
                   <h3 className="text-base font-semibold text-[#E5E5E5] truncate mb-0.5">{user.name || 'Unknown'}</h3>
                   <p className="text-xs text-[#AAA] truncate mb-2">{user.email}</p>
@@ -737,7 +738,7 @@ export function UsersManagement() {
               <div className="p-6 space-y-6">
                 <div className="flex flex-col items-center text-center">
                   <UserAvatar
-                    user={{ uid: selectedUser.id, name: selectedUser.name, avatar: selectedUser.avatar, photoURL: selectedUser.photoURL }}
+                    user={{ uid: selectedUser.id, name: selectedUser.name, avatar: selectedUser.avatar, photoURL: selectedUser.photoURL, avatarMode: selectedUser.avatarMode }}
                     size={80}
                     animate="hover"
                     className="mb-4 shadow-inner"

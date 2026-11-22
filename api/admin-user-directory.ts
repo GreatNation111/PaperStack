@@ -27,6 +27,9 @@ function serializeProfile(profile: QueryDocumentSnapshot<DocumentData>) {
         createdAt: serializeCreatedAt(data.createdAt),
         lastSeenAt: serializeCreatedAt(data.lastSeenAt),
         avatar: typeof data.avatar === 'string' ? data.avatar : undefined,
+        avatarMode: data.avatarMode === 'photo' || data.avatarMode === 'google' || data.avatarMode === 'blob'
+            ? data.avatarMode
+            : undefined,
         isPremium: data.isPremium === true,
         downloadsCount: typeof data.downloadsCount === 'number' ? data.downloadsCount : 0,
     };
@@ -121,6 +124,7 @@ export default async function handler(req: any, res: any) {
                 level: undefined,
                 role: adminIds.has(account.id) ? 'admin' : 'student',
                 avatar: undefined,
+                avatarMode: undefined,
                 isPremium: false,
                 downloadsCount: 0,
                 hasAuthAccount: true,

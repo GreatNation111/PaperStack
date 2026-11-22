@@ -22,6 +22,7 @@ type ProUser = {
   fcmTokens?: string[];
   notificationSettings?: { pushEnabled?: boolean };
   avatar?: string;
+  avatarMode?: 'photo' | 'google' | 'blob';
 };
 
 function expiryDate(user: ProUser): Date | null {
@@ -302,7 +303,7 @@ export function ProUsersManagement() {
             {matches.map((user) => (
               <div key={user.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-border rounded-2xl p-4">
                 <div className="flex min-w-0 items-center gap-3">
-                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar }} size={36} />
+                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar, avatarMode: user.avatarMode }} size={36} />
                   <div className="min-w-0">
                   <div className="font-black text-foreground truncate">{displayName(user)}</div>
                   <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
@@ -348,7 +349,7 @@ export function ProUsersManagement() {
             return (
               <div key={user.id} className="bg-card border border-border rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center gap-4">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar }} size={40} />
+                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar, avatarMode: user.avatarMode }} size={40} />
                   <div className="min-w-0">
                   <div className="font-black text-foreground truncate">{displayName(user)}</div>
                   <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>

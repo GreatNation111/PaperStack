@@ -10,6 +10,7 @@ interface AvatarCropDialogProps {
 }
 
 export default function AvatarCropDialog({ imageSrc, onCancel, onConfirm }: AvatarCropDialogProps) {
+  const pinchHint = typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
   const [crop, setCrop] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
   const [area, setArea] = useState<Area | null>(null);
@@ -25,17 +26,21 @@ export default function AvatarCropDialog({ imageSrc, onCancel, onConfirm }: Avat
       await onConfirm(blob);
     } catch (cause) {
       console.error(cause);
-      setError(cause instanceof Error ? cause.message : 'Could not prepare that photo.');
+      setError(cause instanceof Error && /too large/i.test(cause.message)
+        ? cause.message
+        : "Couldn't use that photo. Try again.");
       setWorking(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/75 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="avatar-crop-title">
+    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/75 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="avatar-crop-title">
       <div className="flex max-h-[100dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl bg-card text-foreground shadow-2xl sm:rounded-3xl">
         <div className="px-5 pb-3 pt-5">
-          <h2 id="avatar-crop-title" className="text-lg font-bold">Crop photo</h2>
-          <p className="mt-1 text-sm text-secondary">Drag to frame your face. We save a small square so it stays light on mobile data.</p>
+          <h2 id="avatar-crop-title" className="text-lg font-bold">Adjust your photo</h2>
+          <p className="mt-1 text-sm text-secondary">
+            Drag to frame your face.{pinchHint ? ' Pinch to zoom.' : ''}
+          </p>
         </div>
         <div className="relative h-[min(72vw,320px)] w-full bg-black">
           <Cropper
@@ -81,7 +86,7 @@ export default function AvatarCropDialog({ imageSrc, onCancel, onConfirm }: Avat
               className="flex h-12 items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground disabled:opacity-60"
             >
               {working && <Loader2 className="h-4 w-4 animate-spin" />}
-              {working ? 'Preparing…' : 'Use photo'}
+              {working ? 'Saving…' : 'Save'}
             </button>
           </div>
         </div>

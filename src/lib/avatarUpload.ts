@@ -1,7 +1,7 @@
 import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
 import { storage } from '@/lib/firebase';
 import { updateUserProfile } from '@/hooks/useData';
-import { isOwnAvatarPath, isPhotoUrl, storagePathFromDownloadUrl } from '@/lib/avatar';
+import { isOwnAvatarPath, isPhotoUrl, storagePathFromDownloadUrl, type AvatarMode } from '@/lib/avatar';
 
 async function deleteOwnedAvatar(uid: string, url?: string | null) {
   if (!isPhotoUrl(url)) return;
@@ -26,15 +26,15 @@ export async function uploadUserAvatar(uid: string, blob: Blob, previousUrl?: st
     cacheControl: 'public,max-age=31536000',
   });
   const url = await getDownloadURL(fileRef);
-  await updateUserProfile(uid, { avatar: url });
+  await updateUserProfile(uid, { avatar: url, avatarMode: 'photo' satisfies AvatarMode });
   if (previousUrl && previousUrl !== url) {
     await deleteOwnedAvatar(uid, previousUrl);
   }
   return url;
 }
 
-/** Clears the uploaded portrait so the UI falls back to the Google photo, then the Blobatar. */
-export async function removeUserAvatar(uid: string, currentUrl?: string | null): Promise<void> {
-  await updateUserProfile(uid, { avatar: '' });
+/** Clears the uploaded portrait and records which face should show next. */
+export async function removeUserAvatar(uid: string, currentUrl: string | null | undefined, avatarMode: AvatarMode): Promise<void> {
+  await updateUserProfile(uid, { avatar: '', avatarMode });
   await deleteOwnedAvatar(uid, currentUrl);
 }

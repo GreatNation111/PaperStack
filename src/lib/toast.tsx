@@ -6,11 +6,31 @@ import './toast.css';
 /** Top-center stays clear of the bottom tab bar on phones. */
 export const TOAST_POSITION = 'top-center' as const;
 
-type ToastContent = string | { title: string; description?: string };
+type ToastPayload = {
+  title: string;
+  description?: string;
+  button?: { title: string; onClick: () => void };
+  /** Milliseconds, or `null` to leave the toast up until it is dismissed. */
+  duration?: number | null;
+  autopilot?: { expand?: number; collapse?: number } | boolean;
+  /** Distinct ids stack. Omit to replace the previous default toast. */
+  id?: string;
+};
+
+type ToastContent = string | ToastPayload;
 
 function toOptions(content: ToastContent): SileoOptions {
   if (typeof content === 'string') return { title: content };
-  return { title: content.title, description: content.description };
+  const { title, description, button, duration, autopilot, id } = content;
+  return { title, description, button, duration, autopilot, id } as SileoOptions;
+}
+
+/** Keeps an action toast expanded so its button stays visible. */
+export function stickyToastOptions(durationMs = 60 * 60 * 1000) {
+  return {
+    duration: durationMs,
+    autopilot: { expand: 200, collapse: durationMs },
+  };
 }
 
 function readTheme(): 'light' | 'dark' {
@@ -52,6 +72,12 @@ export const toast = {
   },
   warning(content: ToastContent) {
     return sileo.warning({ ...toOptions(content), position: TOAST_POSITION });
+  },
+  action(content: ToastContent) {
+    return sileo.action({ ...toOptions(content), position: TOAST_POSITION });
+  },
+  dismiss(id: string) {
+    sileo.dismiss(id);
   },
   promise<T>(
     work: Promise<T> | (() => Promise<T>),
