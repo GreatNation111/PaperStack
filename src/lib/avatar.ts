@@ -1,15 +1,20 @@
 /**
- * Portrait order for every PaperStack avatar:
+ * Portrait order when the student has not chosen otherwise:
  * 1. An uploaded photo, stored on the Firestore user doc as `avatar` when the
  *    value is an http(s) URL (Firebase Storage download URL).
  * 2. The Google account photo on Firebase Auth `photoURL`, when there is no upload.
  * 3. A Blobatar seeded by the Firebase uid, so a rename does not change the face.
  *
+ * `avatarMode` is an explicit choice on the user profile:
+ * - `blob` always shows the Blobatar, even when a Google photo or upload exists.
+ * - `google` shows the Google photo when one exists, then falls through.
+ * - `photo` (or no mode) keeps the automatic order above.
+ *
  * Older profiles store a DiceBear seed such as "Leo" in `avatar`. Those strings
- * are not photos and fall through to the Google photo or the Blobatar.
- * "Remove photo" clears `avatar`. The next portrait is the Google photo if the
- * account has one, otherwise the Blobatar.
+ * are not photos and fall through.
  */
+
+export type AvatarMode = 'photo' | 'google' | 'blob';
 
 export interface AvatarSubject {
   uid?: string | null;
@@ -20,6 +25,12 @@ export interface AvatarSubject {
   avatar?: string | null;
   /** Provider photo, usually Google. */
   photoURL?: string | null;
+  avatarMode?: AvatarMode | string | null;
+}
+
+export function readAvatarMode(value?: string | null): AvatarMode | null {
+  if (value === 'photo' || value === 'google' || value === 'blob') return value;
+  return null;
 }
 
 const HTTP_URL = /^https?:\/\/\S+$/i;
@@ -32,20 +43,31 @@ export function isPhotoUrl(value?: string | null): value is string {
   return true;
 }
 
-export function resolveAvatarPhoto(user?: AvatarSubject | null): string | null {
-  const uploaded = user?.avatar?.trim();
-  if (isPhotoUrl(uploaded)) return uploaded;
-  const provider = user?.photoURL?.trim();
-  if (isPhotoUrl(provider)) return provider;
-  return null;
-}
-
 export type PortraitSource = 'upload' | 'google' | 'blobatar';
 
 export function portraitSource(user?: AvatarSubject | null): PortraitSource {
-  if (isPhotoUrl(user?.avatar)) return 'upload';
-  if (isPhotoUrl(user?.photoURL)) return 'google';
+  const mode = readAvatarMode(user?.avatarMode);
+  const upload = isPhotoUrl(user?.avatar);
+  const google = isPhotoUrl(user?.photoURL);
+
+  if (mode === 'blob') return 'blobatar';
+
+  if (mode === 'google') {
+    if (google) return 'google';
+    if (upload) return 'upload';
+    return 'blobatar';
+  }
+
+  if (upload) return 'upload';
+  if (google) return 'google';
   return 'blobatar';
+}
+
+export function resolveAvatarPhoto(user?: AvatarSubject | null): string | null {
+  const source = portraitSource(user);
+  if (source === 'upload') return user?.avatar?.trim() || null;
+  if (source === 'google') return user?.photoURL?.trim() || null;
+  return null;
 }
 
 /** Uid first. A display name is only used when a record has no id. */

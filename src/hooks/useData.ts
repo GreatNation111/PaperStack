@@ -104,6 +104,7 @@ export interface UserProfile {
     programme?: string;
     option?: string;
     avatar?: string;
+    avatarMode?: 'photo' | 'google' | 'blob';
     notificationSettings?: NotificationSettings;
     savedPapers?: string[]; // Array of paper IDs
     downloadsCount?: number; // Track PDF downloads
@@ -721,6 +722,7 @@ const USER_SELF_UPDATE_KEYS = [
     'programme',
     'option',
     'avatar',
+    'avatarMode',
     'fcmTokens',
     'downloadsCount',
     'notificationSettings',
@@ -807,7 +809,7 @@ export async function submitStudentFeedback({
         userId: user.uid,
         userName: profile?.name || user.displayName || 'Student',
         userEmail: profile?.email || user.email || '',
-        userAvatar: resolveAvatarPhoto({ avatar: profile?.avatar, photoURL: user.photoURL }) || '',
+        userAvatar: resolveAvatarPhoto({ avatar: profile?.avatar, photoURL: user.photoURL, avatarMode: profile?.avatarMode }) || '',
         departmentId: profile?.departmentId || '',
         departmentName: departmentName || '',
         level: profile?.level || '',
@@ -854,7 +856,7 @@ export async function recordFeatureInterest(user: any, featureName: string) {
         userId: user.uid,
         userName: user.displayName || user.name || 'Anonymous',
         userEmail: user.email || '',
-        userAvatar: resolveAvatarPhoto({ avatar: user.avatar, photoURL: user.photoURL }) || '',
+        userAvatar: resolveAvatarPhoto({ avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }) || '',
         feature: featureName,
         timestamp: new Date()
     });
@@ -2003,7 +2005,7 @@ export async function submitPricingFeedback(user: any, suggestedPrice: number) {
         userId: user.uid,
         userName: user.displayName || user.name || 'Anonymous',
         userEmail: user.email || '',
-        userAvatar: resolveAvatarPhoto({ avatar: user.avatar, photoURL: user.photoURL }) || '',
+        userAvatar: resolveAvatarPhoto({ avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }) || '',
         suggestedPrice,
         createdAt: new Date()
     });

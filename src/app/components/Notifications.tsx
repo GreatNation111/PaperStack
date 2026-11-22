@@ -285,6 +285,7 @@ export function Notifications({ onBack }: NotificationsProps) {
         email: user.email,
         photoURL: user.photoURL,
         avatar: profile?.avatar,
+        avatarMode: profile?.avatarMode,
       }, title);
     } catch (error) {
       console.error('Error recording feature interest:', error);

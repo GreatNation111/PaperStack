@@ -352,6 +352,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                   name: currentUserName,
                   avatar: profile?.avatar,
                   photoURL: user?.photoURL,
+                  avatarMode: profile?.avatarMode,
                 }}
                 size={44}
                 animate="hover"

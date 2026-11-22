@@ -51,6 +51,7 @@ service cloud.firestore {
         'requiresEmailVerification',
         'downloadsCount',
         'avatar',
+        'avatarMode',
         'fcmTokens',
         'notificationSettings',
         'autoRenew',
@@ -73,6 +74,7 @@ service cloud.firestore {
         'programme',
         'option',
         'avatar',
+        'avatarMode',
         'fcmTokens',
         'downloadsCount',
         'notificationSettings',
@@ -121,6 +123,19 @@ service cloud.firestore {
         || isOwnAvatarDownloadUrl(request.resource.data.avatar);
     }
 
+    // Owner preference for which face to show: uploaded photo, Google photo, or avatar.
+    function avatarModeOk() {
+      return !('avatarMode' in request.resource.data)
+        || request.resource.data.avatarMode == 'photo'
+        || request.resource.data.avatarMode == 'google'
+        || request.resource.data.avatarMode == 'blob';
+    }
+
+    function avatarModeUpdateOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['avatarMode'])
+        || avatarModeOk();
+    }
+
     function validStudentCreate() {
       return request.resource.data.keys().hasOnly(userCreateFields())
         && request.resource.data.role == 'student'
@@ -134,13 +149,15 @@ service cloud.firestore {
             request.resource.data.avatar is string
             && request.resource.data.avatar.size() < 2000
           )
-        );
+        )
+        && avatarModeOk();
     }
 
     function validStudentUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return changed.hasOnly(userSelfUpdateFields())
         && avatarUpdateOk()
+        && avatarModeUpdateOk()
         && (!changed.hasAny(['downloadsCount'])
           || (
             (

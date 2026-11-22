@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronRight,
-  CircleAlert,
   Crown,
   FileUp,
   Flame,
@@ -279,7 +278,6 @@ export function AcademicCalculator() {
   }, [assessmentScheme, customCaWeight]);
   const activeExamWeight = 100 - activeCaWeight;
 
-  const [notice, setNotice] = useState('');
   const [proPromptFeature, setProPromptFeature] = useState<string | null>(null);
 
   const currentDepartmentName = useMemo(
@@ -675,7 +673,7 @@ export function AcademicCalculator() {
       setLabel(resetLabel);
       setCourses([createEmptyCourse(0), createEmptyCourse(1), createEmptyCourse(2)]);
     }
-    setNotice('Cleared your calculator draft and reset the form.');
+    toast.success('Cleared your calculator draft and reset the form.');
   };
 
   useEffect(() => {
@@ -914,7 +912,7 @@ export function AcademicCalculator() {
 
   const addSemesterRow = () => {
     if (semesterRows.length >= STANDARD_SEMESTER_OPTIONS.length) {
-      setNotice('All 8 semesters (100L to 400L) are already listed.');
+      toast.info('All 8 semesters (100L to 400L) are already listed.');
       return;
     }
     setSemesterRows(previous => {
@@ -1094,16 +1092,16 @@ export function AcademicCalculator() {
       return;
     }
     if (parsedSemesterEntries.validItems.length === 0) {
-      setNotice('Enter at least one valid semester GPA before saving.');
+      toast.error('Enter at least one valid semester GPA before saving.');
       return;
     }
     try {
       for (const item of parsedSemesterEntries.validItems) {
         await records.saveSemester(item);
       }
-      setNotice('Saved your semester results to Academic Space.');
+      toast.success('Saved your semester results to Academic Space.');
     } catch {
-      setNotice('Could not save your semester results. Please try again.');
+      toast.error('Could not save your semester results. Please try again.');
     }
   };
 
@@ -1161,17 +1159,17 @@ export function AcademicCalculator() {
           courses: nextCourses,
         })
         .then(() => {
-          setNotice(`Saved "${nextLabel}" (${effectiveGpa.toFixed(2)} GPA) to your Academic Space.`);
+          toast.success(`Saved "${nextLabel}" (${effectiveGpa.toFixed(2)} GPA) to your Academic Space.`);
         })
         .catch(() => {
-          setNotice('Loaded imported result into the calculator.');
+          toast.info('Loaded imported result into the calculator.');
         });
       return;
     }
 
     setShowImportToolInCalculator(false);
     if (effectiveGpa !== null) {
-      setNotice(
+      toast.success(
         importedGpa !== null
           ? `Added reported GPA (${importedGpa.toFixed(2)}) for "${nextLabel}" to your CGPA calculation.`
           : `Calculated ${effectiveGpa.toFixed(2)} GPA from imported courses for "${nextLabel}" and added it to your CGPA calculation.`
@@ -1423,18 +1421,6 @@ export function AcademicCalculator() {
                 <X className="h-4 w-4" />
               </button>
             </div>
-          </div>
-        )}
-
-        {notice && (
-          <div className="mb-4 flex items-start justify-between gap-2 rounded-xl border border-primary/20 bg-primary/5 px-3.5 py-2.5 text-xs font-semibold text-foreground">
-            <div className="flex items-start gap-2">
-              <CircleAlert className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              <span>{notice}</span>
-            </div>
-            <button type="button" onClick={() => setNotice('')} className="text-secondary hover:text-foreground">
-              <X className="h-4 w-4" />
-            </button>
           </div>
         )}
 

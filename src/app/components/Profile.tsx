@@ -1,6 +1,6 @@
 
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { ChevronDown, ChevronRight, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, GraduationCap, Camera, ImagePlus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, GraduationCap } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -13,8 +13,8 @@ import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
 import { getDepartmentOptions } from '@/data/curriculum';
 import { CommunityInviteCard } from './CommunityInviteCard';
-import { UserAvatar } from './UserAvatar';
 import { isPhotoUrl, portraitSource } from '@/lib/avatar';
+import { ProfilePhotoMenu } from './ProfilePhotoMenu';
 import { removeUserAvatar, uploadUserAvatar } from '@/lib/avatarUpload';
 import { toast } from '@/lib/toast';
 
@@ -90,7 +90,9 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const [savingAutoRenew, setSavingAutoRenew] = useState(false);
   const [isNotificationSettingsOpen, setIsNotificationSettingsOpen] = useState(false);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
-  const [removingPhoto, setRemovingPhoto] = useState(false);
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const photoBusyRef = useRef(false);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const galleryInputRef = useRef<HTMLInputElement>(null);
   const [isInstallOpen, setIsInstallOpen] = useState(false);
@@ -128,11 +130,11 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const openCropFromFile = (file: File | undefined) => {
     if (!file) return;
     if (!file.type.startsWith('image/')) {
-      toast.error({ title: 'Choose a photo', description: 'JPEG, PNG, or WebP works best.' });
+      toast.error('Choose a photo.');
       return;
     }
     if (file.size > 15 * 1024 * 1024) {
-      toast.error({ title: 'Photo is too large', description: 'Pick one under 15 MB. It is resized before upload.' });
+      toast.error('That photo is too large. Try a smaller one.');
       return;
     }
     setCropSrc((current) => {
@@ -206,7 +208,13 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
   useEffect(() => {
     if (!userContributor?.id) return;
-    const next = isPhotoUrl(profile?.avatar) ? profile.avatar.trim() : '';
+    const subject = {
+      uid: user?.uid,
+      avatar: profile?.avatar,
+      photoURL: user?.photoURL,
+      avatarMode: profile?.avatarMode,
+    };
+    const next = portraitSource(subject) === 'upload' && isPhotoUrl(profile?.avatar) ? profile.avatar.trim() : '';
     const current = isPhotoUrl(userContributor.avatar) ? userContributor.avatar.trim() : '';
     if (next === current || (!next && !current)) return;
 
@@ -215,7 +223,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     }).catch(error => {
       console.error('Error syncing contributor avatar:', error);
     });
-  }, [profile?.avatar, userContributor?.avatar, userContributor?.id]);
+  }, [profile?.avatar, profile?.avatarMode, user?.photoURL, user?.uid, userContributor?.avatar, userContributor?.id]);
 
   const handleBecomeContributor = () => {
     const msg = `Hello, I'd like to become a contributor on PaperStack.%0A%0AName: ${displayName}%0ADepartment: ${currentDepartmentName}%0ALevel: ${formData.level || 'Not set'}`;
@@ -292,58 +300,67 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     name: displayName,
     avatar: profile?.avatar,
     photoURL: user?.photoURL,
+    avatarMode: profile?.avatarMode,
   };
   const source = portraitSource(portrait);
-  const hasUploadedPhoto = source === 'upload';
-  const portraitCaption = source === 'upload'
-    ? 'Your photo'
-    : source === 'google'
-      ? 'Google photo'
-      : 'Blobatar';
+  const hasUploadedPhoto = isPhotoUrl(profile?.avatar);
+  const hasGooglePhoto = isPhotoUrl(user?.photoURL);
+
+  const runPhotoChange = async (work: () => Promise<void>, messages: { loading: string; success: string }) => {
+    if (!user || photoBusyRef.current) return;
+    photoBusyRef.current = true;
+    setPhotoMenuOpen(false);
+    setPhotoBusy(true);
+    try {
+      await toast.promise(work, {
+        loading: messages.loading,
+        success: messages.success,
+        error: () => "Couldn't update your photo. Try again.",
+      });
+    } catch (error) {
+      console.error(error);
+    } finally {
+      photoBusyRef.current = false;
+      setPhotoBusy(false);
+    }
+  };
 
   const handleConfirmCrop = async (blob: Blob) => {
     if (!user) return;
     const previous = profile?.avatar;
     closeCrop();
-    try {
-      await toast.promise(
-        () => uploadUserAvatar(user.uid, blob, previous),
-        {
-          loading: 'Uploading photo…',
-          success: 'Photo updated',
-          error: (error) => ({
-            title: 'Could not upload photo',
-            description: userFacingError(error, 'Check your connection and try again.'),
-          }),
-        },
-      );
-    } catch {
-      // The toast already reports the failure.
-    }
+    await runPhotoChange(
+      () => uploadUserAvatar(user.uid, blob, previous),
+      { loading: 'Saving your photo…', success: 'Profile photo updated' },
+    );
   };
 
-  const handleRemovePhoto = async () => {
-    if (!user || removingPhoto || !hasUploadedPhoto) return;
-    setRemovingPhoto(true);
-    try {
-      await toast.promise(
-        () => removeUserAvatar(user.uid, profile?.avatar),
-        {
-          loading: 'Removing photo…',
-          success: user?.photoURL
-            ? { title: 'Photo removed', description: 'Showing your Google photo.' }
-            : { title: 'Photo removed', description: 'Showing your Blobatar.' },
-          error: (error) => ({
-            title: 'Could not remove photo',
-            description: userFacingError(error, 'Try again in a moment.'),
-          }),
-        },
-      );
-    } catch {
-      // The toast already reports the failure.
-    } finally {
-      setRemovingPhoto(false);
-    }
+  const handleUseAvatar = () => {
+    if (!user) return;
+    const clearUpload = hasUploadedPhoto;
+    void runPhotoChange(async () => {
+      if (clearUpload) {
+        await removeUserAvatar(user.uid, profile?.avatar, 'blob');
+        return;
+      }
+      await updateUserProfile(user.uid, { avatarMode: 'blob' });
+    }, { loading: 'Updating your photo…', success: 'Using your avatar' });
+  };
+
+  const handleUseGoogle = () => {
+    if (!user) return;
+    void runPhotoChange(
+      () => updateUserProfile(user.uid, { avatarMode: 'google' }),
+      { loading: 'Updating your photo…', success: 'Using your Google photo' },
+    );
+  };
+
+  const handleRemovePhoto = () => {
+    if (!user || !hasUploadedPhoto) return;
+    void runPhotoChange(
+      () => removeUserAvatar(user.uid, profile?.avatar, hasGooglePhoto ? 'google' : 'blob'),
+      { loading: 'Removing your photo…', success: 'Photo removed' },
+    );
   };
 
   const premiumFeatures = [
@@ -385,29 +402,11 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         {/* Profile Header */}
         <div className="relative mb-8">
           <div className="flex flex-col items-center">
-            <div className="relative mb-4">
-              <UserAvatar
-                user={portrait}
-                size={96}
-                animate="hover"
-                className="shadow-xl ring-4 ring-background"
-                alt={displayName}
-              />
-            </div>
-            <h2 className="text-2xl font-bold text-foreground mb-1">{displayName}</h2>
-            <p className="text-base text-secondary">{profile?.departmentId ? currentDepartmentName : 'No Department'} • {profile?.level || 'No Level'}</p>
-            <p className="mt-2 text-xs font-medium text-secondary">{portraitCaption}</p>
-          </div>
-
-          <div className="mx-auto mt-5 w-full max-w-sm">
-            <p className="mb-3 text-center text-xs leading-relaxed text-secondary">
-              An uploaded photo is used first, then your Google photo, then a Blobatar that stays the same if you rename.
-            </p>
             <input
               ref={cameraInputRef}
               type="file"
               accept="image/*"
-              capture="environment"
+              capture="user"
               className="sr-only"
               onChange={(event) => {
                 openCropFromFile(event.target.files?.[0]);
@@ -424,35 +423,30 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 event.target.value = '';
               }}
             />
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => cameraInputRef.current?.click()}
-                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold"
-              >
-                <Camera className="h-4 w-4" />
-                Camera
-              </button>
-              <button
-                type="button"
-                onClick={() => galleryInputRef.current?.click()}
-                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold"
-              >
-                <ImagePlus className="h-4 w-4" />
-                Gallery
-              </button>
-            </div>
-            {hasUploadedPhoto && (
-              <button
-                type="button"
-                onClick={() => void handleRemovePhoto()}
-                disabled={removingPhoto}
-                className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-red-600 disabled:opacity-60 dark:text-red-400"
-              >
-                {removingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                Remove photo
-              </button>
-            )}
+            <ProfilePhotoMenu
+              open={photoMenuOpen}
+              onOpenChange={setPhotoMenuOpen}
+              portrait={portrait}
+              displayName={displayName}
+              busy={photoBusy}
+              showUseAvatar={source !== 'blobatar'}
+              showUseGoogle={source === 'blobatar' && hasGooglePhoto}
+              showRemove={source === 'upload' && hasUploadedPhoto && hasGooglePhoto}
+              googlePhotoUrl={hasGooglePhoto ? user?.photoURL : null}
+              onTakePhoto={() => {
+                cameraInputRef.current?.click();
+                setPhotoMenuOpen(false);
+              }}
+              onChooseGallery={() => {
+                galleryInputRef.current?.click();
+                setPhotoMenuOpen(false);
+              }}
+              onUseAvatar={handleUseAvatar}
+              onUseGoogle={handleUseGoogle}
+              onRemove={handleRemovePhoto}
+            />
+            <h2 className="text-2xl font-bold text-foreground mb-1">{displayName}</h2>
+            <p className="text-base text-secondary">{profile?.departmentId ? currentDepartmentName : 'No Department'} • {profile?.level || 'No Level'}</p>
           </div>
         </div>
 

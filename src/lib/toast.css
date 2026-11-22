@@ -8,6 +8,8 @@
   width: min(350px, calc(100vw - 32px));
 }
 
-[data-sileo-viewport] [data-sileo-title] {
+[data-sileo-viewport] [data-sileo-title],
+[data-sileo-viewport] [data-sileo-description],
+[data-sileo-viewport] [data-sileo-button] {
   text-transform: none;
 }
