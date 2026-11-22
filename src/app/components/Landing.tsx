@@ -371,12 +371,12 @@ export function Landing() {
             {/* Free Plan Card */}
             <div className="rounded-3xl bg-white border border-slate-200 p-8 sm:p-10 shadow-sm flex flex-col justify-between">
               <div>
-                <div className="flex items-center justify-between gap-4 mb-4">
-                  <div>
+                <div className="flex flex-col items-start gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                  <div className="min-w-0 w-full sm:flex-1">
                     <h3 className="text-2xl font-black text-[#0A2540]">PaperStack Free</h3>
                     <p className="text-sm text-[#64748B] font-medium">For daily studying and GPA calculations</p>
                   </div>
-                  <span className="px-4 py-1.5 rounded-full bg-slate-100 text-[#0A2540] text-sm font-extrabold">
+                  <span className="max-w-full whitespace-normal px-4 py-1.5 rounded-full bg-slate-100 text-[#0A2540] text-sm font-extrabold sm:shrink-0">
                     ₦0 Forever
                   </span>
                 </div>
@@ -403,15 +403,15 @@ export function Landing() {
             <div className="rounded-3xl bg-[#0A2540] text-white border-2 border-[#4F46E5] p-8 sm:p-10 shadow-xl flex flex-col justify-between relative overflow-hidden">
               <div className="absolute top-0 right-0 w-64 h-64 bg-[#4F46E5] rounded-full filter blur-[100px] opacity-30 pointer-events-none" />
               <div className="relative z-10">
-                <div className="flex items-center justify-between gap-4 mb-4">
-                  <div>
+                <div className="flex flex-col items-start gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                  <div className="min-w-0 w-full sm:flex-1">
                     <div className="inline-flex items-center gap-1.5 text-amber-400 text-xs font-extrabold uppercase tracking-wider mb-1">
                       <Crown className="w-4 h-4" /> Full Academic Companion
                     </div>
                     <h3 className="text-2xl font-black text-white">PaperStack Pro</h3>
                     <p className="text-sm text-white/70 font-medium">Saved cloud records, target planning, and exam alerts</p>
                   </div>
-                  <span className="px-3.5 py-1.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-xs font-extrabold uppercase tracking-wider shrink-0">
+                  <span className="max-w-full whitespace-normal px-3.5 py-1.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-xs font-extrabold uppercase tracking-wider sm:shrink-0">
                     Student-Friendly Plans
                   </span>
                 </div>
