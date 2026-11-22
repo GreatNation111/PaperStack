@@ -152,7 +152,6 @@ function AppContent() {
       void import('@/app/components/RepeatedQuestions');
       void import('@/app/components/CoursePapers');
       void import('@/app/components/PremiumPlans');
-      void import('@/app/components/PastQuestionsViewer');
       void import('@/app/components/HelpSupport');
     });
 

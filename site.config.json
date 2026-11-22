@@ -1,11 +1,20 @@
 {
   "origin": "https://paperstack.ng",
+  "name": "PaperStack Nigeria",
+  "alternateName": "PaperStack",
+  "sameAs": ["https://x.com/obaibiolorun"],
+  "logo": {
+    "path": "/pwa-512x512.png",
+    "width": 512,
+    "height": 512
+  },
+  "areaServed": "Nigeria",
   "productionHosts": ["paperstack.ng", "www.paperstack.ng"],
   "firebaseAuthDomain": "paperstack-96201.firebaseapp.com",
   "indexablePages": {
     "/": {
-      "title": "PaperStack | Past Questions & Academic Resources for Students",
-      "description": "Find past examination questions, prepare for exams, track your CGPA and access academic resources with PaperStack."
+      "title": "PaperStack Nigeria – Past Questions for YABATECH, UNN & more",
+      "description": "Past questions for Nigerian students at YABATECH (in affiliation with UNN) and UNN GSP courses. Browse by school, department, and course code on PaperStack Nigeria."
     },
     "/privacy": {
       "title": "Privacy Policy | PaperStack",

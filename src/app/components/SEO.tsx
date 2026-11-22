@@ -19,6 +19,8 @@ export function SEO() {
     const page = SITE_INDEXABLE_PAGES[pathname as keyof typeof SITE_INDEXABLE_PAGES];
 
     useEffect(() => {
+        if (document.documentElement.dataset.seoPath === pathname) return;
+
         const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
         const hostIsCanonical = window.location.hostname === new URL(SITE_ORIGIN).hostname;
         const isIndexable = Boolean(page && hostIsCanonical && __SITE_INDEXABLE_BUILD__);

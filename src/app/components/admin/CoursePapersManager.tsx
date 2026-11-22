@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Upload, FileText, Trash2, X, CheckCircle, Loader2, Link as LinkIcon, File as FileIcon, Edit3, Eye } from 'lucide-react';
 import { collection, query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, or } from 'firebase/firestore';
@@ -6,7 +6,7 @@ import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebas
 import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches } from '@/hooks/useData';
 import { generatePdfThumbnail, getPdfPageCount, validatePdfFile, MAX_PDF_SIZE_LABEL } from '@/utils/pdfThumbnail';
-import { NativeDocumentEditor } from './NativeDocumentEditor';
+const NativeDocumentEditor = lazy(() => import('./NativeDocumentEditor').then((module) => ({ default: module.NativeDocumentEditor })));
 import { DocumentScannerModal } from './DocumentScannerModal';
 import { findDuplicatePaper } from '@/utils/courseAdmin';
 import { createPdfFromImageFiles } from '@/utils/imageToPdf';
@@ -786,13 +786,15 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
                   ) : (
                     <div>
                       <label className="block text-sm font-medium text-[#DDD] mb-2">Document Content {!isEditing && '*'}</label>
-                      <NativeDocumentEditor
-                        value={richText}
-                        onChange={setRichText}
-                        onUploadImage={uploadNativeDocumentImage}
-                        onStatus={setStatusMsg}
-                        onError={setFormError}
-                      />
+                      <Suspense fallback={<p className="text-sm text-[#888]">Loading editor…</p>}>
+                        <NativeDocumentEditor
+                          value={richText}
+                          onChange={setRichText}
+                          onUploadImage={uploadNativeDocumentImage}
+                          onStatus={setStatusMsg}
+                          onError={setFormError}
+                        />
+                      </Suspense>
                     </div>
                   )}
                 </div>

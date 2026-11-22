@@ -11,10 +11,10 @@ import {
   CheckCircle2,
   Crown,
   BookOpen,
-  ChevronDown,
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
+import { STUDENT_FAQS } from '@/public/faq';
+import { BrowseCatalog } from '@/public/BrowseCatalog';
 
 const CORE_PLATFORM_PILLARS = [
   {
@@ -90,38 +90,8 @@ const PRO_FEATURES = [
   'Daily 6:00 AM morning exam reminders with one-tap link to past papers',
 ];
 
-const STUDENT_FAQS = [
-  {
-    question: 'Do I have to type out all my courses and credit units manually?',
-    answer:
-      'No. When you select your department, level, and semester, PaperStack fills in your department courses and approved credit units. You can still add custom electives, change units, or import a result sheet directly.',
-  },
-  {
-    question: 'Will I lose my entered grades if my phone reloads or the browser closes?',
-    answer:
-      'No. Your in-progress calculations are saved directly to your phone storage as you type. If you accidentally close the tab or reload, your entered grades are restored.',
-  },
-  {
-    question: 'Which features are free, and which require PaperStack Pro?',
-    answer:
-      'Reading past questions, using the CGPA calculator, importing results, and running up to 3 target simulations per month are free. Repeated questions and the exam timetable include a designed preview on the free plan. PaperStack Pro unlocks the full verified repeat history, live department timetable, morning reminders, permanent cloud record saving, carryover tracking, and unlimited target planning.',
-  },
-  {
-    question: 'Why does the exam timetable only show some courses?',
-    answer:
-      'Departmental timetables often lump together all levels (100L–400L) and multiple options (such as Electrical, Building, or Mechanical). PaperStack matches the schedule against your level and option so you only see the exams you actually have to sit for.',
-  },
-  {
-    question: 'How do I add PaperStack to my phone home screen?',
-    answer:
-      'PaperStack runs in any browser without taking up phone storage. If you want an app icon on your home screen, tap Share on iPhone Safari and choose "Add to Home Screen", or tap the three dots on Android Chrome and choose "Install App".',
-  },
-];
-
 export function Landing() {
-  const navigate = useNavigate();
   const [activeInstallTab, setActiveInstallTab] = useState<'ios' | 'android'>('ios');
-  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
   return (
     <div className="min-h-screen bg-white selection:bg-[#4F46E5] selection:text-white overflow-x-hidden font-[Inter,system-ui,sans-serif]">
@@ -136,24 +106,25 @@ export function Landing() {
             <span className="text-xl font-bold text-[#0A2540] tracking-tight">PaperStack</span>
           </div>
           <div className="hidden md:flex items-center gap-7 text-sm font-semibold text-[#0A2540]/80">
+            <a href="/schools" className="hover:text-[#4F46E5] transition-colors">Past Questions</a>
             <a href="#features" className="hover:text-[#4F46E5] transition-colors">Features</a>
             <a href="#compare" className="hover:text-[#4F46E5] transition-colors">Free vs Pro</a>
             <a href="#faq" className="hover:text-[#4F46E5] transition-colors">Student FAQ</a>
             <a href="#install" className="hover:text-[#4F46E5] transition-colors">Install App</a>
           </div>
           <div className="flex items-center gap-3 sm:gap-4">
-            <button
-              onClick={() => navigate('/signin')}
+            <a
+              href="/signin"
               className="text-[#0A2540] font-semibold hover:text-[#4F46E5] transition-colors hidden sm:block"
             >
               Sign In
-            </button>
-            <button
-              onClick={() => navigate('/welcome')}
+            </a>
+            <a
+              href="/welcome"
               className="bg-[#0A2540] text-white px-5 py-2.5 rounded-full font-semibold hover:bg-[#4F46E5] transition-all shadow-md active:scale-95 flex items-center gap-1"
             >
               Get Started <ChevronRight className="w-4 h-4 hidden sm:block" strokeWidth={2.5} />
-            </button>
+            </a>
           </div>
         </div>
       </nav>
@@ -168,7 +139,7 @@ export function Landing() {
 
         <div className="relative z-10 max-w-4xl mx-auto flex flex-col items-center">
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
             className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/80 backdrop-blur-md border border-indigo-100 text-[#4F46E5] font-semibold text-sm mb-8 shadow-sm"
@@ -181,38 +152,38 @@ export function Landing() {
           </motion.div>
 
           <motion.h1
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 }}
             className="text-4xl sm:text-5xl lg:text-7xl font-black text-[#0A2540] tracking-tight leading-[1.1] mb-6 drop-shadow-sm"
           >
-            Find past questions and track your GPA.{' '}
+            PaperStack Nigeria – past questions for YABATECH, UNN &amp; more.{' '}
             <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#4F46E5] to-[#F59E0B]">
               Without the stress.
             </span>
           </motion.h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.2 }}
             className="text-lg lg:text-xl text-[#0A2540]/85 max-w-3xl leading-relaxed mb-10 font-medium bg-white/60 rounded-2xl p-4 sm:p-5 backdrop-blur-sm border border-white/60"
           >
-            Read past exam questions organized by course and year, calculate your semester GPA with pre-filled credit units, and see your exam schedule without scrolling through crowded WhatsApp groups.
+            Past questions for Nigerian students at YABATECH (in affiliation with UNN) and UNN GSP courses. Read papers by course code, calculate semester GPA, and keep your exam dates in one place.
           </motion.p>
 
           <motion.div
-            initial={{ opacity: 0, y: 20 }}
+            initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.3 }}
             className="flex flex-col sm:flex-row items-center gap-4 w-full justify-center"
           >
-            <button
-              onClick={() => navigate('/welcome')}
+            <a
+              href="/welcome"
               className="w-full sm:w-auto px-8 py-4 bg-[#0A2540] text-white rounded-2xl font-bold text-lg hover:bg-[#4F46E5] transition-all shadow-xl hover:shadow-[#4F46E5]/20 active:scale-95 flex items-center justify-center gap-2"
             >
               Start Reading Past Questions <ChevronRight className="w-5 h-5" />
-            </button>
+            </a>
             <a
               href="#features"
               className="w-full sm:w-auto px-7 py-4 bg-white/90 text-[#0A2540] border border-[#0A2540]/15 rounded-2xl font-bold text-base hover:border-[#4F46E5] hover:text-[#4F46E5] transition-all shadow-sm flex items-center justify-center gap-2"
@@ -222,7 +193,7 @@ export function Landing() {
           </motion.div>
 
           <motion.p
-            initial={{ opacity: 0 }}
+                        initial={false}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.5 }}
             className="text-sm text-[#0A2540]/60 mt-4 font-medium"
@@ -231,7 +202,7 @@ export function Landing() {
           </motion.p>
           <motion.a
             href="#install"
-            initial={{ opacity: 0 }}
+                        initial={false}
             animate={{ opacity: 1 }}
             transition={{ duration: 0.6, delay: 0.6 }}
             className="inline-flex items-center gap-1.5 mt-3 px-4 py-2 rounded-full bg-[#4F46E5]/10 text-[#4F46E5] text-sm font-semibold hover:bg-[#4F46E5]/20 transition-colors"
@@ -240,6 +211,8 @@ export function Landing() {
           </motion.a>
         </div>
       </section>
+
+      <BrowseCatalog />
 
       {/* Complete Feature Grid */}
       <section id="features" className="py-24 px-6 bg-white border-t border-slate-100">
@@ -300,12 +273,12 @@ export function Landing() {
                 Choose your department and level to get your exact list of registered courses with official credit units. Just type in your letter grades (A–F) or import your result PDF to see your semester GPA and CGPA.
               </p>
             </div>
-            <button
-              onClick={() => navigate('/welcome')}
+            <a
+              href="/welcome"
               className="shrink-0 px-6 py-3.5 rounded-2xl bg-[#4F46E5] hover:bg-indigo-500 text-white font-bold text-sm sm:text-base transition-all shadow-lg flex items-center gap-2"
             >
               Try Free Calculator <ChevronRight className="w-4 h-4" />
-            </button>
+            </a>
           </div>
         </div>
       </section>
@@ -391,12 +364,12 @@ export function Landing() {
                 </ul>
               </div>
 
-              <button
-                onClick={() => navigate('/welcome')}
-                className="w-full py-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-[#0A2540] font-bold text-base transition-colors"
+              <a
+                href="/welcome"
+                className="w-full py-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-[#0A2540] font-bold text-base transition-colors text-center"
               >
                 Start for Free
-              </button>
+              </a>
             </div>
 
             {/* Pro Plan Card */}
@@ -426,12 +399,12 @@ export function Landing() {
                 </ul>
               </div>
 
-              <button
-                onClick={() => navigate('/welcome')}
+              <a
+                href="/welcome"
                 className="relative z-10 w-full py-4 rounded-2xl bg-[#4F46E5] hover:bg-indigo-500 text-white font-bold text-base transition-all shadow-lg flex items-center justify-center gap-2"
               >
                 Get Started with Pro
-              </button>
+              </a>
             </div>
           </div>
         </div>
@@ -450,33 +423,20 @@ export function Landing() {
           </div>
 
           <div className="space-y-4">
-            {STUDENT_FAQS.map((faq, index) => {
-              const isOpen = openFaqIndex === index;
-              return (
-                <div
-                  key={index}
-                  className="rounded-2xl border border-slate-200 bg-[#F8FAFC] overflow-hidden transition-colors"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenFaqIndex(isOpen ? null : index)}
-                    className="w-full px-6 py-5 text-left flex items-center justify-between gap-4 font-bold text-[#0A2540] hover:text-[#4F46E5] transition-colors"
-                  >
-                    <span className="text-base sm:text-lg">{faq.question}</span>
-                    <ChevronDown
-                      className={`w-5 h-5 shrink-0 text-[#64748B] transition-transform duration-200 ${
-                        isOpen ? 'rotate-180 text-[#4F46E5]' : ''
-                      }`}
-                    />
-                  </button>
-                  {isOpen && (
-                    <div className="px-6 pb-6 text-sm sm:text-base text-[#475569] leading-relaxed border-t border-slate-200/60 pt-4">
-                      {faq.answer}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+            {STUDENT_FAQS.map((faq, index) => (
+              <details
+                key={faq.question}
+                open={index === 0}
+                className="rounded-2xl border border-slate-200 bg-[#F8FAFC] overflow-hidden"
+              >
+                <summary className="px-6 py-5 cursor-pointer font-bold text-[#0A2540] text-base sm:text-lg list-none">
+                  {faq.question}
+                </summary>
+                <p className="px-6 pb-6 text-sm sm:text-base text-[#475569] leading-relaxed border-t border-slate-200/60 pt-4">
+                  {faq.answer}
+                </p>
+              </details>
+            ))}
           </div>
         </div>
       </section>
@@ -514,7 +474,7 @@ export function Landing() {
 
             {/* iOS Guide */}
             {activeInstallTab === 'ios' && (
-              <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col lg:flex-row gap-12 items-center">
+              <motion.div initial={false} animate={{ opacity: 1, scale: 1 }} className="flex flex-col lg:flex-row gap-12 items-center">
                 <div className="flex-1 space-y-8 w-full">
                   <div className="flex items-start gap-4">
                     <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">1</div>
@@ -549,7 +509,7 @@ export function Landing() {
 
             {/* Android Guide */}
             {activeInstallTab === 'android' && (
-              <motion.div initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} className="flex flex-col lg:flex-row gap-12 items-center">
+              <motion.div initial={false} animate={{ opacity: 1, scale: 1 }} className="flex flex-col lg:flex-row gap-12 items-center">
                 <div className="flex-1 space-y-8 w-full">
                   <div className="flex items-start gap-4">
                     <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">1</div>
@@ -594,6 +554,7 @@ export function Landing() {
           </div>
 
           <div className="flex flex-wrap justify-center gap-8 text-sm font-medium text-white/70">
+            <a href="/schools" className="hover:text-white transition-colors">Past Questions</a>
             <a href="#features" className="hover:text-white transition-colors">Features</a>
             <a href="#compare" className="hover:text-white transition-colors">Free vs Pro</a>
             <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
@@ -601,6 +562,7 @@ export function Landing() {
             <a href="/tos" className="hover:text-white transition-colors">Terms of Service</a>
             <a href="mailto:babalolagreatnation@gmail.com" className="hover:text-white transition-colors">Email Support</a>
             <a href="https://wa.me/2349151782993" target="_blank" rel="noreferrer" className="hover:text-amber-400 transition-colors">WhatsApp Us</a>
+            <a href="https://x.com/obaibiolorun" className="hover:text-white transition-colors">X</a>
           </div>
 
           <div className="text-sm text-white/40">
