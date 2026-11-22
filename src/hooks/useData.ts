@@ -17,6 +17,7 @@ import {
     or
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { resolveAvatarPhoto } from '@/lib/avatar';
 import { getPaperAcademicYear, normalizePaperSemester } from '@/utils/academicYear';
 import { isPaperPublished } from '@/utils/paperStatus';
 
@@ -806,7 +807,7 @@ export async function submitStudentFeedback({
         userId: user.uid,
         userName: profile?.name || user.displayName || 'Student',
         userEmail: profile?.email || user.email || '',
-        userAvatar: profile?.avatar || user.photoURL || '',
+        userAvatar: resolveAvatarPhoto({ avatar: profile?.avatar, photoURL: user.photoURL }) || '',
         departmentId: profile?.departmentId || '',
         departmentName: departmentName || '',
         level: profile?.level || '',
@@ -853,7 +854,7 @@ export async function recordFeatureInterest(user: any, featureName: string) {
         userId: user.uid,
         userName: user.displayName || user.name || 'Anonymous',
         userEmail: user.email || '',
-        userAvatar: user.photoURL || user.avatar || '',
+        userAvatar: resolveAvatarPhoto({ avatar: user.avatar, photoURL: user.photoURL }) || '',
         feature: featureName,
         timestamp: new Date()
     });
@@ -2002,7 +2003,7 @@ export async function submitPricingFeedback(user: any, suggestedPrice: number) {
         userId: user.uid,
         userName: user.displayName || user.name || 'Anonymous',
         userEmail: user.email || '',
-        userAvatar: user.photoURL || user.avatar || '',
+        userAvatar: resolveAvatarPhoto({ avatar: user.avatar, photoURL: user.photoURL }) || '',
         suggestedPrice,
         createdAt: new Date()
     });

@@ -4,6 +4,8 @@ import { Search, Shield, UserCheck, MoreVertical, ChevronDown, X, Loader2, Refre
 import { doc, updateDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { userFacingError } from '@/utils/userFacingError';
+import { UserAvatar } from '@/app/components/UserAvatar';
+import { toast } from '@/lib/toast';
 
 interface User {
   id: string;
@@ -17,6 +19,7 @@ interface User {
   lastSignInAt?: any;
   lastSeenAt?: any;
   avatar?: string;
+  photoURL?: string;
   isPremium?: boolean;
   downloadsCount?: number;
   providers?: string[];
@@ -165,7 +168,7 @@ export function UsersManagement() {
       setSelectedUser(null);
     } catch (error) {
       console.error("Error promoting user:", error);
-      alert("Failed to promote user. Check console.");
+      toast.error('Failed to promote user.');
     } finally {
       setIsPromoting(false);
     }
@@ -187,10 +190,10 @@ export function UsersManagement() {
       const { deleteDoc } = await import('firebase/firestore');
       await deleteDoc(doc(db, 'contributors', user.id));
 
-      alert(user.name + " demoted to student.");
+      toast.success(`${user.name || 'User'} demoted to student.`);
     } catch (error) {
       console.error("Error demoting user:", error);
-      alert("Demotion failed.");
+      toast.error('Demotion failed.');
     }
   };
 
@@ -219,10 +222,10 @@ export function UsersManagement() {
       setUsers(prev => prev.filter(candidate => candidate.id !== user.id));
       setTotalUsers(prev => Math.max(0, prev - 1));
       await fetchUsers();
-      alert(result.message || 'The account and personal profile data were deleted.');
+      toast.success(result.message || 'The account and personal profile data were deleted.');
     } catch (error) {
       console.error("Error deleting user:", error);
-      alert(userFacingError(error, 'Account deletion did not complete. Retry or contact support.'));
+      toast.error(userFacingError(error, 'Account deletion did not complete. Retry or contact support.'));
     } finally {
       setDeletingUserId(null);
     }
@@ -245,10 +248,10 @@ export function UsersManagement() {
       const result = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(result.error || 'Could not repair this profile.');
       await fetchUsers();
-      alert(result.message || 'Profile repaired.');
+      toast.success(result.message || 'Profile repaired.');
     } catch (error) {
       console.error('Error repairing user profile:', error);
-      alert(userFacingError(error, 'Could not repair this profile.'));
+      toast.error(userFacingError(error, 'Could not repair this profile.'));
     } finally {
       setRepairingUserId(null);
     }
@@ -508,8 +511,13 @@ export function UsersManagement() {
                     className="hover:bg-[#222227] transition-colors"
                   >
                     <td className="px-4 py-4 text-sm font-medium text-[#E5E5E5]">
-                      <div>{user.name || 'Unknown'}</div>
-                      {!user.hasProfile && <span className="text-[10px] text-amber-300">Profile missing</span>}
+                      <div className="flex items-center gap-3 min-w-0">
+                        <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL }} size={32} />
+                        <div className="min-w-0">
+                          <div className="truncate">{user.name || 'Unknown'}</div>
+                          {!user.hasProfile && <span className="text-[10px] text-amber-300">Profile missing</span>}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-4 text-sm text-[#AAA]">
                       <div>{user.email || 'No email'}</div>
@@ -615,7 +623,9 @@ export function UsersManagement() {
               className="bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl p-4 flex flex-col gap-4"
             >
               <div className="flex items-start justify-between">
-                <div className="flex-1 min-w-0 pr-2">
+                <div className="flex min-w-0 flex-1 items-start gap-3 pr-2">
+                  <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL }} size={36} />
+                  <div className="min-w-0">
                   <h3 className="text-base font-semibold text-[#E5E5E5] truncate mb-0.5">{user.name || 'Unknown'}</h3>
                   <p className="text-xs text-[#AAA] truncate mb-2">{user.email}</p>
                   {!user.hasProfile && <p className="text-[10px] text-amber-300 mb-2">Profile missing in Firestore</p>}
@@ -632,6 +642,7 @@ export function UsersManagement() {
                     {user.role === 'contributor' && <UserCheck className="w-2.5 h-2.5" strokeWidth={2.5} />}
                     {user.role || 'student'}
                   </span>
+                  </div>
                 </div>
                 <div className="flex flex-col items-end gap-1.5 text-right shrink-0">
                   <div className="flex flex-col items-end">
@@ -725,9 +736,12 @@ export function UsersManagement() {
               </div>
               <div className="p-6 space-y-6">
                 <div className="flex flex-col items-center text-center">
-                  <div className="w-20 h-20 rounded-full bg-[#4F46E5]/10 flex items-center justify-center text-[#4F46E5] mb-4 text-3xl font-black shadow-inner">
-                    {selectedUser.name?.charAt(0) || 'U'}
-                  </div>
+                  <UserAvatar
+                    user={{ uid: selectedUser.id, name: selectedUser.name, avatar: selectedUser.avatar, photoURL: selectedUser.photoURL }}
+                    size={80}
+                    animate="hover"
+                    className="mb-4 shadow-inner"
+                  />
                   <div className="text-xl font-black text-[#E5E5E5] leading-tight mb-1 flex items-center justify-center gap-2">
                     {selectedUser.name || 'Unknown User'}
                     {selectedUser.isPremium && (
@@ -740,7 +754,11 @@ export function UsersManagement() {
                     <span className="text-sm text-[#888] font-medium">{selectedUser.email}</span>
                     <button 
                       onClick={() => {
-                        navigator.clipboard.writeText(selectedUser.email);
+                        navigator.clipboard.writeText(selectedUser.email).then(() => {
+                          toast.success('Email copied');
+                        }).catch(() => {
+                          toast.error('Could not copy email');
+                        });
                         setCopiedEmail(true);
                         setTimeout(() => setCopiedEmail(false), 2000);
                       }}

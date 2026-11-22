@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, deleteField, getDocs, query, Timestamp, updateDoc, where, doc, serverTimestamp } from 'firebase/firestore';
 import { Crown, Loader2, RefreshCw, Bell, Plus, Ban, Search, UserPlus } from 'lucide-react';
 import { db } from '@/lib/firebase';
+import { UserAvatar } from '@/app/components/UserAvatar';
+import { toast } from '@/lib/toast';
 import { useDepartments } from '@/hooks/useData';
 import { format } from 'date-fns';
 
@@ -19,6 +21,7 @@ type ProUser = {
   premiumExpiresAt?: { toDate?: () => Date };
   fcmTokens?: string[];
   notificationSettings?: { pushEnabled?: boolean };
+  avatar?: string;
 };
 
 function expiryDate(user: ProUser): Date | null {
@@ -64,6 +67,7 @@ export function ProUsersManagement() {
     } catch (error) {
       console.error('Error loading Pro users:', error);
       setMessage('Could not load Pro students.');
+      toast.error('Could not load Pro students.');
     } finally {
       setLoading(false);
     }
@@ -131,11 +135,13 @@ export function ProUsersManagement() {
         premiumUpdatedAt: new Date(),
       });
       setMessage(`${displayName(user)} is on Pro until ${format(nextExpiry, 'MMM d, yyyy')}.`);
+      toast.success(`${displayName(user)} is on Pro`);
       setMatches(prev => prev.map(item => item.id === user.id ? { ...item, isPremium: true, premiumExpiresAt: { toDate: () => nextExpiry } } : item));
       await loadUsers();
     } catch (error) {
       console.error(error);
       setMessage('Could not upgrade this account.');
+      toast.error('Could not upgrade this account.');
     } finally {
       setWorkingId(null);
     }
@@ -157,10 +163,12 @@ export function ProUsersManagement() {
         premiumUpdatedAt: new Date(),
       });
       setMessage(`Added 3 months for ${displayName(user)}.`);
+      toast.success(`Added 3 months for ${displayName(user)}`);
       await loadUsers();
     } catch (error) {
       console.error(error);
       setMessage('Could not extend Pro.');
+      toast.error('Could not extend Pro.');
     } finally {
       setWorkingId(null);
     }
@@ -181,10 +189,12 @@ export function ProUsersManagement() {
         premiumUpdatedAt: new Date(),
       });
       setMessage(`${displayName(user)} is back on the free plan.`);
+      toast.success(`${displayName(user)} is back on the free plan`);
       await loadUsers();
     } catch (error) {
       console.error(error);
       setMessage('Could not remove Pro.');
+      toast.error('Could not remove Pro.');
     } finally {
       setWorkingId(null);
     }
@@ -220,9 +230,11 @@ export function ProUsersManagement() {
       }
 
       setMessage(`Renew reminder sent to ${displayName(user)}.`);
+      toast.success(`Renew reminder sent to ${displayName(user)}`);
     } catch (error) {
       console.error(error);
       setMessage('Could not send reminder.');
+      toast.error('Could not send reminder.');
     } finally {
       setWorkingId(null);
     }
@@ -289,12 +301,15 @@ export function ProUsersManagement() {
           <div className="space-y-3">
             {matches.map((user) => (
               <div key={user.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-border rounded-2xl p-4">
-                <div className="min-w-0">
+                <div className="flex min-w-0 items-center gap-3">
+                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar }} size={36} />
+                  <div className="min-w-0">
                   <div className="font-black text-foreground truncate">{displayName(user)}</div>
                   <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
                   <div className="text-[11px] text-secondary font-bold mt-1">
                     {departmentName(user)} · {user.level || 'No level'} · {isActive(user) ? 'Already Pro' : 'Free'}
                   </div>
+                </div>
                 </div>
                 <button
                   type="button"
@@ -332,7 +347,9 @@ export function ProUsersManagement() {
             const busy = workingId === user.id;
             return (
               <div key={user.id} className="bg-card border border-border rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center gap-4">
-                <div className="flex-1 min-w-0">
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar }} size={40} />
+                  <div className="min-w-0">
                   <div className="font-black text-foreground truncate">{displayName(user)}</div>
                   <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
                   <div className="text-[11px] text-secondary mt-2 font-bold">
@@ -340,6 +357,7 @@ export function ProUsersManagement() {
                     {expiry ? ` · until ${format(expiry, 'MMM d, yyyy')}` : ''}
                     {user.autoRenew ? ' · Auto-renew on' : ''}
                     {user.paystackCardLast4 ? ` · Card ${user.paystackCardLast4}` : ''}
+                  </div>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">

@@ -3,6 +3,7 @@ import { ArrowLeft, Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { signInWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { authContinueUrl } from '@/lib/firebaseAuthDomain';
+import { toast } from '@/lib/toast';
 
 interface SignInProps {
   onBack: () => void;
@@ -59,7 +60,9 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
       onComplete('User'); // Name will be fetched by AuthContext/Home
     } catch (err: any) {
       console.error(err);
-      setError(getAuthErrorMessage(err.code));
+      const message = getAuthErrorMessage(err.code);
+      setError(message);
+      toast.error({ title: 'Sign-in failed', description: message });
     } finally {
       setLoading(false);
     }
@@ -77,34 +80,38 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
         handleCodeInApp: false,
       });
     } catch (err: any) {
-      if (err.code === 'auth/invalid-email') {
-        setError('Please enter a valid email address.');
+      const fail = (message: string) => {
+        setError(message);
+        toast.error({ title: 'Could not send reset link', description: message });
         setLoading(false);
+      };
+      if (err.code === 'auth/invalid-email') {
+        fail('Please enter a valid email address.');
         return;
       }
       if (err.code === 'auth/too-many-requests') {
-        setError('Too many requests. Please wait a while before trying again.');
-        setLoading(false);
+        fail('Too many requests. Please wait a while before trying again.');
         return;
       }
       if (['auth/user-not-found', 'auth/invalid-credential'].includes(err.code)) {
         setResetSent(true);
+        toast.success({ title: 'Reset link sent', description: 'If an account exists for that email, the link is on its way.' });
         setLoading(false);
         return;
       }
       console.error('Password reset request failed:', err);
-      setError(
+      fail(
         err.code === 'auth/unauthorized-continue-uri' || err.code === 'auth/invalid-continue-uri'
           ? 'Password reset is not configured for this website. Please contact support.'
           : err.code === 'auth/network-request-failed'
             ? 'Check your internet connection and try again.'
             : 'Could not send reset instructions. Please try again later.'
       );
-      setLoading(false);
       return;
     }
 
     setResetSent(true);
+    toast.success({ title: 'Reset link sent', description: 'Check your inbox and spam folder.' });
     setLoading(false);
   };
 
@@ -123,7 +130,9 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
       }
     } catch (err: any) {
       console.error('Google Sign-In Error:', err?.code || 'unknown');
-      setError(getAuthErrorMessage(err.code));
+      const message = getAuthErrorMessage(err.code);
+      setError(message);
+      toast.error({ title: 'Google sign-in failed', description: message });
       setLoading(false);
     }
   };

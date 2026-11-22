@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useBookmarkedCourses, toggleBookmark, Course, useCourseThumbnails, useDownloadedPapers, removePaperDownload } from '@/hooks/useData';
 import { removeOfflinePaper } from '@/lib/indexedDB';
+import { toast } from '@/lib/toast';
 
 export function Library() {
   const { user } = useAuth();
@@ -36,7 +37,7 @@ export function Library() {
       await removePaperDownload(user.uid, paperId);
     } catch (err) {
       console.error('Failed to delete downloaded paper:', err);
-      alert('Failed to delete this download.');
+      toast.error('Could not remove that download.');
     }
   };
 

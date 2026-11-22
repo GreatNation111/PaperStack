@@ -17,6 +17,7 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { toast } from '@/lib/toast';
 import { useDepartments } from '@/hooks/useData';
 import { userFacingError } from '@/utils/userFacingError';
 import { normalizePaperSemester } from '@/utils/academicYear';
@@ -360,7 +361,7 @@ export function NotificationsManager() {
       await deleteDoc(doc(db, collectionName, id));
     } catch (e) {
       console.error(e);
-      alert('Failed to delete');
+      toast.error('Could not delete that notification.');
     }
   };
 
@@ -390,8 +391,14 @@ export function NotificationsManager() {
   };
 
   const handleSubmit = async (action: 'send' | 'draft' | 'schedule') => {
-    if (!formData.title || !formData.body) return alert('Title and Body required');
-    if (formData.target !== 'global' && !formData.targetId) return alert('Please select a target');
+    if (!formData.title || !formData.body) {
+      toast.error('Title and body are required.');
+      return;
+    }
+    if (formData.target !== 'global' && !formData.targetId) {
+      toast.error('Choose who should receive this notification.');
+      return;
+    }
     if (action === 'send' && !previewConfirmed) {
       setPreviewConfirmed(true);
       return;
@@ -498,7 +505,7 @@ export function NotificationsManager() {
       resetForm();
     } catch (e) {
       console.error(e);
-      alert('Failed to save notification');
+      toast.error('Could not save that notification.');
     } finally {
       setIsSubmitting(false);
     }

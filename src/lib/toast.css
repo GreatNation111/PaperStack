@@ -1,0 +1,13 @@
+/* Sileo's pill is 350px. Keep it inside a 360px phone, above the tab bar. */
+[data-sileo-viewport] {
+  z-index: 70;
+  max-width: calc(100vw - 16px);
+}
+
+[data-sileo-viewport] [data-sileo-toast] {
+  width: min(350px, calc(100vw - 32px));
+}
+
+[data-sileo-viewport] [data-sileo-title] {
+  text-transform: none;
+}

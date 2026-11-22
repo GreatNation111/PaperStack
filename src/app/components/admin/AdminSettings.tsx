@@ -5,6 +5,7 @@ import { db } from '@/lib/firebase';
 import { doc, setDoc } from 'firebase/firestore';
 import { DEFAULT_PRICING_CONFIG, GlobalConfig, PricingConfig, formatNaira, useGlobalConfig, usePricingConfig } from '@/hooks/useData';
 import { getAcademicYearOptions } from '@/utils/academicYear';
+import { toast } from '@/lib/toast';
 
 function semesterKey(value?: string): '1st' | '2nd' | '' {
   if (value === '1st' || value === 'First') return '1st';
@@ -47,7 +48,7 @@ export function AdminSettings() {
       setTimeout(() => setConfigSaveSuccess(false), 3000);
     } catch (error) {
       console.error("Error updating config:", error);
-      alert("Could not save settings.");
+      toast.error('Could not save settings.');
     } finally {
       setIsSaving(false);
     }
@@ -56,7 +57,7 @@ export function AdminSettings() {
   const handleSavePrice = async () => {
     const amount = Number(localPricingConfig.amount) || 0;
     if (amount < 100) {
-      alert('Enter a Pro price of at least ₦100.');
+      toast.error('Enter a Pro price of at least ₦100.');
       return;
     }
 
@@ -76,7 +77,7 @@ export function AdminSettings() {
       setTimeout(() => setPricingSaveSuccess(false), 3000);
     } catch (error) {
       console.error('Error updating pricing config:', error);
-      alert('Could not save the Pro price.');
+      toast.error('Could not save the Pro price.');
     } finally {
       setIsSaving(false);
     }

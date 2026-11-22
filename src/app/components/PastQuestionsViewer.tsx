@@ -7,6 +7,7 @@ import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { getOfflinePaper } from '@/lib/indexedDB';
 import { userFacingError } from '@/utils/userFacingError';
+import { toast } from '@/lib/toast';
 import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
 
 /**
@@ -390,10 +391,10 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         }
       }
       
-      alert('Paper saved for offline viewing! You can access it in the Library.');
+      toast.success({ title: 'Saved offline', description: 'You can open it in the Library.' });
     } catch (error) {
       console.error('Download failed:', error);
-      alert('Failed to save paper for offline viewing.');
+      toast.error({ title: 'Could not save offline', description: 'Check your connection and try again.' });
     } finally {
       setIsDownloading(false);
     }
@@ -469,7 +470,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
                   await toggleBookmark(user.uid, paper.courseId, isBookmarked);
                 } catch (e) {
                   console.error(e);
-                  alert('Failed to update bookmark.');
+                  toast.error('Could not update the bookmark.');
                 }
               }
             }}

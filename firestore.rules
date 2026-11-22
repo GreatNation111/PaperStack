@@ -102,18 +102,45 @@ service cloud.firestore {
         );
     }
 
+    // Uploaded portraits live in users.avatar as a Firebase Storage download URL
+    // under avatars/{uid}/. Legacy DiceBear seeds may remain until the owner
+    // changes the field. A change must clear it or point at the owner's object.
+    function isOwnAvatarDownloadUrl(url) {
+      return url is string
+        && url.size() < 2000
+        && (
+          url.matches('https://firebasestorage\\.googleapis\\.com/v0/b/[^/]+/o/avatars%2F' + request.auth.uid + '%2F[^?#]+([?#].*)?')
+          || url.matches('https://storage\\.googleapis\\.com/[^/]+/avatars/' + request.auth.uid + '/[^?#]+([?#].*)?')
+        );
+    }
+
+    function avatarUpdateOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['avatar'])
+        || !('avatar' in request.resource.data)
+        || request.resource.data.avatar == ''
+        || isOwnAvatarDownloadUrl(request.resource.data.avatar);
+    }
+
     function validStudentCreate() {
       return request.resource.data.keys().hasOnly(userCreateFields())
         && request.resource.data.role == 'student'
         && request.resource.data.isPremium == false
         && (!('requiresEmailVerification' in request.resource.data)
           || request.resource.data.requiresEmailVerification == true)
-        && (!('downloadsCount' in request.resource.data) || request.resource.data.downloadsCount == 0);
+        && (!('downloadsCount' in request.resource.data) || request.resource.data.downloadsCount == 0)
+        && (
+          !('avatar' in request.resource.data)
+          || (
+            request.resource.data.avatar is string
+            && request.resource.data.avatar.size() < 2000
+          )
+        );
     }
 
     function validStudentUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return changed.hasOnly(userSelfUpdateFields())
+        && avatarUpdateOk()
         && (!changed.hasAny(['downloadsCount'])
           || (
             (
@@ -290,6 +317,7 @@ service cloud.firestore {
           isAuthenticated()
           && request.auth.uid == id
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['avatar', 'name'])
+          && avatarUpdateOk()
         );
     }
     

@@ -8,7 +8,7 @@ import { Forbidden } from '@/app/components/Forbidden';
 import { MaintenanceGate } from '@/app/components/MaintenanceGate';
 import { SEO } from '@/app/components/SEO';
 import { AppUpdateBanner } from '@/app/components/AppUpdateBanner';
-import { Toaster } from 'sonner';
+import { ToastHost, toast } from '@/lib/toast';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
 import {
   AlertDialog,
@@ -276,6 +276,7 @@ function AppContent() {
     } catch (error) {
       console.error('Sign out failed:', error);
       setSignOutError('Could not sign you out. Please try again.');
+      toast.error('Could not sign you out. Please try again.');
     } finally {
       setSigningOut(false);
     }
@@ -406,7 +407,7 @@ function AppContent() {
 
         <AppUpdateBanner />
         <OfflineBanner isOffline={isOffline} showBackOnline={showBackOnline} isAdminRoute={isAdminRoute} />
-        <Toaster richColors position="top-center" closeButton />
+        <ToastHost />
       </div>
     </div>
   );

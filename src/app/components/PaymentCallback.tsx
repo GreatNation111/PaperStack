@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import { Check, XCircle, Loader2, Crown } from 'lucide-react';
 import { useAuth } from '@/app/context/AuthContext';
 import { userFacingError } from '@/utils/userFacingError';
+import { toast } from '@/lib/toast';
 
 type Status = 'verifying' | 'success' | 'error';
 
@@ -28,8 +29,10 @@ export function PaymentCallback() {
 
     useEffect(() => {
         if (!reference) {
+            const message = 'No payment reference found. If you just paid, go to Profile to check your Pro status.';
             setStatus('error');
-            setErrorMessage('No payment reference found. If you just paid, go to Profile to check your Pro status.');
+            setErrorMessage(message);
+            toast.error({ title: 'Payment not confirmed', description: message });
             return;
         }
 
@@ -64,17 +67,20 @@ export function PaymentCallback() {
 
                 if (response.ok && payload?.success) {
                     setStatus('success');
+                    toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
                 } else {
+                    const message = payload?.error ||
+                        'We couldn\u2019t confirm your payment right now. If money left your account, Pro will activate automatically within a few minutes.';
                     setStatus('error');
-                    setErrorMessage(
-                        payload?.error ||
-                        'We couldn\u2019t confirm your payment right now. If money left your account, Pro will activate automatically within a few minutes.'
-                    );
+                    setErrorMessage(message);
+                    toast.error({ title: 'Payment not confirmed', description: message });
                 }
             } catch (err: any) {
                 if (cancelled) return;
+                const message = userFacingError(err, 'We could not confirm your payment right now. If money left your account, Pro will activate within a few minutes.');
                 setStatus('error');
-                setErrorMessage(userFacingError(err, 'We could not confirm your payment right now. If money left your account, Pro will activate within a few minutes.'));
+                setErrorMessage(message);
+                toast.error({ title: 'Payment not confirmed', description: message });
             }
         };
 

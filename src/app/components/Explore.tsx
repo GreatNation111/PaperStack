@@ -8,6 +8,7 @@ import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
 import { getAcademicYearOptions, getAcademicYearSortValue, normalizeAcademicYear } from '@/utils/academicYear';
 import { normalizeCourseCode } from '@/utils/courseAdmin';
+import { UserAvatar } from './UserAvatar';
 
 interface ExploreProps {
   selectedDepartment?: string;
@@ -495,18 +496,14 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
               </div>
             ) : (
               contributors.map((contributor, index) => {
-                const avatarSeed = contributor.avatar || contributor.name || 'PaperStack Student';
-
                 return (
                 <motion.div key={contributor.id || `${contributor.name}-${index}`} initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.4 + index * 0.1 }} className="flex-shrink-0 w-64 bg-card border border-border rounded-2xl p-5">
                   <div className="flex items-start gap-3 mb-3">
-                    <div className="w-12 h-12 bg-primary rounded-full overflow-hidden flex items-center justify-center text-primary-foreground font-semibold flex-shrink-0">
-                      <img
-                        src={`https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(avatarSeed)}&backgroundColor=b6e3f4,c0aede,d1d4f9`}
-                        alt={`${contributor.name}'s avatar`}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
+                    <UserAvatar
+                      user={{ id: contributor.id, name: contributor.name, avatar: contributor.avatar }}
+                      size={48}
+                      alt={contributor.name}
+                    />
                     <div className="flex-1 min-w-0">
                       <div className="font-semibold text-foreground truncate">{contributor.name}</div>
                       <div className="text-xs text-secondary">{contributor.department} • {contributor.levelOrYear}</div>

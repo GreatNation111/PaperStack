@@ -73,6 +73,7 @@ export default async function handler(req: any, res: any) {
             lastSignInAt: string | null;
             providers: string[];
             emailVerified: boolean;
+            photoURL?: string;
         }>();
         let pageToken: string | undefined;
         do {
@@ -86,6 +87,7 @@ export default async function handler(req: any, res: any) {
                     lastSignInAt: serializeCreatedAt(account.metadata.lastSignInTime),
                     providers: account.providerData.map(provider => provider.providerId),
                     emailVerified: account.emailVerified,
+                    photoURL: account.photoURL || undefined,
                 });
             }
             pageToken = page.pageToken;
@@ -104,6 +106,7 @@ export default async function handler(req: any, res: any) {
                 lastSignInAt: account?.lastSignInAt || null,
                 providers: account?.providers || [],
                 emailVerified: account?.emailVerified ?? false,
+                photoURL: account?.photoURL,
                 hasAuthAccount: Boolean(account),
                 hasProfile: true,
             };
