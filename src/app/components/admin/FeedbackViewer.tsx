@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Calendar, Mail, MessageSquareText, Search, Star, UserRound } from 'lucide-react';
 import { StudentFeedback, useStudentFeedbackResponses } from '@/hooks/useData';
+import { UserAvatar } from '@/app/components/UserAvatar';
 
 function formatDate(timestamp: any) {
   if (!timestamp) return 'No date';
@@ -15,16 +16,6 @@ function formatDate(timestamp: any) {
     hour: 'numeric',
     minute: '2-digit'
   });
-}
-
-function getAvatarSrc(avatar?: string) {
-  if (!avatar) return '';
-  if (/^https?:\/\//i.test(avatar)) return avatar;
-  return `https://api.dicebear.com/9.x/avataaars/svg?seed=${encodeURIComponent(avatar)}&backgroundColor=b6e3f4,c0aede,d1d4f9`;
-}
-
-function getInitial(name?: string) {
-  return name?.trim().charAt(0).toUpperCase() || 'S';
 }
 
 function matchesSearch(item: StudentFeedback, query: string) {
@@ -125,13 +116,10 @@ export function FeedbackViewer() {
               >
                 <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                   <div className="flex min-w-0 flex-1 gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#4F46E5]/15 text-sm font-black uppercase text-[#A5B4FC]">
-                      {getAvatarSrc(item.userAvatar) ? (
-                        <img src={getAvatarSrc(item.userAvatar)} alt={item.userName} className="h-full w-full object-cover" />
-                      ) : (
-                        getInitial(item.userName)
-                      )}
-                    </div>
+                    <UserAvatar
+                      user={{ uid: item.userId, name: item.userName, avatar: item.userAvatar }}
+                      size={44}
+                    />
                     <div className="min-w-0 flex-1">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
                         <h2 className="truncate text-base font-semibold text-[#E5E5E5]">{item.userName || 'Student'}</h2>

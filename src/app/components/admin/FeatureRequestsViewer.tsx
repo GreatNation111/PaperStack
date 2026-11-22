@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Flag, Search } from 'lucide-react';
 import { collection, query, onSnapshot, orderBy } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
+import { UserAvatar } from '@/app/components/UserAvatar';
 
 interface FeatureRequest {
     id: string;
@@ -176,13 +177,14 @@ export function FeatureRequestsViewer() {
                                                     {item.voters.slice(0, 5).map((voter, i) => (
                                                         <div
                                                             key={voter.userId + i}
-                                                            className="w-7 h-7 rounded-full border-2 border-[#1A1A1F] bg-[#EC4899]/20 flex items-center justify-center text-[#EC4899] text-[9px] font-black uppercase shadow-sm relative group cursor-help z-10 hover:z-20 hover:scale-110 transition-transform overflow-hidden"
+                                                            className="relative z-10 shrink-0 cursor-help transition-transform hover:z-20 hover:scale-110 group"
                                                         >
-                                                            {voter.userAvatar ? (
-                                                                <img src={voter.userAvatar} alt={voter.userName} className="w-full h-full object-cover" />
-                                                            ) : (
-                                                                voter.userName?.charAt(0) || 'U'
-                                                            )}
+                                                            <UserAvatar
+                                                                user={{ uid: voter.userId, name: voter.userName, avatar: voter.userAvatar }}
+                                                                size={28}
+                                                                alt={voter.userName || 'Student'}
+                                                                className="ring-2 ring-[#1A1A1F] shadow-sm"
+                                                            />
                                                             <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 bg-[#E5E5E5] text-[#1A1A1F] text-[9px] px-2 py-1 rounded opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
                                                                 {voter.userName}
                                                             </div>

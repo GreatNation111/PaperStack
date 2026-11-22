@@ -5,6 +5,7 @@ import { auth, db } from '@/lib/firebase';
 import { authContinueUrl } from '@/lib/firebaseAuthDomain';
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
+import { toast } from '@/lib/toast';
 
 interface SignUpProps {
   onBack: () => void;
@@ -127,12 +128,16 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
       setEmailVerificationPending(false);
 
       if (err.code === 'auth/email-already-in-use') {
-        setError('This email is already registered. Please sign in to your account.');
+        const message = 'This email is already registered. Please sign in to your account.';
+        setError(message);
+        toast.error({ title: 'Could not create account', description: message });
       } else if (profileCreated) {
         setVerificationPending(true);
         setVerificationMessage(`Your account was created, but setup did not finish. Please try resending the verification email. ${getAuthErrorMessage(err.code)}`);
       } else {
-        setError(getAuthErrorMessage(err.code));
+        const message = getAuthErrorMessage(err.code);
+        setError(message);
+        toast.error({ title: 'Could not create account', description: message });
       }
     } finally {
       setLoading(false);
@@ -240,7 +245,9 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
       onComplete(user.displayName || 'Student');
     } catch (err: any) {
       console.error('Google Sign-In Error:', err);
-      setError(getAuthErrorMessage(err.code));
+      const message = getAuthErrorMessage(err.code);
+      setError(message);
+      toast.error({ title: 'Google sign-in failed', description: message });
       setLoading(false);
     }
   };

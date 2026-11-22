@@ -8,6 +8,7 @@ import { clearCourseDataCaches } from '@/hooks/useData';
 import { generatePdfThumbnail, getPdfPageCount, validatePdfFile, MAX_PDF_SIZE_LABEL } from '@/utils/pdfThumbnail';
 const NativeDocumentEditor = lazy(() => import('./NativeDocumentEditor').then((module) => ({ default: module.NativeDocumentEditor })));
 import { DocumentScannerModal } from './DocumentScannerModal';
+import { toast } from '@/lib/toast';
 import { findDuplicatePaper } from '@/utils/courseAdmin';
 import { createPdfFromImageFiles } from '@/utils/imageToPdf';
 import {
@@ -408,7 +409,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
       setPapers(prev => prev.map(p => (p.id === paper.id ? { ...p, status: nextStatus } : p)));
     } catch (err) {
       console.error('Error updating paper status:', err);
-      alert('Could not update publication status.');
+      toast.error('Could not update publication status.');
     }
   };
 
@@ -435,7 +436,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
       setPapers(prev => prev.filter(p => p.id !== paper.id));
     } catch (err) {
       console.error('Error deleting paper:', err);
-      alert('Failed to delete paper.');
+      toast.error('Could not delete that paper.');
     }
   };
 

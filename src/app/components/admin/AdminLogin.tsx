@@ -7,6 +7,7 @@ import { auth, db } from '@/lib/firebase';
 import { authContinueUrl } from '@/lib/firebaseAuthDomain';
 import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
+import { toast } from '@/lib/toast';
 
 interface AdminLoginProps {
   onComplete: () => void;
@@ -47,6 +48,7 @@ export function AdminLogin({ onComplete }: AdminLoginProps) {
         await signOut(auth);
         localStorage.removeItem('paperstack_admin_mode');
         setError('This account does not have administrator privileges.');
+        toast.error('This account does not have administrator privileges.');
         setLoading(false);
         return;
       }
@@ -56,13 +58,13 @@ export function AdminLogin({ onComplete }: AdminLoginProps) {
       onComplete();
     } catch (err: any) {
       if (import.meta.env.DEV) console.error('Admin login error:', err);
-      if (err.code === 'auth/invalid-credential') {
-        setError('Invalid email or password.');
-      } else if (err.code === 'auth/user-not-found') {
-        setError('Admin account not found.');
-      } else {
-        setError('Login failed. Please try again.');
-      }
+      const message = err.code === 'auth/invalid-credential'
+        ? 'Invalid email or password.'
+        : err.code === 'auth/user-not-found'
+          ? 'Admin account not found.'
+          : 'Login failed. Please try again.';
+      setError(message);
+      toast.error({ title: 'Sign-in failed', description: message });
       setLoading(false);
     }
   };
@@ -215,7 +217,7 @@ export function AdminLogin({ onComplete }: AdminLoginProps) {
                   handleCodeInApp: false,
                 });
                 setError('');
-                alert('Password reset link sent to your email! (Check spam folder if not seen)');
+                toast.success({ title: 'Reset link sent', description: 'Check your inbox and spam folder.' });
               } catch (err: any) {
                 console.error(err);
                 if (err.code === 'auth/user-not-found') setError('No admin account found with this email.');

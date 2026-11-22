@@ -62,6 +62,7 @@ import {
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { CommunityInviteBanner } from './CommunityInviteBanner';
+import { UserAvatar } from './UserAvatar';
 import { isCommunityBannerEligible, trackCommunityInviteDisplayed } from '@/utils/communityInvite';
 
 interface HomeProps {
@@ -345,19 +346,18 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
               title="Profile"
               aria-label="Profile"
             >
-              {profile?.avatar ? (
-                <div className="w-11 h-11 rounded-full overflow-hidden border-2 border-primary flex items-center justify-center">
-                  <img
-                    src={`https://api.dicebear.com/9.x/avataaars/svg?seed=${profile.avatar}&backgroundColor=b6e3f4,c0aede,d1d4f9`}
-                    alt="User avatar"
-                    className="w-full h-full object-cover select-none"
-                  />
-                </div>
-              ) : (
-                <div className="w-11 h-11 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-semibold uppercase select-none">
-                  {userName ? userName[0] : 'S'}
-                </div>
-              )}
+              <UserAvatar
+                user={{
+                  uid: user?.uid,
+                  name: currentUserName,
+                  avatar: profile?.avatar,
+                  photoURL: user?.photoURL,
+                }}
+                size={44}
+                animate="hover"
+                className="ring-2 ring-primary"
+                alt=""
+              />
             </button>
           </div>
         </div>

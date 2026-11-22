@@ -1,6 +1,6 @@
 
-import { useState, useEffect } from 'react';
-import { ChevronDown, ChevronRight, Edit, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, Check, GraduationCap } from 'lucide-react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { ChevronDown, ChevronRight, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, GraduationCap, Camera, ImagePlus, Trash2 } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -13,6 +13,12 @@ import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
 import { getDepartmentOptions } from '@/data/curriculum';
 import { CommunityInviteCard } from './CommunityInviteCard';
+import { UserAvatar } from './UserAvatar';
+import { isPhotoUrl, portraitSource } from '@/lib/avatar';
+import { removeUserAvatar, uploadUserAvatar } from '@/lib/avatarUpload';
+import { toast } from '@/lib/toast';
+
+const AvatarCropDialog = lazy(() => import('./AvatarCropDialog'));
 
 interface ProfileProps {
   userName: string;
@@ -77,16 +83,16 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const { departments } = useDepartments();
   const { contributors } = useContributors();
 
-  const [isEditingAvatar, setIsEditingAvatar] = useState(false);
   const [isEditingDetails, setIsEditingDetails] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [saveSuccess, setSaveSuccess] = useState('');
   const [saveError, setSaveError] = useState('');
   const [savingNotificationSettings, setSavingNotificationSettings] = useState(false);
   const [savingAutoRenew, setSavingAutoRenew] = useState(false);
-  const [subscriptionMessage, setSubscriptionMessage] = useState('');
   const [isNotificationSettingsOpen, setIsNotificationSettingsOpen] = useState(false);
-  const [notificationMessage, setNotificationMessage] = useState('');
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [removingPhoto, setRemovingPhoto] = useState(false);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const galleryInputRef = useRef<HTMLInputElement>(null);
   const [isInstallOpen, setIsInstallOpen] = useState(false);
   const installPlatform = getInstallPlatform();
 
@@ -112,32 +118,27 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     }
   }, [profile, isEditingDetails, user?.displayName]);
 
-  // Avatars - Using DiceBear API for Memoji-style avatars
-  const avatarSeeds = ['Leo', 'Willow', 'Max', 'Bella', 'Charlie', 'Daisy'];
+  const closeCrop = () => {
+    setCropSrc((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return null;
+    });
+  };
 
-  // Legacy support: if avatar is one of the old icon names, it will just generate a unique avatar based on that string, 
-  // which works fine.
-  const selectedAvatar = profile?.avatar || 'Leo';
-  const avatarUrl = (seed: string) => `https://api.dicebear.com/9.x/avataaars/svg?seed=${seed}&backgroundColor=b6e3f4,c0aede,d1d4f9`;
-
-  const handleUpdateAvatar = async (key: string) => {
-    if (!user) return;
-    try {
-      await updateUserProfile(user.uid, { avatar: key });
-      if (userContributor?.id) {
-        try {
-          await updateDoc(doc(db, 'contributors', userContributor.id), {
-            avatar: key
-          });
-        } catch (error) {
-          console.error('Error syncing contributor avatar:', error);
-        }
-      }
-      setIsEditingAvatar(false);
-    } catch (error) {
-      console.error('Error updating avatar:', error);
-      setSaveError(userFacingError(error, 'Could not update your avatar. Try again.'));
+  const openCropFromFile = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      toast.error({ title: 'Choose a photo', description: 'JPEG, PNG, or WebP works best.' });
+      return;
     }
+    if (file.size > 15 * 1024 * 1024) {
+      toast.error({ title: 'Photo is too large', description: 'Pick one under 15 MB. It is resized before upload.' });
+      return;
+    }
+    setCropSrc((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return URL.createObjectURL(file);
+    });
   };
 
   const handleSaveDetails = async () => {
@@ -180,11 +181,12 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
       // 4. Smoothly close the edit panel and provide immediate native feedback
       setIsEditingDetails(false);
-      setSaveSuccess('Profile updated successfully');
-      window.setTimeout(() => setSaveSuccess(''), 2500);
+      toast.success('Profile updated');
     } catch (e: any) {
       console.error('Error saving profile details:', e);
-      setSaveError(userFacingError(e, 'Could not save your department and option. Sign in again and try once more.'));
+      const message = userFacingError(e, 'Could not save your department and option. Sign in again and try once more.');
+      setSaveError(message);
+      toast.error({ title: 'Could not save profile', description: message });
     } finally {
       setSaving(false);
     }
@@ -203,10 +205,13 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const userContributor = contributors.find(c => (user?.uid && c.id === user.uid) || c.name === displayName);
 
   useEffect(() => {
-    if (!userContributor?.id || !profile?.avatar || userContributor.avatar === profile.avatar) return;
+    if (!userContributor?.id) return;
+    const next = isPhotoUrl(profile?.avatar) ? profile.avatar.trim() : '';
+    const current = isPhotoUrl(userContributor.avatar) ? userContributor.avatar.trim() : '';
+    if (next === current || (!next && !current)) return;
 
     updateDoc(doc(db, 'contributors', userContributor.id), {
-      avatar: profile.avatar
+      avatar: next
     }).catch(error => {
       console.error('Error syncing contributor avatar:', error);
     });
@@ -232,18 +237,17 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
     const nextPushEnabled = !notificationSettings.pushEnabled;
     setSavingNotificationSettings(true);
-    setNotificationMessage('');
 
     try {
       if (nextPushEnabled) {
         if (!('Notification' in window)) {
-          setNotificationMessage('Push notifications are not supported on this browser.');
+          toast.error('Push notifications are not supported on this browser.');
           return;
         }
 
         const token = await requestNotificationPermissionAndSaveToken(user.uid);
         if (!token && Notification.permission !== 'granted') {
-          setNotificationMessage('Notifications are blocked in your browser settings.');
+          toast.error('Notifications are blocked in your browser settings.');
           return;
         }
 
@@ -255,11 +259,10 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         pushEnabled: nextPushEnabled,
       });
 
-      setNotificationMessage(nextPushEnabled ? 'Push notifications are on.' : 'Push notifications are off.');
-      window.setTimeout(() => setNotificationMessage(''), 2200);
+      toast.success(nextPushEnabled ? 'Push notifications are on' : 'Push notifications are off');
     } catch (error) {
       console.error('Error updating notification settings:', error);
-      setNotificationMessage('Could not update notification settings.');
+      toast.error('Could not update notification settings.');
     } finally {
       setSavingNotificationSettings(false);
     }
@@ -269,20 +272,77 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     if (!user || savingNotificationSettings) return;
 
     setSavingNotificationSettings(true);
-    setNotificationMessage('');
 
     try {
       await saveNotificationSettings({
         ...notificationSettings,
         [key]: action,
       });
-      setNotificationMessage('Notification gestures updated.');
-      window.setTimeout(() => setNotificationMessage(''), 1800);
+      toast.success('Notification gestures updated');
     } catch (error) {
       console.error('Error updating notification gestures:', error);
-      setNotificationMessage('Could not update notification gestures.');
+      toast.error('Could not update notification gestures.');
     } finally {
       setSavingNotificationSettings(false);
+    }
+  };
+
+  const portrait = {
+    uid: user?.uid,
+    name: displayName,
+    avatar: profile?.avatar,
+    photoURL: user?.photoURL,
+  };
+  const source = portraitSource(portrait);
+  const hasUploadedPhoto = source === 'upload';
+  const portraitCaption = source === 'upload'
+    ? 'Your photo'
+    : source === 'google'
+      ? 'Google photo'
+      : 'Blobatar';
+
+  const handleConfirmCrop = async (blob: Blob) => {
+    if (!user) return;
+    const previous = profile?.avatar;
+    closeCrop();
+    try {
+      await toast.promise(
+        () => uploadUserAvatar(user.uid, blob, previous),
+        {
+          loading: 'Uploading photo…',
+          success: 'Photo updated',
+          error: (error) => ({
+            title: 'Could not upload photo',
+            description: userFacingError(error, 'Check your connection and try again.'),
+          }),
+        },
+      );
+    } catch {
+      // The toast already reports the failure.
+    }
+  };
+
+  const handleRemovePhoto = async () => {
+    if (!user || removingPhoto || !hasUploadedPhoto) return;
+    setRemovingPhoto(true);
+    try {
+      await toast.promise(
+        () => removeUserAvatar(user.uid, profile?.avatar),
+        {
+          loading: 'Removing photo…',
+          success: user?.photoURL
+            ? { title: 'Photo removed', description: 'Showing your Google photo.' }
+            : { title: 'Photo removed', description: 'Showing your Blobatar.' },
+          error: (error) => ({
+            title: 'Could not remove photo',
+            description: userFacingError(error, 'Try again in a moment.'),
+          }),
+        },
+      );
+    } catch {
+      // The toast already reports the failure.
+    } finally {
+      setRemovingPhoto(false);
     }
   };
 
@@ -300,18 +360,18 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const handleToggleAutoRenew = async () => {
     if (!user || savingAutoRenew) return;
     if (!savedCard && !profile?.autoRenew) {
-      setSubscriptionMessage('Pay once with a card, then you can turn auto-renew on.');
+      toast.info({ title: 'Card needed', description: 'Pay once with a card, then you can turn auto-renew on.' });
       return;
     }
     setSavingAutoRenew(true);
-    setSubscriptionMessage('');
     try {
       await updateUserProfile(user.uid, { autoRenew: !profile?.autoRenew });
-      setSubscriptionMessage(profile?.autoRenew ? 'Auto-renew is off. You can still renew from here.' : 'Auto-renew is on. We will charge your saved card every 3 months.');
-      window.setTimeout(() => setSubscriptionMessage(''), 2500);
+      toast.success(profile?.autoRenew
+        ? 'Auto-renew is off'
+        : 'Auto-renew is on');
     } catch (error) {
       console.error('Error updating auto-renew:', error);
-      setSubscriptionMessage('Could not update auto-renew.');
+      toast.error('Could not update auto-renew.');
     } finally {
       setSavingAutoRenew(false);
     }
@@ -326,56 +386,74 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         <div className="relative mb-8">
           <div className="flex flex-col items-center">
             <div className="relative mb-4">
-              <div className="w-24 h-24 rounded-full bg-muted border-4 border-background shadow-xl overflow-hidden">
-                <img
-                  src={avatarUrl(selectedAvatar)}
-                  alt="Profile Avatar"
-                  className="w-full h-full object-cover"
-                />
-              </div>
-              <button
-                onClick={() => setIsEditingAvatar(!isEditingAvatar)}
-                className="absolute bottom-0 right-0 w-8 h-8 bg-card border-2 border-background rounded-full flex items-center justify-center shadow-lg"
-              >
-                <Edit className="w-4 h-4 text-foreground" strokeWidth={2} />
-              </button>
+              <UserAvatar
+                user={portrait}
+                size={96}
+                animate="hover"
+                className="shadow-xl ring-4 ring-background"
+                alt={displayName}
+              />
             </div>
             <h2 className="text-2xl font-bold text-foreground mb-1">{displayName}</h2>
             <p className="text-base text-secondary">{profile?.departmentId ? currentDepartmentName : 'No Department'} • {profile?.level || 'No Level'}</p>
+            <p className="mt-2 text-xs font-medium text-secondary">{portraitCaption}</p>
           </div>
 
-          <AnimatePresence>
-            {isEditingAvatar && (
-              <motion.div
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                className="mt-6 bg-card border border-border rounded-2xl p-5"
+          <div className="mx-auto mt-5 w-full max-w-sm">
+            <p className="mb-3 text-center text-xs leading-relaxed text-secondary">
+              An uploaded photo is used first, then your Google photo, then a Blobatar that stays the same if you rename.
+            </p>
+            <input
+              ref={cameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="sr-only"
+              onChange={(event) => {
+                openCropFromFile(event.target.files?.[0]);
+                event.target.value = '';
+              }}
+            />
+            <input
+              ref={galleryInputRef}
+              type="file"
+              accept="image/*"
+              className="sr-only"
+              onChange={(event) => {
+                openCropFromFile(event.target.files?.[0]);
+                event.target.value = '';
+              }}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold"
               >
-                <h3 className="text-sm font-semibold text-foreground mb-3">Choose Avatar</h3>
-                <div className="flex gap-3 justify-center flex-wrap">
-                  {avatarSeeds.map((seed) => {
-                    return (
-                      <button
-                        key={seed}
-                        onClick={() => handleUpdateAvatar(seed)}
-                        className={`w-14 h-14 rounded-full flex items-center justify-center transition-all overflow-hidden border-2 ${selectedAvatar === seed
-                          ? 'border-primary ring-2 ring-primary/30'
-                          : 'border-transparent hover:border-border'
-                          }`}
-                      >
-                        <img
-                          src={avatarUrl(seed)}
-                          alt={seed}
-                          className="w-full h-full object-cover"
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </motion.div>
+                <Camera className="h-4 w-4" />
+                Camera
+              </button>
+              <button
+                type="button"
+                onClick={() => galleryInputRef.current?.click()}
+                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-card text-sm font-semibold"
+              >
+                <ImagePlus className="h-4 w-4" />
+                Gallery
+              </button>
+            </div>
+            {hasUploadedPhoto && (
+              <button
+                type="button"
+                onClick={() => void handleRemovePhoto()}
+                disabled={removingPhoto}
+                className="mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-semibold text-red-600 disabled:opacity-60 dark:text-red-400"
+              >
+                {removingPhoto ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                Remove photo
+              </button>
             )}
-          </AnimatePresence>
+          </div>
         </div>
 
         {/* Edit Details Logic */}
@@ -487,23 +565,6 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                     {saving ? 'Saving...' : 'Save Changes'}
                   </button>
                 </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Success toast notification */}
-        <AnimatePresence>
-          {saveSuccess && (
-            <motion.div
-              initial={{ opacity: 0, y: -6, height: 0 }}
-              animate={{ opacity: 1, y: 0, height: 'auto' }}
-              exit={{ opacity: 0, y: -6, height: 0 }}
-              className="mb-4 overflow-hidden"
-            >
-              <div className="bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 rounded-xl px-4 py-2.5 text-xs font-semibold flex items-center gap-2">
-                <Check className="w-4 h-4 text-emerald-500 flex-shrink-0" strokeWidth={2.5} />
-                <span>{saveSuccess}</span>
               </div>
             </motion.div>
           )}
@@ -645,9 +706,6 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                       />
                     </div>
 
-                    {notificationMessage && (
-                      <p className="text-xs text-secondary">{notificationMessage}</p>
-                    )}
                   </div>
                 </motion.div>
               )}
@@ -792,9 +850,6 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                     ? `Saved card ending in ${profile.paystackCardLast4}. Auto-renew charges every 3 months.`
                     : 'Auto-renew needs a card. Pay once with a card, then you can switch it on.'}
                 </p>
-                {subscriptionMessage && (
-                  <p className="text-[11px] text-primary-foreground mt-2">{subscriptionMessage}</p>
-                )}
               </div>
             )}
             <button
@@ -879,6 +934,15 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           </button>
         </div>
       </div>
+      {cropSrc && (
+        <Suspense fallback={
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 text-sm font-medium text-white">
+            Preparing crop…
+          </div>
+        }>
+          <AvatarCropDialog imageSrc={cropSrc} onCancel={closeCrop} onConfirm={handleConfirmCrop} />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -21,7 +21,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { toast } from 'sonner';
+import { toast } from '@/lib/toast';
 import { userFacingError } from '@/utils/userFacingError';
 import { useAuth } from '@/app/context/AuthContext';
 import { isPremiumActive, useCourses, useDepartments, useGlobalConfig, useUserProfile } from '@/hooks/useData';

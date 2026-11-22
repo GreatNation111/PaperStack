@@ -23,6 +23,7 @@ import { clearCourseDataCaches, useDepartments } from '@/hooks/useData';
 import { buildCourseCodeSuggestions, courseOfferingId, courseIdFromCode, findDuplicatePaper, normalizeCourseCode, rankCourseSuggestions } from '@/utils/courseAdmin';
 import { getAcademicYearOptions, getDefaultAcademicYearOption, getPaperAcademicYear, normalizeAcademicYear } from '@/utils/academicYear';
 import { LiftableStatCard } from './LiftableStatCard';
+import { toast } from '@/lib/toast';
 import { CurriculumSeedPanel } from './CurriculumSeedPanel';
 import { BatchPaperUploader } from './BatchPaperUploader';
 
@@ -605,7 +606,7 @@ export function CoursesManagement() {
         clearCourseDataCaches();
       } catch (err) {
         console.error("Error deleting course:", err);
-        alert("Failed to delete course.");
+        toast.error('Could not delete that course.');
       }
     }
   };

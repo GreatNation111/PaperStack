@@ -279,7 +279,13 @@ export function Notifications({ onBack }: NotificationsProps) {
     setPendingInterestTitles(prev => new Set(prev).add(title));
 
     try {
-      await recordFeatureInterest(user, title);
+      await recordFeatureInterest({
+        uid: user.uid,
+        displayName: profile?.name || user.displayName,
+        email: user.email,
+        photoURL: user.photoURL,
+        avatar: profile?.avatar,
+      }, title);
     } catch (error) {
       console.error('Error recording feature interest:', error);
       setLocalInterestTitles(prev => {

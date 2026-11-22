@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
+import { toast } from '@/lib/toast';
 import {
     Plus,
     Search,
@@ -210,7 +211,7 @@ export function DepartmentsManager() {
             await deleteDoc(doc(db, 'departments', id));
         } catch (e) {
             console.error('Error deleting department:', e);
-            alert('Failed to delete department');
+            toast.error('Could not delete that department.');
         }
     };
 

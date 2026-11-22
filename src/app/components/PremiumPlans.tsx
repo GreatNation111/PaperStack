@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { resumePaystackTransaction } from '@/lib/paystack';
 import { format } from 'date-fns';
 import { userFacingError } from '@/utils/userFacingError';
+import { toast } from '@/lib/toast';
 
 type PlanValue = { kind: 'yes' } | { kind: 'no' } | { kind: 'text'; text: string };
 
@@ -171,8 +172,11 @@ export function PremiumPlans() {
                     try {
                         await verifyPayment(transaction.reference, idToken);
                         setSuccess(true);
+                        toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
                     } catch (verifyError: any) {
-                        setError(userFacingError(verifyError, 'Payment went through, but Pro is not on yet. Refresh in a moment.'));
+                        const message = userFacingError(verifyError, 'Payment went through, but Pro is not on yet. Refresh in a moment.');
+                        setError(message);
+                        toast.error({ title: 'Payment not confirmed', description: message });
                     } finally {
                         setIsPaying(false);
                     }
@@ -181,16 +185,21 @@ export function PremiumPlans() {
                     recordCheckoutLifecycleEvent('cancelled');
                     setIsPaying(false);
                     setError('Checkout closed. Nothing was charged.');
+                    toast.info({ title: 'Checkout closed', description: 'Nothing was charged.' });
                 },
                 onError: (paystackError) => {
                     recordCheckoutLifecycleEvent('error');
                     setIsPaying(false);
-                    setError(userFacingError(paystackError, 'Checkout could not finish.'));
+                    const message = userFacingError(paystackError, 'Checkout could not finish.');
+                    setError(message);
+                    toast.error({ title: 'Payment failed', description: message });
                 },
             });
         } catch (payError: any) {
             console.error('Paystack checkout error:', payError);
-            setError(userFacingError(payError, 'Could not start payment.'));
+            const message = userFacingError(payError, 'Could not start payment.');
+            setError(message);
+            toast.error({ title: 'Payment failed', description: message });
             setIsPaying(false);
         }
     };
