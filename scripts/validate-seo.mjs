@@ -241,6 +241,7 @@ assert.equal(vercel.rewrites[firebaseProxyIndex].destination, `${proxyOrigin}/__
 assert.ok(!vercel.redirects, 'vercel.json must not redirect /__/ paths');
 const noindexTokens = vercel.rewrites.find((rule) => rule.destination === '/noindex.html').source.match(/\(([^)]+)\)/)[1].split('|');
 assert.ok(noindexTokens.includes('ai-preview'), 'ai preview must use the noindex shell');
+assert.ok(noindexTokens.includes('stacky'), 'stacky must use the noindex shell');
 for (const publicPath of ['/schools', '/yabatech', '/yabatech/biology-education/mcb-201-past-questions', '/unn/gsp-202-past-questions']) {
   const first = publicPath.split('/').filter(Boolean)[0];
   assert.ok(!noindexTokens.some((token) => first === token || first.startsWith(token)), `${publicPath} must stay out of the noindex rewrite`);

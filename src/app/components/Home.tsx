@@ -321,7 +321,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   };
 
   return (
-    <div className="pb-24 min-h-screen">
+    <div className="pb-28 min-h-screen">
       {/* Header */}
       <div className="px-6 py-8">
         <div className="flex items-start justify-between mb-8">

@@ -42,7 +42,7 @@ export function PersonalisedCard({ onStartDrill }: PersonalisedCardProps) {
         Hey {profile.name}, {profile.courseCode} exam in {profile.daysToExam} days. Try the 5 questions that repeat the most?
       </h2>
       <p className="relative mt-2 text-sm font-medium text-white/75">
-        {profile.courseTitle}. The UNN General Studies paper YABATECH writes.
+        {profile.courseTitle}. A UNN General Studies paper.
       </p>
       <div className="relative mt-3 flex flex-wrap gap-1.5">
         {[profile.school, profile.department, profile.level].map((chip) => (

@@ -1,39 +1,61 @@
-import { motion } from 'motion/react';
-import { Layers } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { usePrefersReducedMotion } from '@/features/ai/usePrefersReducedMotion';
+import './paperStackMark.css';
 
 interface SplashProps {
   onComplete: () => void;
 }
 
-export function Splash({ onComplete }: SplashProps) {
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      onComplete();
-    }, 2800);
+const STACK_MS = 1100;
+const SAFETY_MS = 1600;
 
-    return () => clearTimeout(timer);
-  }, [onComplete]);
+export function Splash({ onComplete }: SplashProps) {
+  const reduced = usePrefersReducedMotion();
+  const [logoReady, setLogoReady] = useState(false);
+  const [stacked, setStacked] = useState(reduced);
+  const finished = useRef(false);
+  const onCompleteRef = useRef(onComplete);
+  onCompleteRef.current = onComplete;
+
+  const finish = () => {
+    if (finished.current) return;
+    finished.current = true;
+    onCompleteRef.current();
+  };
+
+  useEffect(() => {
+    if (reduced) return;
+    const id = window.setTimeout(() => setStacked(true), STACK_MS);
+    return () => window.clearTimeout(id);
+  }, [reduced]);
+
+  useEffect(() => {
+    if ((reduced || stacked) && logoReady) finish();
+  }, [logoReady, reduced, stacked]);
+
+  useEffect(() => {
+    const id = window.setTimeout(finish, SAFETY_MS);
+    return () => window.clearTimeout(id);
+  }, []);
 
   return (
-    <motion.div
-      className="fixed inset-0 bg-background flex flex-col items-center justify-center px-8"
-      initial={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.5 }}
-    >
-      <motion.div
-        initial={{ scale: 0.8, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ duration: 0.6, ease: 'easeOut' }}
-        className="flex flex-col items-center"
-      >
-        <Layers className="w-16 h-16 text-primary mb-6" strokeWidth={1.5} />
-        <h1 className="text-4xl font-bold text-foreground tracking-tight">PaperStack</h1>
-        <p className="text-lg text-secondary mt-4 text-center max-w-sm leading-relaxed">
-          Curated Past Examination Questions for Nigerian Universities
-        </p>
-      </motion.div>
-    </motion.div>
+    <div className="fixed inset-0 flex flex-col items-center justify-center bg-background px-8 text-foreground">
+      <div className="ps-lockup" aria-hidden="true">
+        <span className="ps-sheet ps-sheet-a" />
+        <span className="ps-sheet ps-sheet-b" />
+        <span className="ps-sheet ps-sheet-c" />
+        <img
+          src="/pwa-192x192.png"
+          alt=""
+          width={96}
+          height={96}
+          className="ps-logo"
+          onLoad={() => setLogoReady(true)}
+          onError={() => setLogoReady(true)}
+        />
+      </div>
+      <h1 className="ps-word mt-2 text-4xl font-bold tracking-tight">PaperStack</h1>
+      <p className="sr-only">PaperStack is opening.</p>
+    </div>
   );
 }

@@ -1,55 +1,84 @@
-import { Home, Compass, BookMarked, User } from 'lucide-react';
+import { Compass, Home, BookMarked, User, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
+import { StackyBlob } from '@/features/ai/StackyBlob';
+
+export type AppTab = 'home' | 'explore' | 'stacky' | 'library' | 'profile';
 
 interface BottomNavProps {
-  activeTab: 'home' | 'explore' | 'library' | 'profile';
-  onTabChange: (tab: 'home' | 'explore' | 'library' | 'profile') => void;
+  activeTab: AppTab;
+  onTabChange: (tab: AppTab) => void;
+}
+
+const leftTabs = [
+  { id: 'home' as const, icon: Home, label: 'Home' },
+  { id: 'explore' as const, icon: Compass, label: 'Explore' },
+];
+
+const rightTabs = [
+  { id: 'library' as const, icon: BookMarked, label: 'Library' },
+  { id: 'profile' as const, icon: User, label: 'Profile' },
+];
+
+function SideTab({
+  id,
+  icon: Icon,
+  label,
+  active,
+  onTabChange,
+}: {
+  id: AppTab;
+  icon: LucideIcon;
+  label: string;
+  active: boolean;
+  onTabChange: (tab: AppTab) => void;
+}) {
+  return (
+    <motion.button
+      type="button"
+      onClick={() => onTabChange(id)}
+      data-tour={`${id}-tab`}
+      aria-label={label}
+      aria-current={active ? 'page' : undefined}
+      className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 transition-colors duration-300 ${
+        active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+      }`}
+      whileTap={{ scale: 0.98 }}
+    >
+      <Icon className="h-5 w-5 shrink-0" strokeWidth={2} />
+      {active && <span className="truncate text-sm font-medium">{label}</span>}
+    </motion.button>
+  );
 }
 
 export function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
-  const tabs = [
-    { id: 'home' as const, icon: Home, label: 'Home' },
-    { id: 'explore' as const, icon: Compass, label: 'Explore' },
-    { id: 'library' as const, icon: BookMarked, label: 'Library' },
-    { id: 'profile' as const, icon: User, label: 'Profile' },
-  ];
+  const stackyActive = activeTab === 'stacky';
 
   return (
     <div
-      className="fixed bottom-0 left-0 right-0 bg-card border-t border-border z-50"
+      className="fixed bottom-0 left-0 right-0 z-50 border-t border-border bg-card"
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      <div className="w-full max-w-xl mx-auto px-4 py-2 flex justify-around items-center">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-
-          return (
-            <motion.button
-              key={tab.id}
-              onClick={() => onTabChange(tab.id)}
-              data-tour={`${tab.id}-tab`}
-              className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl transition-all duration-300 ${
-                isActive ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
-              }`}
-              whileHover={{ scale: 1.02 }}
-              whileTap={{ scale: 0.98 }}
-              layout
-            >
-              <Icon className="w-5 h-5" strokeWidth={2} />
-              {isActive && (
-                <motion.span
-                  initial={{ opacity: 0, width: 0 }}
-                  animate={{ opacity: 1, width: 'auto' }}
-                  exit={{ opacity: 0, width: 0 }}
-                  className="font-medium text-sm"
-                >
-                  {tab.label}
-                </motion.span>
-              )}
-            </motion.button>
-          );
-        })}
+      <div className="relative mx-auto flex h-[4.25rem] w-full max-w-xl items-center justify-between px-1.5">
+        {leftTabs.map((tab) => (
+          <SideTab key={tab.id} {...tab} active={activeTab === tab.id} onTabChange={onTabChange} />
+        ))}
+        <div className="w-16 shrink-0" aria-hidden="true" />
+        {rightTabs.map((tab) => (
+          <SideTab key={tab.id} {...tab} active={activeTab === tab.id} onTabChange={onTabChange} />
+        ))}
+        <button
+          type="button"
+          data-tour="stacky-tab"
+          aria-label="Stacky"
+          aria-current={stackyActive ? 'page' : undefined}
+          onClick={() => onTabChange('stacky')}
+          className="absolute left-1/2 top-0 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+        >
+          <span className={`grid size-14 place-items-center overflow-hidden rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 ${stackyActive ? 'ring-2 ring-primary ring-offset-2 ring-offset-card' : ''}`}>
+            <StackyBlob mood={stackyActive ? 'happy' : 'idle'} size={36} />
+          </span>
+          <span className={`mt-0.5 text-xs font-semibold leading-none ${stackyActive ? 'text-primary' : 'text-foreground'}`}>Stacky</span>
+        </button>
       </div>
     </div>
   );

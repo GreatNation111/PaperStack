@@ -203,6 +203,7 @@ export default defineConfig(({ mode, command }) => {
           /^\/splash(?:\/.*)?$/,
           /^\/terms(?:\/.*)?$/,
           /^\/ai-preview(?:\/.*)?$/,
+          /^\/stacky(?:\/.*)?$/,
         ],
         runtimeCaching: [
           {

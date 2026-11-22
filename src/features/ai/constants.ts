@@ -10,7 +10,7 @@ export const SAMPLE_EXPLANATIONS_ALREADY_USED = 1;
 
 export const SAMPLE_PROFILE = {
   name: SAMPLE_STUDENT_NAME,
-  school: 'YABATECH',
+  school: 'UNN',
   department: 'Education',
   level: '100 Level',
   courseCode: 'GSP 101',

@@ -9,6 +9,8 @@ import { getOfflinePaper } from '@/lib/indexedDB';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
+import { PaperStackLoader } from '@/app/components/PaperStackMark';
+import { AskStackyPill } from '@/features/ai/AskStackyPill';
 
 /**
  * Canvas-based PDF viewer using pdf.js.
@@ -113,8 +115,7 @@ function PdfCanvasViewer({ source, scale, retryKey, onRetry }: { source: PdfSour
   if (pdfLoading) {
     return (
       <div className="flex flex-col items-center justify-center py-20 gap-3">
-        <Loader2 className="w-8 h-8 text-primary animate-spin" />
-        <p className="text-secondary text-sm">Loading PDF...</p>
+        <PaperStackLoader label="Loading PDF..." />
       </div>
     );
   }
@@ -245,11 +246,23 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const [isDownloading, setIsDownloading] = useState(false);
 
   const { paper: fetchedPaper, loading } = usePaper(paperId);
+  const devSample: Paper | null = import.meta.env.DEV && paperId === 'sample'
+    ? {
+      id: 'sample',
+      title: 'The Use of English',
+      code: 'GSP 101',
+      year: '2023',
+      semester: 'Second',
+      type: 'Exam',
+      downloads: 0,
+      richTextContent: '<h2>Question 1</h2><p>With one example each, distinguish between denotation and connotation. (10 marks)</p><h2>Question 2</h2><p>What is a topic sentence, and what job does it do in a paragraph? (10 marks)</p>',
+    }
+    : null;
   const { papers: downloadedPapers } = useDownloadedPapers(user?.uid);
   const { profile: liveProfile } = useUserProfile(user?.uid);
   
   const downloadedPaper = downloadedPapers.find(p => p.id === paperId);
-  const paper = (location.state?.paper as Paper | undefined) || fetchedPaper || downloadedPaper;
+  const paper = (location.state?.paper as Paper | undefined) || fetchedPaper || downloadedPaper || (!loading ? devSample : null);
 
   // Record this course in Recently Viewed whenever a paper is opened
   useEffect(() => {
@@ -414,8 +427,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
     return (
       <div className="h-screen flex items-center justify-center bg-background text-foreground">
         <div className="flex flex-col items-center gap-4">
-          <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin" />
-          <p className="text-secondary">Loading paper...</p>
+        <PaperStackLoader label="Loading paper..." />
         </div>
       </div>
     );
@@ -434,7 +446,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   }
 
   return (
-    <div className={`h-screen flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}>
+    <div className={`relative h-screen flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}>
       {/* Toolbar */}
       <div className="h-14 bg-card border-b border-border flex items-center justify-between px-4 shadow-sm z-10">
         <div className="flex items-center gap-3">
@@ -494,7 +506,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
       </div>
 
       {/* Viewer Area */}
-      <div className="flex-1 overflow-auto p-4 flex justify-center bg-muted/30">
+      <div className="flex-1 overflow-auto p-4 pb-24 flex justify-center bg-muted/30">
         {(offlineHtml || (paper && paper.richTextContent)) ? (
           <div
             className="bg-card shadow-xl transition-all origin-top rounded-lg mb-8 border border-border"
@@ -512,8 +524,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
           </div>
         ) : pdfLoadingBytes ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <Loader2 className="w-8 h-8 text-primary animate-spin" />
-            <p className="text-secondary text-sm">Loading PDF...</p>
+            <PaperStackLoader label="Loading PDF..." />
           </div>
         ) : pdfSource ? (
           <PdfCanvasViewer
@@ -546,6 +557,21 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
           </div>
         )}
       </div>
+      {paper && (
+        <AskStackyPill
+          onClick={() => navigate('/stacky', {
+            state: {
+              paper: {
+                id: paper.id,
+                code: paper.code,
+                title: paper.title,
+                year: paper.year,
+                semester: paper.semester,
+              },
+            },
+          })}
+        />
+      )}
 
       {/* Premium Upsell Modal */}
       {showUpsellModal && (

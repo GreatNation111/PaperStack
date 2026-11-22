@@ -161,7 +161,7 @@ export const SAMPLE_PAPERS: SamplePaper[] = [
     id: 'edu-442-2022',
     code: 'EDU 442',
     title: 'Measurement and Evaluation',
-    school: 'YABATECH · Education',
+    school: 'UNN · Education',
     session: 'First semester 2021/2022',
     level: '400 Level',
     instructions: 'Show your working. A bare decimal with no total will not collect the method marks.',
