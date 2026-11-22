@@ -1,16 +1,17 @@
 import { ArrowLeft, Mail, MessageCircle, HelpCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
+import { SUPPORT_EMAIL, WHATSAPP_URL } from '@/lib/siteConfig';
 
 export function HelpSupport() {
     const navigate = useNavigate();
 
     const handleWhatsApp = () => {
-        window.open('https://wa.me/2349151782993', '_blank');
+        window.open(WHATSAPP_URL, '_blank');
     };
 
     const handleEmail = () => {
-        window.location.href = 'mailto:babalolagreatnation@gmail.com';
+        window.location.href = `mailto:${SUPPORT_EMAIL}`;
     };
 
     return (

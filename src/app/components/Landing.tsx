@@ -15,6 +15,7 @@ import {
 import { useState } from 'react';
 import { STUDENT_FAQS } from '@/public/faq';
 import { BrowseCatalog } from '@/public/BrowseCatalog';
+import { SUPPORT_MAILTO, WHATSAPP_URL } from '@/lib/siteConfig';
 
 const CORE_PLATFORM_PILLARS = [
   {
@@ -24,7 +25,7 @@ const CORE_PLATFORM_PILLARS = [
     description:
       'Search by course code or choose your level to read complete examination question papers from previous academic sessions. No missing pages, blurry photos, or dead links.',
     highlights: [
-      'Search by course code (e.g. IT 112, EDU 442, GST 101)',
+      'Search by the course code on your timetable',
       'Organised by academic session and semester',
       'Download or save papers to your offline library',
     ],
@@ -100,10 +101,10 @@ export function Landing() {
         className="fixed top-0 left-0 right-0 z-50 bg-white/85 backdrop-blur-md border-b border-gray-200/60"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="w-full max-w-[1400px] mx-auto px-6 h-20 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <img src="/pwa-192x192.png" alt="PaperStack Logo" className="w-9 h-9 object-contain" />
-            <span className="text-xl font-bold text-[#0A2540] tracking-tight">PaperStack</span>
+        <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <img src="/pwa-192x192.png" alt="PaperStack Logo" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0" />
+            <span className="text-base sm:text-xl font-bold text-[#0A2540] tracking-tight truncate">PaperStack Nigeria</span>
           </div>
           <div className="hidden md:flex items-center gap-7 text-sm font-semibold text-[#0A2540]/80">
             <a href="/schools" className="hover:text-[#4F46E5] transition-colors">Past Questions</a>
@@ -112,7 +113,7 @@ export function Landing() {
             <a href="#faq" className="hover:text-[#4F46E5] transition-colors">Student FAQ</a>
             <a href="#install" className="hover:text-[#4F46E5] transition-colors">Install App</a>
           </div>
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
             <a
               href="/signin"
               className="text-[#0A2540] font-semibold hover:text-[#4F46E5] transition-colors hidden sm:block"
@@ -121,7 +122,7 @@ export function Landing() {
             </a>
             <a
               href="/welcome"
-              className="bg-[#0A2540] text-white px-5 py-2.5 rounded-full font-semibold hover:bg-[#4F46E5] transition-all shadow-md active:scale-95 flex items-center gap-1"
+              className="bg-[#0A2540] text-white px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full font-semibold hover:bg-[#4F46E5] transition-all shadow-md active:scale-95 flex items-center gap-1 text-sm sm:text-base"
             >
               Get Started <ChevronRight className="w-4 h-4 hidden sm:block" strokeWidth={2.5} />
             </a>
@@ -130,7 +131,7 @@ export function Landing() {
       </nav>
 
       {/* Hero Section */}
-      <section className="relative pt-32 pb-20 lg:pt-44 lg:pb-28 px-6 flex flex-col items-center text-center">
+      <section className="relative pt-28 pb-16 sm:pt-32 sm:pb-20 lg:pt-44 lg:pb-28 px-4 sm:px-6 flex flex-col items-center text-center">
         {/* Background Image with Frosted Glass */}
         <div
           className="absolute inset-0 z-0 bg-cover bg-[center_top_20%] bg-no-repeat before:content-[''] before:absolute before:inset-0 before:bg-[rgba(255,255,255,0.72)] before:backdrop-blur-[2px] before:brightness-105"
@@ -142,7 +143,7 @@ export function Landing() {
             initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/80 backdrop-blur-md border border-indigo-100 text-[#4F46E5] font-semibold text-sm mb-8 shadow-sm"
+            className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-2 rounded-full bg-white/80 backdrop-blur-md border border-indigo-100 text-[#4F46E5] font-semibold text-sm mb-8 shadow-sm max-w-full text-center"
           >
             <span className="relative flex h-2.5 w-2.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4F46E5] opacity-75"></span>
@@ -155,11 +156,11 @@ export function Landing() {
             initial={false}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-4xl sm:text-5xl lg:text-7xl font-black text-[#0A2540] tracking-tight leading-[1.1] mb-6 drop-shadow-sm"
+            className="text-4xl sm:text-6xl lg:text-7xl font-black text-[#0A2540] tracking-tight leading-[1.05] mb-6 drop-shadow-sm break-words"
           >
-            PaperStack Nigeria – past questions for YABATECH, UNN &amp; more.{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-[#4F46E5] to-[#F59E0B]">
-              Without the stress.
+            PaperStack Nigeria
+            <span className="block mt-3 text-3xl sm:text-4xl lg:text-5xl text-transparent bg-clip-text bg-gradient-to-r from-[#4F46E5] to-[#F59E0B]">
+              Walk in prepared.
             </span>
           </motion.h1>
 
@@ -169,7 +170,7 @@ export function Landing() {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="text-lg lg:text-xl text-[#0A2540]/85 max-w-3xl leading-relaxed mb-10 font-medium bg-white/60 rounded-2xl p-4 sm:p-5 backdrop-blur-sm border border-white/60"
           >
-            Past questions for Nigerian students at YABATECH (in affiliation with UNN) and UNN GSP courses. Read papers by course code, calculate semester GPA, and keep your exam dates in one place.
+            Past questions for students across Nigeria. Revise with real papers, calculate your GPA, and walk into every exam prepared.
           </motion.p>
 
           <motion.div
@@ -546,27 +547,27 @@ export function Landing() {
       </section>
 
       {/* Footer */}
-      <footer className="bg-[#0A2540] text-white py-12 px-6 border-t border-white/10">
+      <footer className="bg-[#0A2540] text-white py-12 px-4 sm:px-6 border-t border-white/10">
         <div className="max-w-[1400px] mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-3">
             <img src="/pwa-192x192.png" alt="PaperStack Logo" className="w-7 h-7 object-contain rounded-md" />
             <span className="text-xl font-bold tracking-tight">PaperStack</span>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-8 text-sm font-medium text-white/70">
+          <div className="flex flex-wrap justify-center gap-x-5 gap-y-3 text-sm font-medium text-white/70 max-w-full">
             <a href="/schools" className="hover:text-white transition-colors">Past Questions</a>
             <a href="#features" className="hover:text-white transition-colors">Features</a>
             <a href="#compare" className="hover:text-white transition-colors">Free vs Pro</a>
             <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
             <a href="/privacy" className="hover:text-white transition-colors">Privacy Policy</a>
             <a href="/tos" className="hover:text-white transition-colors">Terms of Service</a>
-            <a href="mailto:babalolagreatnation@gmail.com" className="hover:text-white transition-colors">Email Support</a>
-            <a href="https://wa.me/2349151782993" target="_blank" rel="noreferrer" className="hover:text-amber-400 transition-colors">WhatsApp Us</a>
+            <a href={SUPPORT_MAILTO} className="hover:text-white transition-colors">Email Support</a>
+            <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="hover:text-amber-400 transition-colors">WhatsApp us</a>
             <a href="https://x.com/obaibiolorun" className="hover:text-white transition-colors">X</a>
           </div>
 
           <div className="text-sm text-white/40">
-            &copy; {new Date().getFullYear()} PaperStack. All rights reserved.
+            &copy; {new Date().getFullYear()} PaperStack Nigeria. All rights reserved.
           </div>
         </div>
       </footer>
