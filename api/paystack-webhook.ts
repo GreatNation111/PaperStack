@@ -1,4 +1,5 @@
-import { grantPremiumFromPayment, isValidPaystackSignature, resolvePaystackPlanPayment } from '../lib/premium.js';
+import { adminDb } from '../lib/firebaseAdmin.js';
+import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isValidPaystackSignature } from '../lib/premium.js';
 
 export const config = {
     api: {
@@ -38,19 +39,31 @@ export default async function handler(req: any, res: any) {
         const data = event.data || {};
         const userId = data?.metadata?.userId;
         const reference = data?.reference;
-        const payment = resolvePaystackPlanPayment(data);
+        if (!userId || !reference) {
+            return res.status(200).json({ received: true, ignored: true });
+        }
 
-        if (!userId || !reference || !payment.ok) {
+        const pricing = await getPricingConfig();
+        const storedSnap = await adminDb().doc(`payments/${reference}`).get();
+        const stored = storedSnap.data();
+        if (stored?.userId && stored.userId !== userId) {
+            return res.status(200).json({ received: true, ignored: true });
+        }
+        const payment = assessPaystackCharge(data, pricing, stored);
+
+        if (!payment.ok) {
             return res.status(200).json({ received: true, ignored: true });
         }
 
         await grantPremiumFromPayment({
             userId,
             reference,
-            amount: payment.planAmount,
+            amount: payment.amount,
             paidAt: data?.paid_at,
             authorization: data?.authorization,
             autoRenew: Boolean(data?.metadata?.autoRenew),
+            plan: payment.plan,
+            fixedDays: payment.fixedDays,
         });
 
         return res.status(200).json({ received: true });

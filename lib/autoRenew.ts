@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin.js';
-import { getProPriceAmount, grantPremiumFromPayment, isPremiumActive, PREMIUM_DURATION_DAYS } from './premium.js';
+import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isPremiumActive } from './premium.js';
+import { defaultPlan, planById, planPriceAllowed } from '../src/lib/pricingPlans.js';
 import { sendPushToTokens } from './push.js';
 
 const RENEW_WINDOW_DAYS = 2;
@@ -11,7 +12,7 @@ function daysFromNow(days: number) {
 
 export async function runAutoRenewals(dryRun = false) {
     const db = adminDb();
-    const amount = await getProPriceAmount();
+    const pricing = await getPricingConfig();
     const secret = process.env.PAYSTACK_SECRET_KEY;
     const cutoff = daysFromNow(RENEW_WINDOW_DAYS);
 
@@ -31,6 +32,7 @@ export async function runAutoRenewals(dryRun = false) {
             fcmTokens?: string[];
             notificationSettings?: { pushEnabled?: boolean };
             autoRenew?: boolean;
+            premiumPlanId?: string;
         };
 
         const expiry = user.premiumExpiresAt?.toDate?.();
@@ -49,6 +51,19 @@ export async function runAutoRenewals(dryRun = false) {
             continue;
         }
 
+        const plan = planById(pricing, user.premiumPlanId) || defaultPlan(pricing);
+        if (!planPriceAllowed(plan)) {
+            failed += 1;
+            if (!dryRun) {
+                await userDoc.ref.update({
+                    autoRenew: false,
+                    autoRenewLastError: 'This plan price needs a review before it can renew.',
+                    premiumUpdatedAt: new Date(),
+                });
+            }
+            continue;
+        }
+
         attempted += 1;
         if (dryRun) continue;
 
@@ -62,13 +77,15 @@ export async function runAutoRenewals(dryRun = false) {
                 body: JSON.stringify({
                     authorization_code: user.paystackAuthorizationCode,
                     email: user.email,
-                    amount: Math.round(amount * 100),
+                    amount: Math.round(plan.amount * 100),
                     currency: 'NGN',
                     metadata: {
                         userId: userDoc.id,
-                        planAmount: amount,
+                        planId: plan.id,
+                        planAmount: plan.amount,
                         product: 'paperstack_pro',
                         kind: 'auto_renew',
+                        autoRenew: true,
                     },
                 }),
             });
@@ -77,14 +94,20 @@ export async function runAutoRenewals(dryRun = false) {
             if (!payload?.status || data?.status !== 'success') {
                 throw new Error(payload?.message || 'Auto-renew charge failed');
             }
+            const paid = assessPaystackCharge(data, pricing, { planId: plan.id, amount: plan.amount });
+            if (!paid.ok) {
+                throw new Error('Auto-renew charge did not match the plan price.');
+            }
 
             await grantPremiumFromPayment({
                 userId: userDoc.id,
                 reference: data.reference,
-                amount,
+                amount: paid.amount,
                 paidAt: data.paid_at,
                 authorization: data.authorization,
                 autoRenew: true,
+                plan: paid.plan,
+                fixedDays: paid.fixedDays,
             });
             renewed += 1;
         } catch (error: any) {
@@ -131,10 +154,12 @@ export async function runAutoRenewals(dryRun = false) {
         }
     }
 
+    const headline = defaultPlan(pricing);
     return {
         dryRun,
-        durationDays: PREMIUM_DURATION_DAYS,
-        amount,
+        durationDays: headline.durationDays,
+        amount: headline.amount,
+        planId: headline.id,
         attempted,
         renewed,
         failed,

@@ -3,7 +3,8 @@ import { motion } from 'motion/react';
 import { Settings, Loader2, Save, Calendar, Crown } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { doc, setDoc } from 'firebase/firestore';
-import { DEFAULT_PRICING_CONFIG, GlobalConfig, PricingConfig, formatNaira, useGlobalConfig, usePricingConfig } from '@/hooks/useData';
+import { DEFAULT_PRICING_CONFIG, GlobalConfig, PricingConfig, formatNaira, pricingDocumentFromConfig, useGlobalConfig, usePricingConfig, validatePricingDraft } from '@/hooks/useData';
+import { PAYSTACK_FLAT_FEE_FROM, type PlanId, type ProPlan } from '@/lib/pricingPlans';
 import { getAcademicYearOptions } from '@/utils/academicYear';
 import { toast } from '@/lib/toast';
 
@@ -54,30 +55,35 @@ export function AdminSettings() {
     }
   };
 
+  const updatePlan = (planId: PlanId, patch: Partial<ProPlan>) => {
+    setLocalPricingConfig((current) => ({
+      ...current,
+      plans: current.plans.map((plan) => plan.id === planId ? { ...plan, ...patch } : plan),
+    }));
+  };
+
   const handleSavePrice = async () => {
-    const amount = Number(localPricingConfig.amount) || 0;
-    if (amount < 100) {
-      toast.error('Enter a Pro price of at least ₦100.');
+    const problem = validatePricingDraft(localPricingConfig);
+    if (problem) {
+      toast.error(problem);
       return;
     }
 
-    const nextConfig: PricingConfig = {
-      amount,
-      label: localPricingConfig.label.trim() || `${formatNaira(amount)} for 3 months`,
-      title: localPricingConfig.title.trim() || 'PaperStack Pro',
+    const nextDocument = pricingDocumentFromConfig({
+      ...localPricingConfig,
+      title: localPricingConfig.title.trim() || DEFAULT_PRICING_CONFIG.title,
       description: localPricingConfig.description.trim() || DEFAULT_PRICING_CONFIG.description,
-    };
+    });
 
     setIsSaving(true);
     setPricingSaveSuccess(false);
     try {
-      await setDoc(doc(db, 'config', 'pricing'), nextConfig, { merge: true });
-      setLocalPricingConfig(nextConfig);
+      await setDoc(doc(db, 'config', 'pricing'), nextDocument, { merge: true });
       setPricingSaveSuccess(true);
       setTimeout(() => setPricingSaveSuccess(false), 3000);
     } catch (error) {
       console.error('Error updating pricing config:', error);
-      toast.error('Could not save the Pro price.');
+      toast.error('Could not save the Pro plans.');
     } finally {
       setIsSaving(false);
     }
@@ -209,60 +215,124 @@ export function AdminSettings() {
         <div className="lg:col-span-2 space-y-8">
           <div className="flex items-center gap-2 text-secondary opacity-60">
             <Crown className="w-4 h-4" />
-            <h2 className="text-[11px] font-black uppercase tracking-widest">PaperStack Pro Price</h2>
+            <h2 className="text-[11px] font-black uppercase tracking-widest">PaperStack Pro Plans</h2>
           </div>
 
           <div className="bg-card border border-border rounded-[2rem] p-6 md:p-8 shadow-sm space-y-6">
             <p className="text-sm text-secondary font-medium leading-relaxed">
-              Students pay this amount for 3 months of Pro. Change it here anytime. Voting is closed.
+              Past questions stay free. These three prices are what students pay. Exam Week and Semester should stay under {formatNaira(PAYSTACK_FLAT_FEE_FROM)} so Paystack&apos;s ₦100 flat fee does not apply. Full Session can sit above that.
             </p>
+            {!pricingConfig?.plansPersisted && (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-800">
+                These plans are not saved yet. Checkout is already using the numbers below. Press Save plans to store them. Students who already have Pro keep their current expiry.
+              </div>
+            )}
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label className="text-[10px] font-bold text-secondary uppercase tracking-widest block mb-2">Price (NGN)</label>
-                <input
-                  type="number"
-                  min="100"
-                  value={localPricingConfig.amount || ''}
-                  onChange={(e) => setLocalPricingConfig({
-                    ...localPricingConfig,
-                    amount: Number(e.target.value) || 0,
-                    label: `${formatNaira(Number(e.target.value) || 0)} for 3 months`,
-                  })}
-                  className="w-full bg-muted/40 border border-border rounded-xl h-12 px-4 font-black text-foreground focus:border-primary/40 outline-none text-sm"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-secondary uppercase tracking-widest block mb-2">What students see</label>
-                <input
-                  value={localPricingConfig.label}
-                  onChange={(e) => setLocalPricingConfig({ ...localPricingConfig, label: e.target.value })}
-                  className="w-full bg-muted/40 border border-border rounded-xl h-12 px-4 font-bold text-foreground focus:border-primary/40 outline-none text-sm"
-                />
-              </div>
-              <div className="md:col-span-2">
-                <label className="text-[10px] font-bold text-secondary uppercase tracking-widest block mb-2">Checkout note</label>
-                <textarea
-                  value={localPricingConfig.description}
-                  onChange={(e) => setLocalPricingConfig({ ...localPricingConfig, description: e.target.value })}
-                  className="w-full bg-muted/40 border border-border rounded-xl min-h-20 px-4 py-3 font-medium text-foreground focus:border-primary/40 outline-none text-sm resize-none"
-                />
+            <div className="space-y-4">
+              {localPricingConfig.plans.map((plan) => {
+                const feeRisk = plan.id !== 'full_session' && plan.amount >= PAYSTACK_FLAT_FEE_FROM;
+                const dayLabel = plan.id === 'exam_week' ? 'Days' : 'Days if exam dates are missing';
+                return (
+                  <div key={plan.id} className="rounded-2xl border border-border p-4 space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-sm font-black text-foreground uppercase tracking-wider">{plan.name}</h3>
+                      <label className="flex items-center gap-2 text-[10px] font-bold uppercase tracking-widest text-secondary">
+                        <input
+                          type="radio"
+                          name="highlighted-plan"
+                          checked={localPricingConfig.defaultPlanId === plan.id}
+                          onChange={() => setLocalPricingConfig({ ...localPricingConfig, defaultPlanId: plan.id })}
+                        />
+                        Highlighted
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[10px] font-bold text-secondary uppercase tracking-widest block mb-2">Price (NGN)</label>
+                        <input
+                          type="number"
+                          min="100"
+                          value={plan.amount || ''}
+                          onChange={(event) => updatePlan(plan.id, { amount: Math.round(Number(event.target.value) || 0) })}
+                          className="w-full bg-muted/40 border border-border rounded-xl h-12 px-4 font-black text-foreground focus:border-primary/40 outline-none text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[10px] font-bold text-secondary uppercase tracking-widest block mb-2">{dayLabel}</label>
+                        <input
+                          type="number"
+                          min="1"
+                          max="400"
+                          value={plan.durationDays || ''}
+                          onChange={(event) => updatePlan(plan.id, { durationDays: Math.round(Number(event.target.value) || 0) })}
+                          className="w-full bg-muted/40 border border-border rounded-xl h-12 px-4 font-black text-foreground focus:border-primary/40 outline-none text-sm"
+                        />
+                      </div>
+                    </div>
+                    <p className="text-xs text-secondary font-medium leading-relaxed">
+                      {plan.id === 'exam_week' && 'Covers the two weeks most students are writing. This length is fixed.'}
+                      {plan.id === 'semester' && `Lasts until that student's last exam this semester. ${plan.durationDays} days is used only when their timetable has no dates yet.`}
+                      {plan.id === 'full_session' && `Lasts until that student's last exam this session. ${plan.durationDays} days is used only when those dates are not up yet.`}
+                    </p>
+                    {feeRisk && (
+                      <p className="text-xs font-bold text-red-600">Keep this under {formatNaira(PAYSTACK_FLAT_FEE_FROM)}. Paystack adds ₦100 from that amount up.</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="rounded-2xl border border-border p-4 space-y-3">
+              <h3 className="text-sm font-black text-foreground uppercase tracking-wider">Stacky explanations</h3>
+              <p className="text-xs text-secondary font-medium leading-relaxed">
+                Free explanations refill every morning, West Africa time. Pro gets the higher daily cap.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-[10px] font-bold text-secondary uppercase tracking-widest block mb-2">Free per day</label>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    value={localPricingConfig.stacky.freeDailyLimit}
+                    onChange={(event) => setLocalPricingConfig({
+                      ...localPricingConfig,
+                      stacky: { ...localPricingConfig.stacky, freeDailyLimit: Math.round(Number(event.target.value) || 0) },
+                    })}
+                    className="w-full bg-muted/40 border border-border rounded-xl h-12 px-4 font-black text-foreground focus:border-primary/40 outline-none text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-secondary uppercase tracking-widest block mb-2">Pro per day</label>
+                  <input
+                    type="number"
+                    min="1"
+                    max="500"
+                    value={localPricingConfig.stacky.proDailyLimit}
+                    onChange={(event) => setLocalPricingConfig({
+                      ...localPricingConfig,
+                      stacky: { ...localPricingConfig.stacky, proDailyLimit: Math.round(Number(event.target.value) || 0) },
+                    })}
+                    className="w-full bg-muted/40 border border-border rounded-xl h-12 px-4 font-black text-foreground focus:border-primary/40 outline-none text-sm"
+                  />
+                </div>
               </div>
             </div>
 
-            <div className="flex items-center justify-between gap-4 bg-primary/5 border border-primary/10 rounded-2xl p-5">
-              <div>
-                <div className="text-3xl font-black text-foreground">{formatNaira(localPricingConfig.amount)}</div>
-                <div className="text-[11px] font-bold text-secondary uppercase tracking-widest mt-1">for 3 months</div>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-primary/5 border border-primary/10 rounded-2xl p-5">
+              <div className="text-sm font-bold text-foreground leading-relaxed">
+                {localPricingConfig.plans.map((plan) => (
+                  <div key={plan.id}>{plan.name} · {formatNaira(plan.amount)}</div>
+                ))}
               </div>
-              <div className="flex flex-col items-end gap-2 relative">
+              <div className="relative">
                 <button
                   type="button"
                   onClick={handleSavePrice}
                   disabled={isSaving}
                   className="h-12 px-6 rounded-xl bg-primary text-primary-foreground text-xs font-black uppercase tracking-widest disabled:opacity-50"
                 >
-                  Save Price
+                  Save plans
                 </button>
                 {pricingSaveSuccess && (
                   <motion.div
@@ -271,7 +341,7 @@ export function AdminSettings() {
                     className="absolute top-[100%] right-0 mt-2 px-3 py-1.5 bg-[#10B981]/10 border border-[#10B981]/20 rounded-lg flex items-center gap-1.5 text-[#10B981] text-[10px] font-bold uppercase tracking-widest whitespace-nowrap"
                   >
                     <Save className="w-3 h-3 shrink-0" />
-                    Price Saved
+                    Plans saved
                   </motion.div>
                 )}
               </div>

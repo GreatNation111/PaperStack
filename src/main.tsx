@@ -17,7 +17,8 @@ const publicDocument =
   pathname === "/yabatech" ||
   pathname === "/unn" ||
   pathname.startsWith("/yabatech/") ||
-  pathname.startsWith("/unn/");
+  pathname.startsWith("/unn/") ||
+  (import.meta.env.DEV && pathname === "/preview/paywall");
 
 async function boot() {
   // The design preview must not boot Firebase. Opening /ai-preview is a

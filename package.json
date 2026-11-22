@@ -28,7 +28,8 @@
     "test:academic": "node --experimental-strip-types scripts/test-academic.mjs",
     "process:repeated-questions": "tsx scripts/process-repeated-questions.ts",
     "seed:repeated-questions": "tsx scripts/seed-repeated-questions.ts",
-    "test:repeated-questions": "tsx scripts/test-repeated-questions.ts"
+    "test:repeated-questions": "tsx scripts/test-repeated-questions.ts",
+    "test:pricing": "tsx scripts/test-pricing-plans.ts"
   },
   "dependencies": {
     "@blobatar/react": "^2.7.0",

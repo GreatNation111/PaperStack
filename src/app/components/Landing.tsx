@@ -15,6 +15,8 @@ import {
 import { useState } from 'react';
 import { STUDENT_FAQS } from '@/public/faq';
 import { BrowseCatalog } from '@/public/BrowseCatalog';
+import { useLivePricing } from '@/lib/useLivePricing';
+import { defaultPlan, formatNaira, planPeriodLabel, type ProPlan } from '@/lib/pricingPlans';
 
 const CORE_PLATFORM_PILLARS = [
   {
@@ -67,31 +69,42 @@ const CORE_PLATFORM_PILLARS = [
   },
 ];
 
-const FREE_FEATURES = [
-  'Search and read all department past questions',
-  'Save papers to your offline library for reading without data',
-  'See questions that appear repeatedly across exam years',
-  'Full Semester GPA & CGPA calculator (5.0 scale)',
-  'Automatic course and credit unit loading for your department',
-  'Import semester results from PDF or photo',
-  'Unfinished calculations stay saved if your screen turns off or reloads',
-  'Up to 3 Target GPA simulations per month',
-  'Personal timetable preview with next-paper countdown',
-];
+function freeFeatures(stackyDaily: number) {
+  return [
+    'Search and read all department past questions',
+    'Save papers to your offline library for reading without data',
+    'See questions that appear repeatedly across exam years',
+    'Full Semester GPA & CGPA calculator (5.0 scale)',
+    'Automatic course and credit unit loading for your department',
+    'Import semester results from PDF or photo',
+    'Unfinished calculations stay saved if your screen turns off or reloads',
+    'Up to 3 Target GPA simulations per month',
+    'Personal timetable preview with next-paper countdown',
+    `${stackyDaily} Stacky explanations a day, back every morning`,
+  ];
+}
 
-const PRO_FEATURES = [
-  'Everything included in Free',
-  'Save permanent semester GPA records to your cloud profile',
-  'Automatic carryover course tracking and alerts',
-  'Unlimited Target GPA planning and CA/Exam score breakdowns',
-  'Full interactive timetable filtered to your level and option',
-  'Add personal revision blocks and study reminders',
-  'Adjust exam venues or times locally when class reps announce venue changes',
-  'Daily 6:00 AM morning exam reminders with one-tap link to past papers',
-];
+function proFeatures(stackyDaily: number) {
+  return [
+    'Everything included in Free',
+    'Save permanent semester GPA records to your cloud profile',
+    'Automatic carryover course tracking and alerts',
+    'Unlimited Target GPA planning and CA/Exam score breakdowns',
+    'Full interactive timetable filtered to your level and option',
+    'Add personal revision blocks and study reminders',
+    'Adjust exam venues or times locally when class reps announce venue changes',
+    'Daily 6:00 AM morning exam reminders with one-tap link to past papers',
+    `${stackyDaily} Stacky explanations a day`,
+  ];
+}
+
+const PLAN_ORDER: ProPlan['id'][] = ['exam_week', 'semester', 'full_session'];
 
 export function Landing() {
   const [activeInstallTab, setActiveInstallTab] = useState<'ios' | 'android'>('ios');
+  const pricing = useLivePricing();
+  const semesterPlan = defaultPlan(pricing);
+  const planCards = PLAN_ORDER.map((id) => pricing.plans.find((plan) => plan.id === id)).filter((plan): plan is ProPlan => Boolean(plan));
 
   return (
     <div className="min-h-screen bg-white selection:bg-[#4F46E5] selection:text-white overflow-x-hidden font-[Inter,system-ui,sans-serif]">
@@ -333,10 +346,10 @@ export function Landing() {
               <Crown className="w-3.5 h-3.5" /> Honest Access
             </span>
             <h2 className="text-3xl lg:text-5xl font-black text-[#0A2540] tracking-tight mb-4">
-              Use PaperStack free, or upgrade to Pro for cloud records and reminders.
+              Past questions stay free. Pro is for your exams.
             </h2>
             <p className="text-lg text-[#64748B]">
-              Every student can read past questions and calculate their GPA for free. Pro gives you cloud storage for your academic history and personal exam alerts.
+              Read papers and calculate your GPA without paying. Pro adds your timetable, morning reminders, and more Stacky help.
             </p>
           </div>
 
@@ -355,7 +368,7 @@ export function Landing() {
                 </div>
 
                 <ul className="space-y-3.5 my-8">
-                  {FREE_FEATURES.map((item, idx) => (
+                  {freeFeatures(pricing.stacky.freeDailyLimit).map((item, idx) => (
                     <li key={idx} className="flex items-start gap-3 text-sm sm:text-base text-[#334155]">
                       <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
                       <span>{item}</span>
@@ -379,18 +392,19 @@ export function Landing() {
                 <div className="flex flex-col items-start gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                   <div className="min-w-0 w-full sm:flex-1">
                     <div className="inline-flex items-center gap-1.5 text-amber-400 text-xs font-extrabold uppercase tracking-wider mb-1">
-                      <Crown className="w-4 h-4" /> Full Academic Companion
+                      <Crown className="w-4 h-4" /> {semesterPlan.name}
                     </div>
                     <h3 className="text-2xl font-black text-white">PaperStack Pro</h3>
-                    <p className="text-sm text-white/70 font-medium">Saved cloud records, target planning, and exam alerts</p>
+                    <p className="text-sm text-white/70 font-medium">Timetable, reminders, and more Stacky help</p>
                   </div>
-                  <span className="max-w-full whitespace-normal px-3.5 py-1.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30 text-xs font-extrabold uppercase tracking-wider sm:shrink-0">
-                    Student-Friendly Plans
-                  </span>
+                  <div className="max-w-full sm:text-right sm:shrink-0">
+                    <div className="text-3xl font-black text-white tracking-tight">{formatNaira(semesterPlan.amount)}</div>
+                    <div className="text-xs font-bold text-amber-300 mt-1">a semester</div>
+                  </div>
                 </div>
 
                 <ul className="space-y-3.5 my-8">
-                  {PRO_FEATURES.map((item, idx) => (
+                  {proFeatures(pricing.stacky.proDailyLimit).map((item, idx) => (
                     <li key={idx} className="flex items-start gap-3 text-sm sm:text-base text-white/90">
                       <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
                       <span>{item}</span>
@@ -405,6 +419,41 @@ export function Landing() {
               >
                 Get Started with Pro
               </a>
+            </div>
+          </div>
+
+          <div className="mt-10">
+            <h3 className="text-xl sm:text-2xl font-black text-[#0A2540] tracking-tight mb-2">Pick how long you need Pro</h3>
+            <p className="text-sm sm:text-base text-[#64748B] mb-6 max-w-2xl">
+              Semester is the one most students pick. Exam Week covers the two weeks of exams. Full Session covers both semesters.
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
+              {planCards.map((plan) => {
+                const highlighted = plan.id === semesterPlan.id;
+                const orderClass = plan.id === 'semester' ? 'order-1 sm:order-2' : plan.id === 'exam_week' ? 'order-2 sm:order-1' : 'order-3';
+                return (
+                  <a
+                    key={plan.id}
+                    href="/welcome"
+                    className={`rounded-3xl p-5 sm:p-6 flex flex-col justify-between min-w-0 ${orderClass} ${highlighted ? 'bg-[#0A2540] text-white border-2 border-[#4F46E5] shadow-xl' : 'bg-white text-[#0A2540] border border-slate-200 shadow-sm'}`}
+                  >
+                    <div>
+                      <div className="mb-4">
+                        <div className={`text-xs font-extrabold uppercase tracking-wider ${highlighted ? 'text-amber-300' : 'text-[#64748B]'}`}>
+                          {plan.tagline}
+                        </div>
+                        <h4 className="text-xl font-black mt-1">{plan.name}</h4>
+                      </div>
+                      <div className="text-3xl font-black tracking-tight">{formatNaira(plan.amount)}</div>
+                      <p className={`text-sm font-semibold mt-1 ${highlighted ? 'text-white/80' : 'text-[#64748B]'}`}>{planPeriodLabel(plan)}</p>
+                      <p className={`text-sm mt-4 leading-relaxed ${highlighted ? 'text-white/75' : 'text-[#475569]'}`}>{plan.detail}</p>
+                    </div>
+                    <span className={`mt-6 inline-flex items-center justify-center w-full py-3 rounded-2xl text-sm font-bold ${highlighted ? 'bg-[#4F46E5] text-white' : 'bg-slate-100 text-[#0A2540]'}`}>
+                      Get {plan.name}
+                    </span>
+                  </a>
+                );
+              })}
             </div>
           </div>
         </div>

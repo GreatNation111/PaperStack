@@ -4,7 +4,7 @@ import { Crown, Loader2, RefreshCw, Bell, Plus, Ban, Search, UserPlus } from 'lu
 import { db } from '@/lib/firebase';
 import { UserAvatar } from '@/app/components/UserAvatar';
 import { toast } from '@/lib/toast';
-import { useDepartments } from '@/hooks/useData';
+import { useDepartments, usePricingConfig } from '@/hooks/useData';
 import { format } from 'date-fns';
 
 type ProUser = {
@@ -47,6 +47,8 @@ function displayName(user: ProUser): string {
 
 export function ProUsersManagement() {
   const { departments } = useDepartments();
+  const { pricingConfig } = usePricingConfig();
+  const semesterDays = pricingConfig?.plans.find((plan) => plan.id === 'semester')?.durationDays || 120;
   const [users, setUsers] = useState<ProUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
@@ -123,14 +125,16 @@ export function ProUsersManagement() {
 
   const handleGrant = async (user: ProUser) => {
     const label = `${displayName(user)}${user.email ? ` (${user.email})` : ''}`;
-    if (!confirm(`Give ${label} 3 months of Pro?\n\nThis does not charge them. They can still pay later to extend it.`)) return;
+    if (!confirm(`Give ${label} Semester Pro for ${semesterDays} days?\n\nThis does not charge them. It does not change students who already have Pro.`)) return;
     setWorkingId(user.id);
     setMessage('');
     try {
-      const nextExpiry = addThreeMonths(isActive(user) ? expiryDate(user) : null);
+      const nextExpiry = addSemester(isActive(user) ? expiryDate(user) : null);
       await updateDoc(doc(db, 'users', user.id), {
         isPremium: true,
         premiumExpiresAt: Timestamp.fromDate(nextExpiry),
+        premiumPlanId: 'semester',
+        premiumPlanName: 'Semester',
         premiumSource: 'admin',
         autoRenew: false,
         premiumUpdatedAt: new Date(),
@@ -148,23 +152,25 @@ export function ProUsersManagement() {
     }
   };
 
-  const addThreeMonths = (from: Date | null) => {
+  const addSemester = (from: Date | null) => {
     const base = from && from.getTime() > Date.now() ? from : new Date();
-    return new Date(base.getTime() + 90 * 24 * 60 * 60 * 1000);
+    return new Date(base.getTime() + semesterDays * 24 * 60 * 60 * 1000);
   };
 
   const handleExtend = async (user: ProUser) => {
     setWorkingId(user.id);
     setMessage('');
     try {
-      const nextExpiry = addThreeMonths(expiryDate(user));
+      const nextExpiry = addSemester(expiryDate(user));
       await updateDoc(doc(db, 'users', user.id), {
         isPremium: true,
         premiumExpiresAt: Timestamp.fromDate(nextExpiry),
+        premiumPlanId: 'semester',
+        premiumPlanName: 'Semester',
         premiumUpdatedAt: new Date(),
       });
-      setMessage(`Added 3 months for ${displayName(user)}.`);
-      toast.success(`Added 3 months for ${displayName(user)}`);
+      setMessage(`Added ${semesterDays} days for ${displayName(user)}.`);
+      toast.success(`Added ${semesterDays} days for ${displayName(user)}`);
       await loadUsers();
     } catch (error) {
       console.error(error);
@@ -279,7 +285,7 @@ export function ProUsersManagement() {
           <UserPlus className="w-5 h-5 text-primary" />
           <h2 className="text-lg font-black">Upgrade an existing student</h2>
         </div>
-        <p className="text-sm text-secondary">Search by name or email. This gives them 3 months of Pro without charging them.</p>
+        <p className="text-sm text-secondary">Search by name or email. This gives them {semesterDays} days of Semester Pro without charging them. A paid Semester lasts until their exams when those dates exist.</p>
         <div className="flex flex-col sm:flex-row gap-3">
           <input
             value={search}
@@ -318,7 +324,7 @@ export function ProUsersManagement() {
                   disabled={workingId === user.id}
                   className="h-10 px-4 rounded-xl bg-primary text-primary-foreground text-[11px] font-bold uppercase tracking-widest disabled:opacity-50"
                 >
-                  {isActive(user) ? 'Add 3 months' : 'Make Pro'}
+                  {isActive(user) ? `Add ${semesterDays} days` : 'Make Pro'}
                 </button>
               </div>
             ))}
@@ -368,7 +374,7 @@ export function ProUsersManagement() {
                     className="h-10 px-4 rounded-xl bg-primary text-primary-foreground text-[11px] font-bold uppercase tracking-widest flex items-center gap-2 disabled:opacity-50"
                   >
                     <Plus className="w-3.5 h-3.5" />
-                    Add 3 months
+                    Add {semesterDays} days
                   </button>
                   <button
                     onClick={() => void handleRemind(user)}

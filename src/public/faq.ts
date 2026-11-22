@@ -12,7 +12,7 @@ export const STUDENT_FAQS = [
   {
     question: 'Which features are free, and which require PaperStack Pro?',
     answer:
-      'Reading past questions, using the CGPA calculator, importing results, and running up to 3 target simulations per month are free. Repeated questions and the exam timetable include a designed preview on the free plan. PaperStack Pro unlocks the full verified repeat history, live department timetable, morning reminders, permanent cloud record saving, carryover tracking, and unlimited target planning.',
+      'Reading past questions stays free, and so do the CGPA calculator, result import, and 3 target plans a month. Free also includes 3 Stacky explanations a day, refilled every morning. Pro is Exam Week, Semester, or Full Session. Semester is the one most students pick. It adds your timetable, morning reminders, saved results, and 30 Stacky explanations a day.',
   },
   {
     question: 'Why does the exam timetable only show some courses?',

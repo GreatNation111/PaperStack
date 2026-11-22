@@ -1,8 +1,12 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { Landing } from '@/app/components/Landing';
 import { CatalogOutlet } from './CatalogPages';
 import { PublicHead } from './head';
+
+const PaywallPreview = import.meta.env?.DEV
+  ? lazy(() => import('@/app/components/PaywallPreview').then((module) => ({ default: module.PaywallPreview })))
+  : null;
 
 function SignedInHomeRedirect() {
   useEffect(() => {
@@ -33,6 +37,16 @@ export function PublicRoutes() {
       <SignedInHomeRedirect />
       <Routes>
         <Route path="/" element={<Landing />} />
+        {PaywallPreview ? (
+          <Route
+            path="/preview/paywall"
+            element={(
+              <Suspense fallback={null}>
+                <PaywallPreview />
+              </Suspense>
+            )}
+          />
+        ) : null}
         <Route path="/schools" element={<CatalogOutlet />} />
         <Route path="/:schoolSlug" element={<CatalogOutlet />} />
         <Route path="/:schoolSlug/:second" element={<CatalogOutlet />} />

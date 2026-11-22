@@ -116,7 +116,7 @@ export function PremiumLock({ children, isPremium, type = 'premium', featureName
 
                     {!isComingSoon && !compact && (
                         <p className="mt-5 text-[9px] font-black text-secondary uppercase tracking-widest opacity-50">
-                            3 months · pay once, use all semester
+                            Past questions stay free
                         </p>
                     )}
                 </motion.div>

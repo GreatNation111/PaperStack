@@ -362,7 +362,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
 
                             <div className="space-y-3">
                                 <button
-                                    onClick={() => navigate('/premium')}
+                                    onClick={() => navigate('/premium?reason=saves')}
                                     className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em] shadow-lg shadow-primary/20 hover:scale-[1.02] transition-transform"
                                 >
                                     Get Pro
