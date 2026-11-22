@@ -55,7 +55,7 @@ export function publicPageEntries() {
 }
 
 export function robotsTxt() {
-  return `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /api/\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`;
+  return `User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /ai-preview\nDisallow: /api/\n\nSitemap: ${SITE_ORIGIN}/sitemap.xml\n`;
 }
 
 export function sitemapXml() {

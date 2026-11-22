@@ -1,6 +1,6 @@
 import { Routes, Route, useNavigate, useLocation, Navigate, Outlet } from 'react-router-dom';
 import { lazy, Suspense, useState, useEffect } from 'react';
-import { Loader2 } from 'lucide-react';
+import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { BottomNav } from '@/app/components/BottomNav';
 import { EngagementPrompts } from '@/app/components/EngagementPrompts';
 import { OnboardingTour } from '@/app/components/OnboardingTour';
@@ -45,11 +45,13 @@ const HelpSupport = lazy(() => import('@/app/components/HelpSupport').then(m => 
 const TermsPrivacy = lazy(() => import('@/app/components/TermsPrivacy').then(m => ({ default: m.TermsPrivacy })));
 const PrivacyPolicy = lazy(() => import('@/app/components/PrivacyPolicy').then(m => ({ default: m.default })));
 const TermsOfService = lazy(() => import('@/app/components/TermsOfService').then(m => ({ default: m.default })));
+const AiPreviewPage = lazy(() => import('@/features/ai/AiPreviewPage'));
+const StackyScreen = lazy(() => import('@/features/ai/StackyScreen').then(m => ({ default: m.StackyScreen })));
 
 // Global loading fallback for Suspense
 const GlobalLoader = () => (
   <div className="flex h-screen w-full items-center justify-center bg-background text-foreground">
-    <Loader2 className="h-8 w-8 animate-spin text-primary" />
+    <PaperStackLoader />
   </div>
 );
 import { AuthProvider, useAuth } from '@/app/context/AuthContext';
@@ -127,7 +129,7 @@ function AppContent() {
 
   useEffect(() => {
     if (isOffline && user && !adminPersisted && !authLoading) {
-       const allowedOfflineRoutes = ['/library', '/view-paper', '/profile'];
+       const allowedOfflineRoutes = ['/library', '/view-paper', '/profile', '/ai-preview', '/stacky'];
        const isAllowed = allowedOfflineRoutes.some(route => location.pathname.startsWith(route));
        if (!isAllowed) {
           navigate('/library', { replace: true });
@@ -142,7 +144,7 @@ function AppContent() {
       if (!isAdmin && localStorage.getItem('paperstack_admin_mode')) {
         localStorage.removeItem('paperstack_admin_mode');
       }
-      if (isAdmin && adminPersisted && !location.pathname.startsWith('/admin')) {
+      if (isAdmin && adminPersisted && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
         navigate('/admin/dashboard', { replace: true });
       }
     }
@@ -228,6 +230,7 @@ function AppContent() {
     if (path.startsWith('/explore')) return 'explore';
     if (path.startsWith('/past-questions')) return 'explore';
     if (path.startsWith('/course/')) return 'explore';
+    if (path.startsWith('/stacky')) return 'stacky';
     if (path.startsWith('/library')) return 'library';
     if (path.startsWith('/profile')) return 'profile';
     return 'home';
@@ -239,10 +242,12 @@ function AppContent() {
   const needsAcademicProfile = !userProfile?.departmentId || userProfile.departmentId === 'General' || !userProfile?.level;
   const hasAdminPreference = localStorage.getItem('paperstack_admin_mode') === 'true';
   const showBottomNav = (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
-    (['/home', '/explore', '/library', '/profile', '/past-questions'].includes(location.pathname)
+    (['/home', '/explore', '/library', '/profile', '/past-questions', '/stacky'].includes(location.pathname)
     || location.pathname.startsWith('/course/'));
 
-  if (authLoading && hasAdminPreference && !isAdminRoute) {
+  const isAiPreview = location.pathname === '/ai-preview';
+
+  if (authLoading && hasAdminPreference && !isAdminRoute && !isAiPreview) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-[#0F1115] text-[#4F46E5]">
         <GlobalLoader />
@@ -256,6 +261,7 @@ function AppContent() {
       <div className={`${isFullWidthRoute ? 'w-full' : 'w-full max-w-xl mx-auto'} bg-background min-h-screen relative`}>
         <Suspense fallback={<GlobalLoader />}>
           <Routes location={location}>
+            <Route path="/ai-preview" element={<AiPreviewPage />} />
             {/* Admin Routes - NOT Gated */}
             <Route path="/admin" element={<AdminLogin onComplete={() => navigate('/admin/dashboard')} />} />
             <Route element={<RequireAdmin />}>
@@ -286,6 +292,7 @@ function AppContent() {
                 <Route path="/explore" element={<Explore selectedDepartment={location.state?.department} onViewPastQuestions={handleViewPastQuestions} />} />
                 <Route path="/library" element={<Library />} />
                 <Route path="/profile" element={<Profile userName={userProfile?.name || user?.displayName || 'Student'} isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode} onSignOut={handleSignOut} />} />
+                <Route path="/stacky" element={<StackyScreen studentName={userProfile?.name || user?.displayName || ''} isPro={Boolean(userProfile?.isPremium)} />} />
                 <Route path="/notifications" element={<Notifications onBack={handleBackFromNotifications} />} />
 
                 {/* Feature Routes */}

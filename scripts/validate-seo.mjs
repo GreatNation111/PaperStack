@@ -66,7 +66,9 @@ const requiredUrls = [
 for (const value of requiredUrls) {
   assert.ok(sitemapUrls.includes(value), `sitemap missing ${value}`);
 }
+assert.ok(!sitemapUrls.includes(`${origin}/ai-preview`), 'ai preview must stay out of the sitemap');
 assert.equal(new Set(sitemapUrls).size, sitemapUrls.length, 'sitemap URLs must be unique');
+assert.ok(!existsSync(path.join(distRoot, 'ai-preview', 'index.html')), 'ai preview must not be prerendered');
 assert.ok(sitemapUrls.length > 20, 'sitemap should include hub pages and courses that have papers');
 assert.doesNotMatch(sitemap, /gsp-202-past-questions/);
 sitemapUrls.forEach((value) => {
@@ -83,6 +85,7 @@ assert.equal(readFileSync(path.join(projectRoot, 'public/robots.txt'), 'utf8'), 
 assert.equal(readFileSync(path.join(projectRoot, 'public/sitemap.xml'), 'utf8'), sitemapXml());
 assert.match(robots, /^User-agent: \*/m);
 assert.match(robots, /^Allow: \/$/m);
+assert.match(robots, /^Disallow: \/ai-preview$/m);
 assert.match(robots, new RegExp(`^Sitemap: ${origin.replaceAll('.', '\\.')}\\/sitemap\\.xml$`, 'm'));
 
 const manifest = JSON.parse(readDist('manifest.webmanifest'));
@@ -237,6 +240,8 @@ assert.equal(vercel.rewrites[authProxyIndex].destination, `${proxyOrigin}/__/aut
 assert.equal(vercel.rewrites[firebaseProxyIndex].destination, `${proxyOrigin}/__/firebase/:path*`);
 assert.ok(!vercel.redirects, 'vercel.json must not redirect /__/ paths');
 const noindexTokens = vercel.rewrites.find((rule) => rule.destination === '/noindex.html').source.match(/\(([^)]+)\)/)[1].split('|');
+assert.ok(noindexTokens.includes('ai-preview'), 'ai preview must use the noindex shell');
+assert.ok(noindexTokens.includes('stacky'), 'stacky must use the noindex shell');
 for (const publicPath of ['/schools', '/yabatech', '/yabatech/biology-education/mcb-201-past-questions', '/unn/gsp-202-past-questions']) {
   const first = publicPath.split('/').filter(Boolean)[0];
   assert.ok(!noindexTokens.some((token) => first === token || first.startsWith(token)), `${publicPath} must stay out of the noindex rewrite`);

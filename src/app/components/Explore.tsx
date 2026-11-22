@@ -186,7 +186,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const { thumbnails } = useCourseThumbnails(exploreCourseIds);
 
   return (
-    <div className="pb-24 min-h-screen">
+    <div className="pb-28 min-h-screen">
       <div className="px-6 py-8">
         <h1 className="text-3xl font-bold text-foreground mb-6">Explore</h1>
         <div className="mb-6">

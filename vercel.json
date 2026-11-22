@@ -33,7 +33,7 @@
       "destination": "/api/repeated-questions?action=process"
     },
     {
-      "source": "/(admin|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|terms|403)(.*)",
+      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|terms|403)(.*)",
       "destination": "/noindex.html"
     },
     {
@@ -47,7 +47,7 @@
   ],
   "headers": [
     {
-      "source": "/(admin|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|terms|403)(.*)",
+      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|terms|403)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",

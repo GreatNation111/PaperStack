@@ -397,7 +397,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
 
   return (
-    <div className="pb-24 min-h-screen">
+    <div className="pb-28 min-h-screen">
       <div className="px-6 py-8">
         {/* Profile Header */}
         <div className="relative mb-8">

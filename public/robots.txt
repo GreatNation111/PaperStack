@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /ai-preview
 Disallow: /api/
 
 Sitemap: https://paperstack.ng/sitemap.xml

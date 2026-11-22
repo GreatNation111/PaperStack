@@ -1,14 +1,14 @@
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { Layers } from 'lucide-react';
+import { PaperStackLoader } from '@/app/components/PaperStackMark';
 
 export function RequireAuth() {
     const { user, userProfile, emailVerificationPending, loading } = useAuth();
 
     if (loading) {
         return (
-            <div className="fixed inset-0 flex items-center justify-center bg-white">
-                <Layers className="w-10 h-10 text-[#0A2540] animate-pulse" />
+            <div className="fixed inset-0 flex items-center justify-center bg-background">
+                <PaperStackLoader />
             </div>
         );
     }
@@ -25,8 +25,8 @@ export function RequireAdmin() {
 
     if (loading) {
         return (
-            <div className="fixed inset-0 flex items-center justify-center bg-white">
-                <Layers className="w-10 h-10 text-[#0A2540] animate-pulse" />
+            <div className="fixed inset-0 flex items-center justify-center bg-background">
+                <PaperStackLoader />
             </div>
         );
     }
