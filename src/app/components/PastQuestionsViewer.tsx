@@ -569,7 +569,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
               </p>
               <div className="space-y-3">
                 <button
-                  onClick={() => navigate('/premium')}
+                  onClick={() => navigate('/premium?reason=downloads')}
                   className="w-full py-3 bg-primary text-primary-foreground rounded-full font-medium hover:bg-primary/90 transition-colors"
                 >
                   Get Pro

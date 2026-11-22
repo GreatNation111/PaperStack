@@ -816,8 +816,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 <h3 className="text-xl font-black mb-1 uppercase tracking-tight">PaperStack Pro</h3>
                 <p className="text-xs text-primary-foreground/80 font-bold uppercase tracking-widest">
                   {profile?.isPremium
-                    ? (expiryDate ? `Active until ${format(expiryDate, 'MMM d, yyyy')}` : 'Active')
-                    : 'Your personal exam assistant'}
+                    ? (expiryDate ? `${profile.premiumPlanName || 'Pro'} until ${format(expiryDate, 'MMM d, yyyy')}` : 'Active')
+                    : 'Your exam timetable and reminders'}
                 </p>
               </div>
             </div>
@@ -841,7 +841,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 </button>
                 <p className="text-[11px] text-primary-foreground/75 mt-3 leading-relaxed">
                   {savedCard
-                    ? `Saved card ending in ${profile.paystackCardLast4}. Auto-renew charges every 3 months.`
+                    ? `Saved card ending in ${profile.paystackCardLast4}. Auto-renew charges ${profile.premiumPlanName || 'this plan'} again when it ends.`
                     : 'Auto-renew needs a card. Pay once with a card, then you can switch it on.'}
                 </p>
               </div>

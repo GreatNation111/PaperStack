@@ -16,7 +16,8 @@ const publicDocument =
   pathname === "/yabatech" ||
   pathname === "/unn" ||
   pathname.startsWith("/yabatech/") ||
-  pathname.startsWith("/unn/");
+  pathname.startsWith("/unn/") ||
+  (import.meta.env.DEV && pathname === "/preview/paywall");
 
 async function boot() {
   if (publicDocument) {

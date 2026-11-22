@@ -18,6 +18,7 @@ import {
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { resolveAvatarPhoto } from '@/lib/avatar';
+import { resolvePricingConfig, type ResolvedPricing } from '@/lib/pricingPlans';
 import { getPaperAcademicYear, normalizePaperSemester } from '@/utils/academicYear';
 import { isPaperPublished } from '@/utils/paperStatus';
 
@@ -111,6 +112,8 @@ export interface UserProfile {
     isPremium: boolean;
     premiumExpiresAt?: any; // Firestore Timestamp
     premiumReference?: string;
+    premiumPlanId?: string;
+    premiumPlanName?: string;
     autoRenew?: boolean;
     paystackAuthReusable?: boolean;
     paystackCardLast4?: string;
@@ -150,9 +153,7 @@ export function hasSavedCard(profile: UserProfile | null | undefined): boolean {
     return Boolean(profile?.paystackAuthReusable && profile?.paystackCardLast4);
 }
 
-export function formatNaira(amount: number): string {
-    return `\u20A6${Number(amount || 0).toLocaleString('en-NG')}`;
-}
+export { formatNaira } from '@/lib/pricingPlans';
 
 export type NotificationSwipeAction = 'markRead' | 'delete' | 'none';
 
@@ -203,7 +204,7 @@ const recentCoursesCache: Record<string, Course[]> = {};
 const downloadedPapersCache: Record<string, Paper[]> = {};
 const userProfileCache: Record<string, UserProfile> = {};
 let globalConfigCache: GlobalConfig | null = null;
-let pricingConfigCache: PricingConfig | null | undefined = undefined;
+let pricingConfigCache: ResolvedPricing | null | undefined = undefined;
 const timetableCache: Record<string, Timetable | null> = {};
 const repeatedQuestionsCache: Record<string, RepeatedQuestionsData | null> = {};
 let catalogCoursesCache: CatalogCourse[] | null = null;
@@ -1452,42 +1453,17 @@ export interface GlobalConfig {
     platformName: string;
 }
 
-export interface PricingOption {
-    amount: number;
-    label: string;
-}
-
-export interface PricingConfig {
-    amount: number;
-    label: string;
-    title: string;
-    description: string;
-    options?: PricingOption[];
-}
-
-export const DEFAULT_PRO_PRICE = 1500;
-
-export const DEFAULT_PRICING_CONFIG: PricingConfig = {
-    amount: 0,
-    label: '',
-    title: 'PaperStack Pro',
-    description: 'See your exam days, get a reminder on the morning of each paper, and save as many courses as you need.',
-};
-
-export function resolvePricingConfig(data?: Partial<PricingConfig> | null): PricingConfig | null {
-    const amount = Number(data?.amount) || Number(data?.options?.[0]?.amount);
-    if (!Number.isFinite(amount) || amount <= 0) return null;
-    const rawTitle = data?.title?.trim() || '';
-    const rawDescription = data?.description?.trim() || '';
-    const legacyCopy = `${rawTitle} ${rawDescription}`.toLowerCase();
-    const isOldVoteCopy = legacyCopy.includes('fair price') || legacyCopy.includes('vote') || legacyCopy.includes('next semester');
-    return {
-        amount,
-        label: data?.label?.trim() || `\u20A6${amount.toLocaleString('en-NG')} for 3 months`,
-        title: !rawTitle || isOldVoteCopy ? DEFAULT_PRICING_CONFIG.title : rawTitle,
-        description: !rawDescription || isOldVoteCopy ? DEFAULT_PRICING_CONFIG.description : rawDescription,
-    };
-}
+export type { PlanId, ProPlan, ResolvedPricing as PricingConfig, StackyLimits } from '@/lib/pricingPlans';
+export {
+    DEFAULT_PRICING_CONFIG,
+    planById,
+    planFallbackNote,
+    planPeriodLabel,
+    pricingDocumentFromConfig,
+    resolvePricingConfig,
+    stackyDailyLimit,
+    validatePricingDraft,
+} from '@/lib/pricingPlans';
 
 export function useGlobalConfig() {
     const [config, setConfig] = useState<GlobalConfig>(
@@ -1532,22 +1508,16 @@ export function useGlobalConfig() {
 }
 
 export function usePricingConfig() {
-    const [pricingConfig, setPricingConfig] = useState<PricingConfig | null>(pricingConfigCache ?? null);
+    const [pricingConfig, setPricingConfig] = useState<ResolvedPricing | null>(pricingConfigCache ?? null);
     const [loading, setLoading] = useState(pricingConfigCache === undefined);
     const [error, setError] = useState<string | null>(null);
 
     useEffect(() => {
         const unsubscribe = onSnapshot(doc(db, 'config', 'pricing'), (docSnap) => {
-            if (docSnap.exists()) {
-                const resolved = resolvePricingConfig(docSnap.data() as Partial<PricingConfig>);
-                pricingConfigCache = resolved;
-                setPricingConfig(resolved);
-                setError(resolved ? null : 'Pro pricing has not been configured yet.');
-            } else {
-                pricingConfigCache = null;
-                setPricingConfig(null);
-                setError('Pro pricing has not been configured yet.');
-            }
+            const resolved = resolvePricingConfig(docSnap.exists() ? docSnap.data() : null);
+            pricingConfigCache = resolved;
+            setPricingConfig(resolved);
+            setError(null);
             setLoading(false);
         }, (err) => {
             console.error('Error fetching pricing config:', err);
@@ -1559,7 +1529,7 @@ export function usePricingConfig() {
         return () => unsubscribe();
     }, []);
 
-    return { pricingConfig, loading, error };
+    return { pricingConfig, loading, error, plansPersisted: Boolean(pricingConfig?.plansPersisted) };
 }
 
 // PREMIUM ARCHITECTURE HOOKS & FUNCTIONS

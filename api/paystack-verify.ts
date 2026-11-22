@@ -1,5 +1,5 @@
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
-import { grantPremiumFromPayment, resolvePaystackPlanPayment, verifyPaystackReference } from '../lib/premium.js';
+import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, verifyPaystackReference } from '../lib/premium.js';
 
 export default async function handler(req: any, res: any) {
     if (req.method !== 'POST') {
@@ -61,23 +61,31 @@ export default async function handler(req: any, res: any) {
         }
 
         const userId = data?.metadata?.userId;
-        const payment = resolvePaystackPlanPayment(data);
+        const pricing = await getPricingConfig();
+        const storedSnap = await adminDb().doc(`payments/${reference}`).get();
+        const stored = storedSnap.data();
+        if (stored?.userId && stored.userId !== decoded.uid) {
+            return res.status(403).json({ error: 'This payment does not belong to your account.' });
+        }
+        const payment = assessPaystackCharge(data, pricing, stored);
 
         if (!userId || userId !== decoded.uid) {
             return res.status(403).json({ error: 'This payment does not belong to your account.' });
         }
 
         if (!payment.ok) {
-            return res.status(400).json({ error: 'This payment does not match PaperStack Pro.' });
+            return res.status(400).json({ error: 'This payment does not match the plan you chose.' });
         }
 
         const result = await grantPremiumFromPayment({
             userId,
             reference,
-            amount: payment.planAmount,
+            amount: payment.amount,
             paidAt: data?.paid_at,
             authorization: data?.authorization,
             autoRenew: Boolean(data?.metadata?.autoRenew),
+            plan: payment.plan,
+            fixedDays: payment.fixedDays,
         });
 
         return res.status(200).json({

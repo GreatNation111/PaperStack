@@ -1,5 +1,5 @@
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
-import { getProPriceAmount } from '../lib/premium.js';
+import { getQuotedPlan } from '../lib/premium.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
 
 export default async function handler(req: any, res: any) {
@@ -20,7 +20,12 @@ export default async function handler(req: any, res: any) {
         }
 
         const decoded = await verifyActiveIdToken(token);
-        const amount = await getProPriceAmount();
+        const requestedPlanId = req.body?.planId;
+        if (requestedPlanId !== undefined && requestedPlanId !== null && typeof requestedPlanId !== 'string') {
+            return res.status(400).json({ error: 'Pick a plan.' });
+        }
+        const { plan } = await getQuotedPlan(typeof requestedPlanId === 'string' ? requestedPlanId : undefined);
+        const amount = plan.amount;
         const autoRenew = Boolean(req.body?.autoRenew);
 
         const userSnap = await adminDb().doc(`users/${decoded.uid}`).get();
@@ -43,6 +48,7 @@ export default async function handler(req: any, res: any) {
                 callback_url: `${appUrl}/payment/callback`,
                 metadata: {
                     userId: decoded.uid,
+                    planId: plan.id,
                     planAmount: amount,
                     product: 'paperstack_pro',
                     autoRenew,
@@ -67,6 +73,8 @@ export default async function handler(req: any, res: any) {
                         amount,
                         currency: 'NGN',
                         product: 'paperstack_pro',
+                        planId: plan.id,
+                        planName: plan.name,
                         autoRenew,
                         status: 'initialized',
                         initializedAt: new Date(),
@@ -80,11 +88,15 @@ export default async function handler(req: any, res: any) {
             accessCode: payload.data.access_code,
             reference: payload.data.reference,
             amount,
+            planId: plan.id,
         });
     } catch (error: any) {
         console.error('Paystack initialize error:', error);
         if (error.code === 'auth/email-not-verified') {
             return res.status(403).json({ error: 'Please verify your email before starting a payment.' });
+        }
+        if (error.statusCode) {
+            return res.status(error.statusCode).json({ error: error.message || 'Could not start payment.' });
         }
         return res.status(500).json({ error: 'Could not start payment.' });
     }
