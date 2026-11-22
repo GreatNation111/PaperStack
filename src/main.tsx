@@ -4,10 +4,11 @@ import { initPwaUpdater } from "./utils/pwaUpdater";
 
 initPwaUpdater();
 
-const rootElement = document.getElementById("root");
-if (!rootElement) {
+const root = document.getElementById("root");
+if (!root) {
   throw new Error("Root element missing");
 }
+const rootElement: HTMLElement = root;
 
 const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
 const publicDocument =
@@ -19,6 +20,17 @@ const publicDocument =
   pathname.startsWith("/unn/");
 
 async function boot() {
+  // The design preview must not boot Firebase. Opening /ai-preview is a
+  // front-end mock: no auth listener, no Firestore read or write.
+  if (pathname === "/ai-preview") {
+    if (localStorage.getItem("paperstack_theme") === "dark") {
+      document.documentElement.classList.add("dark");
+    }
+    const { AiPreviewPage } = await import("./features/ai/AiPreviewPage");
+    createRoot(rootElement).render(<AiPreviewPage />);
+    return;
+  }
+
   if (publicDocument) {
     const { PublicApp } = await import("./public/PublicApp");
     const tree = <PublicApp />;

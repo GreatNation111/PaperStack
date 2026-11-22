@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { SITE_INDEXABLE_PAGES, SITE_NAME, SITE_ORIGIN, SITE_SOCIAL_IMAGE } from '@/lib/siteConfig';
+import { AI_NAME } from '@/features/ai/constants';
 
 declare const __SITE_INDEXABLE_BUILD__: boolean;
 
@@ -26,7 +27,7 @@ export function SEO() {
         const isIndexable = Boolean(page && hostIsCanonical && __SITE_INDEXABLE_BUILD__);
         const canonicalUrl = `${SITE_ORIGIN}${pathname === '/' ? '/' : pathname}`;
 
-        document.title = page?.title || SITE_NAME;
+        document.title = page?.title || (pathname === '/ai-preview' ? `${AI_NAME} preview | ${SITE_NAME}` : SITE_NAME);
         setMeta('name', 'robots', isIndexable ? 'index, follow' : 'noindex, nofollow');
         if (page) setMeta('name', 'description', page.description);
 

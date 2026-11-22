@@ -202,7 +202,7 @@ export default defineConfig(({ mode, command }) => {
           /^\/signup(?:\/.*)?$/,
           /^\/splash(?:\/.*)?$/,
           /^\/terms(?:\/.*)?$/,
-          /^\/403(?:\/.*)?$/,
+          /^\/ai-preview(?:\/.*)?$/,
         ],
         runtimeCaching: [
           {

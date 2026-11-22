@@ -45,6 +45,7 @@ const HelpSupport = lazy(() => import('@/app/components/HelpSupport').then(m => 
 const TermsPrivacy = lazy(() => import('@/app/components/TermsPrivacy').then(m => ({ default: m.TermsPrivacy })));
 const PrivacyPolicy = lazy(() => import('@/app/components/PrivacyPolicy').then(m => ({ default: m.default })));
 const TermsOfService = lazy(() => import('@/app/components/TermsOfService').then(m => ({ default: m.default })));
+const AiPreviewPage = lazy(() => import('@/features/ai/AiPreviewPage'));
 
 // Global loading fallback for Suspense
 const GlobalLoader = () => (
@@ -127,7 +128,7 @@ function AppContent() {
 
   useEffect(() => {
     if (isOffline && user && !adminPersisted && !authLoading) {
-       const allowedOfflineRoutes = ['/library', '/view-paper', '/profile'];
+       const allowedOfflineRoutes = ['/library', '/view-paper', '/profile', '/ai-preview'];
        const isAllowed = allowedOfflineRoutes.some(route => location.pathname.startsWith(route));
        if (!isAllowed) {
           navigate('/library', { replace: true });
@@ -142,7 +143,7 @@ function AppContent() {
       if (!isAdmin && localStorage.getItem('paperstack_admin_mode')) {
         localStorage.removeItem('paperstack_admin_mode');
       }
-      if (isAdmin && adminPersisted && !location.pathname.startsWith('/admin')) {
+      if (isAdmin && adminPersisted && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
         navigate('/admin/dashboard', { replace: true });
       }
     }
@@ -242,7 +243,9 @@ function AppContent() {
     (['/home', '/explore', '/library', '/profile', '/past-questions'].includes(location.pathname)
     || location.pathname.startsWith('/course/'));
 
-  if (authLoading && hasAdminPreference && !isAdminRoute) {
+  const isAiPreview = location.pathname === '/ai-preview';
+
+  if (authLoading && hasAdminPreference && !isAdminRoute && !isAiPreview) {
     return (
       <div className="flex h-screen w-full items-center justify-center bg-[#0F1115] text-[#4F46E5]">
         <GlobalLoader />
@@ -256,6 +259,7 @@ function AppContent() {
       <div className={`${isFullWidthRoute ? 'w-full' : 'w-full max-w-xl mx-auto'} bg-background min-h-screen relative`}>
         <Suspense fallback={<GlobalLoader />}>
           <Routes location={location}>
+            <Route path="/ai-preview" element={<AiPreviewPage />} />
             {/* Admin Routes - NOT Gated */}
             <Route path="/admin" element={<AdminLogin onComplete={() => navigate('/admin/dashboard')} />} />
             <Route element={<RequireAdmin />}>
