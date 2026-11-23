@@ -98,7 +98,7 @@ assert(
 );
 
 assert(
-  storageRules.includes('match /{allPaths=**} {\n      allow read, write: if false;\n    }'),
+  /match \/\{allPaths=\*\*\}\s*\{\s*allow read, write: if false;\s*\}/.test(storageRules),
   'Storage rules default to denying all unmatched paths.'
 );
 

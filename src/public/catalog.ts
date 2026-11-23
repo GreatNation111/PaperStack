@@ -29,6 +29,7 @@ export function resolveCatalogPath(pathname: string): CatalogMatch | null {
 export function listCatalogPaths(): string[] {
   const paths = [catalog.index.path];
   for (const school of catalog.schools) {
+    if (school.comingSoon || !school.path) continue;
     paths.push(school.path);
     for (const course of school.courses) paths.push(course.path);
     for (const department of school.departments) {

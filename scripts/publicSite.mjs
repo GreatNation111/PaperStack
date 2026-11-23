@@ -44,6 +44,7 @@ export function publicPageEntries() {
   };
   push(catalog.index, '0.8', 'weekly');
   for (const school of catalog.schools || []) {
+    if (school.comingSoon || !school.path) continue;
     push(school, '0.7', 'weekly');
     for (const course of school.courses || []) pushCourse(course);
     for (const department of school.departments || []) {

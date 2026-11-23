@@ -20,17 +20,17 @@
 
 .ps-sheet-a {
   background: #f59e0b;
-  animation: ps-sheet-a 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: ps-sheet-a 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
 }
 
 .ps-sheet-b {
   background: #4f46e5;
-  animation: ps-sheet-b 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: ps-sheet-b 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.22s both;
 }
 
 .ps-sheet-c {
   background: #0a2540;
-  animation: ps-sheet-c 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: ps-sheet-c 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.34s both;
 }
 
 .ps-logo {
@@ -39,11 +39,11 @@
   width: 56%;
   height: 56%;
   object-fit: contain;
-  animation: ps-logo-in 0.35s ease 0.48s both;
+  animation: ps-logo-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.72s both;
 }
 
 .ps-word {
-  animation: ps-logo-in 0.35s ease 0.62s both;
+  animation: ps-logo-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) 0.88s both;
 }
 
 .ps-mini {

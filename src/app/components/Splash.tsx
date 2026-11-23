@@ -4,12 +4,13 @@ import './paperStackMark.css';
 
 interface SplashProps {
   onComplete: () => void;
+  ready?: boolean;
 }
 
-const STACK_MS = 1100;
-const SAFETY_MS = 1600;
+const STACK_MS = 2200;
+const SAFETY_MS = 2700;
 
-export function Splash({ onComplete }: SplashProps) {
+export function Splash({ onComplete, ready = true }: SplashProps) {
   const reduced = usePrefersReducedMotion();
   const [logoReady, setLogoReady] = useState(false);
   const [stacked, setStacked] = useState(reduced);
@@ -30,16 +31,31 @@ export function Splash({ onComplete }: SplashProps) {
   }, [reduced]);
 
   useEffect(() => {
-    if ((reduced || stacked) && logoReady) finish();
-  }, [logoReady, reduced, stacked]);
+    if ((reduced || stacked) && logoReady && ready) finish();
+  }, [logoReady, ready, reduced, stacked]);
 
   useEffect(() => {
     const id = window.setTimeout(finish, SAFETY_MS);
     return () => window.clearTimeout(id);
   }, []);
 
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' || event.key === 'Enter' || event.key === ' ') {
+        finish();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
-    <div className="fixed inset-0 flex flex-col items-center justify-center bg-background px-8 text-foreground">
+    <div
+      onClick={finish}
+      role="status"
+      aria-label="PaperStack is opening. Tap to skip."
+      className="fixed inset-0 z-[100] flex cursor-pointer select-none flex-col items-center justify-center bg-background px-8 text-foreground"
+    >
       <div className="ps-lockup" aria-hidden="true">
         <span className="ps-sheet ps-sheet-a" />
         <span className="ps-sheet ps-sheet-b" />

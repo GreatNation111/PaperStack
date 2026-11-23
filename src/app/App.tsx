@@ -1,6 +1,7 @@
 import { Routes, Route, useNavigate, useLocation, Navigate, Outlet } from 'react-router-dom';
 import { lazy, Suspense, useState, useEffect } from 'react';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
+import { Splash } from '@/app/components/Splash';
 import { BottomNav } from '@/app/components/BottomNav';
 import { EngagementPrompts } from '@/app/components/EngagementPrompts';
 import { OnboardingTour } from '@/app/components/OnboardingTour';
@@ -21,7 +22,6 @@ import {
 } from '@/app/components/ui/alert-dialog';
 
 // --- Lazy Loaded Routes ---
-const Splash = lazy(() => import('@/app/components/Splash').then(m => ({ default: m.Splash })));
 const Welcome = lazy(() => import('@/app/components/Welcome').then(m => ({ default: m.Welcome })));
 const Landing = lazy(() => import('@/app/components/Landing').then(m => ({ default: m.Landing })));
 const SignIn = lazy(() => import('@/app/components/SignIn').then(m => ({ default: m.SignIn })));
@@ -166,7 +166,14 @@ function AppContent() {
   };
 
   // Navigation Handlers
-  const handleSplashComplete = () => navigate('/welcome');
+  const skipBootSplash = ['/privacy', '/tos', '/terms', '/payment/callback', '/ai-preview'].includes(location.pathname);
+  const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
+  const handleSplashComplete = () => {
+    setBootSplashDone(true);
+    if (location.pathname === '/splash') {
+      navigate(user ? '/home' : '/welcome', { replace: true });
+    }
+  };
   const handleSignInStart = () => navigate('/signin');
   const handleSignUpStart = () => navigate('/signup');
   const handleAuthComplete = () => {
@@ -258,6 +265,9 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-background font-[Inter,system-ui,sans-serif]">
       <SEO />
+      {!bootSplashDone && (
+        <Splash ready={!authLoading} onComplete={handleSplashComplete} />
+      )}
       <div className={`${isFullWidthRoute ? 'w-full' : 'w-full max-w-xl mx-auto'} bg-background min-h-screen relative`}>
         <Suspense fallback={<GlobalLoader />}>
           <Routes location={location}>
@@ -284,7 +294,17 @@ function AppContent() {
               <Route path="/terms" element={<TermsPrivacy />} />
 
               {/* Splash/Index */}
-              <Route path="/splash" element={<Splash onComplete={handleSplashComplete} />} />
+              <Route
+                path="/splash"
+                element={
+                  bootSplashDone ? (
+                    <Splash
+                      ready={!authLoading}
+                      onComplete={() => navigate(user ? '/home' : '/welcome', { replace: true })}
+                    />
+                  ) : null
+                }
+              />
 
               {/* Protected User Routes */}
               <Route element={<RequireAuth />}>

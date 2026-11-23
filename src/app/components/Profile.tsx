@@ -17,6 +17,7 @@ import { isPhotoUrl, portraitSource } from '@/lib/avatar';
 import { ProfilePhotoMenu } from './ProfilePhotoMenu';
 import { removeUserAvatar, uploadUserAvatar } from '@/lib/avatarUpload';
 import { toast } from '@/lib/toast';
+import { WHATSAPP_URL } from '@/lib/siteConfig';
 
 const AvatarCropDialog = lazy(() => import('./AvatarCropDialog'));
 
@@ -227,7 +228,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
   const handleBecomeContributor = () => {
     const msg = `Hello, I'd like to become a contributor on PaperStack.%0A%0AName: ${displayName}%0ADepartment: ${currentDepartmentName}%0ALevel: ${formData.level || 'Not set'}`;
-    window.open(`https://wa.me/2349060725597?text=${msg}`, '_blank');
+    window.open(`${WHATSAPP_URL}?text=${msg}`, '_blank');
   };
 
   const saveNotificationSettings = async (nextSettings: typeof notificationSettings) => {

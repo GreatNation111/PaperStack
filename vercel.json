@@ -15,6 +15,23 @@
       "schedule": "0 5 * * *"
     }
   ],
+  "redirects": [
+    {
+      "source": "/yabatech/:department/:course",
+      "destination": "/unn/:department/:course",
+      "statusCode": 301
+    },
+    {
+      "source": "/yabatech/:department",
+      "destination": "/unn/:department",
+      "statusCode": 301
+    },
+    {
+      "source": "/yabatech",
+      "destination": "/unn",
+      "statusCode": 301
+    }
+  ],
   "rewrites": [
     {
       "source": "/__/auth/:path*",

@@ -10,6 +10,16 @@ if (!root) {
 }
 const rootElement: HTMLElement = root;
 
+const rawPathname = window.location.pathname.replace(/\/+$/, "") || "/";
+const isStandalonePwa =
+  typeof window.matchMedia === "function" &&
+  (window.matchMedia("(display-mode: standalone)").matches ||
+    (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
+
+if (rawPathname === "/" && isStandalonePwa) {
+  window.history.replaceState(null, "", "/splash");
+}
+
 const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
 const publicDocument =
   pathname === "/" ||

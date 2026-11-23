@@ -6,6 +6,9 @@ import {
   SITE_NAME,
   SITE_ORIGIN,
   SITE_SAME_AS,
+  SUPPORT_EMAIL,
+  WHATSAPP_NUMBER,
+  WHATSAPP_URL,
 } from '@/lib/siteConfig';
 import { catalog, resolveCatalogPath } from './catalog';
 import { STUDENT_FAQS } from './faq';
@@ -44,6 +47,15 @@ function organizationNode() {
       name: SITE_AREA_SERVED,
     },
     sameAs: [...SITE_SAME_AS],
+    contactPoint: {
+      '@type': 'ContactPoint',
+      contactType: 'customer support',
+      email: SUPPORT_EMAIL,
+      telephone: `+${WHATSAPP_NUMBER}`,
+      url: WHATSAPP_URL,
+      areaServed: 'NG',
+      availableLanguage: 'English',
+    },
   };
 }
 
@@ -129,6 +141,22 @@ function courseNode(course: CatalogCourse, canonical: string) {
   };
 }
 
+function faqNode(path: string, faqs: Array<{ question: string; text: string }> | undefined) {
+  if (!faqs?.length) return null;
+  return {
+    '@type': 'FAQPage',
+    '@id': `${SITE_ORIGIN}${path}#faq`,
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: faq.text,
+      },
+    })),
+  };
+}
+
 function headForMatch(match: CatalogMatch): PageHead {
   if (match.kind === 'index') {
     const canonical = `${SITE_ORIGIN}${match.index.path}`;
@@ -142,7 +170,8 @@ function headForMatch(match: CatalogMatch): PageHead {
         breadcrumbNode([
           { name: 'Home', path: '/' },
           { name: 'Schools', path: match.index.path },
-        ])
+        ]),
+        ...[faqNode(match.index.path, match.index.faqs)].filter((node): node is Record<string, unknown> => Boolean(node))
       ),
     });
   }
@@ -160,7 +189,8 @@ function headForMatch(match: CatalogMatch): PageHead {
           { name: 'Home', path: '/' },
           { name: 'Schools', path: catalog.index.path },
           { name: match.school.shortName, path: match.school.path },
-        ])
+        ]),
+        ...[faqNode(match.school.path, match.school.faqs)].filter((node): node is Record<string, unknown> => Boolean(node))
       ),
     });
   }
@@ -179,7 +209,8 @@ function headForMatch(match: CatalogMatch): PageHead {
           { name: 'Schools', path: catalog.index.path },
           { name: match.school.shortName, path: match.school.path },
           { name: match.department.name, path: match.department.path },
-        ])
+        ]),
+        ...[faqNode(match.department.path, match.department.faqs)].filter((node): node is Record<string, unknown> => Boolean(node))
       ),
     });
   }
@@ -199,7 +230,12 @@ function headForMatch(match: CatalogMatch): PageHead {
     title: match.course.titleTag,
     description: match.course.description,
     canonical,
-    jsonLd: graph(organizationNode(), courseNode(match.course, canonical), breadcrumbNode(crumbs)),
+    jsonLd: graph(
+      organizationNode(),
+      courseNode(match.course, canonical),
+      breadcrumbNode(crumbs),
+      ...[faqNode(match.course.path, match.course.faqs)].filter((node): node is Record<string, unknown> => Boolean(node))
+    ),
   }, match.course.paperCount > 0 ? 'index, follow' : 'noindex, follow');
 }
 
@@ -220,6 +256,7 @@ export function buildHead(pathname: string): PageHead {
 export function listPrerenderPaths(): string[] {
   const paths = ['/', catalog.index.path];
   for (const school of catalog.schools) {
+    if (school.comingSoon || !school.path) continue;
     paths.push(school.path);
     for (const course of school.courses) paths.push(course.path);
     for (const department of school.departments) {

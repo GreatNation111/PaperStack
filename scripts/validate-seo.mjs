@@ -38,7 +38,7 @@ assert.ok(existsSync(path.join(distRoot, 'tos/index.html')), 'terms snapshot mus
 assert.ok(existsSync(path.join(distRoot, 'noindex.html')), 'noindex shell must exist');
 assert.ok(existsSync(path.join(distRoot, 'sw.js')), 'PWA service worker must exist');
 
-const homeHtml = assertPublicPage('index.html', '/', 'PaperStack Nigeria – Past Questions for YABATECH, UNN &amp; more');
+const homeHtml = assertPublicPage('index.html', '/', 'PaperStack | Past Questions Nigeria');
 
 assertPublicPage('privacy/index.html', '/privacy', 'Privacy Policy | PaperStack');
 assertPublicPage('tos/index.html', '/tos', 'Terms of Service | PaperStack');
@@ -58,10 +58,9 @@ const requiredUrls = [
   `${origin}/privacy`,
   `${origin}/tos`,
   `${origin}/schools`,
-  `${origin}/yabatech`,
   `${origin}/unn`,
-  `${origin}/yabatech/biology-education`,
-  `${origin}/yabatech/biology-education/mcb-201-past-questions`,
+  `${origin}/unn/biology-education`,
+  `${origin}/unn/biology-education/mcb-201-past-questions`,
 ];
 for (const value of requiredUrls) {
   assert.ok(sitemapUrls.includes(value), `sitemap missing ${value}`);
@@ -71,6 +70,7 @@ assert.equal(new Set(sitemapUrls).size, sitemapUrls.length, 'sitemap URLs must b
 assert.ok(!existsSync(path.join(distRoot, 'ai-preview', 'index.html')), 'ai preview must not be prerendered');
 assert.ok(sitemapUrls.length > 20, 'sitemap should include hub pages and courses that have papers');
 assert.doesNotMatch(sitemap, /gsp-202-past-questions/);
+assert.doesNotMatch(sitemap, /\/yabatech/);
 sitemapUrls.forEach((value) => {
   const url = new URL(value);
   assert.equal(url.protocol, 'https:');
@@ -107,6 +107,9 @@ assert.equal(organization.logo.width, 512);
 assert.equal(organization.logo.height, 512);
 assert.equal(organization.areaServed.name, 'Nigeria');
 assert.deepEqual(organization.sameAs, siteConfig.sameAs);
+assert.equal(organization.contactPoint.email, siteConfig.supportEmail);
+assert.equal(organization.contactPoint.telephone, `+${siteConfig.whatsappNumber}`);
+assert.equal(organization.contactPoint.url, `https://wa.me/${siteConfig.whatsappNumber}`);
 const faq = structuredData['@graph'].find((item) => item['@type'] === 'FAQPage');
 assert.ok(faq, 'homepage FAQPage must exist');
 assert.ok(faq.mainEntity.length >= 5);
@@ -115,12 +118,18 @@ assert.ok(structuredData['@graph'].some((item) => item['@type'] === 'SoftwareApp
 assert.ok(structuredData['@graph'].filter((item) => item.url).every((item) => item.url === origin || item.url.startsWith(`${origin}/`)));
 assert.equal(homeHtml.match(/<script type="application\/ld\+json">/g).length, 1, 'homepage must have one JSON-LD script');
 assert.match(homeHtml, /<h1[\s\S]*PaperStack Nigeria/);
-assert.match(homeHtml, /YABATECH/);
+assert.match(homeHtml, /Walk in prepared/);
+assert.match(homeHtml, /Past questions for students across Nigeria/);
+assert.match(homeHtml, /Find past questions for your school/);
+assert.match(homeHtml, /More schools coming soon/);
 assert.match(homeHtml, /href="\/schools"/);
-assert.match(homeHtml, /href="\/unn\/gsp-202-past-questions"/);
-assert.match(homeHtml, /Browse past questions by school and course/);
+assert.match(homeHtml, /href="\/unn"/);
+assert.match(homeHtml, new RegExp(`https://wa\\.me/${siteConfig.whatsappNumber}`));
+assert.doesNotMatch(homeHtml, /2349151782993/);
+assert.doesNotMatch(homeHtml, /in affiliation/);
+assert.doesNotMatch(homeHtml, /YABATECH, UNN/);
 
-function assertCatalogPage(file, { code, school, indexable = true }) {
+function assertCatalogPage(file, { code, school, indexable = true, canonicalPath }) {
   assert.ok(existsSync(path.join(distRoot, file)), `${file} must be prerendered`);
   const html = readDist(file);
   assert.match(html, /<h1[\s\S]*past questions/i);
@@ -145,6 +154,17 @@ function assertCatalogPage(file, { code, school, indexable = true }) {
     assert.equal(org.name, 'PaperStack Nigeria');
     assert.equal(org.alternateName, 'PaperStack');
     assert.deepEqual(org.sameAs, siteConfig.sameAs);
+    assert.equal(org.contactPoint.telephone, `+${siteConfig.whatsappNumber}`);
+    assert.equal(org.contactPoint.email, siteConfig.supportEmail);
+    if (canonicalPath) {
+      assert.deepEqual(getCanonicals(html), [`${origin}${canonicalPath}`]);
+      const crumbs = data['@graph'].find((item) => item['@type'] === 'BreadcrumbList');
+      const crumbUrls = crumbs.itemListElement.map((item) => item.item);
+      assert.ok(crumbUrls.includes(`${origin}${canonicalPath}`), `${file} breadcrumb missing canonical`);
+      assert.ok(crumbUrls.every((value) => !value.includes('/yabatech')));
+    }
+    const pageFaq = data['@graph'].find((item) => item['@type'] === 'FAQPage');
+    assert.ok(pageFaq?.mainEntity?.length >= 2, `${file} needs a FAQ block`);
     if (code) {
       const course = data['@graph'].find((item) => item['@type'] === 'Course');
       assert.ok(course, `${file} needs Course schema`);
@@ -158,7 +178,7 @@ function assertCatalogPage(file, { code, school, indexable = true }) {
 }
 
 assert.ok(existsSync(path.join(distRoot, 'schools/index.html')));
-assert.ok(existsSync(path.join(distRoot, 'yabatech/index.html')));
+assert.equal(existsSync(path.join(distRoot, 'yabatech/index.html')), false, 'YABATECH has no public page until it has its own papers');
 assert.ok(existsSync(path.join(distRoot, 'unn/index.html')));
 const catalogRaw = readFileSync(path.join(projectRoot, 'src/data/public-catalog.json'), 'utf8');
 assert.doesNotMatch(catalogRaw, /firebasestorage|pdfUrl|storagePath|FB_SA_PRIVATE_KEY/);
@@ -185,18 +205,40 @@ for (const course of indexedCourses) {
 }
 assert.equal(catalog.stats.indexableCourses, indexedCourses.length);
 assert.equal(catalog.stats.noindexCourses, zeroPaperCourses.length);
-const gsp202 = catalog.schools.find((school) => school.slug === 'unn')?.courses.find((course) => course.code === 'GSP 202');
-const mcb201 = catalog.schools
-  .find((school) => school.slug === 'yabatech')
-  ?.departments.find((department) => department.slug === 'biology-education')
-  ?.courses.find((course) => course.code === 'MCB 201');
+const unn = catalog.schools.find((school) => school.slug === 'unn');
+const yabatech = catalog.schools.find((school) => school.slug === 'yabatech');
+assert.equal(yabatech?.comingSoon, true);
+assert.equal(yabatech?.departments?.length || 0, 0);
+assert.ok((unn?.departments?.length || 0) > 0, 'education departments belong under UNN');
+const gsp202 = unn?.courses.find((course) => course.code === 'GSP 202');
+const mcb201 = unn?.departments.find((department) => department.slug === 'biology-education')?.courses.find((course) => course.code === 'MCB 201');
 assert.ok(gsp202 && mcb201);
-assertCatalogPage('unn/gsp-202-past-questions/index.html', { code: 'GSP 202', school: 'UNN', indexable: gsp202.paperCount > 0 });
-assertCatalogPage('yabatech/biology-education/mcb-201-past-questions/index.html', { code: 'MCB 201', school: 'YABATECH', indexable: mcb201.paperCount > 0 });
-assertCatalogPage('yabatech/biology-education/index.html', { code: '', school: 'YABATECH', indexable: true });
-const biologyHtml = readDist('yabatech/biology-education/index.html');
-assert.match(biologyHtml, /href="\/yabatech\/biology-education\/mcb-201-past-questions"/);
-const sampleZero = zeroPaperCourses.find((course) => course.path.startsWith('/yabatech/biology-education/'));
+assert.equal(mcb201.path, '/unn/biology-education/mcb-201-past-questions');
+assertCatalogPage('unn/gsp-202-past-questions/index.html', {
+  code: 'GSP 202',
+  school: 'UNN',
+  indexable: gsp202.paperCount > 0,
+  canonicalPath: '/unn/gsp-202-past-questions',
+});
+assertCatalogPage('unn/biology-education/mcb-201-past-questions/index.html', {
+  code: 'MCB 201',
+  school: 'UNN',
+  indexable: mcb201.paperCount > 0,
+  canonicalPath: '/unn/biology-education/mcb-201-past-questions',
+});
+assertCatalogPage('unn/biology-education/index.html', {
+  code: '',
+  school: 'UNN',
+  indexable: true,
+  canonicalPath: '/unn/biology-education',
+});
+assertCatalogPage('unn/index.html', { code: '', school: 'UNN', indexable: true, canonicalPath: '/unn' });
+const biologyHtml = readDist('unn/biology-education/index.html');
+assert.match(biologyHtml, /href="\/unn\/biology-education\/mcb-201-past-questions"/);
+assert.match(biologyHtml, /University of Nigeria/);
+assert.doesNotMatch(biologyHtml, /in affiliation/);
+assert.doesNotMatch(biologyHtml, /YABATECH/);
+const sampleZero = zeroPaperCourses.find((course) => course.path.startsWith('/unn/biology-education/'));
 assert.ok(sampleZero, 'biology education should still list a course with no papers');
 assert.match(biologyHtml, new RegExp(`href="${sampleZero.path.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
 if (!isPreview && gsp202.paperCount < 1) {
@@ -216,12 +258,17 @@ assert.equal(siteConfig.name, 'PaperStack Nigeria');
 assert.equal(siteConfig.alternateName, 'PaperStack');
 assert.deepEqual(siteConfig.sameAs, ['https://x.com/obaibiolorun']);
 assert.equal(siteConfig.areaServed, 'Nigeria');
+assert.equal(siteConfig.supportEmail, 'babalolagreatnation@gmail.com');
+assert.equal(siteConfig.whatsappNumber, '2349060725597');
 assert.equal(siteConfig.logo.width, 512);
 assert.equal(siteConfig.logo.height, 512);
 const siteConfigTs = readFileSync(path.join(projectRoot, 'src/lib/siteConfig.ts'), 'utf8');
 assert.match(siteConfigTs, new RegExp(`export const SITE_ORIGIN = '${origin}';`));
 assert.match(siteConfigTs, /PaperStack Nigeria/);
 assert.match(siteConfigTs, /https:\/\/x\.com\/obaibiolorun/);
+assert.match(siteConfigTs, new RegExp(`export const SUPPORT_EMAIL = '${siteConfig.supportEmail}';`));
+assert.match(siteConfigTs, new RegExp(`export const WHATSAPP_NUMBER = '${siteConfig.whatsappNumber}';`));
+assert.doesNotMatch(siteConfigTs, /2349151782993/);
 assert.doesNotMatch(siteConfigTs, /import\s+.*site\.config\.json/);
 for (const [route, page] of Object.entries(siteConfig.indexablePages)) {
   assert.match(siteConfigTs, new RegExp(page.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
@@ -238,11 +285,26 @@ assert.ok(authProxyIndex >= 0 && authProxyIndex < noindexIndex, '/__/auth proxy 
 assert.ok(firebaseProxyIndex >= 0 && firebaseProxyIndex < noindexIndex, '/__/firebase proxy must come first');
 assert.equal(vercel.rewrites[authProxyIndex].destination, `${proxyOrigin}/__/auth/:path*`);
 assert.equal(vercel.rewrites[firebaseProxyIndex].destination, `${proxyOrigin}/__/firebase/:path*`);
-assert.ok(!vercel.redirects, 'vercel.json must not redirect /__/ paths');
+assert.ok(Array.isArray(vercel.redirects) && vercel.redirects.length > 0, 'moved YABATECH URLs need permanent redirects');
+assert.ok(
+  vercel.redirects.every((rule) => !String(rule.source).includes('/__/') && !String(rule.destination).includes('/__/')),
+  'redirects must not touch /__/ paths'
+);
+const yabatechRedirects = [
+  ['/yabatech/:department/:course', '/unn/:department/:course'],
+  ['/yabatech/:department', '/unn/:department'],
+  ['/yabatech', '/unn'],
+];
+for (const [source, destination] of yabatechRedirects) {
+  const rule = vercel.redirects.find((item) => item.source === source);
+  assert.ok(rule, `missing redirect ${source}`);
+  assert.equal(rule.destination, destination);
+  assert.equal(rule.statusCode, 301);
+}
 const noindexTokens = vercel.rewrites.find((rule) => rule.destination === '/noindex.html').source.match(/\(([^)]+)\)/)[1].split('|');
 assert.ok(noindexTokens.includes('ai-preview'), 'ai preview must use the noindex shell');
 assert.ok(noindexTokens.includes('stacky'), 'stacky must use the noindex shell');
-for (const publicPath of ['/schools', '/yabatech', '/yabatech/biology-education/mcb-201-past-questions', '/unn/gsp-202-past-questions']) {
+for (const publicPath of ['/schools', '/unn', '/unn/biology-education/mcb-201-past-questions', '/unn/gsp-202-past-questions']) {
   const first = publicPath.split('/').filter(Boolean)[0];
   assert.ok(!noindexTokens.some((token) => first === token || first.startsWith(token)), `${publicPath} must stay out of the noindex rewrite`);
 }

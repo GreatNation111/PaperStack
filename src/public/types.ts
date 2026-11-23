@@ -1,3 +1,8 @@
+export interface CatalogFaq {
+  question: string;
+  text: string;
+}
+
 export interface CatalogCourse {
   code: string;
   slug: string;
@@ -11,6 +16,8 @@ export interface CatalogCourse {
   h1: string;
   titleTag: string;
   description: string;
+  intro?: string;
+  faqs?: CatalogFaq[];
   lastmod: string;
 }
 
@@ -23,6 +30,8 @@ export interface CatalogDepartment {
   h1: string;
   titleTag: string;
   description: string;
+  intro?: string;
+  faqs?: CatalogFaq[];
   lastmod: string;
   courses: CatalogCourse[];
 }
@@ -33,11 +42,14 @@ export interface CatalogSchool {
   name: string;
   shortName: string;
   summary: string;
+  comingSoon?: boolean;
   path: string;
   kind: 'school';
   h1: string;
   titleTag: string;
   description: string;
+  intro?: string;
+  faqs?: CatalogFaq[];
   lastmod: string;
   departments: CatalogDepartment[];
   courses: CatalogCourse[];
@@ -49,6 +61,8 @@ export interface CatalogIndex {
   h1: string;
   titleTag: string;
   description: string;
+  intro?: string;
+  faqs?: CatalogFaq[];
   lastmod: string;
 }
 

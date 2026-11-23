@@ -9,12 +9,14 @@
     "height": 512
   },
   "areaServed": "Nigeria",
+  "supportEmail": "babalolagreatnation@gmail.com",
+  "whatsappNumber": "2349060725597",
   "productionHosts": ["paperstack.ng", "www.paperstack.ng"],
   "firebaseAuthDomain": "paperstack-96201.firebaseapp.com",
   "indexablePages": {
     "/": {
-      "title": "PaperStack Nigeria – Past Questions for YABATECH, UNN & more",
-      "description": "Past questions for Nigerian students at YABATECH (in affiliation with UNN) and UNN GSP courses. Browse by school, department, and course code on PaperStack Nigeria."
+      "title": "PaperStack | Past Questions Nigeria",
+      "description": "Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared."
     },
     "/privacy": {
       "title": "Privacy Policy | PaperStack",

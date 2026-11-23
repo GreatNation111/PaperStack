@@ -98,16 +98,15 @@ const SCHOOLS = {
     slug: 'yabatech',
     name: 'Yaba College of Technology',
     shortName: 'YABATECH',
-    summary:
-      'Yaba College of Technology, in affiliation with the University of Nigeria, offers these B.Sc. Ed. departments. Browse past questions by department and course code.',
+    comingSoon: true,
+    summary: 'ND and HND past questions are on the way.',
   },
   unn: {
     id: 'unn',
     slug: 'unn',
     name: 'University of Nigeria, Nsukka',
     shortName: 'UNN',
-    summary:
-      'University of Nigeria General Studies (GSP) past questions, including the GSP courses taken by YABATECH students in affiliation with UNN.',
+    summary: 'B.Sc. (Ed.) programmes and General Studies past questions, listed by course code.',
   },
 };
 
@@ -280,17 +279,113 @@ function lastmodFor(years, generatedDate) {
   return best || generatedDate;
 }
 
-function courseDescription(course, school, department) {
-  const place = department ? `${school.shortName} ${department.name}` : school.shortName;
-  const papers =
-    course.paperCount === 0
-      ? 'Sign in on PaperStack Nigeria for the full papers.'
-      : course.paperCount === 1
-        ? '1 past question paper on PaperStack Nigeria.'
-        : `${course.paperCount} past question papers on PaperStack Nigeria.`;
-  const full = `${course.code} ${course.title} past questions for ${place}. ${papers}`;
-  if (full.length <= 190) return full;
-  return `${course.code} past questions for ${place}: ${course.title}. PaperStack Nigeria.`;
+function clipMeta(text, max = 158) {
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const boundary = cut.lastIndexOf(' ');
+  const kept = (boundary > 90 ? cut.slice(0, boundary) : cut).replace(/[.,;:\s]+$/, '');
+  return `${kept}…`;
+}
+
+function joinList(items) {
+  if (items.length <= 1) return items[0] || '';
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+function courseHome(school, department) {
+  return department ? `${department.name} at ${school.name}` : `General Studies at ${school.name}`;
+}
+
+function courseIntro(course, school, department) {
+  const home = courseHome(school, department);
+  const level = course.level ? ` Students usually take it in ${course.level}.` : '';
+  if (course.paperCount > 0) {
+    const count = course.paperCount === 1 ? 'One paper is ready' : `${course.paperCount} papers are ready`;
+    const years = course.years.length ? `, covering ${joinList(course.years)}` : '';
+    return `${course.code} past questions for ${course.title}, in ${home}.${level} ${count}${years}. Sign in when you want the full paper.`;
+  }
+  return `${course.code} past questions for ${course.title}, in ${home}.${level} No paper is listed yet, so the code is here while we add it.`;
+}
+
+function courseFaqs(course, school, department) {
+  const place = department ? department.name : 'General Studies';
+  const yearAnswer = course.years.length
+    ? `Right now: ${joinList(course.years)}.`
+    : `None yet. ${course.code} stays on the list so you can find the code, and the year will appear once a paper is added.`;
+  const levelAnswer = course.level
+    ? `${course.level}, under ${place} at ${school.shortName}.`
+    : `It is not pinned to one level here. Look for ${course.code} under ${place}.`;
+  const answerNote = course.paperCount > 0
+    ? `This page shows the course, the years, and a short preview when we have one. The full ${course.code} paper opens in your account. Answers are not published here.`
+    : `Not on this page. When a ${course.code} paper is added, you will read it after you sign in. We do not publish answers.`;
+  return [
+    { question: `Which years of ${course.code} are up?`, text: yearAnswer },
+    { question: `What level is ${course.code}?`, text: levelAnswer },
+    { question: `Can I see the ${course.code} answers here?`, text: answerNote },
+  ];
+}
+
+function departmentDescription(name, schoolShort, courses) {
+  const ready = courses.filter((course) => course.paperCount > 0);
+  const lead = ready.slice(0, 2).map((course) => course.code);
+  const readyLine = ready.length === 0
+    ? 'Papers are still being added.'
+    : `${ready.length} already have papers${lead.length ? ` (${lead.join(', ')})` : ''}.`;
+  return clipMeta(`${name} past questions at ${schoolShort}. ${courses.length} course codes. ${readyLine}`);
+}
+
+function departmentIntro(name, schoolName, courses) {
+  const ready = courses.filter((course) => course.paperCount > 0);
+  const lead = ready.slice(0, 2).map((course) => course.code);
+  const readyLine = ready.length === 0
+    ? 'Papers are still being added. The codes are here whenever you need them.'
+    : ready.length === 1
+      ? `${lead[0]} already has a paper you can open.`
+      : `${ready.length} codes already have papers, including ${joinList(lead)}.`;
+  return `${name} past questions for ${schoolName}. ${courses.length} course codes are on this page. ${readyLine}`;
+}
+
+function departmentFaqs(name, courses) {
+  const ready = courses.filter((course) => course.paperCount > 0);
+  const names = ready.slice(0, 3).map((course) => course.code);
+  const start = ready.length
+    ? `Start with a code that already has a paper${names.length ? `: ${joinList(names)}` : ''}. Check the year, then read the full paper in your account.`
+    : `Use the list to find your course code. ${name} papers are still being added.`;
+  return [
+    { question: `Where should I start with ${name}?`, text: start },
+    {
+      question: `How many ${name} courses are listed?`,
+      text: `${courses.length} course codes. ${ready.length} of them have at least one paper today.`,
+    },
+    {
+      question: `Who are these ${name} papers for?`,
+      text: `${name} is a University of Nigeria B.Sc. (Ed.) programme. If that is what you are studying, you are in the right place.`,
+    },
+  ];
+}
+
+function schoolFaqs(departments, gspCourses) {
+  const readyGsp = gspCourses.filter((course) => course.paperCount > 0).map((course) => course.code);
+  const gspLine = readyGsp.length
+    ? ` General Studies papers you can open now include ${joinList(readyGsp.slice(0, 4))}.`
+    : ' General Studies codes are listed even when a paper is still on the way.';
+  return [
+    {
+      question: 'What can I find for UNN?',
+      text: `${departments.length} B.Sc. (Ed.) departments, plus General Studies.${gspLine}`,
+    },
+    {
+      question: 'Why are the education programmes under UNN?',
+      text:
+        'They are University of Nigeria B.Sc. (Ed.) programmes. Some of them run on the YABATECH campus, and the degree is still UNN, so the papers live here. YABATECH ND and HND papers will get their own place when they are ready.',
+    },
+    {
+      question: 'Are the full papers free?',
+      text: 'Yes. Create a free account and open the paper. These pages show the course and the years we have.',
+    },
+  ];
 }
 
 function readCurriculumCourses() {
@@ -631,8 +726,16 @@ function serializeCourse(codeKey, bucket, school, department, generatedDate) {
     ? `/${school.slug}/${department.slug}/${slug}-past-questions`
     : `/${school.slug}/${slug}-past-questions`;
   course.h1 = `${course.code} past questions`;
-  course.titleTag = `${course.code} Past Questions – ${course.title} | ${school.shortName} | PaperStack Nigeria`;
-  course.description = courseDescription(course, school, department);
+  const place = department ? department.name : 'General Studies';
+  course.titleTag = `${course.code} Past Questions | ${place} | PaperStack Nigeria`;
+  course.intro = courseIntro(course, school, department);
+  const papers = course.paperCount === 0
+    ? 'Papers are still being added.'
+    : course.paperCount === 1
+      ? 'One paper is ready.'
+      : `${course.paperCount} papers are ready.`;
+  course.description = clipMeta(`${course.code} past questions at ${school.shortName}: ${course.title}. ${papers}`);
+  course.faqs = courseFaqs(course, school, department);
   course.lastmod = lastmodFor(course.years, generatedDate);
   return course;
 }
@@ -649,68 +752,92 @@ function serializeCatalog(directory, unnCourses, source, generatedAt) {
   const index = {
     path: SCHOOLS_INDEX_PATH,
     kind: 'index',
-    h1: 'Past questions by school',
-    titleTag: 'Past Questions by School in Nigeria | PaperStack Nigeria',
+    h1: 'Find past questions for your school',
+    titleTag: 'Find Past Questions for Your School | PaperStack Nigeria',
     description:
-      'Browse Nigerian past questions by school, department, and course code. YABATECH B.Sc. Ed. departments and UNN GSP courses on PaperStack Nigeria.',
+      'Pick your school on PaperStack and open Nigerian university past questions by department or course code. More schools are on the way.',
+    intro:
+      'Choose your school, then a department or a course code. General Studies courses sit on the school page. More Nigerian schools are on the way.',
+    faqs: [
+      {
+        question: 'How do I find my course?',
+        text: 'Open your school, choose the department, then the course code. General Studies courses are listed on the school page itself.',
+      },
+      {
+        question: 'My school is not here yet.',
+        text: 'More schools are on the way. PaperStack is for students across Nigeria, and the list will keep growing.',
+      },
+    ],
     lastmod: generatedDate,
   };
-
-  const yabatech = {
-    ...SCHOOLS.yabatech,
-    path: '/yabatech',
-    kind: 'school',
-    h1: 'YABATECH past questions',
-    titleTag: 'YABATECH Past Questions | PaperStack Nigeria',
-    description:
-      'YABATECH past questions by department and course code, for programmes in affiliation with UNN. Browse on PaperStack Nigeria.',
-    lastmod: generatedDate,
-    departments: [],
-    courses: [],
-  };
-
-  for (const department of directory.values()) {
-    if (department.courses.size === 0) continue;
-    const courses = [...department.courses.entries()]
-      .map(([code, bucket]) => serializeCourse(code, bucket, yabatech, department, generatedDate))
-      .sort((a, b) => a.code.localeCompare(b.code));
-    const published = {
-      id: department.id,
-      slug: department.slug,
-      name: department.name,
-      path: `/yabatech/${department.slug}`,
-      kind: 'department',
-      h1: `${department.name} past questions`,
-      titleTag: `YABATECH ${department.name} Past Questions | PaperStack Nigeria`,
-      description: `${department.name} past questions at YABATECH (in affiliation with UNN). ${courses.length} course codes on PaperStack Nigeria.`,
-      lastmod: generatedDate,
-      courses,
-    };
-    yabatech.departments.push(published);
-  }
-  yabatech.departments.sort((a, b) => a.name.localeCompare(b.name));
 
   const unnCourseList = [...unnCourses.entries()]
     .map(([code, bucket]) => serializeCourse(code, bucket, SCHOOLS.unn, null, generatedDate))
     .sort((a, b) => a.code.localeCompare(b.code));
-  const unnLastmod = unnCourseList.reduce((latest, course) => (course.lastmod > latest ? course.lastmod : latest), generatedDate);
+
+  const unnDepartments = [];
+  for (const department of directory.values()) {
+    if (department.courses.size === 0) continue;
+    const courses = [...department.courses.entries()]
+      .map(([code, bucket]) => serializeCourse(code, bucket, SCHOOLS.unn, department, generatedDate))
+      .sort((a, b) => a.code.localeCompare(b.code));
+    const intro = departmentIntro(department.name, SCHOOLS.unn.name, courses);
+    unnDepartments.push({
+      id: department.id,
+      slug: department.slug,
+      name: department.name,
+      path: `/unn/${department.slug}`,
+      kind: 'department',
+      h1: `${department.name} past questions`,
+      titleTag: `${department.name} Past Questions | UNN | PaperStack Nigeria`,
+      intro,
+      description: departmentDescription(department.name, SCHOOLS.unn.shortName, courses),
+      faqs: departmentFaqs(department.name, courses),
+      lastmod: generatedDate,
+      courses,
+    });
+  }
+  unnDepartments.sort((a, b) => a.name.localeCompare(b.name));
+
+  const unnLastmod = [...unnCourseList, ...unnDepartments.flatMap((department) => department.courses)].reduce(
+    (latest, course) => (course.lastmod > latest ? course.lastmod : latest),
+    generatedDate
+  );
+  const unnIntro =
+    'Past questions for the University of Nigeria. Open a B.Sc. (Ed.) department, or start with General Studies if that is the paper you need. Some education programmes run on the YABATECH campus. The degree is UNN, so the papers are listed here.';
   const unn = {
     ...SCHOOLS.unn,
     path: '/unn',
     kind: 'school',
-    h1: 'UNN GSP past questions',
-    titleTag: 'UNN GSP Past Questions | PaperStack Nigeria',
-    description:
-      'UNN General Studies past questions by course code, including GSP 101, GSP 201, and GSP 202, on PaperStack Nigeria.',
+    h1: 'UNN past questions',
+    titleTag: 'UNN Past Questions | PaperStack Nigeria',
+    intro: unnIntro,
+    description: clipMeta(
+      'University of Nigeria past questions for B.Sc. (Ed.) departments and General Studies. Find your course code on PaperStack.'
+    ),
+    faqs: schoolFaqs(unnDepartments, unnCourseList),
     lastmod: unnLastmod,
-    departments: [],
+    departments: unnDepartments,
     courses: unnCourseList,
   };
 
-  const paths = [index.path, yabatech.path, unn.path];
+  const yabatech = {
+    ...SCHOOLS.yabatech,
+    path: '',
+    kind: 'school',
+    h1: 'YABATECH past questions',
+    titleTag: '',
+    description: '',
+    lastmod: generatedDate,
+    departments: [],
+    courses: [],
+    faqs: [],
+  };
+
+  const paths = [index.path, unn.path];
   let courseCount = unnCourseList.length;
   let indexableCourses = unnCourseList.filter((course) => course.paperCount > 0).length;
-  for (const department of yabatech.departments) {
+  for (const department of unn.departments) {
     paths.push(department.path);
     courseCount += department.courses.length;
     indexableCourses += department.courses.filter((course) => course.paperCount > 0).length;
@@ -729,11 +856,11 @@ function serializeCatalog(directory, unnCourses, source, generatedAt) {
     source,
     projectId: EXPECTED_PROJECT_ID,
     index,
-    schools: [yabatech, unn],
+    schools: [unn, yabatech],
     stats: {
       source,
       schools: 2,
-      departments: yabatech.departments.length,
+      departments: unn.departments.length,
       courses: courseCount,
       indexableCourses,
       noindexCourses: courseCount - indexableCourses,
