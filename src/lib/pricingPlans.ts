@@ -70,12 +70,12 @@ const DEFAULT_PLANS: ProPlan[] = [
     {
         id: 'exam_week',
         name: 'Exam Week',
-        amount: 700,
+        amount: 1000,
         durationMode: 'fixed_days',
-        durationDays: 14,
+        durationDays: 7,
         highlight: false,
-        tagline: 'The exam window',
-        detail: '14 days. For the two weeks you are actually writing.',
+        tagline: 'Quick 7-day pass',
+        detail: '7 days. Good for a single CA test week or last-minute cramming.',
     },
     {
         id: 'semester',
@@ -85,7 +85,7 @@ const DEFAULT_PLANS: ProPlan[] = [
         durationDays: 120,
         highlight: true,
         tagline: 'Most students pick this',
-        detail: 'Stays on until your last paper this semester.',
+        detail: 'Covers CA tests, daily Stacky study, offline papers, and every exam this semester.',
     },
     {
         id: 'full_session',
@@ -94,8 +94,8 @@ const DEFAULT_PLANS: ProPlan[] = [
         durationMode: 'until_session_exams',
         durationDays: 300,
         highlight: false,
-        tagline: 'Both semesters',
-        detail: 'Covers this session through your last paper.',
+        tagline: 'Both semesters · Save ₦800',
+        detail: 'Covers both 1st and 2nd semester — CA tests, revision, and all exams this academic year.',
     },
 ];
 
@@ -225,6 +225,17 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
     return Math.min(max, Math.max(min, rounded));
 }
 
+const LEGACY_PLAN_TAGLINES = new Set([
+    'The exam window',
+    'Both semesters',
+]);
+
+const LEGACY_PLAN_DETAILS = new Set([
+    '14 days. For the two weeks you are actually writing.',
+    'Stays on until your last paper this semester.',
+    'Covers this session through your last paper.',
+]);
+
 function sanitizePlan(raw: unknown, fallback: ProPlan): ProPlan | null {
     if (!raw || typeof raw !== 'object') return null;
     const data = raw as Record<string, unknown>;
@@ -236,6 +247,8 @@ function sanitizePlan(raw: unknown, fallback: ProPlan): ProPlan | null {
         || data.durationMode === 'until_session_exams'
         ? data.durationMode
         : fallback.durationMode;
+    const rawTagline = String(data.tagline || '').trim().slice(0, 80);
+    const rawDetail = String(data.detail || '').trim().slice(0, 180);
     return {
         id: fallback.id,
         name: String(data.name || fallback.name).trim().slice(0, 40) || fallback.name,
@@ -243,8 +256,8 @@ function sanitizePlan(raw: unknown, fallback: ProPlan): ProPlan | null {
         durationMode,
         durationDays: clampInt(data.durationDays, 1, 400, fallback.durationDays),
         highlight: Boolean(data.highlight),
-        tagline: String(data.tagline || fallback.tagline).trim().slice(0, 80) || fallback.tagline,
-        detail: String(data.detail || fallback.detail).trim().slice(0, 180) || fallback.detail,
+        tagline: !rawTagline || LEGACY_PLAN_TAGLINES.has(rawTagline) ? fallback.tagline : rawTagline,
+        detail: !rawDetail || LEGACY_PLAN_DETAILS.has(rawDetail) ? fallback.detail : rawDetail,
     };
 }
 
@@ -300,16 +313,20 @@ export function stackyDayKey(now = new Date(), timeZone = STACKY_RESET_TIMEZONE)
 
 export function planPeriodLabel(plan: ProPlan): string {
     if (plan.durationMode === 'fixed_days') {
-        return plan.durationDays === 14 ? '14 days' : `${plan.durationDays} days`;
+        return `${plan.durationDays} days`;
     }
-    if (plan.durationMode === 'until_session_exams') return 'Until this session ends';
-    return 'Until your last exam';
+    if (plan.durationMode === 'until_session_exams') return '1st & 2nd semester';
+    return 'Full semester';
 }
 
 export function planFallbackNote(plan: ProPlan): string | null {
-    if (plan.durationMode === 'fixed_days') return null;
-    const what = plan.durationMode === 'until_session_exams' ? 'this session' : 'this semester';
-    return `If your ${what} dates are not up yet, this lasts ${plan.durationDays} days.`;
+    if (plan.durationMode === 'fixed_days') {
+        return `Ends after ${plan.durationDays} days — if your exams span 2–3 weeks or dates shift, you would need to renew.`;
+    }
+    if (plan.durationMode === 'until_session_exams') {
+        return `Active through your final 2nd-semester paper (or ${plan.durationDays} days if your timetable isn't posted yet). Saves ₦800 vs two semesters.`;
+    }
+    return `Active through your very last paper this semester (or ${plan.durationDays} days if your timetable isn't posted yet), even if exam dates shift.`;
 }
 
 function timeZoneOffsetMs(date: Date, timeZone: string): number {

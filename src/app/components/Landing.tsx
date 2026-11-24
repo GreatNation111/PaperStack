@@ -16,7 +16,7 @@ import { useState } from 'react';
 import { STUDENT_FAQS } from '@/public/faq';
 import { BrowseCatalog } from '@/public/BrowseCatalog';
 import { useLivePricing } from '@/lib/useLivePricing';
-import { defaultPlan, formatNaira, planPeriodLabel, type ProPlan } from '@/lib/pricingPlans';
+import { defaultPlan, formatNaira, planFallbackNote, planPeriodLabel, type ProPlan } from '@/lib/pricingPlans';
 import { SUPPORT_MAILTO, WHATSAPP_URL } from '@/lib/siteConfig';
 
 const CORE_PLATFORM_PILLARS = [
@@ -426,12 +426,13 @@ export function Landing() {
           <div className="mt-10">
             <h3 className="text-xl sm:text-2xl font-black text-[#0A2540] tracking-tight mb-2">Pick how long you need Pro</h3>
             <p className="text-sm sm:text-base text-[#64748B] mb-6 max-w-2xl">
-              Semester is the one most students pick. Exam Week covers the two weeks of exams. Full Session covers both semesters.
+              Semester is the one most students pick — it covers your CA tests, daily Stacky study, and your full exam timetable even if dates shift. Exam Week is a 7-day cram pass, and Full Session covers both 1st and 2nd semester.
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
               {planCards.map((plan) => {
                 const highlighted = plan.id === semesterPlan.id;
                 const orderClass = plan.id === 'semester' ? 'order-1 sm:order-2' : plan.id === 'exam_week' ? 'order-2 sm:order-1' : 'order-3';
+                const note = planFallbackNote(plan);
                 return (
                   <a
                     key={plan.id}
@@ -447,7 +448,10 @@ export function Landing() {
                       </div>
                       <div className="text-3xl font-black tracking-tight">{formatNaira(plan.amount)}</div>
                       <p className={`text-sm font-semibold mt-1 ${highlighted ? 'text-white/80' : 'text-[#64748B]'}`}>{planPeriodLabel(plan)}</p>
-                      <p className={`text-sm mt-4 leading-relaxed ${highlighted ? 'text-white/75' : 'text-[#475569]'}`}>{plan.detail}</p>
+                      <p className={`text-sm mt-4 leading-relaxed ${highlighted ? 'text-white/85' : 'text-[#475569]'}`}>{plan.detail}</p>
+                      {note && (
+                        <p className={`text-xs mt-3 leading-relaxed ${highlighted ? 'text-white/65' : 'text-[#64748B]'}`}>{note}</p>
+                      )}
                     </div>
                     <span className={`mt-6 inline-flex items-center justify-center w-full py-3 rounded-2xl text-sm font-bold ${highlighted ? 'bg-[#4F46E5] text-white' : 'bg-slate-100 text-[#0A2540]'}`}>
                       Get {plan.name}

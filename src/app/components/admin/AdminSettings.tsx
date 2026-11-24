@@ -270,9 +270,9 @@ export function AdminSettings() {
                       </div>
                     </div>
                     <p className="text-xs text-secondary font-medium leading-relaxed">
-                      {plan.id === 'exam_week' && 'Covers the two weeks most students are writing. This length is fixed.'}
-                      {plan.id === 'semester' && `Lasts until that student's last exam this semester. ${plan.durationDays} days is used only when their timetable has no dates yet.`}
-                      {plan.id === 'full_session' && `Lasts until that student's last exam this session. ${plan.durationDays} days is used only when those dates are not up yet.`}
+                      {plan.id === 'exam_week' && `Fixed ${plan.durationDays}-day pass for a single test week or final-week cramming.`}
+                      {plan.id === 'semester' && `Covers the full semester through that student's last exam (or ${plan.durationDays} days when their exam timetable isn't posted yet).`}
+                      {plan.id === 'full_session' && `Covers both 1st and 2nd semester through that student's last exam of the session (or ${plan.durationDays} days when exam dates aren't posted yet).`}
                     </p>
                     {feeRisk && (
                       <p className="text-xs font-bold text-red-600">Keep this under {formatNaira(PAYSTACK_FLAT_FEE_FROM)}. Paystack adds ₦100 from that amount up.</p>

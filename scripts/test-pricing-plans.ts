@@ -107,7 +107,8 @@ assert.equal(selectExamEndDate([
 ], { mode: 'session', now, currentSession: '2025/2026' }), null);
 
 const weekEnd = computePlanExpiry({ plan: examWeek, now });
-assert.equal(daysFrom(now, weekEnd), 14);
+assert.equal(daysFrom(now, weekEnd), 7);
+assert.equal(examWeek.amount, 1000);
 
 const untilExam = computePlanExpiry({
     plan: semester,
