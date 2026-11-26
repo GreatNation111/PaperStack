@@ -294,13 +294,12 @@ export function PaperStackScrollSection() {
                     key={card.number}
                     type="button"
                     onClick={() => setActiveIndex(idx)}
-                    className={`rounded-full px-3 py-1 font-['JetBrains_Mono',monospace] text-xs font-extrabold transition-all ${
-                      isCurrent
-                        ? 'bg-[#4F46E5] text-white shadow-xs scale-105'
-                        : isStacked
-                          ? 'bg-[#0A2540] text-white/90'
-                          : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                    }`}
+                    className={`rounded-full px-3 py-1 font-['JetBrains_Mono',monospace] text-xs font-extrabold transition-all ${isCurrent
+                      ? 'bg-[#4F46E5] text-white shadow-xs scale-105'
+                      : isStacked
+                        ? 'bg-[#0A2540] text-white/90'
+                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                      }`}
                   >
                     {card.number}
                   </button>
@@ -356,11 +355,10 @@ export function PaperStackScrollSection() {
                       zIndex: 10 + idx,
                       pointerEvents: isStackedOrActive ? 'auto' : 'none',
                     }}
-                    className={`col-start-1 row-start-1 w-full rounded-[1.75rem] border bg-white p-6 sm:p-8 lg:p-9 relative overflow-hidden will-change-transform ${
-                      isCurrent
-                        ? 'border-slate-300 shadow-[0_26px_65px_-20px_rgba(10,37,64,0.24),0_2px_10px_rgba(10,37,64,0.06)]'
-                        : 'border-slate-200/95 shadow-md cursor-pointer'
-                    }`}
+                    className={`col-start-1 row-start-1 w-full rounded-[1.75rem] border bg-white p-6 sm:p-8 lg:p-9 relative overflow-hidden will-change-transform ${isCurrent
+                      ? 'border-slate-300 shadow-[0_26px_65px_-20px_rgba(10,37,64,0.24),0_2px_10px_rgba(10,37,64,0.06)]'
+                      : 'border-slate-200/95 shadow-md cursor-pointer'
+                      }`}
                   >
                     {/* Colored Top Exam Sheet Margin */}
                     <div
