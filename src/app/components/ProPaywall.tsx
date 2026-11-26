@@ -1,6 +1,6 @@
 import { ArrowLeft, Check, Crown, Loader2, Minus } from 'lucide-react';
+import { NairaAmount, NairaText } from '@/app/components/NairaSymbol';
 import {
-    formatNaira,
     planFallbackNote,
     planPeriodLabel,
     type PlanId,
@@ -181,15 +181,21 @@ export function ProPaywall({
                                                     </span>
                                                 )}
                                             </div>
-                                            <p className={`text-xs font-medium mt-2 leading-relaxed ${chosen ? 'text-primary-foreground/80' : 'text-secondary'}`}>{plan.detail}</p>
+                                            <p className={`text-xs font-medium mt-2 leading-relaxed ${chosen ? 'text-primary-foreground/80' : 'text-secondary'}`}>
+                                                <NairaText text={plan.detail} />
+                                            </p>
                                         </div>
                                         <div className="text-right shrink-0">
-                                            <div className="text-2xl font-black tracking-tight">{formatNaira(plan.amount)}</div>
+                                            <div className="text-2xl font-black tracking-tight">
+                                                <NairaAmount amount={plan.amount} />
+                                            </div>
                                             <div className={`text-[10px] font-bold uppercase tracking-widest mt-1 ${chosen ? 'text-primary-foreground/70' : 'text-secondary'}`}>{planPeriodLabel(plan)}</div>
                                         </div>
                                     </div>
                                     {fallback && (
-                                        <p className={`text-[11px] font-medium mt-3 leading-relaxed ${chosen ? 'text-primary-foreground/70' : 'text-secondary'}`}>{fallback}</p>
+                                        <p className={`text-[11px] font-medium mt-3 leading-relaxed ${chosen ? 'text-primary-foreground/70' : 'text-secondary'}`}>
+                                            <NairaText text={fallback} />
+                                        </p>
                                     )}
                                 </button>
                             );
@@ -226,7 +232,13 @@ export function ProPaywall({
                                 className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2 disabled:opacity-50"
                             >
                                 {paying ? <Loader2 className="w-5 h-5 animate-spin" /> : <Crown className="w-4 h-4" />}
-                                {isPremium ? `Extend · ${selected.name} · ${formatNaira(selected.amount)}` : `Pay ${formatNaira(selected.amount)} · ${selected.name}`}
+                                <span>
+                                    {isPremium ? (
+                                        <>Extend · {selected.name} · <NairaAmount amount={selected.amount} /></>
+                                    ) : (
+                                        <>Pay <NairaAmount amount={selected.amount} /> · {selected.name}</>
+                                    )}
+                                </span>
                             </button>
                             <p className="text-[11px] text-secondary/80 text-center mt-4 leading-relaxed">
                                 Paid through Paystack. Past questions stay free either way.

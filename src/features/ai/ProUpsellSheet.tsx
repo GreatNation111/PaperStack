@@ -1,6 +1,7 @@
 import { AI_NAME } from './constants';
 import { IconCheck, IconCrown } from './icons';
 import { StudySheet } from './StudySheet';
+import { NairaSymbol } from '@/app/components/NairaSymbol';
 
 const PERKS = [
   'Unlimited explanations, including the ones that return every year',
@@ -44,7 +45,7 @@ export function ProUpsellSheet({ reason, onClose }: ProUpsellSheetProps) {
           ))}
         </ul>
         <p className="rounded-2xl bg-[#0A2540] px-3 py-3 text-sm font-semibold leading-relaxed text-white">
-          PaperStack Pro is ₦1,500 for a semester. This preview will not charge you. Paystack stays off until {AI_NAME} leaves the sample desk.
+          PaperStack Pro is <NairaSymbol />2,400 for a semester. This preview will not charge you. Paystack stays off until {AI_NAME} leaves the sample desk.
         </p>
       </div>
     </StudySheet>

@@ -899,20 +899,16 @@ export function LandingAppShowcase() {
               </div>
             </div>
 
-            {/* 2. iPAD / TABLET ONLY (sm to lg: 640px–1023px) — 3-Phone Spotlight Stage (Prev on Left · Active in Middle · Next on Right!) */}
-            <div className="hidden sm:flex lg:hidden relative h-[630px] items-center justify-center py-4">
+            {/* 2. iPAD / TABLET ONLY (sm to lg: 640px–1023px) — Solid 3-Phone Stage Tucked Inside Container Behind Center */}
+            <div className="hidden sm:flex lg:hidden relative h-[630px] rounded-[2.75rem] bg-[#06182C] overflow-hidden items-center justify-center px-4 py-6">
               <div
-                className="absolute inset-x-2 inset-y-6 rounded-[2.75rem] bg-[#06182C] overflow-hidden"
+                className="pointer-events-none absolute inset-0 opacity-[0.09]"
                 aria-hidden="true"
-              >
-                <div
-                  className="absolute inset-0 opacity-[0.09]"
-                  style={{
-                    backgroundImage: 'radial-gradient(#FBBF24 1.25px, transparent 1.25px)',
-                    backgroundSize: '20px 20px',
-                  }}
-                />
-              </div>
+                style={{
+                  backgroundImage: 'radial-gradient(#FBBF24 1.25px, transparent 1.25px)',
+                  backgroundSize: '20px 20px',
+                }}
+              />
 
               {SHOWCASE_SCREENS.map((screen, idx) => {
                 const delta = circularDelta(idx, activeIndex, SHOWCASE_SCREENS.length);
@@ -924,9 +920,9 @@ export function LandingAppShowcase() {
                     key={screen.id}
                     initial={false}
                     animate={{
-                      x: delta === 0 ? '0%' : delta < 0 ? '-78%' : '78%',
-                      scale: isCenter ? 0.96 : 0.78,
-                      opacity: isCenter ? 1 : isVisible ? 0.65 : 0,
+                      x: delta === 0 ? 0 : delta < 0 ? -168 : 168,
+                      scale: isCenter ? 0.94 : 0.77,
+                      opacity: isVisible ? 1 : 0,
                       zIndex: isCenter ? 30 : isVisible ? 20 : 5,
                     }}
                     transition={{
@@ -941,8 +937,13 @@ export function LandingAppShowcase() {
                     style={{
                       pointerEvents: isVisible ? 'auto' : 'none',
                     }}
-                    className={`absolute top-1/2 -translate-y-1/2 ${!isCenter && isVisible ? 'cursor-pointer hover:opacity-90' : ''
-                      }`}
+                    className={`absolute top-1/2 -translate-y-1/2 ${
+                      isCenter
+                        ? 'rounded-[2.6rem] shadow-[0_32px_85px_rgba(0,0,0,0.88)]'
+                        : isVisible
+                          ? 'cursor-pointer brightness-[0.82] hover:brightness-95 transition-[filter]'
+                          : ''
+                    }`}
                   >
                     <div className={!isCenter ? 'pointer-events-none' : ''}>
                       <PhoneHardwareFrame screenId={screen.id} onSelectScreen={setActiveId} />

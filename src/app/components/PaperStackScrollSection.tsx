@@ -77,7 +77,9 @@ const STACK_CARDS: StackItem[] = [
 ];
 
 export function PaperStackScrollSection() {
-  const sectionRef = useRef<HTMLElement>(null);
+  // Attach scroll-lock directly to the card stack stage (NOT the outer <section>),
+  // so on mobile & iPad you scroll freely past the intro copy until Card 01 itself is centered & 100% visible!
+  const stackStageRef = useRef<HTMLDivElement>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const activeRef = useRef(0);
   const cooldownUntilRef = useRef(0);
@@ -87,31 +89,45 @@ export function PaperStackScrollSection() {
   activeRef.current = activeIndex;
 
   useEffect(() => {
-    const el = sectionRef.current;
-    if (!el || typeof window === 'undefined') return;
+    const stageEl = stackStageRef.current;
+    if (!stageEl || typeof window === 'undefined') return;
 
     const MAX_IDX = STACK_CARDS.length - 1;
-    const STEP_COOLDOWN_MS = 460;
+    const STEP_COOLDOWN_MS = 450;
 
-    const alignSectionSmoothly = () => {
-      const rect = el.getBoundingClientRect();
+    const getIdealTop = (stageHeight: number) => {
       const navHeight = window.innerWidth >= 640 ? 80 : 64;
-      const idealTop = navHeight + Math.max(0, (window.innerHeight - navHeight - rect.height) / 2);
+      const availHeight = Math.max(320, window.innerHeight - navHeight);
+      // Center the card stage inside the visible viewport below the sticky header
+      return navHeight + Math.max(14, Math.min(185, (availHeight - stageHeight) * 0.48));
+    };
+
+    const alignStageSmoothly = () => {
+      const rect = stageEl.getBoundingClientRect();
+      const idealTop = getIdealTop(rect.height);
       const drift = rect.top - idealTop;
-      if (Math.abs(drift) > 20 && Math.abs(drift) < 220) {
+      if (Math.abs(drift) > 12 && Math.abs(drift) < 220) {
         window.scrollBy({ top: drift, behavior: 'auto' });
       }
     };
 
-    const isSectionInLockZone = (direction: 'down' | 'up') => {
-      const rect = el.getBoundingClientRect();
-      const vh = window.innerHeight;
+    const isStageInLockZone = (direction: 'down' | 'up') => {
+      const rect = stageEl.getBoundingClientRect();
+      const navHeight = window.innerWidth >= 640 ? 80 : 64;
+      const idealTop = getIdealTop(rect.height);
+
       if (direction === 'down') {
-        // Lock as soon as the top of the section reaches near the header
-        return rect.top <= 130 && rect.bottom >= vh * 0.62;
+        // Engage only once the card stack itself has scrolled into centered view
+        // (and before it scrolls off the top).
+        return (
+          rect.top <= idealTop + 42 &&
+          rect.top >= navHeight - 85 &&
+          rect.bottom >= navHeight + Math.min(rect.height * 0.65, 250)
+        );
       }
-      // Scrolling back up into the section
-      return rect.top >= -140 && rect.top <= vh * 0.36;
+
+      // Scrolling back up into the card stack from below
+      return rect.top >= navHeight - 110 && rect.top <= idealTop + 85;
     };
 
     const onWheel = (event: WheelEvent) => {
@@ -126,13 +142,12 @@ export function PaperStackScrollSection() {
       const needsStepUp = direction === 'up' && current > 0;
       const settlingBoundary = now < cooldownUntilRef.current;
 
-      if (!isSectionInLockZone(direction)) {
+      if (!isStageInLockZone(direction)) {
         wheelAccumRef.current = 0;
         return;
       }
 
       if (!needsStepDown && !needsStepUp) {
-        // If the final card just landed a split-second ago, absorb residual trackpad inertia
         if (settlingBoundary) {
           event.preventDefault();
         }
@@ -140,14 +155,14 @@ export function PaperStackScrollSection() {
         return;
       }
 
-      // Lock page scroll while stacking / unstacking!
+      // Lock page scroll directly on the centered card stack while flipping 01 -> 02 -> 03 -> 04
       event.preventDefault();
-      alignSectionSmoothly();
+      alignStageSmoothly();
 
       if (settlingBoundary) return;
 
       wheelAccumRef.current += dy;
-      if (Math.abs(wheelAccumRef.current) < 48) return;
+      if (Math.abs(wheelAccumRef.current) < 46) return;
 
       wheelAccumRef.current = 0;
       cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
@@ -172,7 +187,7 @@ export function PaperStackScrollSection() {
       if (touchStartYRef.current === null || event.touches.length !== 1) return;
       const currentY = event.touches[0].clientY;
       const dy = touchStartYRef.current - currentY; // > 0 means swiping up (scrolling down)
-      if (Math.abs(dy) < 12) return;
+      if (Math.abs(dy) < 10) return;
 
       const direction: 'down' | 'up' = dy > 0 ? 'down' : 'up';
       const current = activeRef.current;
@@ -182,21 +197,21 @@ export function PaperStackScrollSection() {
       const needsStepUp = direction === 'up' && current > 0;
       const settlingBoundary = now < cooldownUntilRef.current;
 
-      if (!isSectionInLockZone(direction)) return;
+      if (!isStageInLockZone(direction)) return;
 
       if (!needsStepDown && !needsStepUp) {
         if (settlingBoundary) event.preventDefault();
         return;
       }
 
-      // Lock native page scroll while flipping through the paper stack
+      // Lock native page scroll right on the centered card stack so 100% of the card stays readable
       event.preventDefault();
+      alignStageSmoothly();
 
-      if (settlingBoundary || Math.abs(dy) < 42) return;
+      if (settlingBoundary || Math.abs(dy) < 38) return;
 
       touchStartYRef.current = currentY;
       cooldownUntilRef.current = now + STEP_COOLDOWN_MS;
-      alignSectionSmoothly();
 
       if (direction === 'down') {
         const next = Math.min(MAX_IDX, current + 1);
@@ -229,7 +244,6 @@ export function PaperStackScrollSection() {
   return (
     <section
       id="features"
-      ref={sectionRef}
       className="py-16 sm:py-24 px-4 sm:px-6 bg-white border-b border-slate-200/80 overflow-hidden"
     >
       <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
@@ -281,10 +295,10 @@ export function PaperStackScrollSection() {
           </div>
         </div>
 
-        {/* Right Column: Scroll-Locked Tilted Physics Paper Stack */}
-        <div className="lg:col-span-7 flex flex-col items-center">
+        {/* Right Column: Scroll-Lock Target Directly on the Card Stack */}
+        <div ref={stackStageRef} className="lg:col-span-7 flex flex-col items-center scroll-mt-20">
           {/* Interactive Stack Progress Pills */}
-          <div className="flex items-center justify-between w-full max-w-xl mb-5 px-1">
+          <div className="flex items-center justify-between w-full max-w-xl mb-4 sm:mb-5 px-1 gap-2">
             <div className="flex items-center gap-1.5 sm:gap-2">
               {STACK_CARDS.map((card, idx) => {
                 const isCurrent = idx === activeIndex;
@@ -294,34 +308,35 @@ export function PaperStackScrollSection() {
                     key={card.number}
                     type="button"
                     onClick={() => setActiveIndex(idx)}
-                    className={`rounded-full px-3 py-1 font-['JetBrains_Mono',monospace] text-xs font-extrabold transition-all ${isCurrent
-                      ? 'bg-[#4F46E5] text-white shadow-xs scale-105'
-                      : isStacked
-                        ? 'bg-[#0A2540] text-white/90'
-                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
-                      }`}
+                    className={`rounded-full px-3 py-1 font-['JetBrains_Mono',monospace] text-xs font-extrabold transition-all ${
+                      isCurrent
+                        ? 'bg-[#4F46E5] text-white shadow-xs scale-105'
+                        : isStacked
+                          ? 'bg-[#0A2540] text-white/90'
+                          : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+                    }`}
                   >
                     {card.number}
                   </button>
                 );
               })}
             </div>
-            <span className="font-['JetBrains_Mono',monospace] text-[11px] font-semibold text-slate-400">
+            <span className="font-['JetBrains_Mono',monospace] text-[10px] sm:text-[11px] font-semibold text-slate-400 text-right">
               {activeIndex < STACK_CARDS.length - 1
-                ? `Scroll to pull next sheet (${activeIndex + 1}/${STACK_CARDS.length})`
+                ? `Scroll to pull sheet (${activeIndex + 1}/${STACK_CARDS.length})`
                 : `Stack complete (${STACK_CARDS.length}/${STACK_CARDS.length}) · Scroll ↓`}
             </span>
           </div>
 
-          {/* Fanned Paper Stack Stage (Zero Extra Blank Space Below!) */}
-          <div className="relative w-full max-w-xl py-4 px-2 sm:px-4">
+          {/* Fanned Paper Stack Stage */}
+          <div className="relative w-full max-w-xl py-3 sm:py-4 px-2 sm:px-4">
             {/* Subtle Desk Under-Sheet */}
             <div
               aria-hidden="true"
               className="absolute inset-x-5 top-6 bottom-2 rounded-[1.75rem] border border-slate-200/80 bg-slate-100/90 rotate-[3.2deg] pointer-events-none"
             />
 
-            <div className="relative grid grid-cols-1 items-center min-h-[340px] sm:min-h-[355px]">
+            <div className="relative grid grid-cols-1 items-center min-h-[330px] sm:min-h-[355px]">
               {STACK_CARDS.map((item, idx) => {
                 const isStackedOrActive = idx <= activeIndex;
                 const isCurrent = idx === activeIndex;
@@ -355,10 +370,11 @@ export function PaperStackScrollSection() {
                       zIndex: 10 + idx,
                       pointerEvents: isStackedOrActive ? 'auto' : 'none',
                     }}
-                    className={`col-start-1 row-start-1 w-full rounded-[1.75rem] border bg-white p-6 sm:p-8 lg:p-9 relative overflow-hidden will-change-transform ${isCurrent
-                      ? 'border-slate-300 shadow-[0_26px_65px_-20px_rgba(10,37,64,0.24),0_2px_10px_rgba(10,37,64,0.06)]'
-                      : 'border-slate-200/95 shadow-md cursor-pointer'
-                      }`}
+                    className={`col-start-1 row-start-1 w-full rounded-[1.75rem] border bg-white p-6 sm:p-8 lg:p-9 relative overflow-hidden will-change-transform ${
+                      isCurrent
+                        ? 'border-slate-300 shadow-[0_26px_65px_-20px_rgba(10,37,64,0.24),0_2px_10px_rgba(10,37,64,0.06)]'
+                        : 'border-slate-200/95 shadow-md cursor-pointer'
+                    }`}
                   >
                     {/* Colored Top Exam Sheet Margin */}
                     <div

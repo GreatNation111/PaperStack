@@ -13,11 +13,11 @@ import {
 import { STUDENT_FAQS } from '@/public/faq';
 import { BrowseCatalog } from '@/public/BrowseCatalog';
 import { LandingAppShowcase, LandingStackyMark } from '@/app/components/LandingAppShowcase';
+import { NairaAmount, NairaSymbol, NairaText } from '@/app/components/NairaSymbol';
 import { PaperStackScrollSection } from '@/app/components/PaperStackScrollSection';
 import { useLivePricing } from '@/lib/useLivePricing';
 import {
   defaultPlan,
-  formatNaira,
   planFallbackNote,
   planPeriodLabel,
   type ProPlan,
@@ -60,46 +60,45 @@ function proFeatures(stackyDaily: number) {
 
 const PLAN_ORDER: ProPlan['id'][] = ['exam_week', 'semester', 'full_session'];
 
-/** Subtle tactile pinned past-question paper sheets at the hero corners */
+/** Crisp tactile pinned past-question paper sheets visible across Mobile, iPad, and Desktop */
 function HeroCornerPinnedSheets() {
   return (
-    <div aria-hidden="true" className="pointer-events-none select-none">
-      {/* Top-Left Pinned Exam Script Sheet */}
-      <div className="hidden md:block absolute -top-6 -left-10 xl:-left-6 w-56 rounded-xl border border-slate-200/90 bg-white/90 p-4 shadow-[0_14px_34px_-12px_rgba(10,37,64,0.12)] -rotate-[11deg] opacity-80">
-        {/* Push-pin head */}
-        <span className="absolute top-2.5 right-6 h-3 w-3 rounded-full bg-[#4F46E5] ring-2 ring-indigo-200 shadow-xs" />
-        <div className="font-['JetBrains_Mono',monospace] text-[9px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-1.5 mb-2">
-          GSP 101 · First Semester
+    <div aria-hidden="true" className="pointer-events-none select-none z-0">
+      {/* Top-Left Pinned Exam Script Sheet — Visible on Mobile, iPad, and Desktop */}
+      <div className="block absolute -top-3 -left-6 sm:-top-4 sm:-left-7 lg:-top-4 lg:-left-6 w-40 sm:w-52 lg:w-60 rounded-xl border border-slate-300/95 bg-[#FFFDF8] p-3 sm:p-4 shadow-[0_16px_36px_-12px_rgba(10,37,64,0.2)] -rotate-[9deg]">
+        <span className="absolute top-2.5 right-4 sm:right-6 h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-[#4F46E5] ring-2 ring-indigo-200 shadow-xs" />
+        <div className="font-['JetBrains_Mono',monospace] text-[8px] sm:text-[9px] font-bold text-[#0A2540]/70 uppercase tracking-wider border-b border-slate-200/90 pb-1 sm:pb-1.5 mb-1.5 sm:mb-2">
+          GSP 101 · 1ST SEMESTER
         </div>
         <div className="space-y-1.5">
-          <div className="h-1.5 w-4/5 rounded-full bg-slate-200/80" />
-          <div className="h-1.5 w-full rounded-full bg-slate-100" />
-          <div className="h-1.5 w-2/3 rounded-full bg-slate-100" />
+          <div className="h-1.5 w-4/5 rounded-full bg-slate-300/85" />
+          <div className="h-1.5 w-full rounded-full bg-slate-200/90" />
+          <div className="hidden sm:block h-1.5 w-2/3 rounded-full bg-slate-200/80" />
         </div>
       </div>
 
-      {/* Top-Right Pinned Exam Script Sheet */}
-      <div className="hidden lg:block absolute -top-5 -right-8 xl:-right-4 w-56 rounded-xl border border-white/12 bg-white/[0.06] backdrop-blur-xs p-4 shadow-lg rotate-[9deg]">
-        <span className="absolute top-2.5 left-6 h-3 w-3 rounded-full bg-[#F59E0B] ring-2 ring-amber-200/40 shadow-xs" />
-        <div className="font-['JetBrains_Mono',monospace] text-[9px] font-bold text-indigo-200/70 uppercase tracking-wider border-b border-white/10 pb-1.5 mb-2 text-right">
-          CSC 201 · Time: 2 Hours
+      {/* Top-Right Pinned Exam Script Sheet — Visible on Mobile, iPad, and Desktop */}
+      <div className="block absolute -top-3 -right-6 sm:-top-4 sm:-right-7 lg:-top-4 lg:-right-5 w-40 sm:w-52 lg:w-60 rounded-xl border border-slate-300/95 bg-[#FFFDF8] p-3 sm:p-4 shadow-[0_18px_40px_-12px_rgba(10,22,40,0.28)] rotate-[10deg]">
+        <span className="absolute top-2.5 left-4 sm:left-6 h-2.5 w-2.5 sm:h-3 sm:w-3 rounded-full bg-[#F59E0B] ring-2 ring-amber-200 shadow-xs" />
+        <div className="font-['JetBrains_Mono',monospace] text-[8px] sm:text-[9px] font-bold text-[#0A2540]/75 uppercase tracking-wider border-b border-slate-200/90 pb-1 sm:pb-1.5 mb-1.5 sm:mb-2 text-right">
+          CSC 201 · TIME: 2 HRS
         </div>
         <div className="space-y-1.5">
-          <div className="h-1.5 w-3/4 ml-auto rounded-full bg-white/15" />
-          <div className="h-1.5 w-full rounded-full bg-white/10" />
-          <div className="h-1.5 w-1/2 ml-auto rounded-full bg-white/10" />
+          <div className="h-1.5 w-3/4 ml-auto rounded-full bg-slate-300/85" />
+          <div className="h-1.5 w-full rounded-full bg-slate-200/90" />
+          <div className="hidden sm:block h-1.5 w-1/2 ml-auto rounded-full bg-slate-200/80" />
         </div>
       </div>
 
-      {/* Bottom-Left Subtle Tucked Sheet Corner */}
-      <div className="hidden md:block absolute bottom-12 -left-12 w-48 h-32 rounded-xl border border-slate-200/80 bg-slate-50/90 p-3.5 shadow-sm rotate-[7deg] opacity-75">
-        <span className="absolute top-2.5 right-4 h-2.5 w-2.5 rounded-full bg-slate-300" />
-        <div className="font-['JetBrains_Mono',monospace] text-[9px] font-bold text-slate-400">
+      {/* Bottom-Left Tucked Exam Sheet — Visible on Mobile, iPad, and Desktop */}
+      <div className="block absolute bottom-16 -left-8 sm:bottom-14 sm:-left-8 lg:bottom-12 lg:-left-10 w-40 sm:w-48 lg:w-52 rounded-xl border border-slate-300/90 bg-[#FFFDF8] p-3 sm:p-3.5 shadow-[0_14px_30px_-12px_rgba(10,37,64,0.16)] rotate-[7deg]">
+        <span className="absolute top-2.5 right-4 h-2.5 w-2.5 rounded-full bg-[#0D9488] ring-2 ring-teal-200" />
+        <div className="font-['JetBrains_Mono',monospace] text-[8px] sm:text-[9px] font-bold text-[#0A2540]/70">
           MTH 101 · SECTION B
         </div>
-        <div className="mt-2 space-y-1.5">
-          <div className="h-1.5 w-5/6 rounded-full bg-slate-200/70" />
-          <div className="h-1.5 w-3/5 rounded-full bg-slate-200/60" />
+        <div className="mt-1.5 sm:mt-2 space-y-1.5">
+          <div className="h-1.5 w-5/6 rounded-full bg-slate-300/80" />
+          <div className="h-1.5 w-3/5 rounded-full bg-slate-200/85" />
         </div>
       </div>
     </div>
@@ -115,7 +114,7 @@ export function Landing() {
   );
 
   return (
-    <div className="min-h-screen bg-white text-[#0A2540] selection:bg-[#4F46E5] selection:text-white overflow-x-hidden font-[Inter,system-ui,sans-serif]">
+    <div className="min-h-screen bg-white text-[#0A2540] selection:bg-[#4F46E5] selection:text-white overflow-x-clip font-[Inter,system-ui,sans-serif]">
       {/* Crisp Paper-White Top Navigation (Small-Mobile Safe — Never Cuts Off!) */}
       <header
         className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200/80"
@@ -175,7 +174,7 @@ export function Landing() {
       </header>
 
       {/* Hero Section: Authentic PaperStack Flyer Split (Crisp Paper Left + Diagonal Midnight Stage Right + Pinned Sheets) */}
-      <section className="relative bg-gradient-to-b from-[#F8FAFC] via-white to-[#F1F5F9] pt-10 sm:pt-14 lg:pt-20 pb-28 sm:pb-32 px-4 sm:px-6 overflow-hidden">
+      <section className="relative bg-gradient-to-b from-[#F8FAFC] via-white to-[#F1F5F9] pt-16 sm:pt-20 lg:pt-24 pb-28 sm:pb-32 px-4 sm:px-6 overflow-hidden">
         {/* Diagonal Midnight-Navy Right Backdrop Panel (Direct signature from your original PaperStack Flyer!) */}
         <div
           aria-hidden="true"
@@ -233,7 +232,7 @@ export function Landing() {
             <div className="mt-8 pt-6 border-t border-slate-200/90 grid grid-cols-3 gap-4 max-w-lg">
               <div>
                 <div className="font-['JetBrains_Mono',monospace] text-xl sm:text-2xl font-extrabold text-[#0A2540]">
-                  ₦0
+                  <NairaSymbol />0
                 </div>
                 <div className="text-xs font-medium text-slate-500 mt-0.5">Past question papers</div>
               </div>
@@ -255,7 +254,21 @@ export function Landing() {
           {/* Right Art-Directed Composition: Nigerian Study Trio + Stacked Exam Scripts + Live App Callouts */}
           <div className="lg:col-span-6 relative">
             <div className="relative mx-auto max-w-xl">
-              <div className="relative overflow-hidden rounded-[2rem] border border-slate-800/80 bg-[#0A1628] shadow-[0_30px_80px_-20px_rgba(10,22,40,0.5)]">
+              {/* Crisp Tucked Exam Paper Sheet Behind Photo Frame (Visible on Mobile, iPad, and Desktop) */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none select-none absolute -top-4 right-3 sm:-top-5 sm:right-6 w-44 sm:w-52 rounded-xl border border-slate-300 bg-[#FFFDF8] px-3.5 py-2.5 shadow-md rotate-[5deg] z-0"
+              >
+                <div className="font-['JetBrains_Mono',monospace] text-[8px] sm:text-[9px] font-bold text-[#0A2540]/75 uppercase tracking-wider">
+                  ITE 403 · QUESTION 1 (10 MARKS)
+                </div>
+                <div className="mt-1 space-y-1">
+                  <div className="h-1 w-4/5 rounded-full bg-slate-300/80" />
+                  <div className="h-1 w-3/5 rounded-full bg-slate-200" />
+                </div>
+              </div>
+
+              <div className="relative z-10 overflow-hidden rounded-[2rem] border border-slate-800/80 bg-[#0A1628] shadow-[0_30px_80px_-20px_rgba(10,22,40,0.5)]">
                 <img
                   src="/landing/hero-study-group.jpg"
                   alt="Nigerian university students revising past examination questions together on PaperStack"
@@ -407,7 +420,7 @@ export function Landing() {
                     </h3>
                   </div>
                   <span className="rounded-full border border-slate-200 bg-white px-4 py-1.5 font-['JetBrains_Mono',monospace] text-sm font-extrabold text-[#0A2540]">
-                    ₦0 Forever
+                    <NairaSymbol />0 Forever
                   </span>
                 </div>
 
@@ -453,7 +466,7 @@ export function Landing() {
                   </div>
                   <div className="sm:text-right">
                     <div className="font-['JetBrains_Mono',monospace] text-3xl font-extrabold text-white tracking-tight">
-                      {formatNaira(semesterPlan.amount)}
+                      <NairaAmount amount={semesterPlan.amount} />
                     </div>
                     <div className="text-xs font-bold text-indigo-300 mt-0.5">full semester</div>
                   </div>
@@ -515,14 +528,14 @@ export function Landing() {
                           className={`font-['JetBrains_Mono',monospace] text-[11px] font-bold uppercase tracking-wider ${highlighted ? 'text-amber-300' : 'text-[#4F46E5]'
                             }`}
                         >
-                          {plan.tagline}
+                          <NairaText text={plan.tagline} />
                         </div>
                         <h4 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-xl font-extrabold mt-1">
                           {plan.name}
                         </h4>
                       </div>
                       <div className="font-['JetBrains_Mono',monospace] text-3xl font-extrabold tracking-tight">
-                        {formatNaira(plan.amount)}
+                        <NairaAmount amount={plan.amount} />
                       </div>
                       <p
                         className={`text-xs font-bold uppercase tracking-wider mt-1 ${highlighted ? 'text-indigo-200' : 'text-slate-500'
@@ -534,14 +547,14 @@ export function Landing() {
                         className={`text-sm mt-4 leading-relaxed ${highlighted ? 'text-white/90' : 'text-slate-700'
                           }`}
                       >
-                        {plan.detail}
+                        <NairaText text={plan.detail} />
                       </p>
                       {note && (
                         <p
                           className={`text-xs mt-3 leading-relaxed ${highlighted ? 'text-white/65' : 'text-slate-500'
                             }`}
                         >
-                          {note}
+                          <NairaText text={note} />
                         </p>
                       )}
                     </div>

@@ -94,8 +94,8 @@ const DEFAULT_PLANS: ProPlan[] = [
         durationMode: 'until_session_exams',
         durationDays: 300,
         highlight: false,
-        tagline: 'Both semesters · Save ₦800',
-        detail: 'Covers both 1st and 2nd semester — CA tests, revision, and all exams this academic year.',
+        tagline: 'Both semesters \u00B7 Save \u20A6800',
+        detail: 'Covers both 1st and 2nd semester: CA tests, revision, and all exams this academic year.',
     },
 ];
 
@@ -228,13 +228,31 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 const LEGACY_PLAN_TAGLINES = new Set([
     'The exam window',
     'Both semesters',
+    'Both semesters \u00B7 Save \u20A6800',
 ]);
 
 const LEGACY_PLAN_DETAILS = new Set([
     '14 days. For the two weeks you are actually writing.',
     'Stays on until your last paper this semester.',
     'Covers this session through your last paper.',
+    'Covers both 1st and 2nd semester \u2014 CA tests, revision, and all exams this academic year.',
 ]);
+
+/** Repairs UTF-8-as-Windows-1252 mojibake (e.g. Â·, â‚¦, Â¦, â€”) if stored in Firestore. */
+function repairMojibakeText(input: string): string {
+    return input
+        .replace(/\u00E2\u201A\u00A6|\u00C2\u201A\u00A6|\u00C2\u00A6|\u00E2\u0082\u00A6/g, '\u20A6')
+        .replace(/\u00C2\u00B7/g, '\u00B7')
+        .replace(/\u00E2\u20AC\u201D|\u00E2\u20AC\u201C|\u00E2\u0080\u0094|\u00E2\u0080\u0093|\u2014/g, ':')
+        .replace(/\u00E2\u20AC\u2122|\u00E2\u0080\u0099/g, "'")
+        .replace(/:\s+CA tests/g, ': CA tests')
+        .replace(/\s+/g, ' ')
+        .trim();
+}
+
+function hasCorruptedEncoding(input: string): boolean {
+    return /[\u00C2\u00C3\u00E2]|\u00A6/.test(input);
+}
 
 function sanitizePlan(raw: unknown, fallback: ProPlan): ProPlan | null {
     if (!raw || typeof raw !== 'object') return null;
@@ -247,17 +265,31 @@ function sanitizePlan(raw: unknown, fallback: ProPlan): ProPlan | null {
         || data.durationMode === 'until_session_exams'
         ? data.durationMode
         : fallback.durationMode;
-    const rawTagline = String(data.tagline || '').trim().slice(0, 80);
-    const rawDetail = String(data.detail || '').trim().slice(0, 180);
+    const rawTaglineOrig = String(data.tagline || '').trim().slice(0, 80);
+    const rawDetailOrig = String(data.detail || '').trim().slice(0, 180);
+    const repairedTagline = repairMojibakeText(rawTaglineOrig);
+    const repairedDetail = repairMojibakeText(rawDetailOrig);
+    const useFallbackTagline =
+        !repairedTagline ||
+        hasCorruptedEncoding(repairedTagline) ||
+        hasCorruptedEncoding(rawTaglineOrig) ||
+        LEGACY_PLAN_TAGLINES.has(rawTaglineOrig) ||
+        LEGACY_PLAN_TAGLINES.has(repairedTagline);
+    const useFallbackDetail =
+        !repairedDetail ||
+        hasCorruptedEncoding(repairedDetail) ||
+        hasCorruptedEncoding(rawDetailOrig) ||
+        LEGACY_PLAN_DETAILS.has(rawDetailOrig) ||
+        LEGACY_PLAN_DETAILS.has(repairedDetail);
     return {
         id: fallback.id,
-        name: String(data.name || fallback.name).trim().slice(0, 40) || fallback.name,
+        name: repairMojibakeText(String(data.name || fallback.name)).slice(0, 40) || fallback.name,
         amount,
         durationMode,
         durationDays: clampInt(data.durationDays, 1, 400, fallback.durationDays),
         highlight: Boolean(data.highlight),
-        tagline: !rawTagline || LEGACY_PLAN_TAGLINES.has(rawTagline) ? fallback.tagline : rawTagline,
-        detail: !rawDetail || LEGACY_PLAN_DETAILS.has(rawDetail) ? fallback.detail : rawDetail,
+        tagline: useFallbackTagline ? fallback.tagline : repairedTagline,
+        detail: useFallbackDetail ? fallback.detail : repairedDetail,
     };
 }
 
@@ -321,10 +353,10 @@ export function planPeriodLabel(plan: ProPlan): string {
 
 export function planFallbackNote(plan: ProPlan): string | null {
     if (plan.durationMode === 'fixed_days') {
-        return `Ends after ${plan.durationDays} days — if your exams span 2–3 weeks or dates shift, you would need to renew.`;
+        return `Ends after ${plan.durationDays} days. If your exams span 2 to 3 weeks or dates shift, you would need to renew.`;
     }
     if (plan.durationMode === 'until_session_exams') {
-        return `Active through your final 2nd-semester paper (or ${plan.durationDays} days if your timetable isn't posted yet). Saves ₦800 vs two semesters.`;
+        return `Active through your final 2nd-semester paper (or ${plan.durationDays} days if your timetable isn't posted yet). Saves \u20A6800 vs two semesters.`;
     }
     return `Active through your very last paper this semester (or ${plan.durationDays} days if your timetable isn't posted yet), even if exam dates shift.`;
 }

@@ -57,6 +57,27 @@ assert.equal(saved.stacky.freeDailyLimit, 4);
 assert.equal(saved.stacky.resetTimezone, 'Africa/Lagos');
 assert.equal(resolvePricingConfig({ plans: [{ id: 'exam_week', amount: 700 }] }).plansPersisted, false);
 
+const mojibakeSaved = resolvePricingConfig({
+    amount: 2400,
+    plans: [
+        { id: 'exam_week', name: 'Exam Week', amount: 1000, durationMode: 'fixed_days', durationDays: 7 },
+        { id: 'semester', name: 'Semester', amount: 2400, durationMode: 'until_semester_exams', durationDays: 120 },
+        {
+            id: 'full_session',
+            name: 'Full Session',
+            amount: 4000,
+            durationMode: 'until_session_exams',
+            durationDays: 300,
+            tagline: 'Both semesters \u00C2\u00B7 Save \u00C2,\u00A6800',
+            detail: 'Covers both 1st and 2nd semester \u00E2\u20AC\u201D CA tests, revision, and all exams this academic year.',
+        },
+    ],
+});
+const healedFullSession = mojibakeSaved.plans.find((plan) => plan.id === 'full_session')!;
+assert.equal(healedFullSession.tagline, 'Both semesters \u00B7 Save \u20A6800');
+assert.doesNotMatch(healedFullSession.tagline, /[\u00C2\u00E2\u00A6]/);
+assert.doesNotMatch(healedFullSession.detail, /[\u00C2\u00E2\u2014]/);
+
 const tooHigh = structuredClone(DEFAULT_PRICING_CONFIG);
 tooHigh.plans = tooHigh.plans.map((plan) => plan.id === 'semester' ? { ...plan, amount: 2500 } : plan);
 assert.match(validatePricingDraft(tooHigh) || '', /under ₦2,500/);

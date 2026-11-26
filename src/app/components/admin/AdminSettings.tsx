@@ -3,7 +3,8 @@ import { motion } from 'motion/react';
 import { Settings, Loader2, Save, Calendar, Crown } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { doc, setDoc } from 'firebase/firestore';
-import { DEFAULT_PRICING_CONFIG, GlobalConfig, PricingConfig, formatNaira, pricingDocumentFromConfig, useGlobalConfig, usePricingConfig, validatePricingDraft } from '@/hooks/useData';
+import { DEFAULT_PRICING_CONFIG, GlobalConfig, PricingConfig, pricingDocumentFromConfig, useGlobalConfig, usePricingConfig, validatePricingDraft } from '@/hooks/useData';
+import { NairaAmount, NairaSymbol } from '@/app/components/NairaSymbol';
 import { PAYSTACK_FLAT_FEE_FROM, type PlanId, type ProPlan } from '@/lib/pricingPlans';
 import { getAcademicYearOptions } from '@/utils/academicYear';
 import { toast } from '@/lib/toast';
@@ -220,7 +221,7 @@ export function AdminSettings() {
 
           <div className="bg-card border border-border rounded-[2rem] p-6 md:p-8 shadow-sm space-y-6">
             <p className="text-sm text-secondary font-medium leading-relaxed">
-              Past questions stay free. These three prices are what students pay. Exam Week and Semester should stay under {formatNaira(PAYSTACK_FLAT_FEE_FROM)} so Paystack&apos;s ₦100 flat fee does not apply. Full Session can sit above that.
+              Past questions stay free. These three prices are what students pay. Exam Week and Semester should stay under <NairaAmount amount={PAYSTACK_FLAT_FEE_FROM} /> so Paystack&apos;s <NairaSymbol />100 flat fee does not apply. Full Session can sit above that.
             </p>
             {!pricingConfig?.plansPersisted && (
               <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm font-medium text-amber-800">
@@ -275,7 +276,7 @@ export function AdminSettings() {
                       {plan.id === 'full_session' && `Covers both 1st and 2nd semester through that student's last exam of the session (or ${plan.durationDays} days when exam dates aren't posted yet).`}
                     </p>
                     {feeRisk && (
-                      <p className="text-xs font-bold text-red-600">Keep this under {formatNaira(PAYSTACK_FLAT_FEE_FROM)}. Paystack adds ₦100 from that amount up.</p>
+                      <p className="text-xs font-bold text-red-600">Keep this under <NairaAmount amount={PAYSTACK_FLAT_FEE_FROM} />. Paystack adds <NairaSymbol />100 from that amount up.</p>
                     )}
                   </div>
                 );
@@ -322,7 +323,7 @@ export function AdminSettings() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-primary/5 border border-primary/10 rounded-2xl p-5">
               <div className="text-sm font-bold text-foreground leading-relaxed">
                 {localPricingConfig.plans.map((plan) => (
-                  <div key={plan.id}>{plan.name} · {formatNaira(plan.amount)}</div>
+                  <div key={plan.id}>{plan.name} · <NairaAmount amount={plan.amount} /></div>
                 ))}
               </div>
               <div className="relative">
