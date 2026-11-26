@@ -40,8 +40,12 @@ assert.ok(existsSync(path.join(distRoot, 'sw.js')), 'PWA service worker must exi
 
 const homeHtml = assertPublicPage('index.html', '/', 'PaperStack | Past Questions Nigeria');
 
-assertPublicPage('privacy/index.html', '/privacy', 'Privacy Policy | PaperStack');
-assertPublicPage('tos/index.html', '/tos', 'Terms of Service | PaperStack');
+const privacyHtml = assertPublicPage('privacy/index.html', '/privacy', 'Privacy Policy | PaperStack');
+const tosHtml = assertPublicPage('tos/index.html', '/tos', 'Terms of Service | PaperStack');
+assert.match(privacyHtml, /<h1[^>]*>Privacy Policy<\/h1>/);
+assert.match(tosHtml, /<h1[^>]*>Terms of Service<\/h1>/);
+assert.doesNotMatch(privacyHtml, /SoftwareApplication/);
+assert.doesNotMatch(tosHtml, /SoftwareApplication/);
 
 const noindexHtml = readDist('noindex.html');
 assert.match(noindexHtml, /<meta name="robots" content="noindex, nofollow"\s*\/>/);

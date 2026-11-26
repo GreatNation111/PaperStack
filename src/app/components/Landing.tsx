@@ -1,377 +1,422 @@
-import { motion } from 'motion/react';
-import {
-  ChevronRight,
-  Share,
-  PlusSquare,
-  Search,
-  ShieldCheck,
-  Calculator,
-  Calendar,
-  Target,
-  CheckCircle2,
-  Crown,
-  BookOpen,
-} from 'lucide-react';
 import { useState } from 'react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronDown,
+  Crown,
+  Mail,
+  MessageCircle,
+  PlusSquare,
+  Share,
+} from 'lucide-react';
 import { STUDENT_FAQS } from '@/public/faq';
 import { BrowseCatalog } from '@/public/BrowseCatalog';
+import { LandingAppShowcase, LandingStackyMark } from '@/app/components/LandingAppShowcase';
+import { PaperStackScrollSection } from '@/app/components/PaperStackScrollSection';
 import { useLivePricing } from '@/lib/useLivePricing';
-import { defaultPlan, formatNaira, planFallbackNote, planPeriodLabel, type ProPlan } from '@/lib/pricingPlans';
+import {
+  defaultPlan,
+  formatNaira,
+  planFallbackNote,
+  planPeriodLabel,
+  type ProPlan,
+} from '@/lib/pricingPlans';
 import { SUPPORT_MAILTO, WHATSAPP_URL } from '@/lib/siteConfig';
 
-const CORE_PLATFORM_PILLARS = [
-  {
-    icon: BookOpen,
-    badge: 'Free Forever',
-    title: 'Find Past Questions for Your Exact Courses',
-    description:
-      'Search by course code or choose your level to read complete examination question papers from previous academic sessions. No missing pages, blurry photos, or dead links.',
-    highlights: [
-      'Search by the course code on your timetable',
-      'Organised by academic session and semester',
-      'Download or save papers to your offline library',
-    ],
-  },
-  {
-    icon: Calculator,
-    badge: 'Free Calculator',
-    title: 'Calculate Semester GPA and CGPA Easily',
-    description:
-      'Select your department, level, and semester, and PaperStack automatically fills in the courses and official credit units. Enter your grades to see your GPA instantly on the 5.0 scale.',
-    highlights: [
-      'Loads matching departmental courses and credit units',
-      'Supports result PDF and grade photo import',
-      'Safely keeps your entered numbers if the page reloads',
-    ],
-  },
-  {
-    icon: Target,
-    badge: 'Academic Space',
-    title: 'Know What Grades You Need for Your Target Degree',
-    description:
-      'Set your target CGPA (First Class, 2:1, or 2:2) to find out what GPA you must earn across your remaining semesters, and see recommended A/B/C combinations per course.',
-    highlights: [
-      'Calculates required GPA across remaining semesters',
-      'Shows minimum exam scores needed after your CA score',
-      '3 free target simulations every month',
-    ],
-  },
-  {
-    icon: Calendar,
-    badge: 'Personalized Timetable',
-    title: 'Track Only the Exams That Apply to You',
-    description:
-      'Official faculty timetables are crowded with every level and option. PaperStack filters out other departments and options so you only see your own examination dates, times, and venues.',
-    highlights: [
-      'Filters official schedule to your department, level, and option',
-      'Shows live countdown to your next upcoming paper',
-      'Daily 6:00 AM exam-day notifications on Pro',
-    ],
-  },
-];
+const BROWSE_DIMENSIONS = [
+  { code: 'DEPT', label: 'Department' },
+  { code: 'CODE', label: 'Course Code' },
+  { code: 'LVL', label: '100L to 500L' },
+  { code: 'REP', label: 'Repeated Topics' },
+  { code: 'GPA', label: '5.0 Calculator' },
+  { code: 'TIME', label: 'Exam Timetable' },
+] as const;
 
 function freeFeatures(stackyDaily: number) {
   return [
-    'Search and read all department past questions',
-    'Save papers to your offline library for reading without data',
-    'See questions that appear repeatedly across exam years',
-    'Full Semester GPA & CGPA calculator (5.0 scale)',
-    'Automatic course and credit unit loading for your department',
-    'Import semester results from PDF or photo',
-    'Unfinished calculations stay saved if your screen turns off or reloads',
-    'Up to 3 Target GPA simulations per month',
-    'Personal timetable preview with next-paper countdown',
-    `${stackyDaily} Stacky explanations a day, back every morning`,
+    'Read past examination papers across your department',
+    'Save up to 3 courses and 3 offline papers for data-free study',
+    'Preview repeated question groups across exam years',
+    'Full 5.0 Semester GPA & CGPA calculator with auto-loaded credit units',
+    'Import semester result sheets from PDF or photo',
+    'Up to 3 Target GPA simulations every month',
+    `${stackyDaily} Stacky AI explanations every day, refilled each morning`,
   ];
 }
 
 function proFeatures(stackyDaily: number) {
   return [
-    'Everything included in Free',
-    'Save permanent semester GPA records to your cloud profile',
-    'Automatic carryover course tracking and alerts',
-    'Unlimited Target GPA planning and CA/Exam score breakdowns',
-    'Full interactive timetable filtered to your level and option',
-    'Add personal revision blocks and study reminders',
-    'Adjust exam venues or times locally when class reps announce venue changes',
-    'Daily 6:00 AM morning exam reminders with one-tap link to past papers',
-    `${stackyDaily} Stacky explanations a day`,
+    'Everything in Free, with unlimited saved courses and offline papers',
+    'Full Repeated Questions groups and appearance history for your courses',
+    'Personalized exam timetable filtered strictly to your level and option',
+    '6:00 AM exam-morning push notifications with direct past-paper links',
+    'Customize exam venues or times locally when class reps post changes',
+    'Save permanent semester GPA records and carryover tracking in Academic Space',
+    'Unlimited Target GPA plans with CA + Exam score breakdowns',
+    `${stackyDaily} Stacky AI explanations every day`,
   ];
 }
 
 const PLAN_ORDER: ProPlan['id'][] = ['exam_week', 'semester', 'full_session'];
 
+/** Subtle tactile pinned past-question paper sheets at the hero corners */
+function HeroCornerPinnedSheets() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none select-none">
+      {/* Top-Left Pinned Exam Script Sheet */}
+      <div className="hidden md:block absolute -top-6 -left-10 xl:-left-6 w-56 rounded-xl border border-slate-200/90 bg-white/90 p-4 shadow-[0_14px_34px_-12px_rgba(10,37,64,0.12)] -rotate-[11deg] opacity-80">
+        {/* Push-pin head */}
+        <span className="absolute top-2.5 right-6 h-3 w-3 rounded-full bg-[#4F46E5] ring-2 ring-indigo-200 shadow-xs" />
+        <div className="font-['JetBrains_Mono',monospace] text-[9px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 pb-1.5 mb-2">
+          GSP 101 · First Semester
+        </div>
+        <div className="space-y-1.5">
+          <div className="h-1.5 w-4/5 rounded-full bg-slate-200/80" />
+          <div className="h-1.5 w-full rounded-full bg-slate-100" />
+          <div className="h-1.5 w-2/3 rounded-full bg-slate-100" />
+        </div>
+      </div>
+
+      {/* Top-Right Pinned Exam Script Sheet */}
+      <div className="hidden lg:block absolute -top-5 -right-8 xl:-right-4 w-56 rounded-xl border border-white/12 bg-white/[0.06] backdrop-blur-xs p-4 shadow-lg rotate-[9deg]">
+        <span className="absolute top-2.5 left-6 h-3 w-3 rounded-full bg-[#F59E0B] ring-2 ring-amber-200/40 shadow-xs" />
+        <div className="font-['JetBrains_Mono',monospace] text-[9px] font-bold text-indigo-200/70 uppercase tracking-wider border-b border-white/10 pb-1.5 mb-2 text-right">
+          CSC 201 · Time: 2 Hours
+        </div>
+        <div className="space-y-1.5">
+          <div className="h-1.5 w-3/4 ml-auto rounded-full bg-white/15" />
+          <div className="h-1.5 w-full rounded-full bg-white/10" />
+          <div className="h-1.5 w-1/2 ml-auto rounded-full bg-white/10" />
+        </div>
+      </div>
+
+      {/* Bottom-Left Subtle Tucked Sheet Corner */}
+      <div className="hidden md:block absolute bottom-12 -left-12 w-48 h-32 rounded-xl border border-slate-200/80 bg-slate-50/90 p-3.5 shadow-sm rotate-[7deg] opacity-75">
+        <span className="absolute top-2.5 right-4 h-2.5 w-2.5 rounded-full bg-slate-300" />
+        <div className="font-['JetBrains_Mono',monospace] text-[9px] font-bold text-slate-400">
+          MTH 101 · SECTION B
+        </div>
+        <div className="mt-2 space-y-1.5">
+          <div className="h-1.5 w-5/6 rounded-full bg-slate-200/70" />
+          <div className="h-1.5 w-3/5 rounded-full bg-slate-200/60" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Landing() {
   const [activeInstallTab, setActiveInstallTab] = useState<'ios' | 'android'>('ios');
   const pricing = useLivePricing();
   const semesterPlan = defaultPlan(pricing);
-  const planCards = PLAN_ORDER.map((id) => pricing.plans.find((plan) => plan.id === id)).filter((plan): plan is ProPlan => Boolean(plan));
+  const planCards = PLAN_ORDER.map((id) => pricing.plans.find((plan) => plan.id === id)).filter(
+    (plan): plan is ProPlan => Boolean(plan)
+  );
 
   return (
-    <div className="min-h-screen bg-white selection:bg-[#4F46E5] selection:text-white overflow-x-hidden font-[Inter,system-ui,sans-serif]">
-      {/* Navigation */}
-      <nav
-        className="fixed top-0 left-0 right-0 z-50 bg-white/85 backdrop-blur-md border-b border-gray-200/60"
+    <div className="min-h-screen bg-white text-[#0A2540] selection:bg-[#4F46E5] selection:text-white overflow-x-hidden font-[Inter,system-ui,sans-serif]">
+      {/* Crisp Paper-White Top Navigation (Small-Mobile Safe — Never Cuts Off!) */}
+      <header
+        className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200/80"
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
-        <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <img src="/pwa-192x192.png" alt="PaperStack Logo" className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0" />
-            <span className="text-base sm:text-xl font-bold text-[#0A2540] tracking-tight truncate">PaperStack Nigeria</span>
-          </div>
-          <div className="hidden md:flex items-center gap-7 text-sm font-semibold text-[#0A2540]/80">
-            <a href="/schools" className="hover:text-[#4F46E5] transition-colors">Past Questions</a>
-            <a href="#features" className="hover:text-[#4F46E5] transition-colors">Features</a>
-            <a href="#compare" className="hover:text-[#4F46E5] transition-colors">Free vs Pro</a>
-            <a href="#faq" className="hover:text-[#4F46E5] transition-colors">Student FAQ</a>
-            <a href="#install" className="hover:text-[#4F46E5] transition-colors">Install App</a>
-          </div>
-          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+        <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
+          <a href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <img
+              src="/pwa-192x192.png"
+              alt="PaperStack Logo"
+              width={36}
+              height={36}
+              className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0"
+            />
+            <span className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-[17px] sm:text-xl font-extrabold text-[#0A2540] tracking-tight whitespace-nowrap">
+              PaperStack<span className="hidden sm:inline"> Nigeria</span>
+            </span>
+          </a>
+
+          <nav
+            aria-label="Primary"
+            className="hidden lg:flex items-center gap-8 text-sm font-semibold text-[#0A2540]/75"
+          >
+            <a href="/schools" className="hover:text-[#4F46E5] transition-colors">
+              Schools &amp; Courses
+            </a>
+            <a href="#inside-app" className="hover:text-[#4F46E5] transition-colors">
+              Inside PaperStack
+            </a>
+            <a href="#features" className="hover:text-[#4F46E5] transition-colors">
+              How It Helps
+            </a>
+            <a href="#compare" className="hover:text-[#4F46E5] transition-colors">
+              Free vs Pro
+            </a>
+            <a href="#faq" className="hover:text-[#4F46E5] transition-colors">
+              FAQ
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <a
               href="/signin"
-              className="text-[#0A2540] font-semibold hover:text-[#4F46E5] transition-colors hidden sm:block"
+              className="text-xs sm:text-sm font-bold text-[#0A2540]/85 hover:text-[#4F46E5] transition-colors px-2 py-1.5 whitespace-nowrap"
             >
-              Sign In
+              Sign in
             </a>
             <a
               href="/welcome"
-              className="bg-[#0A2540] text-white px-3.5 sm:px-5 py-2 sm:py-2.5 rounded-full font-semibold hover:bg-[#4F46E5] transition-all shadow-md active:scale-95 flex items-center gap-1 text-sm sm:text-base"
+              className="inline-flex items-center gap-1 rounded-full bg-[#0A2540] hover:bg-[#4F46E5] text-white px-3.5 sm:px-5 py-2 sm:py-2.5 text-xs sm:text-sm font-extrabold transition-colors shadow-xs whitespace-nowrap"
             >
-              Get Started <ChevronRight className="w-4 h-4 hidden sm:block" strokeWidth={2.5} />
+              <span>Get Started</span>
+              <ArrowRight className="w-3.5 h-3.5 hidden min-[380px]:inline" strokeWidth={2.5} />
             </a>
           </div>
         </div>
-      </nav>
+      </header>
 
-      {/* Hero Section */}
-      <section className="relative pt-28 pb-16 sm:pt-32 sm:pb-20 lg:pt-44 lg:pb-28 px-4 sm:px-6 flex flex-col items-center text-center">
-        {/* Background Image with Frosted Glass */}
+      {/* Hero Section: Authentic PaperStack Flyer Split (Crisp Paper Left + Diagonal Midnight Stage Right + Pinned Sheets) */}
+      <section className="relative bg-gradient-to-b from-[#F8FAFC] via-white to-[#F1F5F9] pt-10 sm:pt-14 lg:pt-20 pb-28 sm:pb-32 px-4 sm:px-6 overflow-hidden">
+        {/* Diagonal Midnight-Navy Right Backdrop Panel (Direct signature from your original PaperStack Flyer!) */}
         <div
-          className="absolute inset-0 z-0 bg-cover bg-[center_top_20%] bg-no-repeat before:content-[''] before:absolute before:inset-0 before:bg-[rgba(255,255,255,0.72)] before:backdrop-blur-[2px] before:brightness-105"
-          style={{ backgroundImage: 'url(https://res.cloudinary.com/dpwx4djzx/image/upload/v1772657123/background-image_yiva8m.jpg)' }}
-        />
+          aria-hidden="true"
+          className="hidden lg:block pointer-events-none absolute top-0 bottom-0 right-0 w-[47%] bg-[#0A1628]"
+          style={{
+            clipPath: 'polygon(11% 0%, 100% 0%, 100% 100%, 0% 100%)',
+          }}
+        >
+          <div
+            className="absolute right-0 bottom-0 h-72 w-72 opacity-[0.16]"
+            style={{
+              backgroundImage: 'radial-gradient(#6366F1 1.5px, transparent 1.5px)',
+              backgroundSize: '16px 16px',
+            }}
+          />
+        </div>
 
-        <div className="relative z-10 max-w-4xl mx-auto flex flex-col items-center">
-          <motion.div
-            initial={false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-            className="inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 px-4 py-2 rounded-full bg-white/80 backdrop-blur-md border border-indigo-100 text-[#4F46E5] font-semibold text-sm mb-8 shadow-sm max-w-full text-center"
-          >
-            <span className="relative flex h-2.5 w-2.5">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#4F46E5] opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#4F46E5]"></span>
-            </span>
-            Past Questions · Semester GPA Calculator · Exam Timetable
-          </motion.div>
+        {/* Subtle Pinned Past-Question Sheets at the Hero Corners */}
+        <HeroCornerPinnedSheets />
 
-          <motion.h1
-            initial={false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1 }}
-            className="text-4xl sm:text-6xl lg:text-7xl font-black text-[#0A2540] tracking-tight leading-[1.05] mb-6 drop-shadow-sm break-words"
-          >
-            PaperStack Nigeria
-            <span className="block mt-3 text-3xl sm:text-4xl lg:text-5xl text-transparent bg-clip-text bg-gradient-to-r from-[#4F46E5] to-[#F59E0B]">
-              Walk in prepared.
-            </span>
-          </motion.h1>
+        <div className="relative z-10 max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+          {/* Left Crisp Paper Column */}
+          <div className="lg:col-span-6 text-left">
+            <div className="inline-flex items-center gap-2 border-b-2 border-[#4F46E5] pb-1 font-['JetBrains_Mono',monospace] text-[11px] sm:text-xs font-bold uppercase tracking-[0.16em] text-[#4F46E5] mb-5">
+              <span>Past Questions · Repeated Topics · 5.0 CGPA</span>
+            </div>
 
-          <motion.p
-            initial={false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.2 }}
-            className="text-lg lg:text-xl text-[#0A2540]/85 max-w-3xl leading-relaxed mb-10 font-medium bg-white/60 rounded-2xl p-4 sm:p-5 backdrop-blur-sm border border-white/60"
-          >
-            Past questions for students across Nigeria. Revise with real papers, calculate your GPA, and walk into every exam prepared.
-          </motion.p>
+            <h1 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-4xl sm:text-6xl xl:text-[4.1rem] font-extrabold tracking-[-0.035em] leading-[1.05] text-[#0A2540] mb-6 break-words">
+              PaperStack Nigeria.
+              <span className="block mt-2 font-['Fraunces',Merriweather,serif] font-semibold text-[#4F46E5] tracking-[-0.02em]">
+                Walk in prepared.
+              </span>
+            </h1>
 
-          <motion.div
-            initial={false}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.3 }}
-            className="flex flex-col sm:flex-row items-center gap-4 w-full justify-center"
-          >
-            <a
-              href="/welcome"
-              className="w-full sm:w-auto px-8 py-4 bg-[#0A2540] text-white rounded-2xl font-bold text-lg hover:bg-[#4F46E5] transition-all shadow-xl hover:shadow-[#4F46E5]/20 active:scale-95 flex items-center justify-center gap-2"
-            >
-              Start Reading Past Questions <ChevronRight className="w-5 h-5" />
-            </a>
-            <a
-              href="#features"
-              className="w-full sm:w-auto px-7 py-4 bg-white/90 text-[#0A2540] border border-[#0A2540]/15 rounded-2xl font-bold text-base hover:border-[#4F46E5] hover:text-[#4F46E5] transition-all shadow-sm flex items-center justify-center gap-2"
-            >
-              Explore Calculator & Timetable
-            </a>
-          </motion.div>
+            <p className="text-base sm:text-lg lg:text-xl text-slate-600 max-w-xl leading-relaxed mb-8">
+              Past questions for students across Nigeria. Revise with complete exam papers by course code, spot questions lecturers repeat, track your 5.0 CGPA, and ask Stacky when a question gets tough.
+            </p>
 
-          <motion.p
-                        initial={false}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.5 }}
-            className="text-sm text-[#0A2540]/60 mt-4 font-medium"
-          >
-            Works directly in your phone or laptop browser. No download required.
-          </motion.p>
-          <motion.a
-            href="#install"
-                        initial={false}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.6, delay: 0.6 }}
-            className="inline-flex items-center gap-1.5 mt-3 px-4 py-2 rounded-full bg-[#4F46E5]/10 text-[#4F46E5] text-sm font-semibold hover:bg-[#4F46E5]/20 transition-colors"
-          >
-            Add to your home screen in 3 taps ↓
-          </motion.a>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 max-w-lg">
+              <a
+                href="/welcome"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#4F46E5] hover:bg-[#4338CA] text-white px-7 py-4 text-base font-extrabold transition-all shadow-[0_14px_30px_-10px_rgba(79,70,229,0.55)]"
+              >
+                <span>Start Reading Free</span>
+                <ArrowRight className="w-4 h-4" strokeWidth={2.75} />
+              </a>
+              <a
+                href="#inside-app"
+                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white hover:border-[#0A2540] text-[#0A2540] px-6 py-4 text-base font-bold transition-colors"
+              >
+                <span>See Inside PaperStack</span>
+              </a>
+            </div>
+
+            <div className="mt-8 pt-6 border-t border-slate-200/90 grid grid-cols-3 gap-4 max-w-lg">
+              <div>
+                <div className="font-['JetBrains_Mono',monospace] text-xl sm:text-2xl font-extrabold text-[#0A2540]">
+                  ₦0
+                </div>
+                <div className="text-xs font-medium text-slate-500 mt-0.5">Past question papers</div>
+              </div>
+              <div>
+                <div className="font-['JetBrains_Mono',monospace] text-xl sm:text-2xl font-extrabold text-[#4F46E5]">
+                  5.00
+                </div>
+                <div className="text-xs font-medium text-slate-500 mt-0.5">Auto-unit GPA scale</div>
+              </div>
+              <div>
+                <div className="font-['JetBrains_Mono',monospace] text-xl sm:text-2xl font-extrabold text-emerald-600">
+                  Offline
+                </div>
+                <div className="text-xs font-medium text-slate-500 mt-0.5">Read without data</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right Art-Directed Composition: Nigerian Study Trio + Stacked Exam Scripts + Live App Callouts */}
+          <div className="lg:col-span-6 relative">
+            <div className="relative mx-auto max-w-xl">
+              <div className="relative overflow-hidden rounded-[2rem] border border-slate-800/80 bg-[#0A1628] shadow-[0_30px_80px_-20px_rgba(10,22,40,0.5)]">
+                <img
+                  src="/landing/hero-study-group.jpg"
+                  alt="Nigerian university students revising past examination questions together on PaperStack"
+                  width={1440}
+                  height={810}
+                  loading="eager"
+                  className="w-full h-[290px] sm:h-[360px] object-cover object-top"
+                />
+                <div
+                  aria-hidden="true"
+                  className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#0A1628] via-[#0A1628]/60 to-transparent"
+                />
+
+                {/* Tactile Stacked Course Paper Labels inside bottom of frame */}
+                <div className="relative z-10 px-4 sm:px-5 pb-4 -mt-8 flex flex-wrap items-center gap-2">
+                  {[
+                    { code: 'ITE 403', session: '2025/2026' },
+                    { code: 'MCB 201', session: '2024/2025' },
+                    { code: 'GSP 201', session: '2024/2025' },
+                  ].map((folder) => (
+                    <span
+                      key={folder.code}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0A2540] shadow-xs font-['JetBrains_Mono',monospace]"
+                    >
+                      <span>{folder.code}</span>
+                      <span className="text-slate-500 font-normal">({folder.session})</span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {/* Floating Top-Right Callout Pill */}
+              <div className="hidden sm:flex items-center gap-3 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-[#0A2540] shadow-xl absolute -top-5 -right-3 z-20">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-[#4F46E5] font-['JetBrains_Mono',monospace] text-xs font-extrabold">
+                  3×
+                </div>
+                <div>
+                  <div className="text-xs font-extrabold leading-tight">Repeated Question Spotted</div>
+                  <div className="text-[11px] text-slate-500 font-['JetBrains_Mono',monospace]">
+                    2023 · 2024 · 2025 Exams
+                  </div>
+                </div>
+              </div>
+
+              {/* Overlapping Dark-Mode App Preview Card */}
+              <div className="mt-4 sm:mt-0 sm:absolute sm:-bottom-8 sm:-left-5 z-20 rounded-2xl border border-white/15 bg-[#0E1118] p-4 text-white shadow-2xl sm:max-w-[295px]">
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] font-bold text-emerald-300">
+                    FIRST CLASS TRACK
+                  </span>
+                  <span className="font-['JetBrains_Mono',monospace] text-xs font-extrabold text-white">
+                    4.58 / 5.00
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-white/90 leading-snug mb-2.5">
+                  Auto-loaded 21 department credit units &amp; matched 4 repeated questions for tomorrow’s paper.
+                </p>
+                <div className="flex items-center gap-2 border-t border-white/10 pt-2.5">
+                  <LandingStackyMark size={22} mood="happy" />
+                  <span className="text-[11px] font-bold text-indigo-300">
+                    Stacky ready · Standard or Pidgin
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
+      {/* Docked Browse Strip Straddling Hero Seam (Inspired directly by your PaperStack Flyer bottom bar!) */}
+      <div className="relative z-30 -mt-14 sm:-mt-16 px-4 sm:px-6">
+        <div className="max-w-7xl mx-auto rounded-[1.75rem] border border-slate-200 bg-white p-5 sm:p-6 shadow-[0_22px_50px_-20px_rgba(10,37,64,0.16)]">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 shrink-0">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#4F46E5]" aria-hidden="true" />
+              <span className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-sm font-extrabold text-[#0A2540]">
+                What you can browse:
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:flex lg:flex-wrap items-center gap-2">
+              {BROWSE_DIMENSIONS.map((item) => (
+                <a
+                  key={item.code}
+                  href={
+                    item.code === 'DEPT' || item.code === 'CODE' || item.code === 'LVL'
+                      ? '#browse'
+                      : '#inside-app'
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200/90 bg-[#F8FAFC] hover:border-[#4F46E5] hover:bg-indigo-50/40 px-3 py-2 text-xs font-bold text-[#0A2540] transition-colors"
+                >
+                  <span className="font-['JetBrains_Mono',monospace] text-[10px] font-extrabold text-[#4F46E5]">
+                    {item.code}
+                  </span>
+                  <span className="truncate">{item.label}</span>
+                </a>
+              ))}
+            </div>
+
+            <a
+              href="/schools"
+              className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#0A2540] hover:bg-[#4F46E5] text-white px-4 py-2.5 text-xs font-extrabold transition-colors shrink-0"
+            >
+              <span>Browse Schools</span>
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </div>
+      </div>
+
+      {/* 3-Phone Spotlight Interactive Showcase */}
+      <LandingAppShowcase />
+
+      {/* Scroll-Driven Tilted Physics Paper Stack Section (01 -> 02 -> 03 -> 04) */}
+      <PaperStackScrollSection />
+
+      {/* Public School & Course Directory (SEO Prerendered) */}
       <BrowseCatalog />
 
-      {/* Complete Feature Grid */}
-      <section id="features" className="py-24 px-6 bg-white border-t border-slate-100">
-        <div className="max-w-7xl mx-auto">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-indigo-50 text-[#4F46E5] text-xs font-extrabold uppercase tracking-wider mb-4">
-              Everything in One Place
-            </span>
-            <h2 className="text-3xl lg:text-5xl font-black text-[#0A2540] tracking-tight mb-5">
-              Past questions, GPA calculation, and your exam dates.
-            </h2>
-            <p className="text-lg text-[#64748B] leading-relaxed">
-              PaperStack is built to save you time. Pick your department and find what you need without asking in ten different class chats.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-            {CORE_PLATFORM_PILLARS.map((pillar, idx) => (
-              <div
-                key={idx}
-                className="rounded-3xl border border-slate-200/90 bg-[#F8FAFC] p-7 sm:p-9 flex flex-col justify-between hover:border-[#4F46E5]/40 hover:shadow-lg transition-all"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-4 mb-6">
-                    <div className="w-14 h-14 rounded-2xl bg-[#0A2540] text-white flex items-center justify-center shadow-md">
-                      <pillar.icon className="w-7 h-7" />
-                    </div>
-                    <span className="px-3.5 py-1 rounded-full bg-indigo-50 text-[#4F46E5] text-xs font-bold border border-indigo-100">
-                      {pillar.badge}
-                    </span>
-                  </div>
-                  <h3 className="text-2xl font-extrabold text-[#0A2540] mb-3">{pillar.title}</h3>
-                  <p className="text-[#475569] leading-relaxed mb-6">{pillar.description}</p>
-                </div>
-
-                <ul className="space-y-2.5 pt-5 border-t border-slate-200/80">
-                  {pillar.highlights.map((item, itemIdx) => (
-                    <li key={itemIdx} className="flex items-start gap-2.5 text-sm font-medium text-[#0A2540]">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-
-          {/* Workflow Callout Strip */}
-          <div className="mt-12 rounded-3xl bg-gradient-to-r from-[#0A2540] to-[#1E293B] text-white p-7 sm:p-10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6 shadow-xl">
-            <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-2 text-amber-400 text-xs font-extrabold uppercase tracking-wider">
-                Fast & Accurate Calculation
-              </div>
-              <h3 className="text-2xl font-bold">
-                Never calculate credit units by hand again.
-              </h3>
-              <p className="text-white/75 text-sm sm:text-base leading-relaxed">
-                Choose your department and level to get your exact list of registered courses with official credit units. Just type in your letter grades (A–F) or import your result PDF to see your semester GPA and CGPA.
-              </p>
-            </div>
-            <a
-              href="/welcome"
-              className="shrink-0 px-6 py-3.5 rounded-2xl bg-[#4F46E5] hover:bg-indigo-500 text-white font-bold text-sm sm:text-base transition-all shadow-lg flex items-center gap-2"
-            >
-              Try Free Calculator <ChevronRight className="w-4 h-4" />
-            </a>
-          </div>
-        </div>
-      </section>
-
-      {/* Why PaperStack Exists Section */}
-      <section className="py-24 px-6 bg-[#0A2540] text-white relative overflow-hidden">
-        {/* Decorative Blobs */}
-        <div className="absolute top-0 left-0 w-96 h-96 bg-[#4F46E5] rounded-full mix-blend-multiply filter blur-[128px] opacity-40 translate-x-[-50%] translate-y-[-50%] pointer-events-none" />
-        <div className="absolute bottom-0 right-0 w-96 h-96 bg-[#F59E0B] rounded-full mix-blend-multiply filter blur-[128px] opacity-20 translate-x-[50%] translate-y-[50%] pointer-events-none" />
-
-        <div className="max-w-7xl mx-auto relative z-10 text-center mb-16">
-          <h2 className="text-3xl lg:text-5xl font-bold mb-6">No more hunting through WhatsApp chats.</h2>
-          <p className="text-lg text-white/70 max-w-3xl mx-auto leading-relaxed">
-            Exam is next week and you are scrolling through 500 unread messages looking for a past paper someone sent three months ago. PaperStack organizes everything cleanly so you can focus on studying.
-          </p>
-        </div>
-
-        <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-3 gap-8 relative z-10">
-          {[
-            {
-              icon: Search,
-              title: 'Find papers in seconds',
-              desc: 'Type your course code or pick your level. Open and read full question papers without begging classmates for photos.',
-            },
-            {
-              icon: ShieldCheck,
-              title: 'Complete, legible papers',
-              desc: 'Readable questions organized by academic year. No blurry camera shots with missing pages or cropped-out questions.',
-            },
-            {
-              icon: Calendar,
-              title: 'Only your exam dates',
-              desc: 'See your specific exam venues and times without deciphering huge, confusing faculty spreadsheets.',
-            },
-          ].map((feature, i) => (
-            <div key={i} className="bg-white/5 border border-white/10 rounded-3xl p-8 hover:bg-white/10 transition-colors">
-              <div className="w-14 h-14 bg-[#4F46E5] rounded-2xl flex items-center justify-center mb-6 shadow-lg shadow-[#4F46E5]/20">
-                <feature.icon className="w-7 h-7 text-white" />
-              </div>
-              <h3 className="text-xl font-bold mb-3">{feature.title}</h3>
-              <p className="text-white/60 leading-relaxed">{feature.desc}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Free vs Pro Comparison Section */}
-      <section id="compare" className="py-24 px-6 bg-[#F8FAFC] border-b border-slate-200/70">
+      {/* Free vs Pro Comparison & Plans */}
+      <section id="compare" className="py-20 sm:py-28 px-4 sm:px-6 bg-white border-b border-slate-200/80">
         <div className="max-w-6xl mx-auto">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500/10 text-amber-700 text-xs font-extrabold uppercase tracking-wider mb-4">
-              <Crown className="w-3.5 h-3.5" /> Honest Access
-            </span>
-            <h2 className="text-3xl lg:text-5xl font-black text-[#0A2540] tracking-tight mb-4">
-              Past questions stay free. Pro is for your exams.
+          <div className="max-w-3xl mb-14">
+            <p className="font-['JetBrains_Mono',monospace] text-xs font-bold uppercase tracking-[0.18em] text-[#4F46E5] mb-3">
+              Honest Student Pricing
+            </p>
+            <h2 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-3xl sm:text-5xl font-extrabold text-[#0A2540] tracking-[-0.03em] leading-[1.08] mb-4">
+              Past questions stay free.{' '}
+              <span className="font-['Fraunces',Merriweather,serif] font-semibold text-[#4F46E5]">
+                Pro runs your semester.
+              </span>
             </h2>
-            <p className="text-lg text-[#64748B]">
-              Read papers and calculate your GPA without paying. Pro adds your timetable, morning reminders, and more Stacky help.
+            <p className="text-base sm:text-lg text-slate-600 leading-relaxed">
+              Read past papers and calculate your GPA without paying a kobo. Upgrade to Pro when you want full repeated-question groups, 6:00 AM exam-morning alerts, unlimited offline papers, and 10× more daily Stacky help.
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 items-stretch">
-            {/* Free Plan Card */}
-            <div className="rounded-3xl bg-white border border-slate-200 p-8 sm:p-10 shadow-sm flex flex-col justify-between">
+            {/* Free Card */}
+            <div className="rounded-[2rem] bg-[#F8FAFC] border border-slate-200 p-7 sm:p-10 flex flex-col justify-between">
               <div>
-                <div className="flex flex-col items-start gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                  <div className="min-w-0 w-full sm:flex-1">
-                    <h3 className="text-2xl font-black text-[#0A2540]">PaperStack Free</h3>
-                    <p className="text-sm text-[#64748B] font-medium">For daily studying and GPA calculations</p>
+                <div className="flex flex-col items-start gap-3 mb-5 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="font-['JetBrains_Mono',monospace] text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                      Always Open
+                    </div>
+                    <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-2xl font-extrabold text-[#0A2540]">
+                      PaperStack Free
+                    </h3>
                   </div>
-                  <span className="max-w-full whitespace-normal px-4 py-1.5 rounded-full bg-slate-100 text-[#0A2540] text-sm font-extrabold sm:shrink-0">
+                  <span className="rounded-full border border-slate-200 bg-white px-4 py-1.5 font-['JetBrains_Mono',monospace] text-sm font-extrabold text-[#0A2540]">
                     ₦0 Forever
                   </span>
                 </div>
 
-                <ul className="space-y-3.5 my-8">
+                <ul className="space-y-3.5 my-7 border-t border-slate-200/80 pt-7">
                   {freeFeatures(pricing.stacky.freeDailyLimit).map((item, idx) => (
-                    <li key={idx} className="flex items-start gap-3 text-sm sm:text-base text-[#334155]">
-                      <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                    <li key={idx} className="flex items-start gap-3 text-sm sm:text-base text-slate-700">
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-100 text-emerald-700">
+                        <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                      </span>
                       <span>{item}</span>
                     </li>
                   ))}
@@ -380,34 +425,46 @@ export function Landing() {
 
               <a
                 href="/welcome"
-                className="w-full py-4 rounded-2xl bg-slate-100 hover:bg-slate-200 text-[#0A2540] font-bold text-base transition-colors text-center"
+                className="w-full py-4 rounded-2xl border border-slate-300 bg-white hover:bg-[#0A2540] hover:border-[#0A2540] hover:text-white text-[#0A2540] font-extrabold text-sm sm:text-base transition-colors text-center"
               >
-                Start for Free
+                Create Free Account
               </a>
             </div>
 
-            {/* Pro Plan Card */}
-            <div className="rounded-3xl bg-[#0A2540] text-white border-2 border-[#4F46E5] p-8 sm:p-10 shadow-xl flex flex-col justify-between relative overflow-hidden">
-              <div className="absolute top-0 right-0 w-64 h-64 bg-[#4F46E5] rounded-full filter blur-[100px] opacity-30 pointer-events-none" />
+            {/* Pro Card */}
+            <div className="rounded-[2rem] bg-[#0A2540] text-white border-2 border-[#4F46E5] p-7 sm:p-10 shadow-[0_26px_60px_-24px_rgba(10,37,64,0.45)] flex flex-col justify-between relative overflow-hidden">
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 right-0 h-44 w-44 opacity-[0.14]"
+                style={{
+                  backgroundImage: 'radial-gradient(#818CF8 1.5px, transparent 1.5px)',
+                  backgroundSize: '14px 14px',
+                }}
+              />
               <div className="relative z-10">
-                <div className="flex flex-col items-start gap-3 mb-4 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-                  <div className="min-w-0 w-full sm:flex-1">
-                    <div className="inline-flex items-center gap-1.5 text-amber-400 text-xs font-extrabold uppercase tracking-wider mb-1">
-                      <Crown className="w-4 h-4" /> {semesterPlan.name}
+                <div className="flex flex-col items-start gap-3 mb-5 sm:flex-row sm:items-start sm:justify-between">
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-1.5 text-amber-300 font-['JetBrains_Mono',monospace] text-xs font-bold uppercase tracking-wider mb-1">
+                      <Crown className="w-3.5 h-3.5" /> {semesterPlan.name} · Recommended
                     </div>
-                    <h3 className="text-2xl font-black text-white">PaperStack Pro</h3>
-                    <p className="text-sm text-white/70 font-medium">Timetable, reminders, and more Stacky help</p>
+                    <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-2xl font-extrabold text-white">
+                      PaperStack Pro
+                    </h3>
                   </div>
-                  <div className="max-w-full sm:text-right sm:shrink-0">
-                    <div className="text-3xl font-black text-white tracking-tight">{formatNaira(semesterPlan.amount)}</div>
-                    <div className="text-xs font-bold text-amber-300 mt-1">a semester</div>
+                  <div className="sm:text-right">
+                    <div className="font-['JetBrains_Mono',monospace] text-3xl font-extrabold text-white tracking-tight">
+                      {formatNaira(semesterPlan.amount)}
+                    </div>
+                    <div className="text-xs font-bold text-indigo-300 mt-0.5">full semester</div>
                   </div>
                 </div>
 
-                <ul className="space-y-3.5 my-8">
+                <ul className="space-y-3.5 my-7 border-t border-white/12 pt-7">
                   {proFeatures(pricing.stacky.proDailyLimit).map((item, idx) => (
                     <li key={idx} className="flex items-start gap-3 text-sm sm:text-base text-white/90">
-                      <CheckCircle2 className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+                      <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#4F46E5]/35 text-indigo-200">
+                        <Check className="w-3.5 h-3.5" strokeWidth={3} />
+                      </span>
                       <span>{item}</span>
                     </li>
                   ))}
@@ -416,45 +473,91 @@ export function Landing() {
 
               <a
                 href="/welcome"
-                className="relative z-10 w-full py-4 rounded-2xl bg-[#4F46E5] hover:bg-indigo-500 text-white font-bold text-base transition-all shadow-lg flex items-center justify-center gap-2"
+                className="relative z-10 w-full py-4 rounded-2xl bg-[#4F46E5] hover:bg-indigo-500 text-white font-extrabold text-sm sm:text-base transition-colors flex items-center justify-center gap-2"
               >
-                Get Started with Pro
+                <span>Start with Pro</span>
+                <ArrowRight className="w-4 h-4" strokeWidth={2.5} />
               </a>
             </div>
           </div>
 
-          <div className="mt-10">
-            <h3 className="text-xl sm:text-2xl font-black text-[#0A2540] tracking-tight mb-2">Pick how long you need Pro</h3>
-            <p className="text-sm sm:text-base text-[#64748B] mb-6 max-w-2xl">
-              Semester is the one most students pick — it covers your CA tests, daily Stacky study, and your full exam timetable even if dates shift. Exam Week is a 7-day cram pass, and Full Session covers both 1st and 2nd semester.
+          {/* 3 Duration Cards */}
+          <div className="mt-12">
+            <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-xl sm:text-2xl font-extrabold text-[#0A2540] tracking-tight mb-2">
+              Pick how long you want Pro active
+            </h3>
+            <p className="text-sm sm:text-base text-slate-600 mb-6 max-w-2xl">
+              Most students choose Semester so CA tests, daily Stacky revision, and the entire exam timetable stay covered even when dates shift. Exam Week is a 7-day cram pass, and Full Session covers both 1st and 2nd semester.
             </p>
+
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-stretch">
               {planCards.map((plan) => {
                 const highlighted = plan.id === semesterPlan.id;
-                const orderClass = plan.id === 'semester' ? 'order-1 sm:order-2' : plan.id === 'exam_week' ? 'order-2 sm:order-1' : 'order-3';
+                const orderClass =
+                  plan.id === 'semester'
+                    ? 'order-1 sm:order-2'
+                    : plan.id === 'exam_week'
+                      ? 'order-2 sm:order-1'
+                      : 'order-3';
                 const note = planFallbackNote(plan);
                 return (
                   <a
                     key={plan.id}
                     href="/welcome"
-                    className={`rounded-3xl p-5 sm:p-6 flex flex-col justify-between min-w-0 ${orderClass} ${highlighted ? 'bg-[#0A2540] text-white border-2 border-[#4F46E5] shadow-xl' : 'bg-white text-[#0A2540] border border-slate-200 shadow-sm'}`}
+                    className={`rounded-3xl p-6 flex flex-col justify-between min-w-0 transition-all ${orderClass} ${
+                      highlighted
+                        ? 'bg-[#0A2540] text-white border-2 border-[#4F46E5] shadow-xl'
+                        : 'bg-[#F8FAFC] text-[#0A2540] border border-slate-200 hover:border-[#4F46E5]/50'
+                    }`}
                   >
                     <div>
                       <div className="mb-4">
-                        <div className={`text-xs font-extrabold uppercase tracking-wider ${highlighted ? 'text-amber-300' : 'text-[#64748B]'}`}>
+                        <div
+                          className={`font-['JetBrains_Mono',monospace] text-[11px] font-bold uppercase tracking-wider ${
+                            highlighted ? 'text-amber-300' : 'text-[#4F46E5]'
+                          }`}
+                        >
                           {plan.tagline}
                         </div>
-                        <h4 className="text-xl font-black mt-1">{plan.name}</h4>
+                        <h4 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-xl font-extrabold mt-1">
+                          {plan.name}
+                        </h4>
                       </div>
-                      <div className="text-3xl font-black tracking-tight">{formatNaira(plan.amount)}</div>
-                      <p className={`text-sm font-semibold mt-1 ${highlighted ? 'text-white/80' : 'text-[#64748B]'}`}>{planPeriodLabel(plan)}</p>
-                      <p className={`text-sm mt-4 leading-relaxed ${highlighted ? 'text-white/85' : 'text-[#475569]'}`}>{plan.detail}</p>
+                      <div className="font-['JetBrains_Mono',monospace] text-3xl font-extrabold tracking-tight">
+                        {formatNaira(plan.amount)}
+                      </div>
+                      <p
+                        className={`text-xs font-bold uppercase tracking-wider mt-1 ${
+                          highlighted ? 'text-indigo-200' : 'text-slate-500'
+                        }`}
+                      >
+                        {planPeriodLabel(plan)}
+                      </p>
+                      <p
+                        className={`text-sm mt-4 leading-relaxed ${
+                          highlighted ? 'text-white/90' : 'text-slate-700'
+                        }`}
+                      >
+                        {plan.detail}
+                      </p>
                       {note && (
-                        <p className={`text-xs mt-3 leading-relaxed ${highlighted ? 'text-white/65' : 'text-[#64748B]'}`}>{note}</p>
+                        <p
+                          className={`text-xs mt-3 leading-relaxed ${
+                            highlighted ? 'text-white/65' : 'text-slate-500'
+                          }`}
+                        >
+                          {note}
+                        </p>
                       )}
                     </div>
-                    <span className={`mt-6 inline-flex items-center justify-center w-full py-3 rounded-2xl text-sm font-bold ${highlighted ? 'bg-[#4F46E5] text-white' : 'bg-slate-100 text-[#0A2540]'}`}>
-                      Get {plan.name}
+                    <span
+                      className={`mt-6 inline-flex items-center justify-center w-full py-3 rounded-xl text-sm font-extrabold ${
+                        highlighted
+                          ? 'bg-[#4F46E5] text-white'
+                          : 'bg-white border border-slate-200 text-[#0A2540]'
+                      }`}
+                    >
+                      Choose {plan.name}
                     </span>
                   </a>
                 );
@@ -464,29 +567,51 @@ export function Landing() {
         </div>
       </section>
 
-      {/* Student FAQ Section */}
-      <section id="faq" className="py-24 px-6 bg-white">
-        <div className="max-w-4xl mx-auto">
-          <div className="text-center mb-14">
-            <h2 className="text-3xl lg:text-5xl font-black text-[#0A2540] tracking-tight mb-4">
-              Frequently Asked Questions
-            </h2>
-            <p className="text-lg text-[#64748B]">
-              Quick answers about how past questions, GPA calculation, and timetables work.
+      {/* Asymmetric Student FAQ Section */}
+      <section id="faq" className="py-20 sm:py-28 px-4 sm:px-6 bg-[#F8FAFC] border-b border-slate-200/80">
+        <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+          <div className="lg:col-span-4">
+            <p className="font-['JetBrains_Mono',monospace] text-xs font-bold uppercase tracking-[0.18em] text-[#4F46E5] mb-3">
+              Student FAQ
             </p>
+            <h2 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-3xl sm:text-4xl font-extrabold text-[#0A2540] tracking-[-0.03em] leading-[1.1] mb-4">
+              Questions students ask before signing up.
+            </h2>
+            <p className="text-base text-slate-600 leading-relaxed mb-6">
+              Straight answers on past papers, departmental course units, Stacky limits, and offline access.
+            </p>
+
+            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+              <div className="text-sm font-extrabold text-[#0A2540] mb-1">
+                Want your department’s papers added faster?
+              </div>
+              <p className="text-xs text-slate-600 leading-relaxed mb-4">
+                Message the PaperStack team on WhatsApp to request courses or contribute clean past scripts from your class.
+              </p>
+              <a
+                href={WHATSAPP_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0A2540] hover:bg-[#4F46E5] text-white px-4 py-2.5 text-xs font-bold transition-colors"
+              >
+                <MessageCircle className="h-3.5 w-3.5 text-emerald-400" />
+                <span>Chat with us on WhatsApp</span>
+              </a>
+            </div>
           </div>
 
-          <div className="space-y-4">
+          <div className="lg:col-span-8 space-y-3.5">
             {STUDENT_FAQS.map((faq, index) => (
               <details
                 key={faq.question}
                 open={index === 0}
-                className="rounded-2xl border border-slate-200 bg-[#F8FAFC] overflow-hidden"
+                className="group rounded-2xl border border-slate-200 bg-white open:border-[#4F46E5]/40 open:shadow-xs transition-all overflow-hidden"
               >
-                <summary className="px-6 py-5 cursor-pointer font-bold text-[#0A2540] text-base sm:text-lg list-none">
-                  {faq.question}
+                <summary className="px-6 py-5 cursor-pointer font-['Plus_Jakarta_Sans',Inter,sans-serif] font-bold text-[#0A2540] text-base sm:text-lg list-none flex items-center justify-between gap-4">
+                  <span>{faq.question}</span>
+                  <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" />
                 </summary>
-                <p className="px-6 pb-6 text-sm sm:text-base text-[#475569] leading-relaxed border-t border-slate-200/60 pt-4">
+                <p className="px-6 pb-6 text-sm sm:text-base text-slate-600 leading-relaxed border-t border-slate-100 pt-4">
                   {faq.answer}
                 </p>
               </details>
@@ -495,132 +620,311 @@ export function Landing() {
         </div>
       </section>
 
-      {/* PWA Installation Guide Section */}
-      <section id="install" className="py-24 px-6 bg-[#F8FAFC]">
-        <div className="max-w-5xl mx-auto">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl lg:text-5xl font-bold text-[#0A2540] mb-6">Install PaperStack on your phone</h2>
-            <p className="text-lg text-[#64748B] max-w-2xl mx-auto">
-              PaperStack runs immediately in your browser, but you can add it to your home screen so it opens in full screen just like a regular mobile app:
-            </p>
-          </div>
-
-          <div className="bg-white rounded-[2.5rem] p-4 lg:p-8 shadow-xl border border-gray-100 flex flex-col">
-            {/* Custom Tab Switcher */}
-            <div className="flex bg-gray-100 p-1.5 rounded-2xl w-full max-w-md mx-auto mb-10">
-              <button
-                onClick={() => setActiveInstallTab('ios')}
-                className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${
-                  activeInstallTab === 'ios' ? 'bg-white text-[#0A2540] shadow-sm' : 'text-gray-500 hover:text-gray-900'
-                }`}
-              >
-                iOS (iPhone)
-              </button>
-              <button
-                onClick={() => setActiveInstallTab('android')}
-                className={`flex-1 py-3 text-sm font-bold rounded-xl transition-all ${
-                  activeInstallTab === 'android' ? 'bg-white text-[#0A2540] shadow-sm' : 'text-gray-500 hover:text-gray-900'
-                }`}
-              >
-                Android
-              </button>
+      {/* Home Screen Web App Guide */}
+      <section id="install" className="py-20 sm:py-28 px-4 sm:px-6 bg-white">
+        <div className="max-w-6xl mx-auto">
+          <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
+            <div className="max-w-2xl">
+              <p className="font-['JetBrains_Mono',monospace] text-xs font-bold uppercase tracking-[0.18em] text-[#4F46E5] mb-3">
+                Zero Phone Storage Needed
+              </p>
+              <h2 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-3xl sm:text-5xl font-extrabold text-[#0A2540] tracking-[-0.03em] leading-[1.08]">
+                Put PaperStack on your phone home screen in 3 taps.
+              </h2>
             </div>
 
-            {/* iOS Guide */}
-            {activeInstallTab === 'ios' && (
-              <motion.div initial={false} animate={{ opacity: 1, scale: 1 }} className="flex flex-col lg:flex-row gap-12 items-center">
-                <div className="flex-1 space-y-8 w-full">
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">1</div>
-                    <div>
-                      <h4 className="text-xl font-bold text-[#0A2540] mb-2">Open Safari</h4>
-                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">paperstack.ng</span> in your Safari browser.</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">2</div>
-                    <div>
-                      <h4 className="text-xl font-bold text-[#0A2540] mb-2">Tap Share</h4>
-                      <p className="text-[#64748B] leading-relaxed flex items-center flex-wrap gap-1">Tap the <Share className="w-4 h-4 text-[#4F46E5]" /> <strong>Share</strong> icon at the bottom of Safari.</p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">3</div>
-                    <div>
-                      <h4 className="text-xl font-bold text-[#0A2540] mb-2">Add to Home Screen</h4>
-                      <p className="text-[#64748B] leading-relaxed flex items-center flex-wrap gap-1">Scroll down and tap <PlusSquare className="w-4 h-4 rounded-sm border-2 border-current text-[#4F46E5]" /> <strong>Add to Home Screen</strong>.</p>
-                    </div>
-                  </div>
-                </div>
-                {/* Image Placeholder */}
-                <div className="flex-1 w-full flex justify-center">
-                  <div className="w-full max-w-[400px] bg-white border border-gray-100 rounded-[2rem] p-4 relative overflow-hidden flex items-center justify-center shadow-lg">
-                    <img src="/ios-guide.png" alt="iOS Installation Guide" className="w-full h-auto rounded-xl object-contain shadow-sm border border-gray-100/50" />
-                  </div>
-                </div>
-              </motion.div>
-            )}
+            <div className="inline-flex rounded-2xl border border-slate-200 bg-[#F8FAFC] p-1.5 self-start">
+              <button
+                type="button"
+                onClick={() => setActiveInstallTab('ios')}
+                className={`px-5 py-2.5 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
+                  activeInstallTab === 'ios'
+                    ? 'bg-[#0A2540] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#0A2540]'
+                }`}
+              >
+                iPhone (Safari)
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveInstallTab('android')}
+                className={`px-5 py-2.5 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
+                  activeInstallTab === 'android'
+                    ? 'bg-[#0A2540] text-white shadow-xs'
+                    : 'text-slate-600 hover:text-[#0A2540]'
+                }`}
+              >
+                Android (Chrome)
+              </button>
+            </div>
+          </div>
 
-            {/* Android Guide */}
-            {activeInstallTab === 'android' && (
-              <motion.div initial={false} animate={{ opacity: 1, scale: 1 }} className="flex flex-col lg:flex-row gap-12 items-center">
-                <div className="flex-1 space-y-8 w-full">
+          <div className="rounded-[2.25rem] border border-slate-200 bg-[#F8FAFC] p-6 sm:p-10">
+            {activeInstallTab === 'ios' ? (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+                <div className="lg:col-span-7 space-y-7">
                   <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">1</div>
+                    <span className="font-['JetBrains_Mono',monospace] text-xs font-extrabold h-9 w-9 rounded-xl bg-[#0A2540] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      01
+                    </span>
                     <div>
-                      <h4 className="text-xl font-bold text-[#0A2540] mb-2">Open Chrome</h4>
-                      <p className="text-[#64748B] leading-relaxed">Open <span className="text-[#4F46E5] font-semibold">paperstack.ng</span> in Chrome or Edge.</p>
+                      <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-lg font-extrabold text-[#0A2540] mb-1">
+                        Open Safari on your iPhone
+                      </h3>
+                      <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                        Visit <strong className="font-bold text-[#4F46E5]">paperstack.ng</strong> inside Safari so iOS enables full-screen web app installation and push alerts.
+                      </p>
                     </div>
                   </div>
+
                   <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">2</div>
+                    <span className="font-['JetBrains_Mono',monospace] text-xs font-extrabold h-9 w-9 rounded-xl bg-[#0A2540] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      02
+                    </span>
                     <div>
-                      <h4 className="text-xl font-bold text-[#0A2540] mb-2">Open Menu</h4>
-                      <p className="text-[#64748B] leading-relaxed flex items-center flex-wrap gap-1">Tap the <strong>Three Dots ⋮</strong> menu at the top right.</p>
+                      <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-lg font-extrabold text-[#0A2540] mb-1">
+                        Tap the Share button
+                      </h3>
+                      <p className="text-sm sm:text-base text-slate-600 leading-relaxed flex items-center flex-wrap gap-1.5">
+                        Tap <Share className="w-4 h-4 text-[#4F46E5] inline" /> <strong>Share</strong> on the bottom Safari toolbar.
+                      </p>
                     </div>
                   </div>
+
                   <div className="flex items-start gap-4">
-                    <div className="w-10 h-10 rounded-full bg-[#0A2540] text-white font-bold flex items-center justify-center flex-shrink-0 mt-1">3</div>
+                    <span className="font-['JetBrains_Mono',monospace] text-xs font-extrabold h-9 w-9 rounded-xl bg-[#0A2540] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      03
+                    </span>
                     <div>
-                      <h4 className="text-xl font-bold text-[#0A2540] mb-2">Install App</h4>
-                      <p className="text-[#64748B] leading-relaxed">Tap <strong>Install App</strong> or <strong>Add to Home screen</strong>.</p>
+                      <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-lg font-extrabold text-[#0A2540] mb-1">
+                        Select Add to Home Screen
+                      </h3>
+                      <p className="text-sm sm:text-base text-slate-600 leading-relaxed flex items-center flex-wrap gap-1.5">
+                        Scroll down and tap <PlusSquare className="w-4 h-4 text-[#4F46E5] inline" /> <strong>Add to Home Screen</strong>. PaperStack launches like a native iOS app.
+                      </p>
                     </div>
                   </div>
                 </div>
-                {/* Image Placeholder */}
-                <div className="flex-1 w-full flex justify-center">
-                  <div className="w-full max-w-[400px] bg-white border border-gray-100 rounded-[2rem] p-4 relative overflow-hidden flex items-center justify-center shadow-lg">
-                    <img src="/android-guide.png" alt="Android Installation Guide" className="w-full h-auto rounded-xl object-contain shadow-sm border border-gray-100/50" />
+
+                <div className="lg:col-span-5 flex justify-center">
+                  <div className="w-full max-w-[360px] rounded-3xl border border-slate-200 bg-white p-3 shadow-sm">
+                    <img
+                      src="/ios-guide.png"
+                      alt="iPhone Add to Home Screen guide for PaperStack"
+                      loading="lazy"
+                      className="w-full h-auto rounded-2xl object-contain"
+                    />
                   </div>
                 </div>
-              </motion.div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+                <div className="lg:col-span-7 space-y-7">
+                  <div className="flex items-start gap-4">
+                    <span className="font-['JetBrains_Mono',monospace] text-xs font-extrabold h-9 w-9 rounded-xl bg-[#0A2540] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      01
+                    </span>
+                    <div>
+                      <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-lg font-extrabold text-[#0A2540] mb-1">
+                        Open Chrome on Android
+                      </h3>
+                      <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                        Open <strong className="font-bold text-[#4F46E5]">paperstack.ng</strong> in Google Chrome or Microsoft Edge.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-4">
+                    <span className="font-['JetBrains_Mono',monospace] text-xs font-extrabold h-9 w-9 rounded-xl bg-[#0A2540] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      02
+                    </span>
+                    <div>
+                      <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-lg font-extrabold text-[#0A2540] mb-1">
+                        Open the browser menu
+                      </h3>
+                      <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                        Tap the <strong>three-dot menu (⋮)</strong> in the top-right corner of Chrome.
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-start gap-4">
+                    <span className="font-['JetBrains_Mono',monospace] text-xs font-extrabold h-9 w-9 rounded-xl bg-[#0A2540] text-white flex items-center justify-center shrink-0 mt-0.5">
+                      03
+                    </span>
+                    <div>
+                      <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-lg font-extrabold text-[#0A2540] mb-1">
+                        Tap Install App
+                      </h3>
+                      <p className="text-sm sm:text-base text-slate-600 leading-relaxed">
+                        Choose <strong>Install app</strong> or <strong>Add to Home screen</strong> for instant offline library access.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="lg:col-span-5 flex justify-center">
+                  <div className="w-full max-w-[360px] rounded-3xl border border-slate-200 bg-white p-3 shadow-sm">
+                    <img
+                      src="/android-guide.png"
+                      alt="Android Install App guide for PaperStack"
+                      loading="lazy"
+                      className="w-full h-auto rounded-2xl object-contain"
+                    />
+                  </div>
+                </div>
+              </div>
             )}
           </div>
         </div>
       </section>
 
-      {/* Footer */}
-      <footer className="bg-[#0A2540] text-white py-12 px-4 sm:px-6 border-t border-white/10">
-        <div className="max-w-[1400px] mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <img src="/pwa-192x192.png" alt="PaperStack Logo" className="w-7 h-7 object-contain rounded-md" />
-            <span className="text-xl font-bold tracking-tight">PaperStack</span>
+      {/* Organized Bento / Multi-Column Footer (Structured 2-Column Grid + Action Pills on Mobile, 12-Col on Desktop!) */}
+      <footer className="bg-[#0A1628] text-white pt-14 sm:pt-16 pb-10 px-4 sm:px-6 border-t border-slate-800">
+        <div className="max-w-7xl mx-auto">
+          <div className="grid grid-cols-2 md:grid-cols-12 gap-8 pb-10 border-b border-white/10">
+            {/* Brand Card spans full width on mobile, 5 cols on desktop */}
+            <div className="col-span-2 md:col-span-5 rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-6">
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <div className="flex items-center gap-2.5">
+                  <img
+                    src="/pwa-192x192.png"
+                    alt="PaperStack Logo"
+                    width={32}
+                    height={32}
+                    className="w-8 h-8 object-contain rounded-md"
+                  />
+                  <span className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-lg sm:text-xl font-extrabold tracking-tight">
+                    PaperStack Nigeria
+                  </span>
+                </div>
+                <span className="rounded-full bg-[#4F46E5]/20 border border-[#818CF8]/30 px-2.5 py-0.5 font-['JetBrains_Mono',monospace] text-[10px] font-bold text-indigo-300">
+                  WEB APP
+                </span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-300 leading-relaxed mb-5">
+                Past examination questions, repeated-topic intelligence, 5.0 GPA planning, and Stacky study support for Nigerian undergraduates.
+              </p>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <a
+                  href="/welcome"
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-[#4F46E5] hover:bg-indigo-500 text-white px-4 py-2.5 text-xs font-extrabold transition-colors"
+                >
+                  <span>Open Free Account</span>
+                  <ArrowRight className="h-3.5 w-3.5" strokeWidth={2.5} />
+                </a>
+                <a
+                  href="/schools"
+                  className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white px-3.5 py-2.5 text-xs font-bold transition-colors"
+                >
+                  <span>Browse Schools</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Column 1 on Mobile Left, 2 cols on Desktop */}
+            <div className="col-span-1 md:col-span-2 pt-1">
+              <div className="font-['JetBrains_Mono',monospace] text-[11px] font-bold uppercase tracking-wider text-indigo-300 mb-3.5">
+                Directory
+              </div>
+              <ul className="space-y-2.5 text-sm text-slate-300">
+                <li>
+                  <a href="/schools" className="hover:text-white transition-colors">
+                    All Schools
+                  </a>
+                </li>
+                <li>
+                  <a href="/unn" className="hover:text-white transition-colors">
+                    UNN Past Questions
+                  </a>
+                </li>
+                <li>
+                  <a href="#inside-app" className="hover:text-white transition-colors">
+                    Inside PaperStack
+                  </a>
+                </li>
+                <li>
+                  <a href="#install" className="hover:text-white transition-colors">
+                    Add to Home Screen
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Column 2 on Mobile Right, 2 cols on Desktop */}
+            <div className="col-span-1 md:col-span-2 pt-1">
+              <div className="font-['JetBrains_Mono',monospace] text-[11px] font-bold uppercase tracking-wider text-indigo-300 mb-3.5">
+                Platform
+              </div>
+              <ul className="space-y-2.5 text-sm text-slate-300">
+                <li>
+                  <a href="/signin" className="hover:text-white transition-colors">
+                    Sign In
+                  </a>
+                </li>
+                <li>
+                  <a href="/signup" className="hover:text-white transition-colors">
+                    Create Account
+                  </a>
+                </li>
+                <li>
+                  <a href="#compare" className="hover:text-white transition-colors">
+                    Free vs Pro
+                  </a>
+                </li>
+                <li>
+                  <a href="#faq" className="hover:text-white transition-colors">
+                    Student FAQ
+                  </a>
+                </li>
+              </ul>
+            </div>
+
+            {/* Support & Quick Action Pills spanning 2 cols on Mobile, 3 cols on Desktop */}
+            <div className="col-span-2 md:col-span-3 pt-1">
+              <div className="font-['JetBrains_Mono',monospace] text-[11px] font-bold uppercase tracking-wider text-indigo-300 mb-3.5">
+                Reach Us Directly
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-2.5">
+                <a
+                  href={WHATSAPP_URL}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] hover:bg-white/10 px-3.5 py-2.5 text-xs font-bold text-white transition-colors"
+                >
+                  <MessageCircle className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                  <span className="truncate">WhatsApp us</span>
+                </a>
+                <a
+                  href={SUPPORT_MAILTO}
+                  className="inline-flex items-center gap-2 rounded-xl border border-white/12 bg-white/[0.04] hover:bg-white/10 px-3.5 py-2.5 text-xs font-bold text-white transition-colors"
+                >
+                  <Mail className="h-3.5 w-3.5 text-indigo-300 shrink-0" />
+                  <span className="truncate">Email Support</span>
+                </a>
+                <a
+                  href="https://x.com/obaibiolorun"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="col-span-2 sm:col-span-1 inline-flex items-center justify-center md:justify-start gap-2 rounded-xl border border-white/12 bg-white/[0.04] hover:bg-white/10 px-3.5 py-2.5 text-xs font-bold text-white transition-colors"
+                >
+                  <span className="font-['JetBrains_Mono',monospace] text-indigo-300">𝕏</span>
+                  <span className="truncate">@obaibiolorun</span>
+                </a>
+              </div>
+            </div>
           </div>
 
-          <div className="flex flex-wrap justify-center gap-x-5 gap-y-3 text-sm font-medium text-white/70 max-w-full">
-            <a href="/schools" className="hover:text-white transition-colors">Past Questions</a>
-            <a href="#features" className="hover:text-white transition-colors">Features</a>
-            <a href="#compare" className="hover:text-white transition-colors">Free vs Pro</a>
-            <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
-            <a href="/privacy" className="hover:text-white transition-colors">Privacy Policy</a>
-            <a href="/tos" className="hover:text-white transition-colors">Terms of Service</a>
-            <a href={SUPPORT_MAILTO} className="hover:text-white transition-colors">Email Support</a>
-            <a href={WHATSAPP_URL} target="_blank" rel="noreferrer" className="hover:text-amber-400 transition-colors">WhatsApp us</a>
-            <a href="https://x.com/obaibiolorun" className="hover:text-white transition-colors">X</a>
-          </div>
-
-          <div className="text-sm text-white/40">
-            &copy; {new Date().getFullYear()} PaperStack Nigeria. All rights reserved.
+          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
+            <p>&copy; {new Date().getFullYear()} PaperStack Nigeria. All rights reserved.</p>
+            <div className="flex items-center gap-5 font-semibold">
+              <a href="/privacy" className="hover:text-white transition-colors">
+                Privacy Policy
+              </a>
+              <a href="/tos" className="hover:text-white transition-colors">
+                Terms of Service
+              </a>
+            </div>
           </div>
         </div>
       </footer>

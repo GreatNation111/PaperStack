@@ -23,6 +23,8 @@ if (rawPathname === "/" && isStandalonePwa) {
 const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
 const publicDocument =
   pathname === "/" ||
+  pathname === "/privacy" ||
+  pathname === "/tos" ||
   pathname === "/schools" ||
   pathname === "/yabatech" ||
   pathname === "/unn" ||

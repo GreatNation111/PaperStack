@@ -175,6 +175,7 @@ export default defineConfig(({ mode, command }) => {
           '**/schools/**',
           '**/yabatech/**',
           '**/unn/**',
+          '**/landing/**',
           '**/404.html',
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB – pdf.worker.min.mjs is ~1.5MB

@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { Landing } from '@/app/components/Landing';
+import PrivacyPolicy from '@/app/components/PrivacyPolicy';
+import TermsOfService from '@/app/components/TermsOfService';
 import { CatalogOutlet } from './CatalogPages';
 import { PublicHead } from './head';
 
@@ -11,6 +13,7 @@ const PaywallPreview = import.meta.env?.DEV
 function SignedInHomeRedirect() {
   useEffect(() => {
     if (window.location.pathname !== '/') return;
+    if (new URLSearchParams(window.location.search).get('preview') === 'landing') return;
     let cancelled = false;
     let unsubscribe = () => {};
     void import('@/lib/firebase')
@@ -37,6 +40,8 @@ export function PublicRoutes() {
       <SignedInHomeRedirect />
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/privacy" element={<PrivacyPolicy />} />
+        <Route path="/tos" element={<TermsOfService />} />
         {PaywallPreview ? (
           <Route
             path="/preview/paywall"

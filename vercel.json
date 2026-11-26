@@ -17,6 +17,17 @@
   ],
   "redirects": [
     {
+      "source": "/((?!__).*)",
+      "has": [
+        {
+          "type": "host",
+          "value": "www.paperstack.ng"
+        }
+      ],
+      "destination": "https://paperstack.ng/$1",
+      "statusCode": 301
+    },
+    {
       "source": "/yabatech/:department/:course",
       "destination": "/unn/:department/:course",
       "statusCode": 301

@@ -239,9 +239,39 @@ function headForMatch(match: CatalogMatch): PageHead {
   }, match.course.paperCount > 0 ? 'index, follow' : 'noindex, follow');
 }
 
+function legalHead(path: '/privacy' | '/tos'): PageHead {
+  const page = SITE_INDEXABLE_PAGES[path];
+  const canonical = `${SITE_ORIGIN}${path}`;
+  const label = path === '/privacy' ? 'Privacy Policy' : 'Terms of Service';
+  return withRobots({
+    path,
+    title: page.title,
+    description: page.description,
+    canonical,
+    jsonLd: graph(
+      organizationNode(),
+      {
+        '@type': 'WebPage',
+        '@id': `${canonical}#webpage`,
+        name: page.title,
+        description: page.description,
+        url: canonical,
+        inLanguage: 'en-NG',
+        isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+        publisher: { '@id': ORGANIZATION_ID },
+      },
+      breadcrumbNode([
+        { name: 'Home', path: '/' },
+        { name: label, path },
+      ])
+    ),
+  });
+}
+
 export function buildHead(pathname: string): PageHead {
   const path = pathname.split('?')[0].replace(/\/+$/, '') || '/';
   if (path === '/') return homeHead();
+  if (path === '/privacy' || path === '/tos') return legalHead(path);
   const match = resolveCatalogPath(path);
   if (match) return headForMatch(match);
   return withRobots({
@@ -254,7 +284,7 @@ export function buildHead(pathname: string): PageHead {
 }
 
 export function listPrerenderPaths(): string[] {
-  const paths = ['/', catalog.index.path];
+  const paths = ['/', '/privacy', '/tos', catalog.index.path];
   for (const school of catalog.schools) {
     if (school.comingSoon || !school.path) continue;
     paths.push(school.path);
