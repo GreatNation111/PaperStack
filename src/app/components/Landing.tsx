@@ -504,18 +504,16 @@ export function Landing() {
                   <a
                     key={plan.id}
                     href="/welcome"
-                    className={`rounded-3xl p-6 flex flex-col justify-between min-w-0 transition-all ${orderClass} ${
-                      highlighted
-                        ? 'bg-[#0A2540] text-white border-2 border-[#4F46E5] shadow-xl'
-                        : 'bg-[#F8FAFC] text-[#0A2540] border border-slate-200 hover:border-[#4F46E5]/50'
-                    }`}
+                    className={`rounded-3xl p-6 flex flex-col justify-between min-w-0 transition-all ${orderClass} ${highlighted
+                      ? 'bg-[#0A2540] text-white border-2 border-[#4F46E5] shadow-xl'
+                      : 'bg-[#F8FAFC] text-[#0A2540] border border-slate-200 hover:border-[#4F46E5]/50'
+                      }`}
                   >
                     <div>
                       <div className="mb-4">
                         <div
-                          className={`font-['JetBrains_Mono',monospace] text-[11px] font-bold uppercase tracking-wider ${
-                            highlighted ? 'text-amber-300' : 'text-[#4F46E5]'
-                          }`}
+                          className={`font-['JetBrains_Mono',monospace] text-[11px] font-bold uppercase tracking-wider ${highlighted ? 'text-amber-300' : 'text-[#4F46E5]'
+                            }`}
                         >
                           {plan.tagline}
                         </div>
@@ -527,35 +525,31 @@ export function Landing() {
                         {formatNaira(plan.amount)}
                       </div>
                       <p
-                        className={`text-xs font-bold uppercase tracking-wider mt-1 ${
-                          highlighted ? 'text-indigo-200' : 'text-slate-500'
-                        }`}
+                        className={`text-xs font-bold uppercase tracking-wider mt-1 ${highlighted ? 'text-indigo-200' : 'text-slate-500'
+                          }`}
                       >
                         {planPeriodLabel(plan)}
                       </p>
                       <p
-                        className={`text-sm mt-4 leading-relaxed ${
-                          highlighted ? 'text-white/90' : 'text-slate-700'
-                        }`}
+                        className={`text-sm mt-4 leading-relaxed ${highlighted ? 'text-white/90' : 'text-slate-700'
+                          }`}
                       >
                         {plan.detail}
                       </p>
                       {note && (
                         <p
-                          className={`text-xs mt-3 leading-relaxed ${
-                            highlighted ? 'text-white/65' : 'text-slate-500'
-                          }`}
+                          className={`text-xs mt-3 leading-relaxed ${highlighted ? 'text-white/65' : 'text-slate-500'
+                            }`}
                         >
                           {note}
                         </p>
                       )}
                     </div>
                     <span
-                      className={`mt-6 inline-flex items-center justify-center w-full py-3 rounded-xl text-sm font-extrabold ${
-                        highlighted
-                          ? 'bg-[#4F46E5] text-white'
-                          : 'bg-white border border-slate-200 text-[#0A2540]'
-                      }`}
+                      className={`mt-6 inline-flex items-center justify-center w-full py-3 rounded-xl text-sm font-extrabold ${highlighted
+                        ? 'bg-[#4F46E5] text-white'
+                        : 'bg-white border border-slate-200 text-[#0A2540]'
+                        }`}
                     >
                       Choose {plan.name}
                     </span>
@@ -637,22 +631,20 @@ export function Landing() {
               <button
                 type="button"
                 onClick={() => setActiveInstallTab('ios')}
-                className={`px-5 py-2.5 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
-                  activeInstallTab === 'ios'
-                    ? 'bg-[#0A2540] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-[#0A2540]'
-                }`}
+                className={`px-5 py-2.5 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${activeInstallTab === 'ios'
+                  ? 'bg-[#0A2540] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#0A2540]'
+                  }`}
               >
                 iPhone (Safari)
               </button>
               <button
                 type="button"
                 onClick={() => setActiveInstallTab('android')}
-                className={`px-5 py-2.5 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${
-                  activeInstallTab === 'android'
-                    ? 'bg-[#0A2540] text-white shadow-xs'
-                    : 'text-slate-600 hover:text-[#0A2540]'
-                }`}
+                className={`px-5 py-2.5 text-xs sm:text-sm font-extrabold rounded-xl transition-all ${activeInstallTab === 'android'
+                  ? 'bg-[#0A2540] text-white shadow-xs'
+                  : 'text-slate-600 hover:text-[#0A2540]'
+                  }`}
               >
                 Android (Chrome)
               </button>

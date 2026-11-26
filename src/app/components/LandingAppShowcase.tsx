@@ -180,11 +180,10 @@ function PhoneBottomDock({
         aria-label="Preview Stacky AI screen"
       >
         <div
-          className={`flex h-11 w-11 items-center justify-center rounded-full border transition-transform group-hover:scale-105 ${
-            active === 'stacky'
-              ? 'border-[#4F46E5] bg-[#1D2856] ring-2 ring-[#4F46E5]/50'
-              : 'border-white/15 bg-[#1B2340]'
-          } shadow-lg`}
+          className={`flex h-11 w-11 items-center justify-center rounded-full border transition-transform group-hover:scale-105 ${active === 'stacky'
+            ? 'border-[#4F46E5] bg-[#1D2856] ring-2 ring-[#4F46E5]/50'
+            : 'border-white/15 bg-[#1B2340]'
+            } shadow-lg`}
         >
           <LandingStackyMark size={28} mood={active === 'stacky' ? 'happy' : 'idle'} />
         </div>
@@ -200,9 +199,8 @@ function PhoneBottomDock({
             e.stopPropagation();
             onSelectScreen?.('academic');
           }}
-          className={`flex items-center justify-center gap-1 rounded-full py-1.5 px-2 text-[10px] font-bold transition-colors ${
-            active === 'home' ? 'bg-[#1D3B8B] text-white' : 'hover:text-white'
-          }`}
+          className={`flex items-center justify-center gap-1 rounded-full py-1.5 px-2 text-[10px] font-bold transition-colors ${active === 'home' ? 'bg-[#1D3B8B] text-white' : 'hover:text-white'
+            }`}
         >
           <HomeIcon className="h-3.5 w-3.5 shrink-0" />
           {active === 'home' && <span>Home</span>}
@@ -214,9 +212,8 @@ function PhoneBottomDock({
             e.stopPropagation();
             onSelectScreen?.('explore');
           }}
-          className={`flex items-center justify-center gap-1 rounded-full py-1.5 px-2 text-[10px] font-bold transition-colors ${
-            active === 'explore' ? 'bg-[#1D3B8B] text-white' : 'hover:text-white'
-          }`}
+          className={`flex items-center justify-center gap-1 rounded-full py-1.5 px-2 text-[10px] font-bold transition-colors ${active === 'explore' ? 'bg-[#1D3B8B] text-white' : 'hover:text-white'
+            }`}
         >
           <Compass className="h-3.5 w-3.5 shrink-0" />
           {active === 'explore' && <span>Explore</span>}
@@ -262,43 +259,43 @@ function ExploreScreenMock({ onSelectScreen }: { onSelectScreen?: (id: ShowcaseS
     cardBg: string;
     border: string;
   }> = [
-    {
-      target: 'academic',
-      title: 'Timetable',
-      subtitle: 'Exam schedule',
-      bg: '/feature-art/timetable-bg.svg',
-      icon: '/feature-art/timetable-icon.svg',
-      cardBg: 'bg-[#131F36]',
-      border: 'border-white/12',
-    },
-    {
-      target: 'repeated',
-      title: 'Repeated',
-      subtitle: 'High-yield questions',
-      bg: '/feature-art/repeated-bg.svg',
-      icon: '/feature-art/repeated-icon.svg',
-      cardBg: 'bg-[#0C352B]',
-      border: 'border-emerald-400/25',
-    },
-    {
-      target: 'stacky',
-      title: 'Past Questions',
-      subtitle: 'Find papers by course',
-      bg: '/feature-art/pastquestions-bg.svg',
-      icon: '/feature-art/pastquestions-icon.svg',
-      cardBg: 'bg-[#262063]',
-      border: 'border-indigo-400/30',
-    },
-    {
-      target: 'calculator',
-      title: 'CGPA Calculator',
-      subtitle: '5.0 GPA & Target',
-      bg: '/feature-art/calculator-bg.svg',
-      icon: '/feature-art/calculator-icon.svg',
-      cardBg: 'bg-[#0D4A41]',
-      border: 'border-teal-400/25',
-    },
-  ];
+      {
+        target: 'academic',
+        title: 'Timetable',
+        subtitle: 'Exam schedule',
+        bg: '/feature-art/timetable-bg.svg',
+        icon: '/feature-art/timetable-icon.svg',
+        cardBg: 'bg-[#131F36]',
+        border: 'border-white/12',
+      },
+      {
+        target: 'repeated',
+        title: 'Repeated',
+        subtitle: 'High-yield questions',
+        bg: '/feature-art/repeated-bg.svg',
+        icon: '/feature-art/repeated-icon.svg',
+        cardBg: 'bg-[#0C352B]',
+        border: 'border-emerald-400/25',
+      },
+      {
+        target: 'stacky',
+        title: 'Past Questions',
+        subtitle: 'Find papers by course',
+        bg: '/feature-art/pastquestions-bg.svg',
+        icon: '/feature-art/pastquestions-icon.svg',
+        cardBg: 'bg-[#262063]',
+        border: 'border-indigo-400/30',
+      },
+      {
+        target: 'calculator',
+        title: 'CGPA Calculator',
+        subtitle: '5.0 GPA & Target',
+        bg: '/feature-art/calculator-bg.svg',
+        icon: '/feature-art/calculator-icon.svg',
+        cardBg: 'bg-[#0D4A41]',
+        border: 'border-teal-400/25',
+      },
+    ];
 
   return (
     <div className="flex h-full flex-col bg-[#0E1015] text-white">
@@ -522,11 +519,10 @@ function StackyScreenMock({ onSelectScreen }: { onSelectScreen?: (id: ShowcaseSc
                 e.stopPropagation();
                 setPidgin((prev) => !prev);
               }}
-              className={`rounded-full border px-2.5 py-1 text-[10px] font-bold transition-all ${
-                pidgin
-                  ? 'border-amber-400 bg-amber-400/20 text-amber-200'
-                  : 'border-white/20 bg-white/8 text-white hover:border-amber-300'
-              }`}
+              className={`rounded-full border px-2.5 py-1 text-[10px] font-bold transition-all ${pidgin
+                ? 'border-amber-400 bg-amber-400/20 text-amber-200'
+                : 'border-white/20 bg-white/8 text-white hover:border-amber-300'
+                }`}
             >
               {pidgin ? '✓ Showing Pidgin (Tap for Standard)' : 'Tap: Explain it in Pidgin'}
             </button>
@@ -742,9 +738,8 @@ export function PhoneHardwareFrame({
 }) {
   return (
     <div
-      className={`relative mx-auto rounded-[2.6rem] bg-[#1A1F2C] p-[9px] shadow-[0_28px_70px_-18px_rgba(6,24,44,0.45)] ring-1 ring-white/15 ${
-        compact ? 'w-[272px] h-[556px]' : 'w-[296px] sm:w-[316px] h-[596px] sm:h-[620px]'
-      }`}
+      className={`relative mx-auto rounded-[2.6rem] bg-[#1A1F2C] p-[9px] shadow-[0_28px_70px_-18px_rgba(6,24,44,0.45)] ring-1 ring-white/15 ${compact ? 'w-[272px] h-[556px]' : 'w-[296px] sm:w-[316px] h-[596px] sm:h-[620px]'
+        }`}
     >
       <span className="absolute -left-[3px] top-24 h-8 w-[3px] rounded-l-sm bg-[#2D3548]" aria-hidden="true" />
       <span className="absolute -left-[3px] top-36 h-12 w-[3px] rounded-l-sm bg-[#2D3548]" aria-hidden="true" />
@@ -807,16 +802,14 @@ export function LandingAppShowcase() {
                 key={screen.id}
                 type="button"
                 onClick={() => setActiveId(screen.id)}
-                className={`group flex items-center gap-2.5 rounded-full px-4 sm:px-5 py-2.5 text-sm font-bold whitespace-nowrap transition-all shrink-0 border ${
-                  selected
-                    ? 'bg-[#0A2540] text-white border-[#0A2540] shadow-md'
-                    : 'bg-white text-slate-600 border-slate-200 hover:border-[#0A2540]/40 hover:text-[#0A2540]'
-                }`}
+                className={`group flex items-center gap-2.5 rounded-full px-4 sm:px-5 py-2.5 text-sm font-bold whitespace-nowrap transition-all shrink-0 border ${selected
+                  ? 'bg-[#0A2540] text-white border-[#0A2540] shadow-md'
+                  : 'bg-white text-slate-600 border-slate-200 hover:border-[#0A2540]/40 hover:text-[#0A2540]'
+                  }`}
               >
                 <span
-                  className={`font-['JetBrains_Mono',monospace] text-xs ${
-                    selected ? 'text-[#FBBF24]' : 'text-slate-400'
-                  }`}
+                  className={`font-['JetBrains_Mono',monospace] text-xs ${selected ? 'text-[#FBBF24]' : 'text-slate-400'
+                    }`}
                 >
                   {screen.step}
                 </span>
@@ -948,9 +941,8 @@ export function LandingAppShowcase() {
                     style={{
                       pointerEvents: isVisible ? 'auto' : 'none',
                     }}
-                    className={`absolute top-1/2 -translate-y-1/2 ${
-                      !isCenter && isVisible ? 'cursor-pointer hover:opacity-90' : ''
-                    }`}
+                    className={`absolute top-1/2 -translate-y-1/2 ${!isCenter && isVisible ? 'cursor-pointer hover:opacity-90' : ''
+                      }`}
                   >
                     <div className={!isCenter ? 'pointer-events-none' : ''}>
                       <PhoneHardwareFrame screenId={screen.id} onSelectScreen={setActiveId} />
