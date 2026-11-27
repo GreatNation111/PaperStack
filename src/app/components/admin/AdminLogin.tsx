@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
-import { Shield, Eye, EyeOff, Layers } from 'lucide-react';
+import { Shield, Eye, EyeOff } from 'lucide-react';
+import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { signInWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
@@ -81,8 +82,8 @@ export function AdminLogin({ onComplete }: AdminLoginProps) {
           <div className="inline-flex items-center justify-center w-16 h-16 bg-[#4F46E5]/10 rounded-2xl mb-4">
             <Shield className="w-8 h-8 text-[#4F46E5]" strokeWidth={1.5} />
           </div>
-          <div className="flex items-center justify-center gap-2 mb-2">
-            <Layers className="w-5 h-5 text-[#E5E5E5]" strokeWidth={1.5} />
+          <div className="flex items-center justify-center gap-2.5 mb-2">
+            <PaperStackLogo className="w-7 h-7 shrink-0" />
             <h1 className="text-2xl font-semibold text-[#E5E5E5]">PaperStack Admin</h1>
           </div>
           <p className="text-sm text-[#AAA]">Secure access to content moderation</p>

@@ -10,7 +10,6 @@ import {
   Users,
   Flag,
   Settings,
-  Layers,
   LogOut,
   Calendar,
   MessageCircleQuestion,
@@ -20,6 +19,7 @@ import {
   Crown,
   ClipboardList,
 } from 'lucide-react';
+import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { collection, onSnapshot, getDocs, addDoc, deleteDoc, doc, query, where, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 
@@ -166,8 +166,8 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
         style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
       >
         <div className="h-16 flex items-center justify-between px-4">
-          <div className="flex items-center gap-2">
-            <Layers className="w-5 h-5 text-primary" strokeWidth={2.5} />
+          <div className="flex items-center gap-2.5">
+            <PaperStackLogo className="w-6 h-6 shrink-0" />
             <span className="font-black uppercase tracking-tighter text-sm text-foreground">PaperStack Admin</span>
           </div>
           <div className="flex items-center gap-2">
@@ -193,9 +193,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
       <aside className={`hidden lg:flex lg:flex-col w-72 border-r fixed left-0 top-0 bottom-0 z-50 transition-colors bg-card border-border`}>
         {/* Logo */}
         <div className={`h-24 px-8 flex items-center gap-3 border-b transition-colors border-border`}>
-          <div className="w-10 h-10 rounded-2xl bg-indigo-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
-            <Layers className="w-6 h-6 text-white" strokeWidth={2.5} />
-          </div>
+          <PaperStackLogo className="w-9 h-9 shrink-0" />
           <span className={`font-black text-lg uppercase tracking-tighter text-foreground`}>PaperStack</span>
         </div>
 
@@ -276,8 +274,8 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
             >
               {/* Header */}
               <div className="h-16 px-6 flex items-center justify-between border-b transition-colors border-border shrink-0">
-                <div className="flex items-center gap-3">
-                  <Layers className="w-6 h-6 text-indigo-600" strokeWidth={2.5} />
+                <div className="flex items-center gap-2.5">
+                  <PaperStackLogo className="w-7 h-7 shrink-0" />
                   <span className="font-black uppercase tracking-tighter text-foreground">PaperStack</span>
                 </div>
                 <button

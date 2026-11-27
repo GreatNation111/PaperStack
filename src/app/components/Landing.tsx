@@ -14,6 +14,7 @@ import { STUDENT_FAQS } from '@/public/faq';
 import { BrowseCatalog } from '@/public/BrowseCatalog';
 import { LandingAppShowcase, LandingStackyMark } from '@/app/components/LandingAppShowcase';
 import { NairaAmount, NairaSymbol, NairaText } from '@/app/components/NairaSymbol';
+import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { PaperStackScrollSection } from '@/app/components/PaperStackScrollSection';
 import { useLivePricing } from '@/lib/useLivePricing';
 import {
@@ -122,13 +123,7 @@ export function Landing() {
       >
         <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
           <a href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            <img
-              src="/pwa-192x192.png"
-              alt="PaperStack Logo"
-              width={36}
-              height={36}
-              className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0"
-            />
+            <PaperStackLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
             <span className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-[17px] sm:text-xl font-extrabold text-[#0A2540] tracking-tight whitespace-nowrap">
               PaperStack<span className="hidden sm:inline"> Nigeria</span>
             </span>
@@ -792,13 +787,7 @@ export function Landing() {
             <div className="col-span-2 md:col-span-5 rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:p-6">
               <div className="flex items-center justify-between gap-3 mb-3">
                 <div className="flex items-center gap-2.5">
-                  <img
-                    src="/pwa-192x192.png"
-                    alt="PaperStack Logo"
-                    width={32}
-                    height={32}
-                    className="w-8 h-8 object-contain rounded-md"
-                  />
+                  <PaperStackLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
                   <span className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-lg sm:text-xl font-extrabold tracking-tight">
                     PaperStack Nigeria
                   </span>

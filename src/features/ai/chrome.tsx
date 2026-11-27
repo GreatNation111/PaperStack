@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { AI_NAME } from './constants';
 import { IconBack, IconCheck, IconFlame, IconMoon, IconSun } from './icons';
 import { freeLimitLabel, freeLimitQuip } from './sampleData';
@@ -35,7 +36,7 @@ export function ScreenHeader({ title, eyebrow, onBack, trailing }: ScreenHeaderP
           <IconBack className="size-5" />
         </button>
       ) : (
-        <img src="/pwa-192x192.png" alt="" width={36} height={36} className="size-9 shrink-0 rounded-xl" />
+        <PaperStackLogo className="size-8 shrink-0" />
       )}
       <div className="min-w-0 flex-1">
         {eyebrow && (

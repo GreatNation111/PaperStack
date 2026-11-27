@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePrefersReducedMotion } from '@/features/ai/usePrefersReducedMotion';
+import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import './paperStackMark.css';
 
 interface SplashProps {
@@ -12,7 +13,6 @@ const SAFETY_MS = 2700;
 
 export function Splash({ onComplete, ready = true }: SplashProps) {
   const reduced = usePrefersReducedMotion();
-  const [logoReady, setLogoReady] = useState(false);
   const [stacked, setStacked] = useState(reduced);
   const finished = useRef(false);
   const onCompleteRef = useRef(onComplete);
@@ -31,8 +31,8 @@ export function Splash({ onComplete, ready = true }: SplashProps) {
   }, [reduced]);
 
   useEffect(() => {
-    if ((reduced || stacked) && logoReady && ready) finish();
-  }, [logoReady, ready, reduced, stacked]);
+    if ((reduced || stacked) && ready) finish();
+  }, [ready, reduced, stacked]);
 
   useEffect(() => {
     const id = window.setTimeout(finish, SAFETY_MS);
@@ -60,15 +60,7 @@ export function Splash({ onComplete, ready = true }: SplashProps) {
         <span className="ps-sheet ps-sheet-a" />
         <span className="ps-sheet ps-sheet-b" />
         <span className="ps-sheet ps-sheet-c" />
-        <img
-          src="/pwa-192x192.png"
-          alt=""
-          width={96}
-          height={96}
-          className="ps-logo"
-          onLoad={() => setLogoReady(true)}
-          onError={() => setLogoReady(true)}
-        />
+        <PaperStackLogo className="ps-logo drop-shadow-[0_10px_22px_rgba(10,22,40,0.45)]" />
       </div>
       <h1 className="ps-word mt-2 text-4xl font-bold tracking-tight">PaperStack</h1>
       <p className="sr-only">PaperStack is opening.</p>

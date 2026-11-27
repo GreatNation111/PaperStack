@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Mail, Lock, Eye, EyeOff, User, Loader2, CheckCircle } from 'lucide-react';
+import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { createUserWithEmailAndPassword, GoogleAuthProvider, reload, sendEmailVerification, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import { authContinueUrl } from '@/lib/firebaseAuthDomain';
@@ -255,13 +256,17 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
   return (
     <div className="fixed inset-0 bg-[#0A2540]/[0.97] flex flex-col overflow-hidden">
       <div className="bg-[#0A2540]/[0.97] px-6 pt-6 pb-6 flex flex-col shrink-0 text-white">
-        <div className="flex justify-between items-start">
+        <div className="flex justify-between items-center mb-4">
           <button
             onClick={onBack}
-            className="w-10 h-10 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/5 transition-colors mb-4"
+            className="w-10 h-10 rounded-full border border-white/20 flex items-center justify-center hover:bg-white/5 transition-colors"
           >
             <ArrowLeft className="w-5 h-5" strokeWidth={2} />
           </button>
+          <div className="flex items-center gap-2">
+            <PaperStackLogo className="w-7 h-7 shrink-0" />
+            <span className="text-sm font-bold tracking-tight text-white/90">PaperStack</span>
+          </div>
         </div>
         <h1 className="text-3xl font-bold mb-2">Create Account</h1>
         <p className="text-white/70 text-sm">Join PaperStack today. Use an email address you can access so you can recover your account later.</p>

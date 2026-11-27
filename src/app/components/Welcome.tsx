@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Layers, Search, Bookmark, TrendingUp, FileText, Download, CheckSquare } from 'lucide-react';
+import { Search, Bookmark, TrendingUp, FileText, Download, CheckSquare } from 'lucide-react';
+import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 
 interface WelcomeProps {
   onSignIn: () => void;
@@ -138,7 +139,7 @@ export function Welcome({ onSignIn, onSignUp }: WelcomeProps) {
           transition={{ duration: 0.5 }}
           className="flex flex-col items-center"
         >
-          <Layers className="w-10 h-10 text-[#0A2540] mb-3" strokeWidth={1.5} />
+          <PaperStackLogo className="w-11 h-11 mb-3 drop-shadow-[0_6px_14px_rgba(79,70,229,0.2)]" />
           <h1 className="text-2xl font-bold text-[#0A2540] tracking-tight mb-2">PaperStack</h1>
           <p className="text-sm text-[#0A2540]/60 text-center max-w-xs leading-relaxed">
             Curated Past Examination Questions for Nigerian Universities

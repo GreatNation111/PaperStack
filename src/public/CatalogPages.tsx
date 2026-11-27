@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
+import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { catalog, resolveCatalogPath } from './catalog';
 import { breadcrumbItems } from './meta';
 import type { CatalogCourse, CatalogDepartment, CatalogSchool } from './types';
@@ -36,7 +37,7 @@ function Shell({ children }: { children: ReactNode }) {
       <header className="border-b border-slate-200 bg-white">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
           <a href="/" className="flex items-center gap-2 min-w-0">
-            <img src="/pwa-192x192.png" alt="" className="w-8 h-8 shrink-0" />
+            <PaperStackLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />
             <span className="font-bold tracking-tight truncate">PaperStack Nigeria</span>
           </a>
           <nav className="flex items-center gap-2 sm:gap-4 text-sm font-semibold shrink-0">
