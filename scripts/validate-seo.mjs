@@ -26,13 +26,18 @@ function assertPublicPage(file, route, title) {
   }
   assert.match(html, /property="og:title"/);
   assert.match(html, /property="og:description"/);
-  assert.match(html, /name="twitter:card"/);
+  assert.match(html, new RegExp(`property="og:image" content="${origin.replaceAll('.', '\\.')}\\/og-image\\.jpg"`));
+  assert.match(html, /property="og:image:width" content="1200"/);
+  assert.match(html, /property="og:image:height" content="630"/);
+  assert.match(html, /name="twitter:card" content="summary_large_image"/);
+  assert.match(html, new RegExp(`name="twitter:image" content="${origin.replaceAll('.', '\\.')}\\/og-image\\.jpg"`));
   assert.match(html, new RegExp(`property="og:url" content="${origin.replaceAll('.', '\\.')}${route.replaceAll('/', '\\/')}"`));
   assert.doesNotMatch(html, /papers-stack\.vercel\.app|paperstack\.com\.ng/);
   return html;
 }
 
 assert.ok(existsSync(path.join(distRoot, 'index.html')), 'dist/index.html must exist');
+assert.ok(existsSync(path.join(distRoot, 'og-image.jpg')), 'dist/og-image.jpg must exist');
 assert.ok(existsSync(path.join(distRoot, 'privacy/index.html')), 'privacy snapshot must exist');
 assert.ok(existsSync(path.join(distRoot, 'tos/index.html')), 'terms snapshot must exist');
 assert.ok(existsSync(path.join(distRoot, 'noindex.html')), 'noindex shell must exist');

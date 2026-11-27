@@ -1,6 +1,14 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
-import { SITE_INDEXABLE_PAGES, SITE_NAME, SITE_ORIGIN, SITE_SOCIAL_IMAGE } from '@/lib/siteConfig';
+import {
+    SITE_INDEXABLE_PAGES,
+    SITE_NAME,
+    SITE_ORIGIN,
+    SITE_SOCIAL_IMAGE,
+    SITE_SOCIAL_IMAGE_ALT,
+    SITE_SOCIAL_IMAGE_HEIGHT,
+    SITE_SOCIAL_IMAGE_WIDTH,
+} from '@/lib/siteConfig';
 import { AI_NAME } from '@/features/ai/constants';
 
 declare const __SITE_INDEXABLE_BUILD__: boolean;
@@ -41,12 +49,16 @@ export function SEO() {
             setMeta('property', 'og:title', page.title);
             setMeta('property', 'og:description', page.description);
             setMeta('property', 'og:image', SITE_SOCIAL_IMAGE);
+            setMeta('property', 'og:image:width', SITE_SOCIAL_IMAGE_WIDTH);
+            setMeta('property', 'og:image:height', SITE_SOCIAL_IMAGE_HEIGHT);
+            setMeta('property', 'og:image:alt', SITE_SOCIAL_IMAGE_ALT);
             setMeta('property', 'og:url', canonicalUrl);
             setMeta('property', 'og:locale', 'en_NG');
             setMeta('name', 'twitter:card', 'summary_large_image');
             setMeta('name', 'twitter:title', page.title);
             setMeta('name', 'twitter:description', page.description);
             setMeta('name', 'twitter:image', SITE_SOCIAL_IMAGE);
+            setMeta('name', 'twitter:image:alt', SITE_SOCIAL_IMAGE_ALT);
         } else {
             canonical?.remove();
         }

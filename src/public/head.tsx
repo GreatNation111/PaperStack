@@ -1,5 +1,11 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
+import {
+  SITE_SOCIAL_IMAGE,
+  SITE_SOCIAL_IMAGE_ALT,
+  SITE_SOCIAL_IMAGE_HEIGHT,
+  SITE_SOCIAL_IMAGE_WIDTH,
+} from '@/lib/siteConfig';
 import { buildHead, type PageHead } from './meta';
 
 function upsertMeta(attribute: 'name' | 'property', key: string, value: string) {
@@ -28,9 +34,16 @@ export function applyPublicHead(meta: PageHead) {
   upsertMeta('property', 'og:title', meta.title);
   upsertMeta('property', 'og:description', meta.description);
   upsertMeta('property', 'og:url', meta.canonical);
+  upsertMeta('property', 'og:image', SITE_SOCIAL_IMAGE);
+  upsertMeta('property', 'og:image:width', SITE_SOCIAL_IMAGE_WIDTH);
+  upsertMeta('property', 'og:image:height', SITE_SOCIAL_IMAGE_HEIGHT);
+  upsertMeta('property', 'og:image:alt', SITE_SOCIAL_IMAGE_ALT);
+  upsertMeta('name', 'twitter:card', 'summary_large_image');
   upsertMeta('name', 'twitter:title', meta.title);
   upsertMeta('name', 'twitter:description', meta.description);
   upsertMeta('name', 'twitter:url', meta.canonical);
+  upsertMeta('name', 'twitter:image', SITE_SOCIAL_IMAGE);
+  upsertMeta('name', 'twitter:image:alt', SITE_SOCIAL_IMAGE_ALT);
 
   const canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (!indexable) {
