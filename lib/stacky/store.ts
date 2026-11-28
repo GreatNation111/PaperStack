@@ -7,6 +7,8 @@ import { assembleGrounding } from './grounding.js';
 import type { MemoryNote } from './memory.js';
 import { emptyStudent, type StudentContext } from './prompt.js';
 import { decideQuota, stackyUsageDocId, type QuotaDecision } from './quota.js';
+import { decideRate, stackyRateDocId, stackyRateLimits, type RateDecision } from './rateLimit.js';
+import type { SafetyFlag } from './safety.js';
 import {
   paperFileFromBytes,
   paperRichText,
@@ -186,6 +188,36 @@ export async function reserveStackyQuota(uid: string, limit: number, now: Date):
       used: decision.used,
       limit,
       timezone: 'Africa/Lagos',
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    return decision;
+  });
+}
+
+export async function reserveStackyRate(uid: string, now = new Date()): Promise<RateDecision> {
+  const limits = stackyRateLimits();
+  const db = adminDb();
+  const ref = db.doc(`ai_rate/${stackyRateDocId(uid)}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const data = snap.exists ? snap.data() || {} : null;
+    const decision = decideRate({
+      now: now.getTime(),
+      state: data ? {
+        minuteStart: Number(data.minuteStart) || 0,
+        minuteCount: Number(data.minuteCount) || 0,
+        burstStart: Number(data.burstStart) || 0,
+        burstCount: Number(data.burstCount) || 0,
+      } : null,
+      ...limits,
+    });
+    if (!decision.allow) return decision;
+    tx.set(ref, {
+      uid,
+      minuteStart: decision.minuteStart,
+      minuteCount: decision.minuteCount,
+      burstStart: decision.burstStart,
+      burstCount: decision.burstCount,
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
     return decision;
@@ -639,6 +671,27 @@ export async function writeStackyReport(input: {
     note: input.note.replace(/\s+/g, ' ').trim().slice(0, 500),
     tier: text(input.tier, 32),
     model: text(input.model, 80),
+    resolved: false,
+    createdAt: FieldValue.serverTimestamp(),
+  });
+}
+
+/** Safety flags land in ai_reports so admins can see them. Clients cannot create these reasons. */
+export async function writeStackySafetyFlag(input: {
+  uid: string;
+  chatId: string;
+  flag: SafetyFlag;
+}): Promise<void> {
+  await adminDb().collection('ai_reports').add({
+    uid: input.uid,
+    chatId: text(input.chatId, 80),
+    paperId: '',
+    question: input.flag.excerpt.slice(0, 2000),
+    answer: input.flag.reply.slice(0, 8000),
+    reason: input.flag.kind.slice(0, 40),
+    note: `${input.flag.action}: ${input.flag.rule}`.slice(0, 500),
+    tier: 'safety',
+    model: 'guard',
     resolved: false,
     createdAt: FieldValue.serverTimestamp(),
   });

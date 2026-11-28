@@ -22,6 +22,9 @@ const REASONS: Record<string, string> = {
   wrong_question: 'Wrong question',
   not_helpful: 'Not helpful',
   other: 'Something else',
+  injection: 'Tried to change Stacky',
+  identity_leak: 'Reply named another assistant',
+  privacy: 'Asked for another student',
 };
 
 function when(value: StackyReport['createdAt']): string {

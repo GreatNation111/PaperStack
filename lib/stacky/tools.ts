@@ -134,6 +134,12 @@ function asArgs(value: unknown): Record<string, unknown> {
   return typeof value === 'object' ? value as Record<string, unknown> : {};
 }
 
+/** Personal tools ignore a uid in the arguments and always use the signed-in student. */
+export function requestedOtherAccount(args: Record<string, unknown>, uid: string): boolean {
+  const requested = String(args.uid || args.userId || '').trim();
+  return Boolean(requested) && requested !== uid;
+}
+
 export function evaluateToolCall(name: string, rawArgs: unknown, message: string): ToolCallCheck {
   if (!isStackyToolName(name)) return { ok: false, error: 'That lookup is not available.' };
   if (STACKY_PERSONAL_TOOLS.has(name) && !asksAboutSelf(message)) {

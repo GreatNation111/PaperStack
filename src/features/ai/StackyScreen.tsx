@@ -581,6 +581,13 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
         setPending(message);
         setConsentOpen(true);
         if (attachment) setPhoto(attachment);
+      } else if (coded?.code === 'rate') {
+        const messageText = coded.message || 'Slow down a little, then ask again.';
+        setLines((current) => current.map((line) => (
+          line.id === stackyId
+            ? { ...line, text: messageText, live: false, thinking: false, stream: false, quiet: true, saved: false }
+            : line
+        )));
       } else if (coded?.code === 'limit' || coded?.status === 429) {
         setLines((current) => current.filter((line) => line.id !== studentId && line.id !== stackyId));
         const details = coded.details;

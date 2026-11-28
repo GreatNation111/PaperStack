@@ -478,13 +478,20 @@ service cloud.firestore {
 
     // Stacky. Deploy this file (`firebase deploy --only firestore:rules`) before
     // the new chats, paper text, and reports are used. Students may read their
-    // own daily counter. Cache, usage, memory, chats, and extracted paper text
-    // are written only by the Admin SDK. Feedback and reports can be created
-    // by their owner. Admins can read reports and mark them resolved.
+    // own daily counter. Cache, usage, memory, chats, extracted paper text,
+    // and ai_rate are written only by the Admin SDK. Feedback and study reports
+    // can be created by their owner. Safety flags (injection, identity_leak,
+    // privacy) are written by the Admin SDK into ai_reports; clients cannot
+    // set those reasons. Admins can read reports and mark them resolved.
     match /ai_usage/{usageId} {
       allow get, list: if isAdmin()
         || (isAuthenticated() && resource.data.uid == request.auth.uid);
       allow create, update, delete: if false;
+    }
+
+    // Per-minute Stacky windows. Admin SDK only. Clients must not read or write them.
+    match /ai_rate/{rateId} {
+      allow read, write: if false;
     }
 
     match /ai_explanations/{explanationId} {
