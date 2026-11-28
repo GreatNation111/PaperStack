@@ -1,0 +1,357 @@
+import {
+  courseCodeFromMessage,
+  detectModeAndLanguage,
+  cacheQuestionNumber,
+  explanationCacheId,
+  questionIdentity,
+} from './cache.js';
+import { emptyGrounding, focusQuestion, limitGrounding, type GroundingBundle, type GroundingQuery } from './grounding.js';
+import { extractMemoryFromMessage, mergeMemoryNotes, messageLooksLikeMemory, type MemoryNote } from './memory.js';
+import { stackyMaxOutput, stackyModelForTier, type StackyTier } from './models.js';
+import { buildStackySystemPrompt, lastStudentMessage, trimHistory, type HistoryTurn, type StudentContext } from './prompt.js';
+import { decideQuota, type QuotaDecision } from './quota.js';
+import { routeStackyRequest } from './router.js';
+
+export class StackyRequestError extends Error {
+  status: number;
+  code: string;
+  details: Record<string, unknown>;
+
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
+    super(message);
+    this.name = 'StackyRequestError';
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export interface StackyPaperContext {
+  id: string;
+  code: string;
+  title?: string;
+  year?: string;
+  semester?: string;
+  courseId?: string;
+  departmentId?: string;
+}
+
+export interface StackyImage {
+  mimeType: string;
+  data: string;
+}
+
+export interface StackyChatInput {
+  message: string;
+  paper: StackyPaperContext | null;
+  history: unknown;
+  image: StackyImage | null;
+}
+
+export interface CachedExplanation {
+  text: string;
+  model: string;
+  tier: string;
+}
+
+export interface StackyGenerateRequest {
+  tier: StackyTier;
+  model: string;
+  system: string;
+  history: HistoryTurn[];
+  message: string;
+  image: StackyImage | null;
+  maxOutputTokens: number;
+  onDelta: (text: string) => void;
+}
+
+export interface StackyRuntime {
+  enabled: boolean;
+  consent: boolean;
+  isPro: boolean;
+  limit: number;
+  freeLimit: number;
+  proLimit: number;
+  used: number;
+  student: StudentContext;
+  departmentId: string;
+  memory: MemoryNote[];
+  loadGrounding: (query: GroundingQuery) => Promise<GroundingBundle>;
+  readCache: (id: string) => Promise<CachedExplanation | null>;
+  writeCache: (id: string, value: CachedExplanation & { questionId: string; mode: string; language: string }) => Promise<void>;
+  reserve: () => Promise<QuotaDecision>;
+  refund: () => Promise<void>;
+  saveMemory: (notes: MemoryNote[]) => Promise<void>;
+  classify: (prompt: string) => Promise<string>;
+  extractMemory: (prompt: string) => Promise<string>;
+  generate: (request: StackyGenerateRequest) => Promise<string>;
+  sampleReply: (message: string, paper: StackyPaperContext | null) => Promise<string>;
+  log: (entry: Record<string, unknown>) => void;
+}
+
+export type StackyChatEvent =
+  | {
+    type: 'meta';
+    tier: string;
+    model: string;
+    cached: boolean;
+    counted: boolean;
+    remaining: number;
+    limit: number;
+    isPro: boolean;
+    cacheKey: string;
+    questionId: string;
+  }
+  | { type: 'delta'; text: string }
+  | {
+    type: 'done';
+    text: string;
+    remaining: number;
+    counted: boolean;
+    cached: boolean;
+    tier: string;
+    model: string;
+    cacheKey: string;
+    questionId: string;
+  };
+
+function safeError(error: unknown): string {
+  return String((error as { message?: string })?.message || error).replace(/key=[^&\s]+/gi, 'key=redacted').slice(0, 300);
+}
+
+function cacheIsUsable(cached: CachedExplanation | null, enabled: boolean): cached is CachedExplanation {
+  if (!cached?.text?.trim()) return false;
+  if (enabled && cached.model === 'sample') return false;
+  return true;
+}
+
+export async function runStackyChat(
+  input: StackyChatInput,
+  runtime: StackyRuntime,
+  emit: (event: StackyChatEvent) => void,
+): Promise<void> {
+  const message = input.message.trim();
+  if (!message) {
+    throw new StackyRequestError(400, 'empty', 'Type a question first.');
+  }
+  if (message.length > 4000) {
+    throw new StackyRequestError(400, 'too_long', 'That message is too long. Shorten it and try again.');
+  }
+  if (runtime.enabled && !runtime.consent) {
+    throw new StackyRequestError(403, 'consent_required', 'Stacky needs your OK before a question is sent to our AI partner.');
+  }
+
+  const started = Date.now();
+  const history = trimHistory(input.history);
+  let memory = runtime.memory;
+
+  if (runtime.enabled && messageLooksLikeMemory(message)) {
+    try {
+      const drafts = await extractMemoryFromMessage(message, runtime.extractMemory);
+      if (drafts.length) {
+        memory = mergeMemoryNotes(memory, drafts);
+        try {
+          await runtime.saveMemory(memory);
+        } catch (error) {
+          runtime.log({ event: 'memory_save_failed', message: safeError(error) });
+        }
+      }
+    } catch (error) {
+      runtime.log({ event: 'memory_extract_failed', message: safeError(error) });
+    }
+  }
+
+  const paper = input.paper;
+  const query: GroundingQuery = {
+    paperId: paper?.id || '',
+    courseId: paper?.courseId || '',
+    courseCode: paper?.code || courseCodeFromMessage(message) || '',
+    departmentId: paper?.departmentId || runtime.departmentId || '',
+    message,
+  };
+  let grounding = emptyGrounding(query);
+  try {
+    grounding = limitGrounding(await runtime.loadGrounding(query), message);
+  } catch (error) {
+    runtime.log({ event: 'grounding_failed', message: safeError(error) });
+  }
+
+  const { mode, language } = detectModeAndLanguage(message);
+  const questionNumber = cacheQuestionNumber(message);
+  const questionId = questionIdentity({ message, paperId: paper?.id, questionNumber });
+  const cacheKey = explanationCacheId({ questionId, mode, language });
+  const personal = memory.length > 0 || Boolean(input.image);
+
+  let cached: CachedExplanation | null = null;
+  if (!personal) {
+    try {
+      cached = await runtime.readCache(cacheKey);
+    } catch (error) {
+      runtime.log({ event: 'cache_read_failed', message: safeError(error) });
+    }
+  }
+
+  if (cacheIsUsable(cached, runtime.enabled)) {
+    const decision = decideQuota({ used: runtime.used, limit: runtime.limit, cacheHit: true });
+    runtime.log({
+      tier: cached.tier || 'fast',
+      model: cached.model,
+      cached: true,
+      counted: false,
+      latencyMs: Date.now() - started,
+    });
+    emit({
+      type: 'meta',
+      tier: cached.tier || 'fast',
+      model: cached.model,
+      cached: true,
+      counted: false,
+      remaining: decision.remaining,
+      limit: decision.limit,
+      isPro: runtime.isPro,
+      cacheKey,
+      questionId,
+    });
+    emit({
+      type: 'done',
+      text: cached.text,
+      remaining: decision.remaining,
+      counted: false,
+      cached: true,
+      tier: cached.tier || 'fast',
+      model: cached.model,
+      cacheKey,
+      questionId,
+    });
+    return;
+  }
+
+  const slot = await runtime.reserve();
+  if (!slot.allow) {
+    throw new StackyRequestError(429, 'limit', `That's today's ${slot.limit}.`, {
+      remaining: 0,
+      limit: slot.limit,
+      isPro: runtime.isPro,
+      freeLimit: runtime.freeLimit,
+      proLimit: runtime.proLimit,
+    });
+  }
+
+  let reserved = true;
+  try {
+    if (!runtime.enabled) {
+      const text = await runtime.sampleReply(message, paper);
+      if (!personal) {
+        await runtime.writeCache(cacheKey, {
+          text,
+          model: 'sample',
+          tier: 'sample',
+          questionId,
+          mode,
+          language,
+        }).catch((error) => runtime.log({ event: 'cache_write_failed', message: safeError(error) }));
+      }
+      runtime.log({ tier: 'sample', model: 'sample', cached: false, counted: true, latencyMs: Date.now() - started });
+      emit({
+        type: 'meta',
+        tier: 'sample',
+        model: 'sample',
+        cached: false,
+        counted: true,
+        remaining: slot.remaining,
+        limit: slot.limit,
+        isPro: runtime.isPro,
+        cacheKey,
+        questionId,
+      });
+      emit({
+        type: 'done',
+        text,
+        remaining: slot.remaining,
+        counted: true,
+        cached: false,
+        tier: 'sample',
+        model: 'sample',
+        cacheKey,
+        questionId,
+      });
+      reserved = false;
+      return;
+    }
+
+    const focused = focusQuestion(grounding, message);
+    const decision = await routeStackyRequest({
+      message,
+      hasImage: Boolean(input.image),
+      hasDiagram: Boolean(focused?.hasDiagram),
+      questionText: focused?.questionText,
+      previousStudentMessage: lastStudentMessage(history),
+    }, runtime.classify);
+    const tier = decision.tier;
+    const model = stackyModelForTier(tier);
+    const system = buildStackySystemPrompt({
+      student: runtime.student,
+      memory,
+      grounding,
+      pidgin: language === 'pcm',
+    });
+
+    emit({
+      type: 'meta',
+      tier,
+      model,
+      cached: false,
+      counted: true,
+      remaining: slot.remaining,
+      limit: slot.limit,
+      isPro: runtime.isPro,
+      cacheKey,
+      questionId,
+    });
+
+    const text = (await runtime.generate({
+      tier,
+      model,
+      system,
+      history,
+      message,
+      image: input.image,
+      maxOutputTokens: stackyMaxOutput(tier),
+      onDelta: (delta) => emit({ type: 'delta', text: delta }),
+    })).trim();
+    if (!text) throw new Error('Stacky returned an empty answer.');
+
+    if (!personal) {
+      await runtime.writeCache(cacheKey, { text, model, tier, questionId, mode, language })
+        .catch((error) => runtime.log({ event: 'cache_write_failed', message: safeError(error) }));
+    }
+
+    runtime.log({
+      tier,
+      model,
+      reason: decision.reason,
+      cached: false,
+      counted: true,
+      latencyMs: Date.now() - started,
+    });
+    emit({
+      type: 'done',
+      text,
+      remaining: slot.remaining,
+      counted: true,
+      cached: false,
+      tier,
+      model,
+      cacheKey,
+      questionId,
+    });
+    reserved = false;
+  } catch (error) {
+    if (reserved) {
+      await runtime.refund().catch((refundError) => {
+        runtime.log({ event: 'quota_refund_failed', message: safeError(refundError) });
+      });
+    }
+    throw error;
+  }
+}

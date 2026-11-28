@@ -568,6 +568,8 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
                 title: paper.title,
                 year: paper.year,
                 semester: paper.semester,
+                courseId: paper.courseId,
+                departmentId: paper.departmentId,
               },
             },
           })}

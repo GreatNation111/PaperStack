@@ -276,6 +276,12 @@ service cloud.firestore {
       match /timetable_overrides/{examId} {
         allow read, write: if isOwner(userId) || isAdmin();
       }
+
+      // Stacky notes are written by the server only. The student can read them.
+      match /stacky_memory/{noteId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update, delete: if false;
+      }
     }
 
     // --- SYSTEM CONFIG ---
@@ -457,6 +463,45 @@ service cloud.firestore {
     match /payments/{paymentId} {
       allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
       allow write: if false;
+    }
+
+    // Stacky. Deploy this file before turning STACKY_ENABLED on.
+    // Students may read their own daily counter. Cache, usage, and memory
+    // are written only by the Admin SDK. Feedback can be created by its owner.
+    match /ai_usage/{usageId} {
+      allow get, list: if isAdmin()
+        || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow create, update, delete: if false;
+    }
+
+    match /ai_explanations/{explanationId} {
+      allow read, write: if false;
+    }
+
+    match /ai_feedback/{feedbackId} {
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'vote',
+          'note',
+          'cacheKey',
+          'questionId',
+          'paperId',
+          'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.vote in ['up', 'down']
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 500
+        && request.resource.data.cacheKey is string
+        && request.resource.data.cacheKey.size() <= 128
+        && request.resource.data.questionId is string
+        && request.resource.data.questionId.size() <= 200
+        && request.resource.data.paperId is string
+        && request.resource.data.paperId.size() <= 200
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow update, delete: if false;
     }
 
     match /exam_reminders/{reminderId} {

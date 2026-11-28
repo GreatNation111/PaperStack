@@ -7,6 +7,9 @@
     },
     "api/repeated-questions.ts": {
       "maxDuration": 60
+    },
+    "api/stacky-chat.ts": {
+      "maxDuration": 60
     }
   },
   "crons": [
