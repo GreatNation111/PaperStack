@@ -17,6 +17,8 @@ import {
 } from './paperText.js';
 import { buildStackySystemPrompt, lastStudentMessage, trimHistory, type HistoryTurn, type StudentContext } from './prompt.js';
 import { decideQuota, type QuotaDecision } from './quota.js';
+import { rateLimitMessage, type RateDecision } from './rateLimit.js';
+import { flagExcerpt, guardStackyReply, inspectInbound, type SafetyFlag } from './safety.js';
 import { heuristicDecision, routeStackyRequest } from './router.js';
 import {
   applyScopeTier,
@@ -106,7 +108,9 @@ export interface StackyRuntime {
   readCache: (id: string) => Promise<CachedExplanation | null>;
   writeCache: (id: string, value: CachedExplanation & { questionId: string; mode: string; language: string }) => Promise<void>;
   reserve: () => Promise<QuotaDecision>;
+  reserveRate?: () => Promise<RateDecision>;
   refund: () => Promise<void>;
+  report?: (flag: SafetyFlag) => Promise<void> | void;
   saveMemory: (notes: MemoryNote[]) => Promise<void>;
   classify: (prompt: string) => Promise<string>;
   extractMemory: (prompt: string) => Promise<string>;
@@ -141,6 +145,15 @@ export type StackyChatEvent =
     questionId: string;
   };
 
+async function recordFlag(runtime: StackyRuntime, flag: SafetyFlag): Promise<void> {
+  runtime.log({ event: 'safety_flag', kind: flag.kind, action: flag.action, rule: flag.rule });
+  try {
+    await runtime.report?.(flag);
+  } catch (error) {
+    runtime.log({ event: 'report_failed', message: safeError(error) });
+  }
+}
+
 function safeError(error: unknown): string {
   return String((error as { message?: string })?.message || error).replace(/key=[^&\s]+/gi, 'key=redacted').slice(0, 300);
 }
@@ -169,6 +182,23 @@ export async function runStackyChat(
 
   const started = Date.now();
   const history = trimHistory(input.history);
+  if (runtime.reserveRate) {
+    const rate = await runtime.reserveRate();
+    if (!rate.allow && rate.reason !== 'ok') {
+      throw new StackyRequestError(429, 'rate', rateLimitMessage(rate.reason));
+    }
+  }
+  const inbound = inspectInbound({ message, history });
+  if (inbound.flagged) {
+    await recordFlag(runtime, {
+      kind: inbound.kind,
+      action: 'refused',
+      rule: inbound.rule,
+      excerpt: flagExcerpt(message),
+      reply: inbound.refusal,
+    });
+    throw new StackyRequestError(400, 'blocked', inbound.refusal);
+  }
   let memory = runtime.memory;
 
   if (runtime.enabled && messageLooksLikeMemory(message)) {
@@ -429,7 +459,7 @@ export async function runStackyChat(
       questionId,
     });
 
-    const text = (await runtime.generate({
+    const rawText = (await runtime.generate({
       tier,
       model,
       system,
@@ -438,12 +468,23 @@ export async function runStackyChat(
       image: input.image,
       paperFile,
       toolNames,
-      maxOutputTokens: outputCapForScope(stackyMaxOutput(tier), scope, routed.reason),
+      maxOutputTokens: outputCapForScope(stackyMaxOutput(tier, model), scope, routed.reason),
       onDelta: (delta) => emit({ type: 'delta', text: delta }),
     })).trim();
-    if (!text) throw new Error('Stacky returned an empty answer.');
+    if (!rawText) throw new Error('Stacky returned an empty answer.');
+    const guarded = guardStackyReply(rawText);
+    const text = guarded.text;
+    if (guarded.leaked) {
+      await recordFlag(runtime, {
+        kind: 'identity_leak',
+        action: 'rewritten',
+        rule: guarded.rule,
+        excerpt: flagExcerpt(message),
+        reply: text,
+      });
+    }
 
-    if (!personal) {
+    if (!personal && !guarded.leaked) {
       await runtime.writeCache(cacheKey, { text, model, tier, questionId, mode, language })
         .catch((error) => runtime.log({ event: 'cache_write_failed', message: safeError(error) }));
     }

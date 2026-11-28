@@ -1,4 +1,5 @@
 import type { GeminiContent, GeminiPart } from './gemini.js';
+import { presentToolResult } from './safety.js';
 import { STACKY_MAX_TOOL_CALLS } from './tools.js';
 
 export interface ToolCall {
@@ -41,7 +42,7 @@ export async function runToolLoop(options: {
       parts.push({
         functionResponse: {
           name: call.name,
-          response,
+          response: presentToolResult(response),
         },
       });
     }

@@ -5,6 +5,7 @@ import {
   departmentMatches,
   emptyToolResult,
   evaluateToolCall,
+  requestedOtherAccount,
   timetableInRange,
   trimList,
   type TimetableEntry,
@@ -250,6 +251,9 @@ export async function executeStackyTool(
   args: Record<string, unknown>,
   ctx: StackyToolContext,
 ): Promise<Record<string, unknown>> {
+  if (requestedOtherAccount(args, ctx.uid)) {
+    return { error: 'That lookup stays on the signed-in student.' };
+  }
   const checked = evaluateToolCall(name, args, ctx.message);
   if (!checked.ok) return { error: checked.error };
   if (checked.name === 'list_departments') return listDepartments();
