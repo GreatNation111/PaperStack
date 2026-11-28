@@ -7,6 +7,9 @@
     },
     "api/repeated-questions.ts": {
       "maxDuration": 60
+    },
+    "api/stacky-chat.ts": {
+      "maxDuration": 60
     }
   },
   "crons": [
@@ -55,6 +58,10 @@
     {
       "source": "/api/repeated-questions-jobs",
       "destination": "/api/repeated-questions?action=jobs"
+    },
+    {
+      "source": "/api/admin-user-metrics",
+      "destination": "/api/admin-user-directory?action=metrics"
     },
     {
       "source": "/api/repeated-questions-process",

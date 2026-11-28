@@ -17,6 +17,7 @@ const API_ALIASES: Record<string, { file: string; query: Record<string, string> 
     'repeated-questions-process': { file: 'repeated-questions', query: { action: 'process' } },
     'next-exam': { file: 'paystack-initialize', query: { nextExam: '1' } },
     'paystack-gift': { file: 'paystack-initialize', query: { gift: '1' } },
+    'admin-user-metrics': { file: 'admin-user-directory', query: { action: 'metrics' } },
 };
 
 function createApiResponse(res: ServerResponse) {
@@ -25,6 +26,22 @@ function createApiResponse(res: ServerResponse) {
         status(code: number) {
             statusCode = code;
             return apiRes;
+        },
+        setHeader(name: string, value: string) {
+            res.setHeader(name, value);
+            return apiRes;
+        },
+        flushHeaders() {
+            res.statusCode = statusCode;
+            if (typeof res.flushHeaders === 'function') res.flushHeaders();
+        },
+        write(chunk: string) {
+            if (!res.headersSent) res.statusCode = statusCode;
+            return res.write(chunk);
+        },
+        end(chunk?: string) {
+            if (!res.headersSent) res.statusCode = statusCode;
+            res.end(chunk);
         },
         json(data: unknown) {
             if (res.writableEnded) return apiRes;

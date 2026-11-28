@@ -4,6 +4,8 @@ export interface StackyPaperRef {
   title?: string;
   year?: string;
   semester?: string;
+  courseId?: string;
+  departmentId?: string;
 }
 
 export interface StackyRequest {
@@ -17,7 +19,10 @@ export interface StackyReply {
   text: string;
 }
 
-/** Plug the real model in here. The screens only call `reply`. */
+/**
+ * Offline sample answers. The live tutor is `/api/stacky-chat`.
+ * The server uses this source only when STACKY_ENABLED is off.
+ */
 export interface StackyAnswerSource {
   reply(request: StackyRequest): Promise<StackyReply>;
 }
