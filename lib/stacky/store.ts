@@ -1,5 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from '../firebaseAdmin.js';
+import { adminDb, adminStorageBucket } from '../firebaseAdmin.js';
 import { isPremiumActive } from '../premium.js';
 import { stackyDayKey } from '../../src/lib/pricingPlans.js';
 import type { RawExtractedQuestion, RawGroundingRows, RawRepeatGroup, GroundingQuery } from './grounding.js';
@@ -7,7 +7,17 @@ import { assembleGrounding } from './grounding.js';
 import type { MemoryNote } from './memory.js';
 import { emptyStudent, type StudentContext } from './prompt.js';
 import { decideQuota, stackyUsageDocId, type QuotaDecision } from './quota.js';
-import type { CachedExplanation } from './runChat.js';
+import {
+  paperFileFromBytes,
+  paperRichText,
+  paperSourceUrl,
+  storagePathFromUrl,
+  type StackyPaperFile,
+} from './paperFile.js';
+import type { PaperTextRecord } from './paperText.js';
+import { isReportReason, type StackyReportReason } from './reports.js';
+import type { CachedExplanation, StackyPaperContext } from './runChat.js';
+import { chatTitleFromMessage, stackyChatIdOk } from '../../src/features/ai/chatList.js';
 
 export interface StackyProfile {
   consent: boolean;
@@ -377,4 +387,259 @@ export async function loadStackyGrounding(query: GroundingQuery): Promise<Return
     legacyNotes,
   };
   return assembleGrounding(rows);
+}
+
+export async function readStackyPaperText(paperId: string): Promise<PaperTextRecord | null> {
+  if (!paperId || paperId.includes('/')) return null;
+  const snap = await adminDb().doc(`stacky_paper_text/${paperId}`).get();
+  if (!snap.exists) return null;
+  const data = snap.data() || {};
+  const questions = Array.isArray(data.questions)
+    ? data.questions.flatMap((row: any) => {
+      const body = text(row?.text, 900);
+      if (!body) return [];
+      return [{
+        number: text(row?.number, 8).toLowerCase(),
+        text: body,
+        hasDiagram: Boolean(row?.hasDiagram),
+      }];
+    })
+    : [];
+  return {
+    status: data.status === 'unreadable' ? 'unreadable' : 'ready',
+    questions,
+    source: data.source === 'richtext' ? 'richtext' : 'file',
+  };
+}
+
+export async function writeStackyPaperText(paperId: string, value: PaperTextRecord): Promise<void> {
+  if (!paperId || paperId.includes('/')) return;
+  await adminDb().doc(`stacky_paper_text/${paperId}`).set({
+    status: value.status,
+    source: value.source,
+    questions: value.questions.slice(0, 40).map((question) => ({
+      number: question.number.slice(0, 8),
+      text: question.text.slice(0, 900),
+      hasDiagram: question.hasDiagram,
+    })),
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+}
+
+async function downloadPaperBytes(url: string): Promise<{ bytes: Buffer; contentType: string } | null> {
+  const path = storagePathFromUrl(url);
+  const bucketName = adminStorageBucket();
+  if (path.startsWith('papers/') && bucketName && !path.includes('..')) {
+    try {
+      const { getStorage } = await import('firebase-admin/storage');
+      const file = getStorage().bucket(bucketName).file(path);
+      const [meta] = await file.getMetadata();
+      const [bytes] = await file.download();
+      return { bytes, contentType: String(meta.contentType || '') };
+    } catch (error) {
+      console.info(JSON.stringify({
+        scope: 'stacky',
+        event: 'paper_storage_failed',
+        message: String((error as { message?: string })?.message || error).slice(0, 180),
+      }));
+    }
+  }
+  if (!url.startsWith('http')) return null;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 12000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    return { bytes, contentType: response.headers.get('content-type') || '' };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function loadStackyPaperSource(paperId: string): Promise<{ file: StackyPaperFile | null; richText: string }> {
+  if (!paperId || paperId.includes('/')) return { file: null, richText: '' };
+  const snap = await adminDb().doc(`papers/${paperId}`).get();
+  if (!snap.exists) return { file: null, richText: '' };
+  const data = snap.data() || {};
+  const richText = paperRichText(data);
+  const url = paperSourceUrl(data);
+  if (!url) return { file: null, richText };
+  const downloaded = await downloadPaperBytes(url);
+  if (!downloaded) return { file: null, richText };
+  return { file: paperFileFromBytes(downloaded.bytes, downloaded.contentType, url), richText };
+}
+
+function paperChip(paper: StackyPaperContext | null) {
+  if (!paper?.id && !paper?.code) return null;
+  return {
+    id: text(paper.id, 200),
+    code: text(paper.code, 40),
+    title: text(paper.title, 160),
+    year: text(paper.year, 40),
+    semester: text(paper.semester, 40),
+    courseId: text(paper.courseId, 200),
+    departmentId: text(paper.departmentId, 200),
+  };
+}
+
+export async function ensureStackyChat(input: {
+  uid: string;
+  chatId: string;
+  message: string;
+  paper: StackyPaperContext | null;
+}): Promise<void> {
+  if (!stackyChatIdOk(input.chatId)) return;
+  const db = adminDb();
+  const ref = db.doc(`users/${input.uid}/stacky_chats/${input.chatId}`);
+  const snap = await ref.get();
+  const chip = paperChip(input.paper);
+  const title = chatTitleFromMessage(input.message);
+  if (!snap.exists) {
+    await ref.set({
+      title,
+      paper: chip,
+      preview: text(input.message, 140),
+      createdAt: FieldValue.serverTimestamp(),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  } else {
+    const current = String(snap.data()?.title || '');
+    await ref.set({
+      title: !current || current === 'New chat' ? title : current,
+      paper: chip || snap.data()?.paper || null,
+      preview: text(input.message, 140),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  }
+  await ref.collection('messages').add({
+    role: 'student',
+    text: input.message.slice(0, 8000),
+    createdAt: FieldValue.serverTimestamp(),
+  });
+}
+
+export async function appendStackyChatReply(input: {
+  uid: string;
+  chatId: string;
+  text: string;
+  cacheKey?: string;
+  questionId?: string;
+  tier?: string;
+  model?: string;
+}): Promise<void> {
+  if (!stackyChatIdOk(input.chatId)) return;
+  const ref = adminDb().doc(`users/${input.uid}/stacky_chats/${input.chatId}`);
+  await ref.collection('messages').add({
+    role: 'stacky',
+    text: input.text.slice(0, 8000),
+    cacheKey: text(input.cacheKey, 128),
+    questionId: text(input.questionId, 200),
+    tier: text(input.tier, 32),
+    model: text(input.model, 80),
+    createdAt: FieldValue.serverTimestamp(),
+  });
+  await ref.set({ updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+}
+
+function chatSummary(id: string, data: Record<string, any>) {
+  const paper = data.paper && typeof data.paper === 'object' ? data.paper : null;
+  return {
+    id,
+    title: text(data.title, 80) || 'New chat',
+    preview: text(data.preview, 140),
+    updatedAt: millis(data.updatedAt),
+    paper: paper ? {
+      id: text(paper.id, 200),
+      code: text(paper.code, 40),
+      title: text(paper.title, 160),
+      year: text(paper.year, 40),
+      semester: text(paper.semester, 40),
+      courseId: text(paper.courseId, 200),
+      departmentId: text(paper.departmentId, 200),
+    } : null,
+  };
+}
+
+export async function listStackyChats(uid: string) {
+  const snap = await adminDb().collection(`users/${uid}/stacky_chats`).orderBy('updatedAt', 'desc').limit(40).get();
+  return snap.docs.map((docSnap) => chatSummary(docSnap.id, docSnap.data() || {}));
+}
+
+export async function openStackyChat(uid: string, chatId: string) {
+  if (!stackyChatIdOk(chatId)) return null;
+  const ref = adminDb().doc(`users/${uid}/stacky_chats/${chatId}`);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
+  const messagesSnap = await ref.collection('messages').orderBy('createdAt', 'desc').limit(80).get();
+  const messages = messagesSnap.docs.map((docSnap) => {
+    const data = docSnap.data() || {};
+    const role = data.role === 'stacky' ? 'stacky' : 'student';
+    return {
+      id: docSnap.id,
+      role,
+      text: String(data.text || '').slice(0, 8000),
+      createdAt: millis(data.createdAt),
+      cacheKey: text(data.cacheKey, 128),
+      questionId: text(data.questionId, 200),
+      tier: text(data.tier, 32),
+      model: text(data.model, 80),
+    };
+  }).reverse();
+  return { chat: chatSummary(snap.id, snap.data() || {}), messages };
+}
+
+export async function renameStackyChat(uid: string, chatId: string, title: string): Promise<void> {
+  if (!stackyChatIdOk(chatId)) return;
+  const clean = text(title, 80);
+  if (!clean) return;
+  await adminDb().doc(`users/${uid}/stacky_chats/${chatId}`).set({
+    title: clean,
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+}
+
+export async function deleteStackyChat(uid: string, chatId: string): Promise<void> {
+  if (!stackyChatIdOk(chatId)) return;
+  const db = adminDb();
+  const ref = db.doc(`users/${uid}/stacky_chats/${chatId}`);
+  const messages = ref.collection('messages');
+  for (let round = 0; round < 10; round += 1) {
+    const snap = await messages.limit(100).get();
+    if (snap.empty) break;
+    const batch = db.batch();
+    snap.docs.forEach((docSnap) => batch.delete(docSnap.ref));
+    await batch.commit();
+    if (snap.size < 100) break;
+  }
+  await ref.delete();
+}
+
+export async function writeStackyReport(input: {
+  uid: string;
+  chatId: string;
+  paperId: string;
+  question: string;
+  answer: string;
+  reason: StackyReportReason;
+  note: string;
+  tier: string;
+  model: string;
+}): Promise<void> {
+  if (!isReportReason(input.reason)) return;
+  await adminDb().collection('ai_reports').add({
+    uid: input.uid,
+    chatId: text(input.chatId, 80),
+    paperId: text(input.paperId, 200),
+    question: input.question.replace(/\s+/g, ' ').trim().slice(0, 2000),
+    answer: input.answer.trim().slice(0, 8000),
+    reason: input.reason,
+    note: input.note.replace(/\s+/g, ' ').trim().slice(0, 500),
+    tier: text(input.tier, 32),
+    model: text(input.model, 80),
+    resolved: false,
+    createdAt: FieldValue.serverTimestamp(),
+  });
 }

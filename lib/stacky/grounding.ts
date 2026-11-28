@@ -231,10 +231,15 @@ export function prioritizeQuestion(bundle: GroundingBundle, message: string): Gr
   };
 }
 
-export function formatGrounding(bundle: GroundingBundle): string {
+export function formatGrounding(bundle: GroundingBundle, options?: { fileAttached?: boolean }): string {
   if (!bundle.questions.length && !bundle.repeatedNotes.length) {
-    const status = bundle.extractionStatus ? ` Extraction status: ${bundle.extractionStatus}.` : '';
-    return `No extracted questions were found for this request.${status} Say you cannot see the question text in PaperStack, and do not invent it.`;
+    if (options?.fileAttached) {
+      return 'No stored question text yet. The paper file is attached. Read the questions from that file. Do not ask which course. Do not invent the question.';
+    }
+    if (bundle.paperId) {
+      return 'No stored question text for the open paper. If they asked about a numbered question, say you cannot read it and offer a photo. Do not ask which course. Do not invent the question.';
+    }
+    return 'No paper notes were loaded. Answer from PaperStack facts. Do not invent a course or a count.';
   }
 
   const lines: string[] = [];

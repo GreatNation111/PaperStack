@@ -1,11 +1,15 @@
 import { verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { getPricingConfig } from '../lib/premium.js';
 import { stackyDayKey } from '../src/lib/pricingPlans.js';
+import { SUPPORT_EMAIL, WHATSAPP_URL } from '../src/lib/siteConfig.js';
 import { sampleAnswerSource } from '../src/features/ai/answerSource.js';
-import { toGeminiContents, geminiGenerateText, geminiStreamText } from '../lib/stacky/gemini.js';
+import { createStackyChatId, stackyChatIdOk } from '../src/features/ai/chatList.js';
+import { toGeminiContents, geminiGenerateText, geminiGenerateTurn, geminiStreamText } from '../lib/stacky/gemini.js';
 import { mergeMemoryNotes } from '../lib/stacky/memory.js';
 import { stackyEnabled, stackyModels, stackyThinkingLevel } from '../lib/stacky/models.js';
+import { paperExtractPrompt, preparePaperContext } from '../lib/stacky/paperText.js';
 import { decideQuota, limitForStudent } from '../lib/stacky/quota.js';
+import { isReportReason, reportMemoryText } from '../lib/stacky/reports.js';
 import {
   StackyRequestError,
   runStackyChat,
@@ -14,20 +18,33 @@ import {
   type StackyPaperContext,
 } from '../lib/stacky/runChat.js';
 import {
+  appendStackyChatReply,
+  deleteStackyChat,
   deleteStackyMemory,
+  ensureStackyChat,
+  listStackyChats,
   loadStackyGrounding,
   loadStackyMemory,
+  loadStackyPaperSource,
   loadStackyProfile,
+  openStackyChat,
   publicMemory,
   readExplanationCache,
+  readStackyPaperText,
   readStackyUsed,
   refundStackyQuota,
+  renameStackyChat,
   reserveStackyQuota,
   saveStackyMemory,
   writeExplanationCache,
   writeStackyConsent,
   writeStackyFeedback,
+  writeStackyPaperText,
+  writeStackyReport,
 } from '../lib/stacky/store.js';
+import { executeStackyTool } from '../lib/stacky/toolData.js';
+import { chunkAnswer, runToolLoop } from '../lib/stacky/toolLoop.js';
+import { toolDeclarations } from '../lib/stacky/tools.js';
 
 export const maxDuration = 60;
 
@@ -187,6 +204,9 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
   const limit = limitForStudent(profile.isPro, pricing);
   const fast = stackyModels().fast;
   let started = false;
+  const requestedChat = String(body.chatId || '');
+  const chatId = stackyChatIdOk(requestedChat) ? requestedChat : createStackyChatId();
+  let chatSaved = false;
 
   try {
     await runStackyChat({
@@ -231,15 +251,86 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
         json: true,
         timeoutMs: 15000,
       }),
-      generate: (request) => geminiStreamText({
-        model: request.model,
-        system: request.system,
-        contents: toGeminiContents(request.history, request.message, request.image),
-        maxOutputTokens: request.maxOutputTokens,
-        temperature: 0.4,
-        thinkingLevel: stackyThinkingLevel(request.tier),
-        timeoutMs: 50000,
-      }, request.onDelta),
+      facts: {
+        freeDaily: pricing.stacky.freeDailyLimit,
+        proDaily: pricing.stacky.proDailyLimit,
+        plans: pricing.plans.map((plan) => ({ name: plan.name, amount: plan.amount, detail: plan.detail })),
+        whatsappUrl: WHATSAPP_URL,
+        supportEmail: SUPPORT_EMAIL,
+      },
+      preparePaper: ({ paper, message, grounding }) => preparePaperContext({
+        paper,
+        message,
+        grounding,
+        readText: readStackyPaperText,
+        writeText: writeStackyPaperText,
+        loadFile: loadStackyPaperSource,
+        extract: (file) => geminiGenerateText({
+          model: fast,
+          system: 'You read a past paper and return JSON only. Do not answer the questions.',
+          contents: [{
+            role: 'user',
+            parts: [
+              { text: paperExtractPrompt() },
+              { inlineData: { mimeType: file.mimeType, data: file.data } },
+            ],
+          }],
+          maxOutputTokens: 4096,
+          temperature: 0,
+          thinkingLevel: 'minimal',
+          json: true,
+          timeoutMs: 18000,
+        }),
+      }),
+      loadPaperFile: async (paperId) => (await loadStackyPaperSource(paperId)).file,
+      generate: async (request) => {
+        const contents = toGeminiContents(request.history, request.message, request.image, request.paperFile);
+        const thinkingLevel = stackyThinkingLevel(request.tier);
+        if (request.toolNames.length) {
+          try {
+            const declarations = toolDeclarations(request.toolNames);
+            const text = await runToolLoop({
+              initialContents: contents,
+              ask: ({ contents: next, allowTools }) => geminiGenerateTurn({
+                model: request.model,
+                system: request.system,
+                contents: next,
+                maxOutputTokens: request.maxOutputTokens,
+                temperature: 0.4,
+                thinkingLevel,
+                tools: declarations,
+                allowTools,
+                timeoutMs: 15000,
+              }),
+              runTool: (name, args) => executeStackyTool(name, args, {
+                uid,
+                message: String(body.message || ''),
+                stackyLeft: Math.max(0, limit - used - 1),
+                stackyLimit: limit,
+              }),
+            });
+            if (text.trim()) {
+              for (const chunk of chunkAnswer(text)) request.onDelta(chunk);
+              return text;
+            }
+          } catch (error) {
+            console.info(JSON.stringify({
+              scope: 'stacky',
+              event: 'tools_failed',
+              message: String((error as { message?: string })?.message || error).replace(/key=[^&\s]+/gi, 'key=redacted').slice(0, 200),
+            }));
+          }
+        }
+        return geminiStreamText({
+          model: request.model,
+          system: request.system,
+          contents,
+          maxOutputTokens: request.maxOutputTokens,
+          temperature: 0.4,
+          thinkingLevel,
+          timeoutMs: request.paperFile ? 32000 : 50000,
+        }, request.onDelta);
+      },
       sampleReply: async (message, paper) => {
         const reply = await sampleAnswerSource.reply({
           message,
@@ -261,7 +352,32 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
         beginSse(res);
         started = true;
       }
-      res.write(`data: ${JSON.stringify(event)}\n\n`);
+      res.write(`data: ${JSON.stringify({ ...event, chatId })}\n\n`);
+      if (!chatSaved) {
+        chatSaved = true;
+        const paper = readPaper(body.paper);
+        void ensureStackyChat({
+          uid,
+          chatId,
+          message: String(body.message || '').trim().slice(0, 4000),
+          paper,
+        }).catch((error) => {
+          console.info(JSON.stringify({ scope: 'stacky', event: 'chat_save_failed', message: String((error as { message?: string })?.message || error).slice(0, 180) }));
+        });
+      }
+      if (event.type === 'done' && event.text) {
+        void appendStackyChatReply({
+          uid,
+          chatId,
+          text: event.text,
+          cacheKey: event.cacheKey,
+          questionId: event.questionId,
+          tier: event.tier,
+          model: event.model,
+        }).catch((error) => {
+          console.info(JSON.stringify({ scope: 'stacky', event: 'chat_reply_failed', message: String((error as { message?: string })?.message || error).slice(0, 180) }));
+        });
+      }
     });
     if (started) res.end();
   } catch (error) {
@@ -298,6 +414,61 @@ export default async function handler(req: any, res: any) {
     if (action === 'forget') {
       await deleteStackyMemory(user.uid, String(body.noteId || ''));
       sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (action === 'chats') {
+      const chats = await listStackyChats(user.uid);
+      sendJson(res, 200, { chats });
+      return;
+    }
+
+    if (action === 'open') {
+      const opened = await openStackyChat(user.uid, String(body.chatId || ''));
+      if (!opened) {
+        sendJson(res, 404, { error: 'That chat is gone.' });
+        return;
+      }
+      sendJson(res, 200, opened);
+      return;
+    }
+
+    if (action === 'rename') {
+      await renameStackyChat(user.uid, String(body.chatId || ''), String(body.title || ''));
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (action === 'delete') {
+      await deleteStackyChat(user.uid, String(body.chatId || ''));
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
+    if (action === 'report') {
+      const reason = String(body.reason || '');
+      if (!isReportReason(reason)) {
+        sendJson(res, 400, { error: 'Choose what went wrong.' });
+        return;
+      }
+      const note = String(body.note || '').replace(/\s+/g, ' ').trim().slice(0, 500);
+      const question = String(body.question || '').trim().slice(0, 2000);
+      const answer = String(body.answer || '').trim().slice(0, 8000);
+      await writeStackyReport({
+        uid: user.uid,
+        chatId: stackyChatIdOk(String(body.chatId || '')) ? String(body.chatId) : '',
+        paperId: cleanDocId(body.paperId),
+        question,
+        answer,
+        reason,
+        note,
+        tier: cleanText(body.tier, 32),
+        model: cleanText(body.model, 80),
+      });
+      let memory = await loadStackyMemory(user.uid);
+      memory = mergeMemoryNotes(memory, [{ kind: 'correction', text: reportMemoryText(reason, note) }]);
+      await saveStackyMemory(user.uid, memory);
+      sendJson(res, 200, { ok: true, memory: publicMemory(memory) });
       return;
     }
 

@@ -1,6 +1,7 @@
 import type { GroundingBundle } from './grounding.js';
 import { formatGrounding } from './grounding.js';
 import type { MemoryNote } from './memory.js';
+import { paperStackFactSheet, scopePolicyText, type StackyFacts, type StackyScope } from './scope.js';
 
 export interface StudentContext {
   name: string;
@@ -46,17 +47,41 @@ export function buildStackySystemPrompt(input: {
   memory: MemoryNote[];
   grounding: GroundingBundle;
   pidgin: boolean;
+  scope?: StackyScope;
+  facts?: StackyFacts | null;
+  paperLabel?: string;
+  paperFileAttached?: boolean;
+  toolsEnabled?: boolean;
 }): string {
   const student = input.student;
+  const scope = input.scope || 'paper';
   const lines = [
     'You are Stacky, a friendly tutor inside PaperStack for Nigerian university students.',
     'Sound like a patient senior on campus: warm, plain, and brief. No corporate tone and no filler.',
-    'Answer from the PaperStack notes below first. When you use a question, keep its wording, course code, and year.',
+    'You are Stacky. Never name the company or model that writes the answer.',
+    '',
+    paperStackFactSheet(input.facts),
+    '',
+    scopePolicyText(),
+    '',
+    'When they ask about a numbered question or the open paper, use the notes below and keep the question wording, course code, and year.',
     'If a note says the question repeats, say so plainly and name only the years written in the note.',
-    'If the notes do not contain the fact, say you are not sure and that you cannot see it on this PaperStack paper. Never invent an exam question, a year, a mark scheme, or a figure.',
+    'Do not invent an exam question, a year, a mark scheme, a figure, a course, or a count.',
+    'If a lookup comes back empty, say we do not have that yet.',
     'For a calculation, proof, or derivation, show the steps in order: the idea, the substitution, then the result. Keep each step short.',
     'Use the student profile. Do not invent a department, level, or course when that line is missing.',
   ];
+  if (input.paperLabel) {
+    lines.push(`The open paper is ${input.paperLabel}. Mention that paper only when they asked about it. Never ask which course.`);
+  }
+  if (input.paperFileAttached) {
+    lines.push('The paper file is attached. Read the question from that file.');
+  } else if (scope === 'paper') {
+    lines.push('If you cannot read a numbered question, say so in one short line and offer to read a photo.');
+  }
+  if (input.toolsEnabled) {
+    lines.push('Use a tool for department courses, papers, or repeated questions. Use a personal tool only when they ask about their own timetable or plan. At most 3 tool calls, then answer.');
+  }
   if (input.pidgin) {
     lines.push('The student asked for Pidgin. Reply in Nigerian Pidgin. Keep numbers, formulas, course codes, and years exact.');
   } else {
@@ -86,6 +111,9 @@ export function buildStackySystemPrompt(input: {
     lines.push('- Nothing saved yet.');
   }
 
-  lines.push('', 'PaperStack notes:', formatGrounding(input.grounding));
+  const notes = scope === 'paper'
+    ? formatGrounding(input.grounding, { fileAttached: Boolean(input.paperFileAttached) })
+    : 'This question is not about the open paper. Do not answer it from a past-paper disclaimer.';
+  lines.push('', 'PaperStack notes:', notes);
   return lines.join('\n');
 }

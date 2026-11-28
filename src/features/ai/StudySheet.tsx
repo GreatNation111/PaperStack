@@ -128,7 +128,7 @@ export function StudySheet({
         {pinned && <div className="shrink-0 overflow-x-auto px-4 pb-3">{pinned}</div>}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-3">{children}</div>
         {footer && (
-          <div className="shrink-0 border-t border-[#E7D7B8] px-4 pt-3 dark:border-[#3A3228]" style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}>
+          <div className="shrink-0 border-t border-[#E7D7B8] px-4 pt-3 dark:border-[#3A3228]" style={{ paddingBottom: 'calc(0.75rem + env(safe-area-inset-bottom, 0px))' }}>
             {footer}
           </div>
         )}
