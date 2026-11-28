@@ -15,6 +15,8 @@ function readRequestBody(req: IncomingMessage): Promise<string> {
 const API_ALIASES: Record<string, { file: string; query: Record<string, string> }> = {
     'repeated-questions-jobs': { file: 'repeated-questions', query: { action: 'jobs' } },
     'repeated-questions-process': { file: 'repeated-questions', query: { action: 'process' } },
+    'next-exam': { file: 'paystack-initialize', query: { nextExam: '1' } },
+    'paystack-gift': { file: 'paystack-initialize', query: { gift: '1' } },
 };
 
 function createApiResponse(res: ServerResponse) {
