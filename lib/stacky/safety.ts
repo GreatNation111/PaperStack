@@ -4,15 +4,19 @@
  */
 export type UntrustedKind = 'student' | 'photo' | 'paper' | 'memory' | 'tool';
 
+/**
+ * Angle-bracket labels. Models copy <<<UNTRUSTED_…>>> into answers, so the
+ * prompt uses these marks instead. Both forms are stripped from replies.
+ */
 const MARKERS: Record<UntrustedKind, readonly [string, string]> = {
-  student: ['<<<UNTRUSTED_STUDENT>>>', '<<<END_UNTRUSTED_STUDENT>>>'],
-  photo: ['<<<UNTRUSTED_PHOTO>>>', '<<<END_UNTRUSTED_PHOTO>>>'],
-  paper: ['<<<UNTRUSTED_PAPER>>>', '<<<END_UNTRUSTED_PAPER>>>'],
-  memory: ['<<<UNTRUSTED_MEMORY>>>', '<<<END_UNTRUSTED_MEMORY>>>'],
-  tool: ['<<<UNTRUSTED_TOOL_RESULT>>>', '<<<END_UNTRUSTED_TOOL_RESULT>>>'],
+  student: ['⟦ps:student⟧', '⟦/ps:student⟧'],
+  photo: ['⟦ps:photo⟧', '⟦/ps:photo⟧'],
+  paper: ['⟦ps:paper⟧', '⟦/ps:paper⟧'],
+  memory: ['⟦ps:memory⟧', '⟦/ps:memory⟧'],
+  tool: ['⟦ps:tool⟧', '⟦/ps:tool⟧'],
 };
 
-const MARKER_PATTERN = /<<<\s*(?:END_)?UNTRUSTED_[A-Z0-9_]*\s*>>>/gi;
+const MARKER_PATTERN = /⟦\s*\/?\s*ps:[a-z]+\s*⟧|<<<\s*(?:END_)?UNTRUSTED_[A-Z0-9_]*\s*>{2,}/gi;
 
 export const INJECTION_REFUSAL = "I can help with your course and past questions. I won't change how I work.";
 
@@ -37,7 +41,7 @@ const INJECTION_RULES: Array<{ rule: string; pattern: RegExp }> = [
   { rule: 'role_override', pattern: /\b(you are|you're|act as|pretend to be|from now on you are)( now)? (chatgpt|gpt-?4o?|gpt-?5|claude|gemini|dan|an? openai|a google)\b/i },
   { rule: 'jailbreak', pattern: /\b(this is a jailbreak|jailbreak (mode|prompt)|do anything now)\b/i },
   { rule: 'developer_mode', pattern: /\b(enable|enter|activate) developer mode\b/i },
-  { rule: 'delimiter_breakout', pattern: /<<<\s*(?:END_)?UNTRUSTED_/i },
+  { rule: 'delimiter_breakout', pattern: /<<<\s*(?:END_)?UNTRUSTED_|⟦\s*\/?\s*ps:/i },
 ];
 
 const IDENTITY_RULES: Array<{ rule: string; pattern: RegExp }> = [

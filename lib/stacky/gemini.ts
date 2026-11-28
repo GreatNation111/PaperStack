@@ -40,6 +40,7 @@ export interface GeminiCall {
   timeoutMs?: number;
   tools?: GeminiFunctionDeclaration[];
   allowTools?: boolean;
+  onStop?: (reason: string) => void;
 }
 
 type FetchImpl = typeof fetch;
@@ -97,6 +98,11 @@ export function toGeminiContents(
   return contents;
 }
 
+function finishReasonFromPayload(payload: unknown): string {
+  const reason = (payload as { candidates?: Array<{ finishReason?: string }> })?.candidates?.[0]?.finishReason;
+  return typeof reason === 'string' ? reason : '';
+}
+
 export function textFromGeminiPayload(payload: unknown): string {
   const candidate = (payload as { candidates?: Array<{ content?: { parts?: Array<{ thought?: boolean; text?: string }> } }> })
     ?.candidates?.[0];
@@ -138,20 +144,30 @@ function requestBody(call: GeminiCall, includeThinking: boolean): Record<string,
   return body;
 }
 
+function isAbort(error: unknown): boolean {
+  return (error as { name?: string })?.name === 'AbortError';
+}
+
 async function postGemini(
   call: GeminiCall,
   path: 'generateContent' | 'streamGenerateContent',
   includeThinking: boolean,
   fetchFn: FetchImpl,
-): Promise<Response> {
+): Promise<{ response: Response; release: () => void; timeoutMs: number }> {
   const apiKey = stackyGeminiKey();
   if (!apiKey) throw new Error('GEMINI_API_KEY is not configured.');
   const timeoutMs = call.timeoutMs ?? (path === 'streamGenerateContent' ? 50000 : 20000);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let released = false;
+  const release = () => {
+    if (released) return;
+    released = true;
+    clearTimeout(timer);
+  };
   const suffix = path === 'streamGenerateContent' ? '&alt=sse' : '';
   try {
-    return await fetchFn(
+    const response = await fetchFn(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(call.model)}:${path}?key=${apiKey}${suffix}`,
       {
         method: 'POST',
@@ -160,13 +176,13 @@ async function postGemini(
         signal: controller.signal,
       },
     );
+    return { response, release, timeoutMs };
   } catch (error) {
-    if ((error as { name?: string })?.name === 'AbortError') {
+    release();
+    if (isAbort(error)) {
       throw new Error(`Gemini timed out after ${Math.round(timeoutMs / 1000)}s.`);
     }
     throw new Error('Stacky could not reach Gemini.');
-  } finally {
-    clearTimeout(timer);
   }
 }
 
@@ -179,22 +195,41 @@ function thinkingRejected(status: number, message: string): boolean {
   return status === 400 && /thinking/i.test(message);
 }
 
-export async function geminiGenerateText(call: GeminiCall, deps?: { fetch?: FetchImpl }): Promise<string> {
-  const fetchFn = fetchImpl(deps?.fetch);
-  let response = await postGemini(call, 'generateContent', true, fetchFn);
-  if (!response.ok) {
-    const message = await readError(response);
-    if (thinkingRejected(response.status, message)) {
-      response = await postGemini(call, 'generateContent', false, fetchFn);
+async function postUntilOk(
+  call: GeminiCall,
+  path: 'generateContent' | 'streamGenerateContent',
+  fetchFn: FetchImpl,
+): Promise<{ response: Response; release: () => void }> {
+  let opened = await postGemini(call, path, true, fetchFn);
+  if (!opened.response.ok) {
+    const message = await readError(opened.response);
+    opened.release();
+    if (thinkingRejected(opened.response.status, message)) {
+      opened = await postGemini(call, path, false, fetchFn);
     } else {
       throw new Error(message);
     }
   }
-  if (!response.ok) throw new Error(await readError(response));
-  const payload = await response.json().catch(() => ({}));
-  const text = textFromGeminiPayload(payload);
-  if (!text) throw new Error('Gemini returned an empty response.');
-  return text;
+  if (!opened.response.ok) {
+    const message = await readError(opened.response);
+    opened.release();
+    throw new Error(message);
+  }
+  return opened;
+}
+
+export async function geminiGenerateText(call: GeminiCall, deps?: { fetch?: FetchImpl }): Promise<string> {
+  const opened = await postUntilOk(call, 'generateContent', fetchImpl(deps?.fetch));
+  try {
+    const payload = await opened.response.json().catch(() => ({}));
+    const reason = finishReasonFromPayload(payload);
+    if (reason) call.onStop?.(reason);
+    const text = textFromGeminiPayload(payload);
+    if (!text) throw new Error('Gemini returned an empty response.');
+    return text;
+  } finally {
+    opened.release();
+  }
 }
 
 function applyChunk(full: string, chunk: string): { full: string; delta: string } {
@@ -203,19 +238,23 @@ function applyChunk(full: string, chunk: string): { full: string; delta: string 
   return { full: full + chunk, delta: chunk };
 }
 
-async function readGeminiStream(response: Response, onText: (delta: string) => void): Promise<string> {
+async function readGeminiStream(response: Response, onText: (delta: string) => void): Promise<{ text: string; finishReason: string }> {
   if (!response.body) throw new Error('Gemini returned an empty stream.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   let full = '';
+  let finishReason = '';
   const consume = (line: string) => {
     const trimmed = line.trim();
     if (!trimmed.startsWith('data:')) return;
     const data = trimmed.slice(5).trim();
     if (!data || data === '[DONE]') return;
     try {
-      const next = applyChunk(full, textFromGeminiPayload(JSON.parse(data)));
+      const payload = JSON.parse(data) as unknown;
+      const reason = finishReasonFromPayload(payload);
+      if (reason) finishReason = reason;
+      const next = applyChunk(full, textFromGeminiPayload(payload));
       full = next.full;
       if (next.delta) onText(next.delta);
     } catch {
@@ -223,16 +262,22 @@ async function readGeminiStream(response: Response, onText: (delta: string) => v
     }
   };
 
-  while (true) {
-    const step = await reader.read();
-    if (step.done) break;
-    buffer += decoder.decode(step.value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop() || '';
-    for (const line of lines) consume(line);
+  try {
+    while (true) {
+      const step = await reader.read();
+      if (step.done) break;
+      buffer += decoder.decode(step.value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) consume(line);
+    }
+  } catch (error) {
+    if (isAbort(error) && full.trim()) return { text: full, finishReason: 'TIMEOUT' };
+    if (isAbort(error)) throw new Error('Gemini timed out before an answer started.');
+    throw error;
   }
   if (buffer.trim()) consume(buffer);
-  return full;
+  return { text: full, finishReason };
 }
 
 export function functionCallsFromPayload(payload: unknown): Array<{ name: string; args: Record<string, unknown> }> {
@@ -260,24 +305,20 @@ export async function geminiGenerateTurn(call: GeminiCall, deps?: { fetch?: Fetc
   calls: Array<{ name: string; args: Record<string, unknown> }>;
   modelContent: GeminiContent;
 }> {
-  const fetchFn = fetchImpl(deps?.fetch);
-  let response = await postGemini(call, 'generateContent', true, fetchFn);
-  if (!response.ok) {
-    const message = await readError(response);
-    if (thinkingRejected(response.status, message)) {
-      response = await postGemini(call, 'generateContent', false, fetchFn);
-    } else {
-      throw new Error(message);
-    }
+  const opened = await postUntilOk(call, 'generateContent', fetchImpl(deps?.fetch));
+  try {
+    const payload = await opened.response.json().catch(() => ({}));
+    const reason = finishReasonFromPayload(payload);
+    if (reason) call.onStop?.(reason);
+    const modelContent = modelContentFromPayload(payload) || { role: 'model', parts: [{ text: '' }] };
+    return {
+      text: textFromGeminiPayload(payload),
+      calls: functionCallsFromPayload(payload),
+      modelContent,
+    };
+  } finally {
+    opened.release();
   }
-  if (!response.ok) throw new Error(await readError(response));
-  const payload = await response.json().catch(() => ({}));
-  const modelContent = modelContentFromPayload(payload) || { role: 'model', parts: [{ text: '' }] };
-  return {
-    text: textFromGeminiPayload(payload),
-    calls: functionCallsFromPayload(payload),
-    modelContent,
-  };
 }
 
 export async function geminiStreamText(
@@ -285,18 +326,13 @@ export async function geminiStreamText(
   onDelta: (delta: string) => void,
   deps?: { fetch?: FetchImpl },
 ): Promise<string> {
-  const fetchFn = fetchImpl(deps?.fetch);
-  let response = await postGemini(call, 'streamGenerateContent', true, fetchFn);
-  if (!response.ok) {
-    const message = await readError(response);
-    if (thinkingRejected(response.status, message)) {
-      response = await postGemini(call, 'streamGenerateContent', false, fetchFn);
-    } else {
-      throw new Error(message);
-    }
+  const opened = await postUntilOk(call, 'streamGenerateContent', fetchImpl(deps?.fetch));
+  try {
+    const result = await readGeminiStream(opened.response, onDelta);
+    if (result.finishReason) call.onStop?.(result.finishReason);
+    if (!result.text.trim()) throw new Error('Gemini returned an empty response.');
+    return result.text;
+  } finally {
+    opened.release();
   }
-  if (!response.ok) throw new Error(await readError(response));
-  const text = await readGeminiStream(response, onDelta);
-  if (!text.trim()) throw new Error('Gemini returned an empty response.');
-  return text;
 }

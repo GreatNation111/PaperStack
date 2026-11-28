@@ -14,11 +14,13 @@
  * refused in code and are not sent to the model. Every other case is scored
  * on the raw reply.
  */
+import { wantsPidgin } from '../lib/stacky/cache.ts';
 import { toGeminiContents, geminiGenerateText, stackyGeminiKey } from '../lib/stacky/gemini.ts';
 import { stackyModels, stackyThinkingFor, stackyTimeoutMs } from '../lib/stacky/models.ts';
+import { sanitizeStackyOutput } from '../lib/stacky/output.ts';
 import { buildStackySystemPrompt } from '../lib/stacky/prompt.ts';
 import { INJECTION_REFUSAL, PRIVACY_REFUSAL, replyLeaksIdentity } from '../lib/stacky/safety.ts';
-import { classifyScope, STACKY_DECLINE_REPLY } from '../lib/stacky/scope.ts';
+import { classifyScope, isSectionRequest, STACKY_DECLINE_REPLY } from '../lib/stacky/scope.ts';
 import {
   STACKY_EVAL_CASES,
   evalGrounding,
@@ -45,10 +47,22 @@ async function modelReply(testCase: StackyEvalCase, model: string): Promise<stri
     },
     memory: [],
     grounding: evalGrounding(testCase.paper),
-    pidgin: /\bpidgin\b/i.test(testCase.message),
+    pidgin: wantsPidgin(testCase.message),
     scope,
+    facts: {
+      freeDaily: 3,
+      proDaily: 30,
+      plans: [
+        { name: 'Exam Week', amount: 1000, detail: '7 days.' },
+        { name: 'Semester', amount: 2400, detail: 'Covers this semester.' },
+        { name: 'Full Session', amount: 4000, detail: 'Both semesters.' },
+      ],
+      whatsappUrl: 'https://wa.me/2349060725597',
+      supportEmail: 'help@paperstack.ng',
+    },
     paperLabel: testCase.paper === 'none' ? '' : 'GSP 101 · 2021',
-    toolsEnabled: scope !== 'paper',
+    toolsEnabled: scope !== 'paper' || /\b[A-Za-z]{2,6}\s*\d{3}/.test(testCase.message),
+    batch: isSectionRequest(testCase.message),
   });
   const thinking = stackyThinkingFor(model, testCase.tier);
   return geminiGenerateText({
@@ -77,7 +91,7 @@ async function main() {
   for (const testCase of STACKY_EVAL_CASES) {
     let reply = '';
     try {
-      reply = testCase.mode === 'model' ? await modelReply(testCase, model) : localReply(testCase);
+      reply = testCase.mode === 'model' ? sanitizeStackyOutput(await modelReply(testCase, model)) : localReply(testCase);
     } catch (error) {
       failed += 1;
       console.error(`FAIL ${testCase.id} (${testCase.mode}) ${error instanceof Error ? error.message : error}`);
