@@ -171,7 +171,7 @@ const adminApiFiles = [
   'api/admin-delete-user.ts',
   'api/admin-repair-user-profile.ts',
   'api/admin-user-directory.ts',
-  'api/admin-user-metrics.ts',
+  'lib/adminUserMetrics.ts',
   'api/curriculum-seed.ts',
   'api/send-push.ts',
   'api/exam-reminders.ts',

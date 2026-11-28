@@ -60,6 +60,10 @@
       "destination": "/api/repeated-questions?action=jobs"
     },
     {
+      "source": "/api/admin-user-metrics",
+      "destination": "/api/admin-user-directory?action=metrics"
+    },
+    {
       "source": "/api/repeated-questions-process",
       "destination": "/api/repeated-questions?action=process"
     },

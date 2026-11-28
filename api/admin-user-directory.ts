@@ -1,5 +1,12 @@
 import { FieldPath, type DocumentData, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { adminAuth, adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import metricsHandler from '../lib/adminUserMetrics.js';
+
+function wantsUserMetrics(req: { query?: { action?: unknown }; url?: string }) {
+    const action = String(req.query?.action || '').toLowerCase();
+    const path = String(req.url || '');
+    return action === 'metrics' || path.includes('admin-user-metrics');
+}
 
 const PAGE_SIZE = 500;
 const AUTH_PAGE_SIZE = 1000;
@@ -36,6 +43,8 @@ function serializeProfile(profile: QueryDocumentSnapshot<DocumentData>) {
 }
 
 export default async function handler(req: any, res: any) {
+    if (wantsUserMetrics(req)) return metricsHandler(req, res);
+
     if (req.method !== 'GET') {
         return res.status(405).json({ error: 'Method not allowed. Use GET.' });
     }

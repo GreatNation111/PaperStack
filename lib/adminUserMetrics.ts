@@ -1,5 +1,5 @@
 import { FieldPath, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
-import { adminAuth, adminDb, adminPresenceDatabase, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { adminAuth, adminDb, adminPresenceDatabase, verifyActiveIdToken } from './firebaseAdmin.js';
 
 const PAGE_SIZE = 500;
 const AUTH_PAGE_SIZE = 1000;
