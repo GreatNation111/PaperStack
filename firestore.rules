@@ -282,6 +282,17 @@ service cloud.firestore {
         allow read: if isOwner(userId) || isAdmin();
         allow create, update, delete: if false;
       }
+
+      // Stacky chats are written by the server only. The student can read their own.
+      match /stacky_chats/{chatId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create, update, delete: if false;
+
+        match /messages/{messageId} {
+          allow read: if isOwner(userId) || isAdmin();
+          allow create, update, delete: if false;
+        }
+      }
     }
 
     // --- SYSTEM CONFIG ---
@@ -465,9 +476,11 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Stacky. Deploy this file before turning STACKY_ENABLED on.
-    // Students may read their own daily counter. Cache, usage, and memory
-    // are written only by the Admin SDK. Feedback can be created by its owner.
+    // Stacky. Deploy this file (`firebase deploy --only firestore:rules`) before
+    // the new chats, paper text, and reports are used. Students may read their
+    // own daily counter. Cache, usage, memory, chats, and extracted paper text
+    // are written only by the Admin SDK. Feedback and reports can be created
+    // by their owner. Admins can read reports and mark them resolved.
     match /ai_usage/{usageId} {
       allow get, list: if isAdmin()
         || (isAuthenticated() && resource.data.uid == request.auth.uid);
@@ -476,6 +489,51 @@ service cloud.firestore {
 
     match /ai_explanations/{explanationId} {
       allow read, write: if false;
+    }
+
+    // Question text Stacky reads from a paper file. Admin SDK only.
+    match /stacky_paper_text/{paperId} {
+      allow read, write: if false;
+    }
+
+    match /ai_reports/{reportId} {
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'chatId',
+          'paperId',
+          'question',
+          'answer',
+          'reason',
+          'note',
+          'tier',
+          'model',
+          'resolved',
+          'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.chatId is string
+        && request.resource.data.chatId.size() <= 80
+        && request.resource.data.paperId is string
+        && request.resource.data.paperId.size() <= 200
+        && request.resource.data.question is string
+        && request.resource.data.question.size() <= 2000
+        && request.resource.data.answer is string
+        && request.resource.data.answer.size() <= 8000
+        && request.resource.data.reason in ['wrong_answer', 'wrong_question', 'not_helpful', 'other']
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 500
+        && request.resource.data.tier is string
+        && request.resource.data.tier.size() <= 32
+        && request.resource.data.model is string
+        && request.resource.data.model.size() <= 80
+        && request.resource.data.resolved == false
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'resolvedAt'])
+        && request.resource.data.resolved is bool;
+      allow delete: if false;
     }
 
     match /ai_feedback/{feedbackId} {

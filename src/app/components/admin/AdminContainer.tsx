@@ -13,6 +13,7 @@ const TimetableManagement = lazy(() => import('./TimetableManagement').then(m =>
 const RepeatedQuestionsManagement = lazy(() => import('./RepeatedQuestionsManagement').then(m => ({ default: m.RepeatedQuestionsManagement })));
 const ProUsersManagement = lazy(() => import('./ProUsersManagement').then(m => ({ default: m.ProUsersManagement })));
 const AuditLogViewer = lazy(() => import('./AuditLogViewer').then(m => ({ default: m.AuditLogViewer })));
+const StackyReports = lazy(() => import('./StackyReports').then(m => ({ default: m.StackyReports })));
 
 const AdminPageLoader = () => (
   <div className="flex min-h-[320px] items-center justify-center text-[#AAA]">
@@ -38,7 +39,8 @@ type AdminPage =
   | 'timetable'
   | 'repeated-questions'
   | 'pro-users'
-  | 'activity';
+  | 'activity'
+  | 'stacky-reports';
 
 export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: AdminContainerProps) {
   const [currentPage, setCurrentPage] = useState<AdminPage>('dashboard');
@@ -73,6 +75,8 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
         return <ProUsersManagement />;
       case 'activity':
         return <AuditLogViewer />;
+      case 'stacky-reports':
+        return <StackyReports />;
       default:
         return <AdminDashboard onNavigate={handleNavigate} />;
     }

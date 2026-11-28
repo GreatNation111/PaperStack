@@ -10,11 +10,20 @@ export function stackyGeminiKey(): string {
 export interface GeminiPart {
   text?: string;
   inlineData?: { mimeType: string; data: string };
+  functionCall?: { name: string; args?: Record<string, unknown> };
+  functionResponse?: { name: string; response: Record<string, unknown> };
+  thought?: boolean;
 }
 
 export interface GeminiContent {
   role: 'user' | 'model';
   parts: GeminiPart[];
+}
+
+export interface GeminiFunctionDeclaration {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
 }
 
 export interface GeminiCall {
@@ -26,6 +35,8 @@ export interface GeminiCall {
   thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';
   json?: boolean;
   timeoutMs?: number;
+  tools?: GeminiFunctionDeclaration[];
+  allowTools?: boolean;
 }
 
 type FetchImpl = typeof fetch;
@@ -38,6 +49,7 @@ export function toGeminiContents(
   history: HistoryTurn[],
   message: string,
   image: { mimeType: string; data: string } | null,
+  paperFile?: { mimeType: string; data: string } | null,
 ): GeminiContent[] {
   const contents: GeminiContent[] = [];
   for (const turn of history) {
@@ -53,14 +65,16 @@ export function toGeminiContents(
   }
   if (contents[0]?.role === 'model') contents.shift();
 
-  const imagePart = image ? { inlineData: { mimeType: image.mimeType, data: image.data } } : null;
+  const extras: GeminiPart[] = [];
+  if (paperFile?.data) extras.push({ inlineData: { mimeType: paperFile.mimeType, data: paperFile.data } });
+  if (image?.data) extras.push({ inlineData: { mimeType: image.mimeType, data: image.data } });
   const last = contents[contents.length - 1];
   if (last?.role === 'user' && last.parts[0]?.text) {
     if (last.parts[0].text !== message) last.parts[0].text = `${last.parts[0].text}\n\n${message}`;
-    if (imagePart) last.parts.push(imagePart);
+    last.parts.push(...extras);
     return contents;
   }
-  contents.push({ role: 'user', parts: imagePart ? [{ text: message }, imagePart] : [{ text: message }] });
+  contents.push({ role: 'user', parts: extras.length ? [{ text: message }, ...extras] : [{ text: message }] });
   return contents;
 }
 
@@ -89,11 +103,18 @@ function requestBody(call: GeminiCall, includeThinking: boolean): Record<string,
   if (includeThinking && call.thinkingLevel) {
     generationConfig.thinkingConfig = { thinkingLevel: call.thinkingLevel };
   }
-  return {
+  const body: Record<string, unknown> = {
     systemInstruction: { parts: [{ text: call.system }] },
     contents: call.contents,
     generationConfig,
   };
+  if (call.tools?.length) {
+    body.tools = [{ functionDeclarations: call.tools }];
+    body.toolConfig = {
+      functionCallingConfig: { mode: call.allowTools === false ? 'NONE' : 'AUTO' },
+    };
+  }
+  return body;
 }
 
 async function postGemini(
@@ -191,6 +212,51 @@ async function readGeminiStream(response: Response, onText: (delta: string) => v
   }
   if (buffer.trim()) consume(buffer);
   return full;
+}
+
+export function functionCallsFromPayload(payload: unknown): Array<{ name: string; args: Record<string, unknown> }> {
+  const parts = (payload as { candidates?: Array<{ content?: { parts?: GeminiPart[] } }> })?.candidates?.[0]?.content?.parts;
+  if (!Array.isArray(parts)) return [];
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = [];
+  for (const part of parts) {
+    const name = part?.functionCall?.name;
+    if (!name) continue;
+    const args = part.functionCall?.args;
+    calls.push({ name, args: args && typeof args === 'object' ? args : {} });
+  }
+  return calls;
+}
+
+export function modelContentFromPayload(payload: unknown): GeminiContent | null {
+  const content = (payload as { candidates?: Array<{ content?: { role?: string; parts?: GeminiPart[] } }> })
+    ?.candidates?.[0]?.content;
+  if (!content?.parts?.length) return null;
+  return { role: 'model', parts: content.parts };
+}
+
+export async function geminiGenerateTurn(call: GeminiCall, deps?: { fetch?: FetchImpl }): Promise<{
+  text: string;
+  calls: Array<{ name: string; args: Record<string, unknown> }>;
+  modelContent: GeminiContent;
+}> {
+  const fetchFn = fetchImpl(deps?.fetch);
+  let response = await postGemini(call, 'generateContent', true, fetchFn);
+  if (!response.ok) {
+    const message = await readError(response);
+    if (thinkingRejected(response.status, message)) {
+      response = await postGemini(call, 'generateContent', false, fetchFn);
+    } else {
+      throw new Error(message);
+    }
+  }
+  if (!response.ok) throw new Error(await readError(response));
+  const payload = await response.json().catch(() => ({}));
+  const modelContent = modelContentFromPayload(payload) || { role: 'model', parts: [{ text: '' }] };
+  return {
+    text: textFromGeminiPayload(payload),
+    calls: functionCallsFromPayload(payload),
+    modelContent,
+  };
 }
 
 export async function geminiStreamText(

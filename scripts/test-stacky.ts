@@ -12,6 +12,25 @@ import {
 import { stackyEnabled, stackyMaxOutput, stackyModels } from '../lib/stacky/models.ts';
 import { decideQuota, limitForStudent, stackyUsageDocId } from '../lib/stacky/quota.ts';
 import { heuristicDecision, parseTierLabel, routeStackyRequest } from '../lib/stacky/router.ts';
+import { sniffPaperMime } from '../lib/stacky/paperFile.ts';
+import {
+  isBlindAnswer,
+  parsePaperExtraction,
+  preparePaperContext,
+  questionsFromRichText,
+  withExtractedQuestions,
+} from '../lib/stacky/paperText.ts';
+import { paperStackFactSheet, classifyScope, applyScopeTier, scopePolicyText, STACKY_DECLINE_REPLY } from '../lib/stacky/scope.ts';
+import { reportMemoryText } from '../lib/stacky/reports.ts';
+import { chunkAnswer, runToolLoop } from '../lib/stacky/toolLoop.ts';
+import {
+  asksAboutSelf,
+  departmentMatches,
+  evaluateToolCall,
+  timetableInRange,
+  toolsForMessage,
+} from '../lib/stacky/tools.ts';
+import { chatTitleFromMessage, groupStackyChats } from '../src/features/ai/chatList.ts';
 import { StackyRequestError, runStackyChat, type StackyChatEvent, type StackyRuntime } from '../lib/stacky/runChat.ts';
 
 const savedEnv = {
@@ -362,7 +381,7 @@ const memoryEvents = await ask('What is denotation?', {
   },
   generate: async (request) => {
     assert.equal(request.model, 'gemini-test-fast');
-    assert.equal(request.maxOutputTokens, 1024);
+    assert.equal(request.maxOutputTokens, 512);
     assert.match(request.system, /Answer in Pidgin/);
     assert.match(request.system, /Education/);
     assert.match(request.system, /GSP 101/);
@@ -512,6 +531,212 @@ const imageEvents = await ask('What is this?', {
   },
 }, { image: { mimeType: 'image/jpeg', data: 'abc' } });
 assert.equal(doneEvent(imageEvents).model, 'gemini-test-smart');
+
+// Paper file, when the paper has no extracted rows
+const pdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+assert.equal(sniffPaperMime(pdfBytes, '', 'https://example.com/file'), 'application/pdf');
+assert.equal(sniffPaperMime(new Uint8Array([1, 2, 3, 4]), 'image/jpg', ''), 'image/jpeg');
+
+const parsedPaper = parsePaperExtraction('```json\n{"questions":[{"number":"1","text":"Find the derivative of x squared.","hasDiagram":false}]}\n```');
+assert.equal(parsedPaper.parsed, true);
+assert.equal(parsedPaper.questions[0]?.number, '1');
+assert.equal(parsePaperExtraction('not json').parsed, false);
+assert.equal(questionsFromRichText('Question 1 Find the value of x in the equation. Question 2 Find y and show the working clearly.').length, 2);
+assert.equal(isBlindAnswer('I cannot see the question text in PaperStack. The notes did not load. Which course?'), true);
+
+let extractCalls = 0;
+const prepared = await preparePaperContext({
+  paper: { id: 'mth', code: 'MTH 114', year: '2024/2025' },
+  message: 'Explain question 1',
+  grounding: assembleGrounding({ paperId: 'mth', courseCode: 'MTH 114' }),
+  readText: async () => null,
+  writeText: async (_id, value) => {
+    assert.equal(value.status, 'ready');
+    assert.equal(value.questions[0]?.text, 'Find the derivative of x squared.');
+  },
+  loadFile: async () => ({ file: { mimeType: 'application/pdf', data: 'QQ==', bytes: 2 }, richText: '' }),
+  extract: async () => {
+    extractCalls += 1;
+    return '{"questions":[{"number":"1","text":"Find the derivative of x squared.","hasDiagram":false}]}';
+  },
+});
+assert.equal(extractCalls, 1);
+assert.equal(prepared.unreadable, false);
+assert.equal(prepared.file?.mimeType, 'application/pdf');
+assert.match(prepared.grounding.questions[0]?.questionText || '', /derivative/);
+
+const cachedPaper = await preparePaperContext({
+  paper: { id: 'mth', code: 'MTH 114', year: '2024/2025' },
+  message: 'Explain question 1',
+  grounding: assembleGrounding({ paperId: 'mth', courseCode: 'MTH 114' }),
+  readText: async () => ({
+    status: 'ready',
+    source: 'file',
+    questions: [{ number: '1', text: 'Find the derivative of x squared.', hasDiagram: false }],
+  }),
+  writeText: async () => { throw new Error('cache hit must not rewrite'); },
+  loadFile: async () => { throw new Error('cache hit must not download'); },
+  extract: async () => { throw new Error('cache hit must not extract'); },
+});
+assert.equal(cachedPaper.file, null);
+assert.equal(cachedPaper.grounding.questions[0]?.questionNumber, '1');
+
+const missingFile = await preparePaperContext({
+  paper: { id: 'mth', code: 'MTH 114' },
+  message: 'Explain question 1',
+  grounding: assembleGrounding({ paperId: 'mth', courseCode: 'MTH 114' }),
+  readText: async () => null,
+  writeText: async () => {},
+  loadFile: async () => ({ file: null, richText: '' }),
+  extract: async () => { throw new Error('no file'); },
+});
+assert.equal(missingFile.unreadable, true);
+
+const withText = withExtractedQuestions(assembleGrounding({ paperId: 'mth', courseCode: 'MTH 114' }), [
+  { number: '1', text: 'Find the derivative of x squared.', hasDiagram: false },
+], { paperId: 'mth', courseCode: 'MTH 114', year: '2024/2025' });
+let paperLoads = 0;
+const seenPaper = await ask('Explain question 1', {
+  loadGrounding: async () => assembleGrounding({ paperId: 'mth', courseCode: 'MTH 114' }),
+  preparePaper: async () => ({ grounding: withText, file: null, unreadable: false }),
+  loadPaperFile: async () => {
+    paperLoads += 1;
+    return { mimeType: 'application/pdf', data: 'QQ==', bytes: 2 };
+  },
+  generate: async (request) => {
+    assert.match(request.system, /Never ask which course/);
+    assert.match(request.message, /Find the derivative of x squared/);
+    assert.equal(request.paperFile?.mimeType, 'application/pdf');
+    assert.doesNotMatch(request.system, /cannot see it on this PaperStack paper/);
+    return 'The derivative is 2x.';
+  },
+}, { paperId: 'mth' });
+assert.equal(paperLoads, 1);
+assert.match(doneEvent(seenPaper).text, /2x/);
+
+const unread = await ask('Explain question 1', {
+  preparePaper: async () => ({
+    grounding: assembleGrounding({ paperId: 'mth', courseCode: 'MTH 114' }),
+    file: null,
+    unreadable: true,
+  }),
+  reserve: async () => { throw new Error('an unreadable paper must not use an explanation'); },
+  generate: async () => { throw new Error('an unreadable paper must not call the model'); },
+});
+assert.equal(doneEvent(unread).text, "I can't read this paper from here. Take a photo of the question and I'll look at it.");
+assert.doesNotMatch(doneEvent(unread).text, /which course/i);
+assert.equal(doneEvent(unread).counted, false);
+
+// Scope, facts, and tools
+const facts = paperStackFactSheet({
+  freeDaily: 3,
+  proDaily: 30,
+  plans: [{ name: 'Semester', amount: 2400, detail: 'Covers this semester.' }],
+  whatsappUrl: 'https://wa.me/2349060725597',
+  supportEmail: 'help@paperstack.ng',
+});
+assert.match(facts, /Nigerian university students/);
+assert.match(facts, /not lecture notes/);
+assert.match(facts, /not for one campus/);
+assert.match(facts, /2400/);
+assert.match(facts, /wa\.me\/2349060725597/);
+assert.doesNotMatch(facts, /Google|Gemini/);
+assert.match(scopePolicyText(), /few lines/);
+assert.match(scopePolicyText(), /one friendly line/);
+
+assert.equal(classifyScope('Explain question 1'), 'paper');
+assert.equal(classifyScope('Tell me all you know about PaperStack'), 'product');
+assert.equal(classifyScope('How many courses does Industrial Tech offer'), 'study');
+assert.equal(classifyScope('What is the best stack for a mobile app?'), 'study');
+assert.equal(classifyScope('Write my full essay for me to submit'), 'decline');
+assert.equal(classifyScope('Build a complete mobile app'), 'decline');
+assert.equal(classifyScope('Tell me a joke'), 'decline');
+
+assert.equal(applyScopeTier({ tier: 'hard', reason: 'uncertain', confident: false }, 'study').tier, 'simple');
+assert.equal(applyScopeTier({ tier: 'hard', reason: 'calculation', confident: true }, 'study').tier, 'hard');
+
+const about = await ask('Tell me all you know about PaperStack', {
+  facts: {
+    freeDaily: 3,
+    proDaily: 30,
+    plans: [{ name: 'Semester', amount: 2400, detail: 'Covers this semester.' }],
+    whatsappUrl: 'https://wa.me/2349060725597',
+    supportEmail: 'help@paperstack.ng',
+  },
+  generate: async (request) => {
+    assert.equal(request.tier, 'simple');
+    assert.ok(request.maxOutputTokens <= 512);
+    assert.match(request.system, /not lecture notes/);
+    assert.match(request.system, /2400/);
+    assert.doesNotMatch(request.system, /cannot see it on this PaperStack paper/);
+    return 'PaperStack is past questions for Nigerian students.';
+  },
+});
+assert.match(doneEvent(about).text, /Nigerian students/);
+
+const courses = await ask('How many courses does Industrial Tech offer', {
+  generate: async (request) => {
+    assert.equal(request.tier, 'simple');
+    assert.ok(request.toolNames.includes('get_department_courses'));
+    assert.equal(request.toolNames.includes('get_my_plan'), false);
+    assert.doesNotMatch(request.system, /cannot see it on this PaperStack paper/);
+    return 'We have 12 courses for Industrial Technology.';
+  },
+});
+assert.match(doneEvent(courses).text, /12 courses/);
+
+const declined = await ask('Write my full assignment for me to submit', {
+  reserve: async () => { throw new Error('a decline must not use an explanation'); },
+  generate: async () => { throw new Error('a decline must not call the model'); },
+});
+assert.equal(doneEvent(declined).text, STACKY_DECLINE_REPLY);
+
+assert.equal(asksAboutSelf('How many courses does Industrial Tech offer'), false);
+assert.equal(asksAboutSelf("What's on my timetable tomorrow?"), true);
+assert.deepEqual(toolsForMessage('Explain question 1'), []);
+assert.ok(toolsForMessage('How many courses does Industrial Tech offer').includes('get_department_courses'));
+assert.equal(toolsForMessage('How many courses does Industrial Tech offer').includes('get_my_plan'), false);
+assert.ok(toolsForMessage("What's on my timetable tomorrow?").includes('get_my_timetable'));
+assert.equal(evaluateToolCall('get_my_plan', {}, 'How many courses does Industrial Tech offer').ok, false);
+assert.equal(evaluateToolCall('get_department_courses', { department: 'Industrial Tech' }, 'How many courses does Industrial Tech offer').ok, true);
+assert.equal(departmentMatches('Industrial Tech', { name: 'Industrial Technology', code: 'ITE' }), true);
+assert.equal(departmentMatches('Industrial Tech', { name: 'Law', code: 'LAW' }), false);
+assert.deepEqual(timetableInRange([
+  { date: '2026-03-02', courseCode: 'VTE 402', title: 'Exam', time: '09:00' },
+  { date: '2026-03-03', courseCode: 'MTH 114', title: 'Exam', time: '09:00' },
+], 'tomorrow', '2026-03-02').map((item) => item.courseCode), ['MTH 114']);
+
+let toolRuns = 0;
+const looped = await runToolLoop({
+  initialContents: [{ role: 'user', parts: [{ text: 'How many courses?' }] }],
+  maxCalls: 3,
+  ask: async ({ allowTools }) => {
+    if (allowTools && toolRuns < 3) {
+      return {
+        text: '',
+        calls: [{ name: 'get_department_courses', args: { department: 'Industrial Tech' } }],
+        modelContent: { role: 'model', parts: [{ functionCall: { name: 'get_department_courses', args: { department: 'Industrial Tech' } } }] },
+      };
+    }
+    assert.equal(allowTools, false);
+    return { text: 'We do not have that yet.', calls: [], modelContent: { role: 'model', parts: [{ text: 'We do not have that yet.' }] } };
+  },
+  runTool: async () => {
+    toolRuns += 1;
+    return { empty: true };
+  },
+});
+assert.equal(toolRuns, 3);
+assert.equal(looped, 'We do not have that yet.');
+assert.equal(chunkAnswer('abcd', 2).join(''), 'abcd');
+assert.equal(reportMemoryText('wrong_answer', 'It used the wrong formula'), 'That answer was wrong. It used the wrong formula');
+assert.equal(chatTitleFromMessage('Explain question 1'), 'Explain question 1');
+const groupedChats = groupStackyChats([
+  { updatedAt: Date.now(), id: 'today' },
+  { updatedAt: Date.now() - 3 * 86400000, id: 'old' },
+]);
+assert.equal(groupedChats.today.length, 1);
+assert.equal(groupedChats.earlier[0]?.id, 'old');
 
 delete process.env.STACKY_ENABLED;
 delete process.env.STACKY_MODEL_FAST;

@@ -38,6 +38,7 @@ export type StackyServerEvent =
     isPro: boolean;
     cacheKey: string;
     questionId: string;
+    chatId?: string;
   }
   | { type: 'delta'; text: string }
   | {
@@ -50,8 +51,28 @@ export type StackyServerEvent =
     model: string;
     cacheKey: string;
     questionId: string;
+    chatId?: string;
   }
   | { type: 'error'; message: string };
+
+export interface StackyChatSummary {
+  id: string;
+  title: string;
+  preview: string;
+  updatedAt: number;
+  paper: StackyPaperPayload | null;
+}
+
+export interface StackyStoredMessage {
+  id: string;
+  role: 'student' | 'stacky';
+  text: string;
+  createdAt: number;
+  cacheKey?: string;
+  questionId?: string;
+  tier?: string;
+  model?: string;
+}
 
 export class StackyApiError extends Error {
   status: number;
@@ -139,6 +160,40 @@ function memoryList(value: unknown): StackyMemoryNote[] {
   });
 }
 
+export async function listStackyChats(token: string): Promise<StackyChatSummary[]> {
+  const data = await postJson(token, { action: 'chats' });
+  return Array.isArray(data.chats) ? data.chats as StackyChatSummary[] : [];
+}
+
+export async function openStackyChat(token: string, chatId: string): Promise<{ chat: StackyChatSummary; messages: StackyStoredMessage[] }> {
+  const data = await postJson(token, { action: 'open', chatId });
+  const chat = data.chat as StackyChatSummary;
+  const messages = Array.isArray(data.messages) ? data.messages as StackyStoredMessage[] : [];
+  return { chat, messages };
+}
+
+export function renameStackyChat(token: string, chatId: string, title: string): Promise<Record<string, unknown>> {
+  return postJson(token, { action: 'rename', chatId, title });
+}
+
+export function deleteStackyChat(token: string, chatId: string): Promise<Record<string, unknown>> {
+  return postJson(token, { action: 'delete', chatId });
+}
+
+export async function sendStackyReport(token: string, input: {
+  reason: 'wrong_answer' | 'wrong_question' | 'not_helpful' | 'other';
+  note: string;
+  question: string;
+  answer: string;
+  chatId?: string;
+  paperId?: string;
+  tier?: string;
+  model?: string;
+}): Promise<{ memory: StackyMemoryNote[] }> {
+  const data = await postJson(token, { action: 'report', ...input });
+  return { memory: memoryList(data.memory) };
+}
+
 export async function sendStackyFeedback(token: string, input: {
   vote: 'up' | 'down';
   note: string;
@@ -163,6 +218,7 @@ export async function streamStackyChat(token: string, input: {
   paper: StackyPaperPayload | null;
   history: Array<{ role: 'student' | 'stacky'; text: string }>;
   image: { mimeType: string; data: string } | null;
+  chatId?: string | null;
 }, onEvent: (event: StackyServerEvent) => void): Promise<void> {
   const response = await fetch('/api/stacky-chat', {
     method: 'POST',
@@ -177,6 +233,7 @@ export async function streamStackyChat(token: string, input: {
       paper: input.paper,
       history: input.history,
       image: input.image,
+      chatId: input.chatId || '',
     }),
   });
 
