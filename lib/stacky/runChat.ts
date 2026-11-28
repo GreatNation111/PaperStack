@@ -5,8 +5,23 @@ import {
   explanationCacheId,
   questionIdentity,
 } from './cache.js';
+import {
+  createReplyFilter,
+  isCacheableAnswer,
+  isIncompleteStop,
+  sanitizeStackyOutput,
+  withContinueOffer,
+} from './output.js';
+import {
+  choosePapers,
+  codesMatch,
+  formatPaperChoices,
+  formatPaperMissing,
+  mentionedCourseCode,
+  type StackyPaperHit,
+} from './resolvePaper.js';
 import { emptyGrounding, focusQuestion, limitGrounding, type GroundingBundle, type GroundingQuery } from './grounding.js';
-import { extractMemoryFromMessage, mergeMemoryNotes, messageLooksLikeMemory, type MemoryNote } from './memory.js';
+import { extractMemoryFromMessage, isStandingPidginNote, mergeMemoryNotes, messageLooksLikeMemory, type MemoryNote } from './memory.js';
 import { stackyMaxOutput, stackyModelForTier, type StackyTier } from './models.js';
 import type { StackyPaperFile } from './paperFile.js';
 import {
@@ -21,8 +36,11 @@ import { rateLimitMessage, type RateDecision } from './rateLimit.js';
 import { flagExcerpt, guardStackyReply, inspectInbound, type SafetyFlag } from './safety.js';
 import { heuristicDecision, routeStackyRequest } from './router.js';
 import {
+  aboutPaperStackReply,
   applyScopeTier,
   classifyScope,
+  isBroadProductQuestion,
+  isSectionRequest,
   outputCapForScope,
   STACKY_DECLINE_REPLY,
   type StackyFacts,
@@ -82,6 +100,7 @@ export interface StackyGenerateRequest {
   toolNames: StackyToolName[];
   maxOutputTokens: number;
   onDelta: (text: string) => void;
+  onStop?: (reason: string) => void;
 }
 
 export interface PreparedPaper {
@@ -102,6 +121,7 @@ export interface StackyRuntime {
   departmentId: string;
   memory: MemoryNote[];
   facts?: StackyFacts | null;
+  lookupPapers?: (courseCode: string) => Promise<StackyPaperHit[]>;
   loadGrounding: (query: GroundingQuery) => Promise<GroundingBundle>;
   preparePaper?: (input: { paper: StackyPaperContext; message: string; grounding: GroundingBundle }) => Promise<PreparedPaper>;
   loadPaperFile?: (paperId: string) => Promise<StackyPaperFile | null>;
@@ -217,14 +237,12 @@ export async function runStackyChat(
     }
   }
 
-  const paper = input.paper;
-  const scope = classifyScope(message, { hasPaper: Boolean(paper), hasImage: Boolean(input.image) });
-  if (scope === 'decline') {
+  const emitPlain = (text: string, model: string) => {
     const decision = decideQuota({ used: runtime.used, limit: runtime.limit, cacheHit: true });
     emit({
       type: 'meta',
       tier: 'simple',
-      model: 'policy',
+      model,
       cached: false,
       counted: false,
       remaining: decision.remaining,
@@ -235,17 +253,57 @@ export async function runStackyChat(
     });
     emit({
       type: 'done',
-      text: STACKY_DECLINE_REPLY,
+      text,
       remaining: decision.remaining,
       counted: false,
       cached: false,
       tier: 'simple',
-      model: 'policy',
+      model,
       cacheKey: '',
       questionId: '',
     });
+  };
+
+  let paper = input.paper;
+  let scope = classifyScope(message, { hasPaper: Boolean(paper), hasImage: Boolean(input.image) });
+  if (scope === 'decline') {
+    emitPlain(STACKY_DECLINE_REPLY, 'policy');
     return;
   }
+  if (isBroadProductQuestion(message)) {
+    emitPlain(aboutPaperStackReply(runtime.facts), 'facts');
+    return;
+  }
+
+  const namedCode = mentionedCourseCode(message, history);
+  const openMatches = Boolean(paper?.id && namedCode && (!paper.code || codesMatch(paper.code, namedCode)));
+  if (namedCode && !input.image && !openMatches && runtime.lookupPapers) {
+    try {
+      const found = await runtime.lookupPapers(namedCode);
+      const choice = choosePapers(found, message);
+      if (choice.kind === 'one') {
+        paper = {
+          id: choice.paper.id,
+          code: choice.paper.code || namedCode,
+          title: choice.paper.title || '',
+          year: choice.paper.year || '',
+          semester: choice.paper.semester || '',
+          courseId: choice.paper.courseId || '',
+          departmentId: choice.paper.departmentId || '',
+        };
+        scope = 'paper';
+      } else if (choice.kind === 'choose') {
+        emitPlain(formatPaperChoices(namedCode, choice.papers), 'lookup');
+        return;
+      } else {
+        emitPlain(formatPaperMissing(namedCode), 'lookup');
+        return;
+      }
+    } catch (error) {
+      runtime.log({ event: 'lookup_failed', message: safeError(error) });
+    }
+  }
+  if (paper?.id && isSectionRequest(message)) scope = 'paper';
 
   const query: GroundingQuery = {
     paperId: paper?.id || '',
@@ -300,6 +358,9 @@ export async function runStackyChat(
       runtime.log({ event: 'paper_read_failed', message: safeError(error) });
     }
   }
+  if (isSectionRequest(message) && grounding.questions.length > 5) {
+    grounding = { ...grounding, questions: grounding.questions.slice(0, 5) };
+  }
 
   const { mode, language } = detectModeAndLanguage(message);
   const questionNumber = cacheQuestionNumber(message);
@@ -311,12 +372,13 @@ export async function runStackyChat(
   if (!personal) {
     try {
       cached = await runtime.readCache(cacheKey);
+      if (cached?.text) cached = { ...cached, text: sanitizeStackyOutput(cached.text) };
     } catch (error) {
       runtime.log({ event: 'cache_read_failed', message: safeError(error) });
     }
   }
 
-  if (cacheIsUsable(cached, runtime.enabled) && (hadRows || !isBlindAnswer(cached.text))) {
+  if (cacheIsUsable(cached, runtime.enabled) && isCacheableAnswer(cached.text) && (hadRows || !isBlindAnswer(cached.text))) {
     const decision = decideQuota({ used: runtime.used, limit: runtime.limit, cacheHit: true });
     runtime.log({
       tier: cached.tier || 'fast',
@@ -419,8 +481,9 @@ export async function runStackyChat(
         hasDiagram: Boolean(focused?.hasDiagram),
         questionText: focused?.questionText,
         previousStudentMessage: lastStudentMessage(history),
-      }), scope);
-    const tier = routed.tier;
+      }), scope, message);
+    const tier = isSectionRequest(message) ? 'hard' : routed.tier;
+    const reason = isSectionRequest(message) ? 'section' : routed.reason;
     const model = stackyModelForTier(tier);
     let paperFile = preparedFile;
     if (scope === 'paper' && !paperFile && paper?.id && shouldAttachPaperFile(message) && runtime.loadPaperFile) {
@@ -431,18 +494,23 @@ export async function runStackyChat(
         paperFile = null;
       }
     }
-    const toolNames = scope === 'paper' ? [] : toolsForMessage(message);
+    const namedHere = courseCodeFromMessage(message);
+    const toolNames = scope === 'paper' && paper?.id && (!namedHere || codesMatch(paper.code || '', namedHere))
+      ? []
+      : toolsForMessage(message);
     const paperLabel = paper ? [paper.code, paper.year, paper.title].filter(Boolean).join(' · ') : '';
+    const standingPidgin = memory.some((note) => isStandingPidginNote(note.text));
     const system = buildStackySystemPrompt({
       student: runtime.student,
       memory,
       grounding,
-      pidgin: language === 'pcm',
+      pidgin: language === 'pcm' || standingPidgin,
       scope,
       facts: runtime.facts,
       paperLabel,
       paperFileAttached: Boolean(paperFile),
       toolsEnabled: toolNames.length > 0,
+      batch: isSectionRequest(message),
     });
     const modelMessage = messageWithQuestion(message, grounding, Boolean(paperFile));
 
@@ -459,21 +527,40 @@ export async function runStackyChat(
       questionId,
     });
 
-    const rawText = (await runtime.generate({
-      tier,
-      model,
-      system,
-      history,
-      message: modelMessage,
-      image: input.image,
-      paperFile,
-      toolNames,
-      maxOutputTokens: outputCapForScope(stackyMaxOutput(tier, model), scope, routed.reason),
-      onDelta: (delta) => emit({ type: 'delta', text: delta }),
-    })).trim();
-    if (!rawText) throw new Error('Stacky returned an empty answer.');
-    const guarded = guardStackyReply(rawText);
-    const text = guarded.text;
+    const filter = createReplyFilter();
+    let stopReason = 'STOP';
+    let rawText = '';
+    try {
+      rawText = (await runtime.generate({
+        tier,
+        model,
+        system,
+        history,
+        message: modelMessage,
+        image: input.image,
+        paperFile,
+        toolNames,
+        maxOutputTokens: outputCapForScope(stackyMaxOutput(tier, model), scope, reason),
+        onStop: (next) => {
+          if (next) stopReason = next;
+        },
+        onDelta: (delta) => {
+          const safe = filter.push(delta);
+          if (safe) emit({ type: 'delta', text: safe });
+        },
+      })).trim();
+    } catch (error) {
+      const partial = filter.text();
+      const recoverable = /timed out|timeout|max.?tokens|abort/i.test(safeError(error));
+      if (!partial || !recoverable) throw error;
+      rawText = partial;
+      stopReason = 'TIMEOUT';
+    }
+    let text = sanitizeStackyOutput(rawText);
+    if (!text) text = "I couldn't read that cleanly. Ask me again in one short line.";
+    if (isIncompleteStop(stopReason) || isSectionRequest(message)) text = withContinueOffer(text);
+    const guarded = guardStackyReply(text);
+    text = guarded.text;
     if (guarded.leaked) {
       await recordFlag(runtime, {
         kind: 'identity_leak',
@@ -484,7 +571,8 @@ export async function runStackyChat(
       });
     }
 
-    if (!personal && !guarded.leaked) {
+    const cacheAnswer = !personal && !guarded.leaked && !isIncompleteStop(stopReason) && isCacheableAnswer(text);
+    if (cacheAnswer) {
       await runtime.writeCache(cacheKey, { text, model, tier, questionId, mode, language })
         .catch((error) => runtime.log({ event: 'cache_write_failed', message: safeError(error) }));
     }
@@ -492,7 +580,7 @@ export async function runStackyChat(
     runtime.log({
       tier,
       model,
-      reason: routed.reason,
+      reason,
       cached: false,
       counted: true,
       latencyMs: Date.now() - started,

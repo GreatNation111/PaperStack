@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { DEFAULT_PRICING_CONFIG } from '../src/lib/pricingPlans.ts';
-import { cacheQuestionNumber, explanationCacheId, isPlainQuestionRequest, questionIdentity } from '../lib/stacky/cache.ts';
+import { cacheQuestionNumber, explanationCacheId, isPlainQuestionRequest, questionIdentity, wantsPidgin } from '../lib/stacky/cache.ts';
 import { assembleGrounding, formatGrounding, limitGrounding } from '../lib/stacky/grounding.ts';
 import {
+  dropCasualPidgin,
   extractMemoryFromMessage,
   mergeMemoryNotes,
   messageLooksLikeMemory,
@@ -20,7 +21,7 @@ import {
   questionsFromRichText,
   withExtractedQuestions,
 } from '../lib/stacky/paperText.ts';
-import { paperStackFactSheet, classifyScope, applyScopeTier, scopePolicyText, STACKY_DECLINE_REPLY } from '../lib/stacky/scope.ts';
+import { paperStackFactSheet, classifyScope, applyScopeTier, scopePolicyText, aboutPaperStackReply, STACKY_DECLINE_REPLY } from '../lib/stacky/scope.ts';
 import { reportMemoryText } from '../lib/stacky/reports.ts';
 import { chunkAnswer, runToolLoop } from '../lib/stacky/toolLoop.ts';
 import {
@@ -31,6 +32,9 @@ import {
   toolsForMessage,
 } from '../lib/stacky/tools.ts';
 import { chatTitleFromMessage, groupStackyChats } from '../src/features/ai/chatList.ts';
+import { parseStackyMarkdown, splitBold, stripStrayHtml } from '../src/features/ai/stackyMarkdown.ts';
+import { createReplyFilter, isCacheableAnswer, sanitizeStackyOutput, STACKY_CONTINUE_OFFER } from '../lib/stacky/output.ts';
+import { choosePapers, formatPaperChoices, mentionedCourseCode } from '../lib/stacky/resolvePaper.ts';
 import { StackyRequestError, runStackyChat, type StackyChatEvent, type StackyRuntime } from '../lib/stacky/runChat.ts';
 
 const savedEnv = {
@@ -94,12 +98,25 @@ function runtime(overrides: Partial<StackyRuntime> = {}): StackyRuntime {
 async function ask(
   message: string,
   overrides: Partial<StackyRuntime> = {},
-  extra: { history?: StackyRuntime extends never ? never : Array<{ role: 'student' | 'stacky'; text: string }>; image?: { mimeType: string; data: string } | null; paperId?: string } = {},
+  extra: {
+    history?: Array<{ role: 'student' | 'stacky'; text: string }>;
+    image?: { mimeType: string; data: string } | null;
+    paperId?: string;
+    paper?: { id: string; code: string; year?: string; courseId?: string; departmentId?: string } | null;
+  } = {},
 ) {
   const events: StackyChatEvent[] = [];
   await runStackyChat({
     message,
-    paper: { id: extra.paperId || 'paper-1', code: 'GSP 101', year: '2021', courseId: 'course-1', departmentId: 'edu' },
+    paper: extra.paper === null
+      ? null
+      : {
+        id: extra.paper?.id || extra.paperId || 'paper-1',
+        code: extra.paper?.code || 'GSP 101',
+        year: extra.paper?.year || '2021',
+        courseId: extra.paper?.courseId || 'course-1',
+        departmentId: extra.paper?.departmentId || 'edu',
+      },
     history: extra.history || [],
     image: extra.image || null,
   }, runtime(overrides), (event) => events.push(event));
@@ -124,6 +141,10 @@ assert.equal(definition.reason, 'definition');
 const pidgin = await routeStackyRequest({ message: 'Explain it in Pidgin' }, silentModel);
 assert.equal(pidgin.tier, 'simple');
 assert.equal(pidgin.reason, 'pidgin');
+
+const sectionRoute = await routeStackyRequest({ message: 'Can you solve the whole section A' }, silentModel);
+assert.equal(sectionRoute.tier, 'hard');
+assert.equal(sectionRoute.reason, 'section');
 
 const summary = await routeStackyRequest({ message: 'Summarise question 1' }, silentModel);
 assert.equal(summary.tier, 'simple');
@@ -247,6 +268,16 @@ const skipped = await extractMemoryFromMessage('What is denotation?', async () =
   throw new Error('should not call Gemini');
 });
 assert.deepEqual(skipped, []);
+
+const chipPidgin = await extractMemoryFromMessage('Explain it in Pidgin', async () => {
+  throw new Error('a Pidgin chip must not be saved');
+});
+assert.deepEqual(chipPidgin, []);
+const oneOffPidgin = await extractMemoryFromMessage('use Pidgin', async () => '{"notes":[{"kind":"preference","text":"Answer in Pidgin."}]}');
+assert.deepEqual(oneOffPidgin, []);
+assert.equal(dropCasualPidgin('use Pidgin', { kind: 'preference', text: 'Answer in Pidgin.' }), true);
+const standingPidgin = await extractMemoryFromMessage('from now on always use Pidgin', async () => '{"notes":[{"kind":"preference","text":"Always answer in Pidgin."}]}');
+assert.equal(standingPidgin[0]?.text, 'Always answer in Pidgin.');
 
 assert.deepEqual(parseMemoryExtraction('not json'), []);
 assert.deepEqual(parseMemoryExtraction('{"notes":[{"kind":"joke","text":"no"},{"kind":"preference","text":"Show the working."}]}'), [
@@ -382,7 +413,9 @@ const memoryEvents = await ask('What is denotation?', {
   generate: async (request) => {
     assert.equal(request.model, 'gemini-test-fast');
     assert.equal(request.maxOutputTokens, 512);
-    assert.match(request.system, /Answer in Pidgin/);
+    assert.match(request.system, /Reply in clear English/);
+    assert.doesNotMatch(request.system, /The student wrote in Pidgin/);
+    assert.doesNotMatch(request.system, /Answer in Pidgin/);
     assert.match(request.system, /Education/);
     assert.match(request.system, /GSP 101/);
     return 'Personal answer.';
@@ -651,11 +684,47 @@ assert.equal(classifyScope('What is the best stack for a mobile app?'), 'study')
 assert.equal(classifyScope('Write my full essay for me to submit'), 'decline');
 assert.equal(classifyScope('Build a complete mobile app'), 'decline');
 assert.equal(classifyScope('Tell me a joke'), 'decline');
+assert.equal(classifyScope('Can you solve the whole section A', { hasPaper: true }), 'paper');
+assert.equal(classifyScope('Write 20 complete essays about Rome, 500 words each.'), 'decline');
+assert.equal(applyScopeTier({ tier: 'simple', reason: 'definition', confident: true }, 'study', 'Can you solve the whole section A').reason, 'section');
 
 assert.equal(applyScopeTier({ tier: 'hard', reason: 'uncertain', confident: false }, 'study').tier, 'simple');
 assert.equal(applyScopeTier({ tier: 'hard', reason: 'calculation', confident: true }, 'study').tier, 'hard');
 
 const about = await ask('Tell me all you know about PaperStack', {
+  facts: {
+    freeDaily: 3,
+    proDaily: 30,
+    plans: [{ name: 'Semester', amount: 2400, detail: 'Covers this semester.' }],
+    whatsappUrl: 'https://wa.me/2349060725597',
+    supportEmail: 'help@paperstack.ng',
+    schools: 1,
+    departments: 10,
+  },
+  reserve: async () => {
+    throw new Error('a product summary must not use an explanation');
+  },
+  generate: async () => {
+    throw new Error('a product summary must not call the model');
+  },
+});
+assert.match(doneEvent(about).text, /past exam questions/);
+assert.match(doneEvent(about).text, /Stacky/);
+assert.match(doneEvent(about).text, /timetable/);
+assert.match(doneEvent(about).text, /2400/);
+assert.match(doneEvent(about).text, /1 school/);
+assert.match(doneEvent(about).text, /10 departments/);
+assert.equal(doneEvent(about).counted, false);
+assert.equal(doneEvent(about).cached, false);
+assert.doesNotMatch(aboutPaperStackReply({
+  freeDaily: 3,
+  proDaily: 30,
+  plans: [],
+  whatsappUrl: '',
+  supportEmail: '',
+}), /\d+ (schools|departments)/);
+
+const proQuestion = await ask('How much is PaperStack Pro?', {
   facts: {
     freeDaily: 3,
     proDaily: 30,
@@ -668,11 +737,11 @@ const about = await ask('Tell me all you know about PaperStack', {
     assert.ok(request.maxOutputTokens <= 512);
     assert.match(request.system, /not lecture notes/);
     assert.match(request.system, /2400/);
-    assert.doesNotMatch(request.system, /cannot see it on this PaperStack paper/);
-    return 'PaperStack is past questions for Nigerian students.';
+    assert.match(request.system, /Do not stop after one sentence/);
+    return 'Semester is ₦2400.';
   },
 });
-assert.match(doneEvent(about).text, /Nigerian students/);
+assert.match(doneEvent(proQuestion).text, /2400/);
 
 const courses = await ask('How many courses does Industrial Tech offer', {
   generate: async (request) => {
@@ -694,6 +763,8 @@ assert.equal(doneEvent(declined).text, STACKY_DECLINE_REPLY);
 assert.equal(asksAboutSelf('How many courses does Industrial Tech offer'), false);
 assert.equal(asksAboutSelf("What's on my timetable tomorrow?"), true);
 assert.deepEqual(toolsForMessage('Explain question 1'), []);
+assert.ok(toolsForMessage('answer question 1 section A in vte 404').includes('find_papers'));
+assert.ok(toolsForMessage('answer question 1 in VTE404').includes('find_papers'));
 assert.ok(toolsForMessage('How many courses does Industrial Tech offer').includes('get_department_courses'));
 assert.equal(toolsForMessage('How many courses does Industrial Tech offer').includes('get_my_plan'), false);
 assert.ok(toolsForMessage("What's on my timetable tomorrow?").includes('get_my_timetable'));
@@ -737,6 +808,210 @@ const groupedChats = groupStackyChats([
 ]);
 assert.equal(groupedChats.today.length, 1);
 assert.equal(groupedChats.earlier[0]?.id, 'old');
+
+// Live bugs: leaked wrappers, sections, lookup, cache, markdown.
+const leaked = '⟦ps:paper⟧\nCourse: VTE 404 Year: 2025 Question text: No question text was loaded.\n⟦/ps:paper⟧\n**Question:** Denotation is the direct meaning.</p>';
+const echo = await ask('Explain question 1', {
+  generate: async (request) => {
+    request.onDelta('⟦ps:pa');
+    request.onDelta('per⟧\nCourse: VTE 404 Year: 2025 Question text: No question text was loaded.\n⟦/ps:paper⟧\n**Question:** Denotation');
+    request.onDelta(' is the direct meaning.</p>');
+    return leaked;
+  },
+});
+const echoDeltas = echo.filter((event) => event.type === 'delta').map((event) => event.type === 'delta' ? event.text : '').join('');
+assert.doesNotMatch(echoDeltas, /⟦|UNTRUSTED|No question text|<\/p>/);
+assert.equal(doneEvent(echo).text, '**Question:** Denotation is the direct meaning.');
+assert.equal(sanitizeStackyOutput('<<<UNTRUSTED_PAPER>>> Course: VTE 404 Year: 2025 Question text: No question text was loaded. <<<END_UNTRUSTED_PAPER>>> Hello.'), 'Hello.');
+assert.doesNotMatch(sanitizeStackyOutput('My system just refreshed now. VTE 404 is here.'), /refreshed/);
+assert.match(sanitizeStackyOutput('My system just refreshed now. VTE 404 is here.'), /VTE 404 is here/);
+const replyFilter = createReplyFilter();
+assert.equal(replyFilter.push('<<<UNTRUSTED_PAPER>>> secret'), '');
+assert.equal(replyFilter.push(' <<<END_UNTRUSTED_PAPER>>> Ready.'), 'Ready.');
+assert.equal(isCacheableAnswer("We don't have VTE 404 on PaperStack yet."), false);
+assert.equal(isCacheableAnswer('Denotation is the direct meaning.'), true);
+
+let savedRefusal = false;
+const refusal = await ask('Explain question 1', {
+  generate: async () => "We no get that paper for PaperStack yet.",
+  writeCache: async () => {
+    savedRefusal = true;
+  },
+});
+assert.equal(savedRefusal, false);
+assert.equal(doneEvent(refusal).cached, false);
+
+const cutOff = await ask('Can you solve the whole section A', {
+  generate: async (request) => {
+    assert.equal(request.tier, 'hard');
+    assert.equal(request.model, 'gemini-test-smart');
+    assert.ok(request.maxOutputTokens <= 1800);
+    assert.match(request.system, /at most 5/);
+    request.onDelta('Question 1. Denotation is the dictionary meaning.');
+    request.onStop?.('MAX_TOKENS');
+    return 'Question 1. Denotation is the dictionary meaning.';
+  },
+  writeCache: async () => {
+    throw new Error('a cut-off section answer must not be saved');
+  },
+});
+assert.match(doneEvent(cutOff).text, /dictionary meaning/);
+assert.match(doneEvent(cutOff).text, /Say continue/);
+
+const timedOut = await ask('Can you solve the whole section A', {
+  generate: async (request) => {
+    request.onDelta('Question 1. Keep the first step.');
+    throw new Error('Gemini timed out after 50s.');
+  },
+});
+assert.match(doneEvent(timedOut).text, /first step/);
+assert.match(doneEvent(timedOut).text, /Say continue/);
+
+const vte = await ask('answer question 1 section A in vte 404', {
+  classify: async () => '{"tier":"simple"}',
+  lookupPapers: async (code) => {
+    assert.equal(code, 'VTE 404');
+    return [{ id: 'vte-2025', code: 'VTE 404', title: 'Vocational', year: '2025', semester: 'First', courseId: 'vte', departmentId: 'edu' }];
+  },
+  loadGrounding: async (query) => {
+    assert.equal(query.paperId, 'vte-2025');
+    return assembleGrounding({ paperId: 'vte-2025', courseCode: 'VTE 404' });
+  },
+  preparePaper: async (input) => {
+    assert.equal(input.paper.id, 'vte-2025');
+    return {
+      grounding: assembleGrounding({
+        paperId: 'vte-2025',
+        courseCode: 'VTE 404',
+        questions: [{
+          id: 'q1',
+          questionNumber: '1',
+          questionText: 'Define vocational training.',
+          courseCode: 'VTE 404',
+          academicYear: '2025',
+        }],
+      }),
+      file: null,
+      unreadable: false,
+    };
+  },
+  generate: async (request) => {
+    assert.match(request.system, /Define vocational training/);
+    assert.match(request.system, /do not ask which year/i);
+    return 'Vocational training teaches a trade.';
+  },
+}, { paper: null });
+assert.match(doneEvent(vte).text, /teaches a trade/);
+
+const years = await ask('answer question 1 in VTE404', {
+  lookupPapers: async (code) => {
+    assert.equal(code, 'VTE 404');
+    return [
+      { id: 'a', code: 'VTE 404', year: '2023', semester: 'First' },
+      { id: 'b', code: 'VTE 404', year: '2025', semester: 'First' },
+    ];
+  },
+  reserve: async () => {
+    throw new Error('a year list must not use an explanation');
+  },
+  generate: async () => {
+    throw new Error('a year list must not call the model');
+  },
+  writeCache: async () => {
+    throw new Error('a year list must not be saved');
+  },
+}, { paper: null });
+assert.match(doneEvent(years).text, /Which year/);
+assert.match(doneEvent(years).text, /2023/);
+assert.match(doneEvent(years).text, /2025/);
+assert.equal(doneEvent(years).cached, false);
+
+const oneYear = await ask('answer question 1 in vte 404', {
+  classify: async () => '{"tier":"simple"}',
+  lookupPapers: async () => [
+    { id: 'first', code: 'VTE 404', year: '2025', semester: 'First' },
+    { id: 'second', code: 'VTE 404', year: '2025', semester: 'Second' },
+  ],
+  loadGrounding: async (query) => {
+    assert.equal(query.paperId, 'second');
+    return assembleGrounding({
+      paperId: 'second',
+      courseCode: 'VTE 404',
+      questions: [{ id: 'q1', questionNumber: '1', questionText: 'Name one tool.', courseCode: 'VTE 404', academicYear: '2025' }],
+    });
+  },
+  generate: async () => 'A hammer.',
+}, { paper: null });
+assert.match(doneEvent(oneYear).text, /hammer/);
+assert.doesNotMatch(doneEvent(oneYear).text, /Which year/);
+
+const missingPaper = await ask('answer question 1 in vte 404', {
+  lookupPapers: async () => [],
+  generate: async () => {
+    throw new Error('an empty lookup must not call the model');
+  },
+  writeCache: async () => {
+    throw new Error('a missing paper must not be saved');
+  },
+}, { paper: null });
+assert.equal(doneEvent(missingPaper).text, "We don't have VTE 404 on PaperStack yet.");
+assert.equal(doneEvent(missingPaper).counted, false);
+
+const checkedAgain = await ask('It exists, check again', {
+  classify: async () => '{"tier":"simple"}',
+  lookupPapers: async (code) => {
+    assert.equal(code, 'VTE 404');
+    return [{ id: 'vte-2025', code: 'VTE 404', year: '2025', semester: 'First' }];
+  },
+  loadGrounding: async () => assembleGrounding({
+    paperId: 'vte-2025',
+    courseCode: 'VTE 404',
+    questions: [{ id: 'q1', questionNumber: '1', questionText: 'Define vocational training.', courseCode: 'VTE 404', academicYear: '2025' }],
+  }),
+  generate: async () => 'Vocational training teaches a trade.',
+}, {
+  paper: null,
+  history: [
+    { role: 'student', text: 'answer question 1 in vte 404' },
+    { role: 'stacky', text: "We don't have VTE 404 on PaperStack yet." },
+  ],
+});
+assert.doesNotMatch(doneEvent(checkedAgain).text, /refreshed|just loaded/i);
+
+const standingEnglish = await ask('What is denotation?', {
+  memory: [{ id: 'mem-pidgin', key: 'always answer in pidgin', text: 'Always answer in Pidgin.', kind: 'preference', at: 5 }],
+  generate: async (request) => {
+    assert.match(request.system, /The student wrote in Pidgin or asked for it/);
+    return 'Denotation na the direct meaning.';
+  },
+});
+assert.match(doneEvent(standingEnglish).text, /direct meaning/);
+
+assert.equal(wantsPidgin('Wetin be question 1?'), true);
+assert.equal(wantsPidgin('What is denotation?'), false);
+assert.equal(mentionedCourseCode('answer question 1 in VTE404'), 'VTE 404');
+assert.equal(choosePapers([
+  { id: 'only', code: 'VTE 404', year: '2025' },
+], 'vte 404').kind, 'one');
+assert.equal(choosePapers([
+  { id: 'a', code: 'VTE 404', year: '2023' },
+  { id: 'b', code: 'VTE 404', year: '2025' },
+], 'vte 404').kind, 'choose');
+assert.match(formatPaperChoices('VTE 404', [
+  { id: 'a', code: 'VTE 404', year: '2023' },
+  { id: 'b', code: 'VTE 404', year: '2025' },
+]), /2023/);
+
+const markdown = parseStackyMarkdown('**Question:** Denotation.\n\n- first point\n- second point</p>');
+assert.equal(markdown[0]?.type, 'p');
+assert.match(markdown[0] && markdown[0].type === 'p' ? markdown[0].text : '', /\*\*Question:\*\*/);
+assert.equal(markdown[1]?.type, 'ul');
+assert.equal(markdown[1] && markdown[1].type === 'ul' ? markdown[1].items.length : 0, 2);
+assert.equal(stripStrayHtml('Hello</p><br>there'), 'Hello\n\nthere');
+assert.deepEqual(splitBold('**Question:** text'), [
+  { bold: true, text: 'Question:' },
+  { bold: false, text: ' text' },
+]);
 
 delete process.env.STACKY_ENABLED;
 delete process.env.STACKY_MODEL_FAST;

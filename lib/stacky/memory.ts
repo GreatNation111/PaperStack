@@ -32,6 +32,27 @@ export function messageLooksLikeMemory(message: string): boolean {
   return MEMORY_PATTERN.test(text);
 }
 
+/**
+ * A chip such as "Say it in Pidgin" is one reply, not a standing preference.
+ * Keep a Pidgin note only when the student asked to use it from now on,
+ * or when the note itself says to stop.
+ */
+export function isCasualPidginNote(text: string): boolean {
+  if (!/\bpidgin\b/i.test(text)) return false;
+  if (/\b(no|not|stop|never|don'?t|do not)\b/i.test(text)) return false;
+  if (/\b(always|from now|every time|remember|keep)\b/i.test(text)) return false;
+  return true;
+}
+
+export function isStandingPidginNote(text: string): boolean {
+  return /\bpidgin\b/i.test(text) && /\b(always|from now|every time|remember|keep)\b/i.test(text);
+}
+
+export function dropCasualPidgin(message: string, draft: MemoryDraft): boolean {
+  if (!isCasualPidginNote(draft.text)) return false;
+  return !/\b(always|from now|every time|remember|keep (?:using|answering|replying))\b/i.test(message);
+}
+
 export function memoryKey(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
 }
@@ -97,7 +118,7 @@ export async function extractMemoryFromMessage(
 ): Promise<MemoryDraft[]> {
   if (!messageLooksLikeMemory(message)) return [];
   const raw = await askModel(memoryExtractionPrompt(message));
-  return parseMemoryExtraction(raw);
+  return parseMemoryExtraction(raw).filter((draft) => !dropCasualPidgin(message, draft));
 }
 
 let memorySeq = 0;

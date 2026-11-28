@@ -24,11 +24,12 @@ function clip(value: unknown, max = 160): string {
 }
 
 function codeVariants(code: string): string[] {
-  const trimmed = code.trim();
+  const trimmed = code.trim().replace(/\s+/g, ' ');
   if (!trimmed) return [];
-  const compact = trimmed.replace(/\s+/g, '').toUpperCase();
+  const upper = trimmed.toUpperCase();
+  const compact = upper.replace(/[^A-Z0-9]/g, '');
   const spaced = compact.replace(/^([A-Z]{2,6})(\d{3}[A-Z]?)$/, '$1 $2');
-  return [...new Set([trimmed, trimmed.toUpperCase(), compact, spaced])].filter(Boolean);
+  return [...new Set([trimmed, upper, compact, spaced, spaced.toLowerCase()])].filter(Boolean);
 }
 
 function hiddenStatus(value: unknown): boolean {
@@ -100,7 +101,7 @@ async function findPapers(courseCode: string, query: string) {
   const db = adminDb();
   const needle = courseCode || query;
   const variants = codeVariants(needle).slice(0, 3);
-  const rows: Array<{ id: string; code: string; title: string; year: string; semester: string }> = [];
+  const rows: Array<{ id: string; code: string; title: string; year: string; semester: string; courseId: string; departmentId: string }> = [];
   const seen = new Set<string>();
   const pushPaper = (id: string, data: Record<string, any>) => {
     if (seen.has(id) || hiddenStatus(data.status)) return;
@@ -111,12 +112,29 @@ async function findPapers(courseCode: string, query: string) {
       title: clip(data.title, 120),
       year: clip(data.academicYear || data.year, 24),
       semester: clip(data.semester, 24),
+      courseId: clip(data.courseId, 200),
+      departmentId: clip(data.departmentId, 200),
     });
   };
 
   for (const variant of variants) {
-    const snap = await db.collection('papers').where('code', '==', variant).limit(12).get();
-    snap.docs.forEach((docSnap) => pushPaper(docSnap.id, docSnap.data() || {}));
+    const [byCode, byCourseCode] = await Promise.all([
+      db.collection('papers').where('code', '==', variant).limit(12).get(),
+      db.collection('papers').where('courseCode', '==', variant).limit(12).get(),
+    ]);
+    byCode.docs.forEach((docSnap) => pushPaper(docSnap.id, docSnap.data() || {}));
+    byCourseCode.docs.forEach((docSnap) => pushPaper(docSnap.id, docSnap.data() || {}));
+  }
+
+  if (!rows.length) {
+    for (const variant of variants.slice(0, 3)) {
+      const courses = await db.collection('courses').where('code', '==', variant).limit(3).get();
+      for (const course of courses.docs) {
+        const snap = await db.collection('papers').where('courseId', '==', course.id).limit(8).get();
+        snap.docs.forEach((docSnap) => pushPaper(docSnap.id, docSnap.data() || {}));
+      }
+      if (rows.length) break;
+    }
   }
 
   if (!rows.length && query && !courseCode) {
@@ -244,6 +262,22 @@ async function myPlan(ctx: StackyToolContext) {
     stackyLeft: Math.max(0, ctx.stackyLeft),
     stackyLimit: Math.max(0, ctx.stackyLimit),
   };
+}
+
+/** Live department count, plus a school count only when department rows name a school. */
+export async function countStackyCatalog(): Promise<{ departments?: number; schools?: number }> {
+  const snap = await adminDb().collection('departments').limit(80).get();
+  const schools = new Set<string>();
+  let departments = 0;
+  for (const docSnap of snap.docs) {
+    const data = docSnap.data() || {};
+    if (!clip(data.name, 80)) continue;
+    departments += 1;
+    const school = clip(data.school || data.schoolName || data.university, 80).toLowerCase();
+    if (school) schools.add(school);
+  }
+  if (!departments) return {};
+  return schools.size ? { departments, schools: schools.size } : { departments };
 }
 
 export async function executeStackyTool(

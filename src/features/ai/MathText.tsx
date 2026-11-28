@@ -49,10 +49,11 @@ function KatexChunk({ tex, display }: KatexChunkProps) {
   return <span dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
-export function MathText({ text, className = '' }: { text: string; className?: string }) {
+export function MathText({ text, className = '', inline = false }: { text: string; className?: string; inline?: boolean }) {
   const parts = splitMath(text);
+  const Tag = inline ? 'span' : 'div';
   return (
-    <div className={`ai-math max-w-full break-words text-[15px] leading-relaxed ${className}`}>
+    <Tag className={inline ? className : `ai-math max-w-full break-words text-[15px] leading-relaxed ${className}`}>
       {parts.map((part, index) => {
         if (part.type === 'text') {
           return (
@@ -63,7 +64,7 @@ export function MathText({ text, className = '' }: { text: string; className?: s
         }
         return <KatexChunk key={`${part.type}-${index}`} tex={part.value} display={part.type === 'display'} />;
       })}
-    </div>
+    </Tag>
   );
 }
 

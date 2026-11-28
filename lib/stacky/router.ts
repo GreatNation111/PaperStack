@@ -1,6 +1,7 @@
 import { isCorrectionMessage } from './memory.js';
 import type { StackyTier } from './models.js';
 import { wrapUntrusted } from './safety.js';
+import { isSectionRequest } from './scope.js';
 
 export interface RouterInput {
   message: string;
@@ -42,6 +43,9 @@ export function heuristicDecision(input: RouterInput): RouterDecision {
   }
   if (input.previousStudentMessage && isCorrectionMessage(input.previousStudentMessage)) {
     return { tier: 'hard', reason: 'follow-up', confident: true };
+  }
+  if (isSectionRequest(message)) {
+    return { tier: 'hard', reason: 'section', confident: true };
   }
   if (HARD_PATTERN.test(source) || yearlessNumbers(source).length >= 4) {
     const reason = /\b(prove|proof|show that)\b/i.test(source)

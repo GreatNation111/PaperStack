@@ -5,6 +5,7 @@ import { planById } from '@/lib/pricingPlans';
 import { useLivePricing } from '@/lib/useLivePricing';
 import type { StackyPaperRef } from './answerSource';
 import { chatTitleFromMessage, createStackyChatId, groupStackyChats } from './chatList';
+import { StackyAnswer } from './StackyAnswer';
 import { StackyBlob } from './StackyBlob';
 import {
   acceptStackyConsent,
@@ -217,34 +218,44 @@ function AnswerActions({
     await copyText(payload, 'Copied');
   };
 
-  const pill = 'h-8 rounded-full bg-muted px-3 text-xs font-semibold text-foreground';
+  const icon = 'grid size-8 shrink-0 place-items-center rounded-full bg-muted text-foreground';
 
   return (
     <div className="mt-2" data-testid="stacky-feedback">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <button type="button" className={pill} onClick={() => void copyText(text, 'Copied')}>Copy</button>
-        <button type="button" className={pill} onClick={() => void share()}>Share</button>
-        <button type="button" className={pill} onClick={onRetry}>Retry</button>
-        <button type="button" className={pill} onClick={onReport}>Report</button>
+      <div className="flex flex-nowrap items-center gap-1">
+        <button type="button" title="Copy" aria-label="Copy" className={icon} onClick={() => void copyText(text, 'Copied')}>
+          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h10" /></svg>
+        </button>
+        <button type="button" title="Share" aria-label="Share" className={icon} onClick={() => void share()}>
+          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4" /><path d="M5 14v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5" /></svg>
+        </button>
+        <button type="button" title="Retry" aria-label="Retry" className={icon} onClick={onRetry}>
+          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7" /><path d="M20 4v6h-6" /></svg>
+        </button>
+        <button type="button" title="Report" aria-label="Report" className={icon} onClick={onReport}>
+          <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M5 21V4m0 0h11l-2 4 2 4H5" /></svg>
+        </button>
         <button
           type="button"
+          title="Good answer"
           aria-label="Good answer"
           aria-pressed={vote === 'up'}
           onClick={() => void choose('up')}
-          className={`grid h-8 w-8 place-items-center rounded-full ${vote === 'up' ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}
+          className={`grid size-8 shrink-0 place-items-center rounded-full ${vote === 'up' ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}
         >
           <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm0 0 4.2-6.2A2 2 0 0 1 14.8 6H15v5h4.2a2 2 0 0 1 2 2.3l-1 6A2 2 0 0 1 18.2 21H7" /></svg>
         </button>
         <button
           type="button"
+          title="Bad answer"
           aria-label="Bad answer"
           aria-pressed={vote === 'down'}
           onClick={() => void choose('down')}
-          className={`grid h-8 w-8 place-items-center rounded-full ${vote === 'down' ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}
+          className={`grid size-8 shrink-0 place-items-center rounded-full ${vote === 'down' ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}
         >
           <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M17 13V4h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3zm0 0-4.2 6.2A2 2 0 0 1 9.2 18H9v-5H4.8a2 2 0 0 1-2-2.3l1-6A2 2 0 0 1 5.8 3H17" /></svg>
         </button>
-        {copied && <span className="text-[11px] font-semibold text-secondary">{copied}</span>}
+        <span className="sr-only" aria-live="polite">{copied}</span>
       </div>
       {vote === 'down' && !noted && (
         <div className="mt-2 flex gap-2">
@@ -299,8 +310,8 @@ function Bubble({
   return (
     <div className="flex items-end gap-2">
       <StackyBlob size={32} mood={line.live || line.thinking ? 'thinking' : 'idle'} pro={pro} />
-      <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-border bg-card px-3 py-2 text-sm leading-relaxed text-card-foreground">
-        <p className="whitespace-pre-wrap break-words">{shown}</p>
+      <div className="min-w-0 max-w-[85%] rounded-2xl rounded-bl-md border border-border bg-card px-3 py-2 text-sm leading-relaxed text-card-foreground">
+        <StackyAnswer text={shown} />
         {line.saved && ready && (
           <p className="mt-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Saved</p>
         )}

@@ -1,3 +1,5 @@
+import { courseCodeFromMessage } from './cache.js';
+
 /**
  * Read-only Stacky tools. Routing and trimming are pure.
  * Firestore reads live in toolData.ts.
@@ -31,12 +33,14 @@ export function toolsForMessage(message: string): StackyToolName[] {
   if (!text) return [];
   const personal = asksAboutSelf(text);
   const catalog = CATALOG.test(text) || /\b(offer|offers|run|runs)\b/i.test(text) && /\b(courses?|papers?)\b/i.test(text);
-  if (!personal && !catalog) return [];
+  const code = courseCodeFromMessage(text);
+  if (!personal && !catalog && !code) return [];
   const names: StackyToolName[] = [];
   if (catalog || /\bdepartment/i.test(text)) {
     names.push('list_departments', 'get_department_courses', 'find_papers', 'get_repeated_questions');
-  } else if (/\bpapers?\b/i.test(text)) {
+  } else if (/\bpapers?\b/i.test(text) || code) {
     names.push('find_papers');
+    if (code) names.push('get_repeated_questions');
   }
   if (personal && /\b(timetable|exam|tomorrow|today|this week)\b/i.test(text)) names.push('get_my_timetable');
   if (personal && /\b(plan|pro|premium|expir|left|explanations)\b/i.test(text)) names.push('get_my_plan');

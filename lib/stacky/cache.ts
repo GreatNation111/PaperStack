@@ -3,9 +3,21 @@ import { createHash } from 'node:crypto';
 export type StackyAnswerMode = 'explain' | 'pidgin' | 'summary' | 'repeat';
 export type StackyLanguage = 'en' | 'pcm';
 
+const STRONG_PIDGIN = /\b(abeg|wetin|una|oya|shey|how far|no be)\b/i;
+const WEAK_PIDGIN = /\b(dey|wey|sabi|abi|sha|comot)\b/gi;
+
+/** Pidgin when they ask for it, or when this message is written in Pidgin. */
+export function wantsPidgin(message: string): boolean {
+  const text = String(message || '');
+  if (/\bpidgin\b/i.test(text)) return true;
+  if (STRONG_PIDGIN.test(text)) return true;
+  const weak = text.match(WEAK_PIDGIN);
+  return (weak?.length || 0) >= 2;
+}
+
 export function detectModeAndLanguage(message: string): { mode: StackyAnswerMode; language: StackyLanguage } {
   const text = message.toLowerCase();
-  const pidgin = /\bpidgin\b/.test(text);
+  const pidgin = wantsPidgin(message);
   if (pidgin) return { mode: 'pidgin', language: 'pcm' };
   if (/\b(summar(?:y|ise|ize)|key points|in short)\b/.test(text)) return { mode: 'summary', language: 'en' };
   if (/\brepeat/.test(text)) return { mode: 'repeat', language: 'en' };

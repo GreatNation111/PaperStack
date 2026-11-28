@@ -44,7 +44,8 @@ import {
   writeStackyReport,
   writeStackySafetyFlag,
 } from '../lib/stacky/store.js';
-import { executeStackyTool } from '../lib/stacky/toolData.js';
+import { countStackyCatalog, executeStackyTool } from '../lib/stacky/toolData.js';
+import { isBroadProductQuestion } from '../lib/stacky/scope.js';
 import { chunkAnswer, runToolLoop } from '../lib/stacky/toolLoop.js';
 import { toolDeclarations } from '../lib/stacky/tools.js';
 
@@ -195,6 +196,40 @@ async function handleStatus(uid: string, res: any) {
   });
 }
 
+async function stackyFacts(pricing: {
+  stacky: { freeDailyLimit: number; proDailyLimit: number };
+  plans: Array<{ name: string; amount: number; detail: string }>;
+}, message: string) {
+  const facts: {
+    freeDaily: number;
+    proDaily: number;
+    plans: Array<{ name: string; amount: number; detail: string }>;
+    whatsappUrl: string;
+    supportEmail: string;
+    schools?: number;
+    departments?: number;
+  } = {
+    freeDaily: pricing.stacky.freeDailyLimit,
+    proDaily: pricing.stacky.proDailyLimit,
+    plans: pricing.plans.map((plan) => ({ name: plan.name, amount: plan.amount, detail: plan.detail })),
+    whatsappUrl: WHATSAPP_URL,
+    supportEmail: SUPPORT_EMAIL,
+  };
+  if (!isBroadProductQuestion(message) && !/\bhow many (?:schools|departments)\b/i.test(message)) return facts;
+  try {
+    const counts = await countStackyCatalog();
+    if (typeof counts.departments === 'number') facts.departments = counts.departments;
+    if (typeof counts.schools === 'number') facts.schools = counts.schools;
+  } catch (error) {
+    console.info(JSON.stringify({
+      scope: 'stacky',
+      event: 'catalog_count_failed',
+      message: String((error as { message?: string })?.message || error).slice(0, 180),
+    }));
+  }
+  return facts;
+}
+
 async function handleChat(uid: string, body: Record<string, unknown>, res: any) {
   const now = new Date();
   const [profile, memory, pricing, used] = await Promise.all([
@@ -255,12 +290,30 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
         json: true,
         timeoutMs: 15000,
       }),
-      facts: {
-        freeDaily: pricing.stacky.freeDailyLimit,
-        proDaily: pricing.stacky.proDailyLimit,
-        plans: pricing.plans.map((plan) => ({ name: plan.name, amount: plan.amount, detail: plan.detail })),
-        whatsappUrl: WHATSAPP_URL,
-        supportEmail: SUPPORT_EMAIL,
+      facts: await stackyFacts(pricing, String(body.message || '')),
+      lookupPapers: async (courseCode) => {
+        const result = await executeStackyTool('find_papers', { courseCode }, {
+          uid,
+          message: String(body.message || ''),
+          stackyLeft: Math.max(0, limit - used),
+          stackyLimit: limit,
+        });
+        const papers = Array.isArray(result.papers) ? result.papers : [];
+        return papers.flatMap((row) => {
+          if (!row || typeof row !== 'object') return [];
+          const item = row as Record<string, unknown>;
+          const id = String(item.id || '').trim();
+          if (!id) return [];
+          return [{
+            id,
+            code: String(item.code || courseCode),
+            title: String(item.title || ''),
+            year: String(item.year || ''),
+            semester: String(item.semester || ''),
+            courseId: String(item.courseId || ''),
+            departmentId: String(item.departmentId || ''),
+          }];
+        });
       },
       preparePaper: ({ paper, message, grounding }) => preparePaperContext({
         paper,
@@ -306,6 +359,7 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
                 tools: declarations,
                 allowTools,
                 timeoutMs: 15000,
+                onStop: request.onStop,
               }),
               runTool: (name, args) => executeStackyTool(name, args, {
                 uid,
@@ -334,6 +388,7 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
           temperature: 0.4,
           ...thinking,
           timeoutMs: streamTimeout,
+          onStop: request.onStop,
         }, request.onDelta);
       },
       sampleReply: async (message, paper) => {
