@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { addDoc, collection, deleteField, getDocs, query, Timestamp, updateDoc, where, doc, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, deleteField, getDoc, getDocs, query, Timestamp, updateDoc, where, doc, serverTimestamp } from 'firebase/firestore';
 import { Crown, Loader2, RefreshCw, Bell, Plus, Ban, Search, UserPlus } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { UserAvatar } from '@/app/components/UserAvatar';
+import { ProBadge } from '@/app/components/ProBadge';
 import { toast } from '@/lib/toast';
 import { useDepartments, usePricingConfig } from '@/hooks/useData';
 import { format } from 'date-fns';
@@ -18,6 +19,7 @@ type ProUser = {
   isPremium?: boolean;
   autoRenew?: boolean;
   paystackCardLast4?: string;
+  premiumStartedAt?: unknown;
   premiumExpiresAt?: { toDate?: () => Date };
   fcmTokens?: string[];
   notificationSettings?: { pushEnabled?: boolean };
@@ -35,6 +37,17 @@ function isActive(user: ProUser): boolean {
   const expiry = expiryDate(user);
   if (!expiry) return true;
   return expiry.getTime() > Date.now();
+}
+
+async function mirrorContributorPro(userId: string, isPremium: boolean) {
+  try {
+    const ref = doc(db, 'contributors', userId);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
+    await updateDoc(ref, { isPremium });
+  } catch (error) {
+    console.warn('Could not update contributor Pro badge:', error);
+  }
 }
 
 function displayName(user: ProUser): string {
@@ -130,7 +143,7 @@ export function ProUsersManagement() {
     setMessage('');
     try {
       const nextExpiry = addSemester(isActive(user) ? expiryDate(user) : null);
-      await updateDoc(doc(db, 'users', user.id), {
+      const grant: Record<string, any> = {
         isPremium: true,
         premiumExpiresAt: Timestamp.fromDate(nextExpiry),
         premiumPlanId: 'semester',
@@ -138,7 +151,12 @@ export function ProUsersManagement() {
         premiumSource: 'admin',
         autoRenew: false,
         premiumUpdatedAt: new Date(),
-      });
+      };
+      if (!user.premiumStartedAt && !isActive(user) && !user.premiumExpiresAt) {
+        grant.premiumStartedAt = new Date();
+      }
+      await updateDoc(doc(db, 'users', user.id), grant);
+      await mirrorContributorPro(user.id, true);
       setMessage(`${displayName(user)} is on Pro until ${format(nextExpiry, 'MMM d, yyyy')}.`);
       toast.success(`${displayName(user)} is on Pro`);
       setMatches(prev => prev.map(item => item.id === user.id ? { ...item, isPremium: true, premiumExpiresAt: { toDate: () => nextExpiry } } : item));
@@ -195,6 +213,7 @@ export function ProUsersManagement() {
         premiumExpiresAt: deleteField(),
         premiumUpdatedAt: new Date(),
       });
+      await mirrorContributorPro(user.id, false);
       setMessage(`${displayName(user)} is back on the free plan.`);
       toast.success(`${displayName(user)} is back on the free plan`);
       await loadUsers();
@@ -309,9 +328,12 @@ export function ProUsersManagement() {
             {matches.map((user) => (
               <div key={user.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border border-border rounded-2xl p-4">
                 <div className="flex min-w-0 items-center gap-3">
-                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar, avatarMode: user.avatarMode }} size={36} />
+                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar, avatarMode: user.avatarMode }} size={36} pro={isActive(user)} />
                   <div className="min-w-0">
-                  <div className="font-black text-foreground truncate">{displayName(user)}</div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-black text-foreground truncate">{displayName(user)}</span>
+                    {isActive(user) && <ProBadge />}
+                  </div>
                   <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
                   <div className="text-[11px] text-secondary font-bold mt-1">
                     {departmentName(user)} · {user.level || 'No level'} · {isActive(user) ? 'Already Pro' : 'Free'}
@@ -355,9 +377,12 @@ export function ProUsersManagement() {
             return (
               <div key={user.id} className="bg-card border border-border rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center gap-4">
                 <div className="flex min-w-0 flex-1 items-center gap-3">
-                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar, avatarMode: user.avatarMode }} size={40} />
+                  <UserAvatar user={{ uid: user.id, name: displayName(user), avatar: user.avatar, avatarMode: user.avatarMode }} size={40} pro={active} />
                   <div className="min-w-0">
-                  <div className="font-black text-foreground truncate">{displayName(user)}</div>
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="font-black text-foreground truncate">{displayName(user)}</span>
+                    {active && <ProBadge />}
+                  </div>
                   <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
                   <div className="text-[11px] text-secondary mt-2 font-bold">
                     {departmentName(user)} · {user.level || 'No level'} · {active ? 'Active' : 'Ended'}

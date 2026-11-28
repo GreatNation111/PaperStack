@@ -15,6 +15,8 @@ import { getDepartmentOptions } from '@/data/curriculum';
 import { CommunityInviteCard } from './CommunityInviteCard';
 import { isPhotoUrl, portraitSource } from '@/lib/avatar';
 import { ProfilePhotoMenu } from './ProfilePhotoMenu';
+import { ProBadge } from './ProBadge';
+import { useProSince } from '@/app/hooks/useProSince';
 import { removeUserAvatar, uploadUserAvatar } from '@/lib/avatarUpload';
 import { toast } from '@/lib/toast';
 import { WHATSAPP_URL } from '@/lib/siteConfig';
@@ -199,6 +201,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const selectedDepartmentName = departments.find(d => d.id === formData.departmentId)?.name;
   const curriculumChoices = getDepartmentOptions(selectedDepartmentName, formData.programme || null);
   const displayName = profile?.name || user?.displayName || initialName;
+  const proSince = useProSince(user?.uid, Boolean(profile?.isPremium), profile?.premiumStartedAt);
   const notificationSettings = {
     pushEnabled: profile?.notificationSettings?.pushEnabled !== false,
     swipeRightAction: profile?.notificationSettings?.swipeRightAction || 'markRead',
@@ -429,6 +432,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               onOpenChange={setPhotoMenuOpen}
               portrait={portrait}
               displayName={displayName}
+              pro={Boolean(profile?.isPremium)}
               busy={photoBusy}
               showUseAvatar={source !== 'blobatar'}
               showUseGoogle={source === 'blobatar' && hasGooglePhoto}
@@ -446,7 +450,13 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               onUseGoogle={handleUseGoogle}
               onRemove={handleRemovePhoto}
             />
-            <h2 className="text-2xl font-bold text-foreground mb-1">{displayName}</h2>
+            <h2 className="mb-1 flex items-center justify-center gap-2 text-2xl font-bold text-foreground">
+              <span>{displayName}</span>
+              {profile?.isPremium && <ProBadge />}
+            </h2>
+            {proSince && (
+              <p className="mb-1 text-xs font-semibold text-amber-800 dark:text-amber-200">{proSince}</p>
+            )}
             <p className="text-base text-secondary">{profile?.departmentId ? currentDepartmentName : 'No Department'} • {profile?.level || 'No Level'}</p>
           </div>
         </div>

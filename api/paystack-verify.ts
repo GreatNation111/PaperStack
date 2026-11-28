@@ -1,5 +1,5 @@
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
-import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, verifyPaystackReference } from '../lib/premium.js';
+import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isGiftCharge, verifyPaystackReference } from '../lib/premium.js';
 
 export default async function handler(req: any, res: any) {
     if (req.method !== 'POST') {
@@ -77,21 +77,24 @@ export default async function handler(req: any, res: any) {
             return res.status(400).json({ error: 'This payment does not match the plan you chose.' });
         }
 
+        const gift = isGiftCharge(data?.metadata, stored?.gift);
         const result = await grantPremiumFromPayment({
             userId,
             reference,
             amount: payment.amount,
             paidAt: data?.paid_at,
-            authorization: data?.authorization,
-            autoRenew: Boolean(data?.metadata?.autoRenew),
+            authorization: gift ? null : data?.authorization,
+            autoRenew: gift ? false : Boolean(data?.metadata?.autoRenew),
             plan: payment.plan,
             fixedDays: payment.fixedDays,
+            gift,
         });
 
         return res.status(200).json({
             success: true,
             alreadyProcessed: result.alreadyProcessed,
             expiresAt: result.expiresAt,
+            planId: payment.plan.id,
         });
     } catch (error: any) {
         console.error('Paystack verify error:', error);

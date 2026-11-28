@@ -7,6 +7,7 @@ export type AppTab = 'home' | 'explore' | 'stacky' | 'library' | 'profile';
 interface BottomNavProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
+  isPro?: boolean;
 }
 
 const leftTabs = [
@@ -50,7 +51,7 @@ function SideTab({
   );
 }
 
-export function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
+export function BottomNav({ activeTab, onTabChange, isPro = false }: BottomNavProps) {
   const stackyActive = activeTab === 'stacky';
 
   return (
@@ -74,8 +75,8 @@ export function BottomNav({ activeTab, onTabChange }: BottomNavProps) {
           onClick={() => onTabChange('stacky')}
           className="absolute left-1/2 top-0 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
         >
-          <span className={`grid size-14 place-items-center overflow-hidden rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 ${stackyActive ? 'ring-2 ring-primary ring-offset-2 ring-offset-card' : ''}`}>
-            <StackyBlob mood={stackyActive ? 'happy' : 'idle'} size={36} />
+          <span className={`grid size-14 place-items-center overflow-hidden rounded-full bg-primary text-primary-foreground shadow-lg shadow-primary/25 ${stackyActive ? (isPro ? 'ring-2 ring-amber-300 ring-offset-2 ring-offset-card' : 'ring-2 ring-primary ring-offset-2 ring-offset-card') : ''}`}>
+            <StackyBlob mood={stackyActive ? 'happy' : 'idle'} size={36} pro={isPro} />
           </span>
           <span className={`mt-0.5 text-xs font-semibold leading-none ${stackyActive ? 'text-primary' : 'text-foreground'}`}>Stacky</span>
         </button>

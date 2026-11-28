@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import { Check, XCircle, Loader2, Crown } from 'lucide-react';
 import { useAuth } from '@/app/context/AuthContext';
+import { useAnalytics } from '@/app/hooks/useAnalytics';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 
-type Status = 'verifying' | 'success' | 'error';
+type Status = 'verifying' | 'success' | 'gift' | 'error';
 
 /**
  * Paystack redirects here after a user pays via the hosted checkout
@@ -18,17 +19,25 @@ type Status = 'verifying' | 'success' | 'error';
  * The component grabs the reference, calls /api/paystack-verify, and
  * shows a success or error screen.
  */
-export function PaymentCallback() {
+export function PaymentCallback({ gift = false }: { gift?: boolean }) {
     const [searchParams] = useSearchParams();
     const navigate = useNavigate();
-    const { user } = useAuth();
+    const { user, loading } = useAuth();
+    const { trackEvent } = useAnalytics();
+    const trackRef = useRef(trackEvent);
+    trackRef.current = trackEvent;
     const [status, setStatus] = useState<Status>('verifying');
     const [errorMessage, setErrorMessage] = useState('');
 
     const reference = searchParams.get('trxref') || searchParams.get('reference') || '';
 
     useEffect(() => {
+        if (loading) return;
         if (!reference) {
+            if (gift && !user) {
+                setStatus('gift');
+                return;
+            }
             const message = 'No payment reference found. If you just paid, go to Profile to check your Pro status.';
             setStatus('error');
             setErrorMessage(message);
@@ -37,7 +46,11 @@ export function PaymentCallback() {
         }
 
         if (!user) {
-            // Auth hasn't loaded yet — wait for it
+            if (gift) setStatus('gift');
+            else {
+                setStatus('error');
+                setErrorMessage('Sign in so we can confirm this payment.');
+            }
             return;
         }
 
@@ -66,11 +79,13 @@ export function PaymentCallback() {
                 if (cancelled) return;
 
                 if (response.ok && payload?.success) {
+                    void trackRef.current('paid', { reason: gift ? 'gift' : 'general', plan_id: (payload as { planId?: string }).planId || '' });
                     setStatus('success');
                     toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
                 } else {
                     const message = payload?.error ||
                         'We couldn\u2019t confirm your payment right now. If money left your account, Pro will activate automatically within a few minutes.';
+                    void trackRef.current('failed', { reason: gift ? 'gift' : 'general', stage: 'verify' });
                     setStatus('error');
                     setErrorMessage(message);
                     toast.error({ title: 'Payment not confirmed', description: message });
@@ -78,6 +93,7 @@ export function PaymentCallback() {
             } catch (err: any) {
                 if (cancelled) return;
                 const message = userFacingError(err, 'We could not confirm your payment right now. If money left your account, Pro will activate within a few minutes.');
+                void trackRef.current('failed', { reason: gift ? 'gift' : 'general', stage: 'verify' });
                 setStatus('error');
                 setErrorMessage(message);
                 toast.error({ title: 'Payment not confirmed', description: message });
@@ -89,7 +105,7 @@ export function PaymentCallback() {
         return () => {
             cancelled = true;
         };
-    }, [reference, user]);
+    }, [reference, user, loading, gift]);
 
     return (
         <div className="min-h-screen flex items-center justify-center px-6">
@@ -108,6 +124,24 @@ export function PaymentCallback() {
                         <p className="text-sm text-secondary font-medium">
                             Hold on while we verify your transaction with Paystack.
                         </p>
+                    </div>
+                )}
+
+                {status === 'gift' && (
+                    <div className="space-y-4">
+                        <div className="w-16 h-16 bg-green-500/10 text-green-500 rounded-full flex items-center justify-center mx-auto">
+                            <Check className="w-8 h-8" strokeWidth={3} />
+                        </div>
+                        <h2 className="text-xl font-black text-foreground">Thanks for paying</h2>
+                        <p className="text-sm text-secondary font-medium px-4">
+                            If the payment went through, Pro will show on their account in a minute.
+                        </p>
+                        <button
+                            onClick={() => navigate('/')}
+                            className="w-full h-12 bg-muted text-foreground rounded-2xl font-bold text-xs uppercase tracking-[0.15em]"
+                        >
+                            Done
+                        </button>
                     </div>
                 )}
 
@@ -148,17 +182,26 @@ export function PaymentCallback() {
                             {errorMessage}
                         </p>
                         <div className="flex flex-col gap-3 pt-2">
+                            {user ? (
+                                <button
+                                    onClick={() => navigate('/premium')}
+                                    className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em]"
+                                >
+                                    Back to Pro plans
+                                </button>
+                            ) : (
+                                <button
+                                    onClick={() => navigate('/signin')}
+                                    className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em]"
+                                >
+                                    Sign in
+                                </button>
+                            )}
                             <button
-                                onClick={() => navigate('/premium')}
-                                className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em]"
-                            >
-                                Back to Pro plans
-                            </button>
-                            <button
-                                onClick={() => navigate('/home')}
+                                onClick={() => navigate(user ? '/home' : '/')}
                                 className="w-full h-12 bg-muted text-foreground rounded-2xl font-bold text-xs uppercase tracking-[0.15em]"
                             >
-                                Go home
+                                {user ? 'Go home' : 'Done'}
                             </button>
                         </div>
                     </div>

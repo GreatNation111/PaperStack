@@ -9,6 +9,7 @@ import { courseMatchesSearch } from '@/utils/search';
 import { getAcademicYearOptions, getAcademicYearSortValue, normalizeAcademicYear } from '@/utils/academicYear';
 import { normalizeCourseCode } from '@/utils/courseAdmin';
 import { UserAvatar } from './UserAvatar';
+import { ProBadge } from './ProBadge';
 
 interface ExploreProps {
   selectedDepartment?: string;
@@ -503,9 +504,13 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                       user={{ id: contributor.id, name: contributor.name, avatar: contributor.avatar }}
                       size={48}
                       alt={contributor.name}
+                      pro={Boolean(contributor.isPremium)}
                     />
                     <div className="flex-1 min-w-0">
-                      <div className="font-semibold text-foreground truncate">{contributor.name}</div>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <div className="font-semibold text-foreground truncate">{contributor.name}</div>
+                        {contributor.isPremium && <ProBadge />}
+                      </div>
                       <div className="text-xs text-secondary">{contributor.department} • {contributor.levelOrYear}</div>
                     </div>
                   </div>

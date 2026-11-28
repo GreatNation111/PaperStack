@@ -166,7 +166,7 @@ function AppContent() {
   };
 
   // Navigation Handlers
-  const skipBootSplash = ['/privacy', '/tos', '/terms', '/payment/callback', '/ai-preview'].includes(location.pathname);
+  const skipBootSplash = ['/privacy', '/tos', '/terms', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname);
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
   const handleSplashComplete = () => {
     setBootSplashDone(true);
@@ -307,7 +307,10 @@ function AppContent() {
               />
 
               {/* Protected User Routes */}
-              <Route element={<RequireAuth />}>
+                <Route path="/payment/callback" element={<PaymentCallback />} />
+                <Route path="/payment/gift" element={<PaymentCallback gift />} />
+
+                <Route element={<RequireAuth />}>
                 <Route path="/home" element={<Home userName={userProfile?.name || user?.displayName || 'Student'} onNotifications={handleNotifications} onExplore={handleExplore} />} />
                 <Route path="/explore" element={<Explore selectedDepartment={location.state?.department} onViewPastQuestions={handleViewPastQuestions} />} />
                 <Route path="/library" element={<Library />} />
@@ -321,7 +324,6 @@ function AppContent() {
                 <Route path="/view-paper/:paperId" element={<PastQuestionsViewer onBack={() => navigate(-1)} />} />
                 <Route path="/timetable" element={<Timetable onBack={() => navigate(-1)} />} />
                 <Route path="/premium" element={<PremiumPlans />} />
-                <Route path="/payment/callback" element={<PaymentCallback />} />
                 <Route path="/repeated-questions" element={<RepeatedQuestions />} />
                 <Route path="/academic" element={<AcademicCalculator />} />
                 <Route path="/calculator" element={<AcademicCalculator />} />
@@ -336,7 +338,7 @@ function AppContent() {
         </Suspense>
 
         {showBottomNav && (
-          <BottomNav activeTab={getActiveTab()} onTabChange={handleTabChange} />
+          <BottomNav activeTab={getActiveTab()} onTabChange={handleTabChange} isPro={Boolean(userProfile?.isPremium)} />
         )}
 
         <AlertDialog

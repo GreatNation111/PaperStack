@@ -5,6 +5,7 @@ import { doc, updateDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { userFacingError } from '@/utils/userFacingError';
 import { UserAvatar } from '@/app/components/UserAvatar';
+import { ProBadge } from '@/app/components/ProBadge';
 import { toast } from '@/lib/toast';
 
 interface User {
@@ -513,9 +514,12 @@ export function UsersManagement() {
                   >
                     <td className="px-4 py-4 text-sm font-medium text-[#E5E5E5]">
                       <div className="flex items-center gap-3 min-w-0">
-                        <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }} size={32} />
+                        <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }} size={32} pro={Boolean(user.isPremium)} />
                         <div className="min-w-0">
-                          <div className="truncate">{user.name || 'Unknown'}</div>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">{user.name || 'Unknown'}</span>
+                            {user.isPremium && <ProBadge />}
+                          </div>
                           {!user.hasProfile && <span className="text-[10px] text-amber-300">Profile missing</span>}
                         </div>
                       </div>
@@ -625,9 +629,12 @@ export function UsersManagement() {
             >
               <div className="flex items-start justify-between">
                 <div className="flex min-w-0 flex-1 items-start gap-3 pr-2">
-                  <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }} size={36} />
+                  <UserAvatar user={{ uid: user.id, name: user.name, avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }} size={36} pro={Boolean(user.isPremium)} />
                   <div className="min-w-0">
-                  <h3 className="text-base font-semibold text-[#E5E5E5] truncate mb-0.5">{user.name || 'Unknown'}</h3>
+                  <h3 className="mb-0.5 flex items-center gap-1.5 text-base font-semibold text-[#E5E5E5]">
+                    <span className="truncate">{user.name || 'Unknown'}</span>
+                    {user.isPremium && <ProBadge />}
+                  </h3>
                   <p className="text-xs text-[#AAA] truncate mb-2">{user.email}</p>
                   {!user.hasProfile && <p className="text-[10px] text-amber-300 mb-2">Profile missing in Firestore</p>}
                   {user.providers?.includes('google.com') && <p className="text-[10px] text-[#777] mb-2">Google account</p>}
@@ -741,15 +748,12 @@ export function UsersManagement() {
                     user={{ uid: selectedUser.id, name: selectedUser.name, avatar: selectedUser.avatar, photoURL: selectedUser.photoURL, avatarMode: selectedUser.avatarMode }}
                     size={80}
                     animate="hover"
+                    pro={Boolean(selectedUser.isPremium)}
                     className="mb-4 shadow-inner"
                   />
                   <div className="text-xl font-black text-[#E5E5E5] leading-tight mb-1 flex items-center justify-center gap-2">
                     {selectedUser.name || 'Unknown User'}
-                    {selectedUser.isPremium && (
-                      <span className="bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-widest shadow-lg shadow-orange-500/20">
-                        Pro
-                      </span>
-                    )}
+                    {selectedUser.isPremium && <ProBadge />}
                   </div>
                   <div className="flex items-center justify-center gap-2 mb-3">
                     <span className="text-sm text-[#888] font-medium">{selectedUser.email}</span>

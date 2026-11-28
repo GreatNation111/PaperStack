@@ -7,14 +7,16 @@ interface StackyBlobProps {
   size?: number;
   label?: string;
   className?: string;
+  pro?: boolean;
 }
 
-export function StackyBlob({ mood = 'idle', size = 96, label, className = '' }: StackyBlobProps) {
+export function StackyBlob({ mood = 'idle', size = 96, label, className = '', pro = false }: StackyBlobProps) {
   const titled = label ?? `${AI_NAME}, ${mood}`;
   return (
     <div
       className={`stacky ${className}`}
       data-mood={mood}
+      data-pro={pro ? 'true' : undefined}
       style={{ width: size, height: size }}
       role="img"
       aria-label={titled}

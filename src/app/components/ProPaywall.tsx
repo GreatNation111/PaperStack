@@ -1,13 +1,19 @@
 import { ArrowLeft, Check, Crown, Loader2, Minus } from 'lucide-react';
 import { NairaAmount, NairaText } from '@/app/components/NairaSymbol';
 import {
+    nextExamLine,
+    paywallIntro,
+    type NextExamLineInput,
+    type PaywallReason,
+} from '@/lib/paywall';
+import {
     planFallbackNote,
     planPeriodLabel,
     type PlanId,
     type ResolvedPricing,
 } from '@/lib/pricingPlans';
 
-export type PaywallReason = 'stacky' | 'saves' | 'downloads' | 'general';
+export type { PaywallReason };
 
 type PlanValue = { kind: 'yes' } | { kind: 'no' } | { kind: 'text'; text: string };
 
@@ -26,34 +32,6 @@ function comparisonRows(freeDaily: number, proDaily: number): { feature: string;
     ];
 }
 
-function introCopy(reason: PaywallReason, freeDaily: number, proDaily: number) {
-    if (reason === 'stacky') {
-        return {
-            kicker: 'Stacky',
-            title: `You've used today's ${freeDaily} free explanations.`,
-            body: `They come back tomorrow morning. Pro includes ${proDaily} a day. Past questions stay free.`,
-        };
-    }
-    if (reason === 'saves') {
-        return {
-            kicker: 'Saved courses',
-            title: "You've saved 3 courses.",
-            body: 'You can still read every paper. Pro lets you save the rest of your courses, plus your exam timetable.',
-        };
-    }
-    if (reason === 'downloads') {
-        return {
-            kicker: 'Offline papers',
-            title: "You've saved 3 papers for offline.",
-            body: 'You can still read papers online. Pro lets you keep more of them for when data is slow.',
-        };
-    }
-    return {
-        kicker: 'PaperStack Pro',
-        title: 'Free gives you the papers. Pro helps you prepare around them.',
-        body: `Your exam days, a reminder on the morning of each paper, and ${proDaily} Stacky explanations a day.`,
-    };
-}
 
 function PlanCell({ value, emphasize }: { value: PlanValue; emphasize?: boolean }) {
     if (value.kind === 'yes') {
@@ -74,6 +52,7 @@ export function ProPaywall({
     loading = false,
     loadError = '',
     reason = 'general',
+    nextExam = null,
     selectedPlanId,
     onSelectPlan,
     autoRenew,
@@ -86,6 +65,8 @@ export function ProPaywall({
     success,
     payError,
     onPay,
+    onAskSomeone,
+    askingSomeone = false,
     onDone,
     onBack,
 }: {
@@ -93,6 +74,7 @@ export function ProPaywall({
     loading?: boolean;
     loadError?: string;
     reason?: PaywallReason;
+    nextExam?: NextExamLineInput | null;
     selectedPlanId: PlanId;
     onSelectPlan: (planId: PlanId) => void;
     autoRenew: boolean;
@@ -105,12 +87,15 @@ export function ProPaywall({
     success: boolean;
     payError: string;
     onPay: () => void;
+    onAskSomeone?: () => void;
+    askingSomeone?: boolean;
     onDone: () => void;
     onBack: () => void;
 }) {
     const freeDaily = pricing?.stacky.freeDailyLimit ?? 3;
     const proDaily = pricing?.stacky.proDailyLimit ?? 30;
-    const intro = introCopy(reason, freeDaily, proDaily);
+    const examLine = nextExamLine(nextExam);
+    const intro = paywallIntro(reason, freeDaily, proDaily, examLine);
     const selected = pricing?.plans.find((plan) => plan.id === selectedPlanId) || pricing?.plans.find((plan) => plan.highlight) || null;
     const displayPlans = [...(pricing?.plans || [])].sort((a, b) => {
         if (a.highlight !== b.highlight) return a.highlight ? -1 : 1;
@@ -134,6 +119,9 @@ export function ProPaywall({
                     <p className="text-[11px] font-black text-primary uppercase tracking-[0.25em] mb-3">{intro.kicker}</p>
                     <h2 className="text-3xl font-black text-foreground tracking-tight mb-3 leading-tight">{intro.title}</h2>
                     <p className="text-secondary text-sm font-medium leading-relaxed">{intro.body}</p>
+                    {examLine && reason !== 'countdown' && (
+                        <p className="mt-3 text-sm font-semibold text-foreground">{examLine}</p>
+                    )}
                 </div>
 
                 {loading ? (
@@ -240,6 +228,16 @@ export function ProPaywall({
                                     )}
                                 </span>
                             </button>
+                            {onAskSomeone && (
+                                <button
+                                    type="button"
+                                    disabled={paying || askingSomeone || !payReady}
+                                    onClick={onAskSomeone}
+                                    className="w-full h-12 mt-3 bg-muted text-foreground rounded-2xl font-bold text-xs uppercase tracking-[0.15em] disabled:opacity-50"
+                                >
+                                    {askingSomeone ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : 'Ask someone to pay'}
+                                </button>
+                            )}
                             <p className="text-[11px] text-secondary/80 text-center mt-4 leading-relaxed">
                                 Paid through Paystack. Past questions stay free either way.
                             </p>

@@ -1,5 +1,7 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { adminDb } from './firebaseAdmin.js';
+import { getPublicAppUrl } from '../src/lib/siteConfig.js';
+import { isGiftCharge } from '../src/lib/giftCharge.js';
 import {
     assessPaidPlan,
     computePlanExpiry,
@@ -14,6 +16,7 @@ import {
     type ResolvedPricing,
 } from '../src/lib/pricingPlans.js';
 
+export { isGiftCharge };
 export { LEGACY_PREMIUM_DAYS as PREMIUM_DURATION_DAYS } from '../src/lib/pricingPlans.js';
 
 export function isPremiumActive(data: { isPremium?: boolean; premiumExpiresAt?: { toDate?: () => Date } } | undefined): boolean {
@@ -45,6 +48,87 @@ export async function getQuotedPlan(requestedPlanId: unknown): Promise<{ pricing
 export async function getProPriceAmount(): Promise<number> {
     const { plan } = await getQuotedPlan(undefined);
     return plan.amount;
+}
+
+export async function syncContributorPremium(userId: string, isPremium: boolean) {
+    try {
+        const ref = adminDb().doc(`contributors/${userId}`);
+        const snap = await ref.get();
+        if (!snap.exists || snap.data()?.isPremium === isPremium) return;
+        await ref.set({ isPremium }, { merge: true });
+    } catch (error) {
+        console.error('Could not update contributor Pro badge:', error);
+    }
+}
+
+export async function createProCheckout(input: {
+    userId: string;
+    email: string;
+    plan: ProPlan;
+    autoRenew?: boolean;
+    gift?: boolean;
+}) {
+    const secret = process.env.PAYSTACK_SECRET_KEY;
+    if (!secret) {
+        throw Object.assign(new Error('Payments are not ready yet. Please try again shortly.'), { statusCode: 503 });
+    }
+    const gift = Boolean(input.gift);
+    const autoRenew = gift ? false : Boolean(input.autoRenew);
+    const amount = input.plan.amount;
+    const appUrl = getPublicAppUrl();
+    const initResponse = await fetch('https://api.paystack.co/transaction/initialize', {
+        method: 'POST',
+        headers: {
+            Authorization: `Bearer ${secret}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+            email: input.email,
+            amount: Math.round(amount * 100),
+            currency: 'NGN',
+            callback_url: gift ? `${appUrl}/payment/gift` : `${appUrl}/payment/callback`,
+            metadata: {
+                userId: input.userId,
+                planId: input.plan.id,
+                planAmount: amount,
+                product: 'paperstack_pro',
+                autoRenew,
+                gift,
+            },
+        }),
+    });
+    const payload = await initResponse.json();
+    if (!payload?.status || !payload?.data?.access_code) {
+        throw Object.assign(new Error(payload?.message || 'Could not start payment.'), { statusCode: 400 });
+    }
+    const reference = String(payload.data.reference || '').trim();
+    const accessCode = String(payload.data.access_code);
+    const authorizationUrl = String(payload.data.authorization_url || '').trim();
+    if (reference) {
+        await adminDb().doc(`payments/${reference}`).set({
+            reference,
+            userId: input.userId,
+            email: input.email,
+            amount,
+            currency: 'NGN',
+            product: 'paperstack_pro',
+            planId: input.plan.id,
+            planName: input.plan.name,
+            autoRenew,
+            gift,
+            status: 'initialized',
+            initializedAt: new Date(),
+            updatedAt: new Date(),
+        }, { merge: true });
+    }
+    return {
+        accessCode,
+        reference,
+        authorizationUrl,
+        amount,
+        planId: input.plan.id,
+        planName: input.plan.name,
+    };
 }
 
 export function assessPaystackCharge(
@@ -120,11 +204,12 @@ export async function grantPremiumFromPayment(params: {
     autoRenew?: boolean;
     plan: ProPlan;
     fixedDays?: number;
+    gift?: boolean;
 }) {
     const db = adminDb();
     const paymentRef = db.doc(`payments/${params.reference}`);
 
-    return db.runTransaction(async (tx) => {
+    const result = await db.runTransaction(async (tx) => {
         const existing = await tx.get(paymentRef);
         if (existing.exists && existing.data()?.status === 'success') {
             return {
@@ -174,6 +259,8 @@ export async function grantPremiumFromPayment(params: {
         });
         const authorization = params.authorization;
         const reusable = Boolean(authorization?.reusable && authorization?.authorization_code);
+        const gift = Boolean(params.gift);
+        const paidAt = params.paidAt ? new Date(params.paidAt) : now;
 
         const userUpdate: Record<string, unknown> = {
             isPremium: true,
@@ -183,8 +270,11 @@ export async function grantPremiumFromPayment(params: {
             premiumPlanId: params.plan.id,
             premiumPlanName: params.plan.name,
         };
+        if (!asDate(user.premiumStartedAt)) {
+            userUpdate.premiumStartedAt = Number.isNaN(paidAt.getTime()) ? now : paidAt;
+        }
 
-        if (reusable) {
+        if (reusable && !gift) {
             userUpdate.paystackAuthorizationCode = authorization?.authorization_code;
             userUpdate.paystackCardLast4 = authorization?.last4 || '';
             userUpdate.paystackCardBank = authorization?.bank || '';
@@ -205,7 +295,8 @@ export async function grantPremiumFromPayment(params: {
             paidAt: params.paidAt || now.toISOString(),
             expiresAt,
             createdAt: existing.data()?.createdAt || now,
-            autoRenew: Boolean(params.autoRenew && reusable),
+            autoRenew: Boolean(params.autoRenew && reusable && !gift),
+            gift,
             updatedAt: now,
         }, { merge: true });
 
@@ -213,6 +304,9 @@ export async function grantPremiumFromPayment(params: {
 
         return { alreadyProcessed: false, expiresAt, reusable };
     });
+
+    await syncContributorPremium(params.userId, true);
+    return result;
 }
 
 export async function extendPremium(userId: string, fromDate?: Date) {
@@ -245,4 +339,5 @@ export async function revokePremium(userId: string) {
         autoRenew: false,
         premiumUpdatedAt: new Date(),
     });
+    await syncContributorPremium(userId, false);
 }

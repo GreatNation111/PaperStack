@@ -64,6 +64,7 @@ export interface Contributor {
     levelOrYear?: string;
     badge?: string;
     avatar?: string;
+    isPremium?: boolean;
 }
 
 export interface Paper {
@@ -114,6 +115,7 @@ export interface UserProfile {
     premiumReference?: string;
     premiumPlanId?: string;
     premiumPlanName?: string;
+    premiumStartedAt?: any;
     autoRenew?: boolean;
     paystackAuthReusable?: boolean;
     paystackCardLast4?: string;
