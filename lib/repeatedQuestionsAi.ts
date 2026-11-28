@@ -151,7 +151,7 @@ async function uploadPdfToGemini(bytes: Buffer, displayName: string, timeoutMs =
       'X-Goog-Upload-Offset': '0',
       'X-Goog-Upload-Command': 'upload, finalize',
     },
-    body: bytes,
+    body: new Uint8Array(bytes),
   }, remaining());
   const fileInfo = await uploaded.json();
   if (!fileInfo?.file?.uri) throw new Error('Gemini file upload did not return a file URI.');
