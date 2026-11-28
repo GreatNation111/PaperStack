@@ -356,7 +356,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                 }}
                 size={44}
                 animate="hover"
-                className="ring-2 ring-primary"
+                pro={isPremium}
                 alt=""
               />
             </button>
@@ -690,7 +690,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => navigate('/premium')}
+                    onClick={() => navigate('/premium?reason=countdown')}
                     className="h-11 rounded-xl bg-white px-4 text-xs font-black uppercase tracking-wider text-[#0A2540] shadow-md hover:bg-white/90 transition-colors flex items-center justify-center gap-1.5"
                   >
                     <Crown className="w-3.5 h-3.5 text-amber-500" /> Unlock Pro Timetable

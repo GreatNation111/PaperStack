@@ -10,6 +10,7 @@ interface ProfilePhotoMenuProps {
   onOpenChange: (open: boolean) => void;
   portrait: AvatarSubject;
   displayName: string;
+  pro?: boolean;
   busy?: boolean;
   showUseAvatar: boolean;
   showUseGoogle: boolean;
@@ -71,6 +72,7 @@ function OptionButton({
 
 function PhotoOptions({
   portrait,
+  pro = false,
   busy,
   showUseAvatar,
   showUseGoogle,
@@ -96,6 +98,7 @@ function PhotoOptions({
             user={{ uid: portrait.uid, id: portrait.id, name: portrait.name, avatarMode: 'blob' }}
             size={36}
             alt=""
+            pro={pro}
           />
         </OptionButton>
       )}
@@ -126,9 +129,10 @@ function PhotoOptions({
 const AvatarButton = forwardRef<HTMLButtonElement, {
   portrait: AvatarSubject;
   displayName: string;
+  pro?: boolean;
   open: boolean;
   onClick?: () => void;
-}>(function AvatarButton({ portrait, displayName, open, onClick }, ref) {
+}>(function AvatarButton({ portrait, displayName, pro = false, open, onClick }, ref) {
   return (
     <button
       ref={ref}
@@ -143,7 +147,8 @@ const AvatarButton = forwardRef<HTMLButtonElement, {
         user={portrait}
         size={96}
         animate="hover"
-        className="shadow-xl ring-4 ring-background"
+        pro={pro}
+        className={pro ? 'shadow-xl' : 'shadow-xl ring-4 ring-background'}
         alt={displayName}
       />
       <span
@@ -157,7 +162,7 @@ const AvatarButton = forwardRef<HTMLButtonElement, {
 });
 
 export function ProfilePhotoMenu(props: ProfilePhotoMenuProps) {
-  const { open, onOpenChange, portrait, displayName } = props;
+  const { open, onOpenChange, portrait, displayName, pro } = props;
   const isDesktop = useIsDesktop();
 
   useEffect(() => {
@@ -180,7 +185,7 @@ export function ProfilePhotoMenu(props: ProfilePhotoMenuProps) {
     return (
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
-          <AvatarButton portrait={portrait} displayName={displayName} open={open} />
+          <AvatarButton portrait={portrait} displayName={displayName} pro={pro} open={open} />
         </PopoverTrigger>
         <PopoverContent
           align="center"
@@ -200,6 +205,7 @@ export function ProfilePhotoMenu(props: ProfilePhotoMenuProps) {
       <AvatarButton
         portrait={portrait}
         displayName={displayName}
+        pro={pro}
         open={open}
         onClick={() => onOpenChange(true)}
       />

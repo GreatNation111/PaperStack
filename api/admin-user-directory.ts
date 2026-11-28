@@ -119,6 +119,7 @@ export default async function handler(req: any, res: any) {
             if (profilesById.has(account.id)) continue;
             users.push({
                 ...account,
+                photoURL: account.photoURL,
                 departmentId: undefined,
                 department: undefined,
                 level: undefined,
@@ -127,6 +128,7 @@ export default async function handler(req: any, res: any) {
                 avatarMode: undefined,
                 isPremium: false,
                 downloadsCount: 0,
+                lastSeenAt: null,
                 hasAuthAccount: true,
                 hasProfile: false,
             });

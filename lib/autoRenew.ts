@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin.js';
-import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isPremiumActive } from './premium.js';
+import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isPremiumActive, syncContributorPremium } from './premium.js';
 import { defaultPlan, planById, planPriceAllowed } from '../src/lib/pricingPlans.js';
 import { sendPushToTokens } from './push.js';
 
@@ -46,6 +46,7 @@ export async function runAutoRenewals(dryRun = false) {
                 expired += 1;
                 if (!dryRun) {
                     await userDoc.ref.update({ isPremium: false, autoRenew: false, premiumUpdatedAt: new Date() });
+                    await syncContributorPremium(userDoc.id, false);
                 }
             }
             continue;
@@ -118,6 +119,7 @@ export async function runAutoRenewals(dryRun = false) {
                 premiumUpdatedAt: new Date(),
                 ...(stillActive ? {} : { isPremium: false }),
             });
+            if (!stillActive) await syncContributorPremium(userDoc.id, false);
 
             await db.collection('notifications').add({
                 title: 'Your Pro plan needs a quick renew',
@@ -151,6 +153,7 @@ export async function runAutoRenewals(dryRun = false) {
         expired += 1;
         if (!dryRun) {
             await userDoc.ref.update({ isPremium: false, premiumUpdatedAt: new Date() });
+            await syncContributorPremium(userDoc.id, false);
         }
     }
 

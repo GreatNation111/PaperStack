@@ -559,6 +559,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
       </div>
       {paper && (
         <AskStackyPill
+          pro={Boolean((liveProfile || userProfile)?.isPremium)}
           onClick={() => navigate('/stacky', {
             state: {
               paper: {

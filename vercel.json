@@ -61,6 +61,14 @@
       "destination": "/api/repeated-questions?action=process"
     },
     {
+      "source": "/api/next-exam",
+      "destination": "/api/paystack-initialize?nextExam=1"
+    },
+    {
+      "source": "/api/paystack-gift",
+      "destination": "/api/paystack-initialize?gift=1"
+    },
+    {
       "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|terms|403)(.*)",
       "destination": "/noindex.html"
     },

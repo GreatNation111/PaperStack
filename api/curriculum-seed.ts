@@ -374,7 +374,7 @@ function buildCurriculumCatalog() {
     { id: string; code: string; title: string; verifiedUnits: number | null; unitsVerified: boolean }
   >();
   const codeToCourseIds = new Map<string, string[]>();
-  const associations = new Map<string, Record<string, unknown>>();
+  const associations = new Map<string, Record<string, any>>();
   const liveOfferings = new Map<string, LiveCourseSeedItem>();
   const departmentsNeeded = new Map<string, CanonicalDepartmentSpec>();
   const reviewRows: ReviewReportItem[] = [];
@@ -648,7 +648,7 @@ function buildCurriculumCatalog() {
 
   return {
     courses: [...courses.values()],
-    associations: [...associations.entries()].map(([id, value]) => ({ id, ...value })),
+    associations: [...associations.entries()].map(([id, value]) => ({ id, ...value })) as Array<Record<string, any> & { id: string }>,
     liveOfferings: [...liveOfferings.values()],
     departments: [...departmentsNeeded.values()],
     reviewRows,
@@ -846,8 +846,8 @@ async function analyzeDatabaseState() {
     duplicateCourseGroups,
     matchedExistingByCatalogId,
     legacySessionCourseIds,
-    existingCatalogDocs: new Map(catalogSnap.docs.map(d => [d.id, d.data()])),
-    existingAssociationDocs: new Map(associationSnap.docs.map(d => [d.id, d.data()])),
+    existingCatalogDocs: new Map(catalogSnap.docs.map(d => [d.id, d.data() as Record<string, any>])),
+    existingAssociationDocs: new Map(associationSnap.docs.map(d => [d.id, d.data() as Record<string, any>])),
     summary: {
       source: rawSource.source,
       sourceRows: rawSource.courses.length,

@@ -1,5 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { NairaAmount } from '@/app/components/NairaSymbol';
+import { planById } from '@/lib/pricingPlans';
+import { useLivePricing } from '@/lib/useLivePricing';
 import { sampleAnswerSource, stackyCacheKey, type StackyPaperRef } from './answerSource';
 import { StackyBlob } from './StackyBlob';
 import { useStackyLimit } from './useStackyLimit';
@@ -24,7 +27,7 @@ function firstName(name: string): string {
   return name.trim().split(/\s+/)[0] || '';
 }
 
-function Bubble({ line }: { line: ChatLine }) {
+function Bubble({ line, pro }: { line: ChatLine; pro: boolean }) {
   const { text, done } = useStreamingText(line.text, line.stream);
   const shown = line.stream ? text : line.text;
   if (line.role === 'student') {
@@ -38,7 +41,7 @@ function Bubble({ line }: { line: ChatLine }) {
   }
   return (
     <div className="flex items-end gap-2">
-      <StackyBlob size={32} mood={line.stream && !done ? 'thinking' : 'idle'} />
+      <StackyBlob size={32} mood={line.stream && !done ? 'thinking' : 'idle'} pro={pro} />
       <div className="max-w-[85%] rounded-2xl rounded-bl-md border border-border bg-card px-3 py-2 text-sm leading-relaxed text-card-foreground">
         <p className="whitespace-pre-wrap break-words">{shown}</p>
         {line.saved && (!line.stream || done) && (
@@ -55,6 +58,9 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
   const paper = (location.state as { paper?: StackyPaperRef } | null)?.paper ?? null;
   const reduced = usePrefersReducedMotion();
   const limit = useStackyLimit(isPro);
+  const pricing = useLivePricing();
+  const semester = planById(pricing, 'semester');
+  const dailyCap = isPro ? pricing.stacky.proDailyLimit : pricing.stacky.freeDailyLimit;
   const [draft, setDraft] = useState('');
   const [blocked, setBlocked] = useState(false);
   const [inset, setInset] = useState(0);
@@ -150,7 +156,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>
           </button>
         ) : (
-          <StackyBlob size={40} />
+          <StackyBlob size={40} pro={isPro} />
         )}
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-base font-bold">{name && !paper ? `Hi ${name}` : 'Stacky'}</h1>
@@ -167,18 +173,18 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
       )}
 
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-3">
-        {lines.map((line) => <Bubble key={line.id} line={line} />)}
+        {lines.map((line) => <Bubble key={line.id} line={line} pro={isPro} />)}
         <div ref={endRef} />
       </div>
 
       {blocked && (
         <div className="mx-4 mb-2 rounded-2xl border border-border bg-card p-3" data-testid="stacky-limit-sheet">
-          <p className="text-sm font-semibold">{isPro ? "That's today's 30." : "That's today's 3."}</p>
-          <p className="mt-1 text-sm text-secondary">{isPro ? 'They come back tomorrow.' : 'Pro gives you 30 a day.'}</p>
+          <p className="text-sm font-semibold">{`That's your ${dailyCap} for today`}</p>
+          <p className="mt-1 text-sm text-secondary">They come back tomorrow.</p>
           <div className="mt-3 flex gap-2">
-            {!isPro && (
-              <button type="button" onClick={() => navigate('/premium')} className="h-11 flex-1 rounded-full bg-primary text-sm font-semibold text-primary-foreground">
-                See Pro
+            {!isPro && semester && (
+              <button type="button" onClick={() => navigate('/premium?reason=stacky')} className="h-11 flex-1 rounded-full bg-primary text-sm font-semibold text-primary-foreground">
+                {semester.name} · <NairaAmount amount={semester.amount} />
               </button>
             )}
             <button type="button" onClick={() => setBlocked(false)} className="h-11 flex-1 rounded-full bg-muted text-sm font-semibold text-foreground">

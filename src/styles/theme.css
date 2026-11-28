@@ -247,3 +247,15 @@
     box-shadow: 0 24px 70px rgba(15, 23, 42, 0.12) !important;
   }
 }
+
+.pro-avatar-ring {
+  border: 2.5px solid transparent;
+  background:
+    linear-gradient(var(--background), var(--background)) padding-box,
+    conic-gradient(from 200deg, #fff6d0, #e2b340 30%, #fffaf0 48%, #9a6b12 72%, #f6d98a 88%, #fff6d0) border-box;
+  box-shadow: 0 0 0 1px rgba(138, 90, 18, 0.2);
+}
+
+.dark .pro-avatar-ring {
+  box-shadow: 0 0 0 1px rgba(246, 217, 138, 0.35);
+}

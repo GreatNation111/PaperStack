@@ -304,7 +304,7 @@ export function RepeatedQuestions() {
               </div>
               <button
                 type="button"
-                onClick={() => navigate('/premium')}
+                onClick={() => navigate('/premium?reason=repeats')}
                 className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-xs px-4 py-2.5 shadow-sm transition-colors"
               >
                 <Crown className="w-4 h-4" />
@@ -461,11 +461,11 @@ export function RepeatedQuestions() {
             onYearFilter={setYearFilter}
             onSemesterFilter={setSemesterFilter}
             onToggleGroup={(id) => setExpandedGroupId((current) => (current === id ? null : id))}
-            onUpgrade={() => navigate('/premium')}
+            onUpgrade={() => navigate('/premium?reason=repeats')}
             onOpenPaper={(paperId, pageNumber) => {
               const path = paperViewerPath(paperId, pageNumber);
               if (!isPremium) {
-                navigate('/premium');
+                navigate('/premium?reason=repeats');
                 return;
               }
               if (path && !paperId.startsWith('sample')) navigate(path);

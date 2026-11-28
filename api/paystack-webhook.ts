@@ -1,5 +1,5 @@
 import { adminDb } from '../lib/firebaseAdmin.js';
-import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isValidPaystackSignature } from '../lib/premium.js';
+import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isGiftCharge, isValidPaystackSignature } from '../lib/premium.js';
 
 export const config = {
     api: {
@@ -55,15 +55,17 @@ export default async function handler(req: any, res: any) {
             return res.status(200).json({ received: true, ignored: true });
         }
 
+        const gift = isGiftCharge(data?.metadata, stored?.gift);
         await grantPremiumFromPayment({
             userId,
             reference,
             amount: payment.amount,
             paidAt: data?.paid_at,
-            authorization: data?.authorization,
-            autoRenew: Boolean(data?.metadata?.autoRenew),
+            authorization: gift ? null : data?.authorization,
+            autoRenew: gift ? false : Boolean(data?.metadata?.autoRenew),
             plan: payment.plan,
             fixedDays: payment.fixedDays,
+            gift,
         });
 
         return res.status(200).json({ received: true });
