@@ -1,6 +1,8 @@
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { handleGrowth } from '../lib/growthApi.js';
 import { lookupNextExam } from '../lib/nextExamLookup.js';
 import { createProCheckout, getQuotedPlan } from '../lib/premium.js';
+import { normalizeEmail, parseGiftRecipient } from '../src/lib/growth.js';
 
 function queryFlag(req: any, key: string): boolean {
     const value = req.query?.[key];
@@ -29,6 +31,10 @@ async function readStudent(req: any, res: any) {
 }
 
 export default async function handler(req: any, res: any) {
+    if (queryFlag(req, 'growth')) {
+        return handleGrowth(req, res);
+    }
+
     const wantsNextExam = req.method === 'GET' || queryFlag(req, 'nextExam');
     if (wantsNextExam) {
         if (req.method !== 'GET' && req.method !== 'POST') {
@@ -52,14 +58,15 @@ export default async function handler(req: any, res: any) {
         return res.status(405).json({ error: 'Method not allowed' });
     }
 
-    const gift = queryFlag(req, 'gift') || req.body?.gift === true;
+    const giftSend = req.body?.giftSend === true;
+    const gift = !giftSend && (queryFlag(req, 'gift') || req.body?.gift === true);
 
     try {
         const decoded = await readStudent(req, res);
         if (!decoded) return;
 
         const requestedPlanId = req.body?.planId;
-        if (gift) {
+        if (gift || giftSend) {
             if (typeof requestedPlanId !== 'string' || !requestedPlanId) {
                 return res.status(400).json({ error: 'Pick a plan.' });
             }
@@ -74,12 +81,30 @@ export default async function handler(req: any, res: any) {
             return res.status(400).json({ error: 'Your account needs an email address to pay.' });
         }
 
+        let recipientEmail: string | null = null;
+        let recipientPhone: string | null = null;
+        if (giftSend) {
+            const recipient = parseGiftRecipient(req.body?.recipient);
+            if ('error' in recipient) return res.status(400).json({ error: recipient.error });
+            if ('email' in recipient) {
+                if (recipient.email === normalizeEmail(email)) {
+                    return res.status(400).json({ error: 'That is your email. Pay for yourself, or send it to someone else.' });
+                }
+                recipientEmail = recipient.email;
+            } else if ('phone' in recipient) {
+                recipientPhone = recipient.phone;
+            }
+        }
+
         const checkout = await createProCheckout({
             userId: decoded.uid,
             email,
             plan,
-            autoRenew: gift ? false : Boolean(req.body?.autoRenew),
+            autoRenew: gift || giftSend ? false : Boolean(req.body?.autoRenew),
             gift,
+            giftSend,
+            recipientEmail,
+            recipientPhone,
         });
 
         if (gift) {
@@ -100,6 +125,7 @@ export default async function handler(req: any, res: any) {
             reference: checkout.reference,
             amount: checkout.amount,
             planId: checkout.planId,
+            giftSend: checkout.giftSend,
         });
     } catch (error: any) {
         console.error(gift ? 'Paystack gift link error:' : 'Paystack initialize error:', error);

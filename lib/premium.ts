@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from 'crypto';
 import { adminDb } from './firebaseAdmin.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
 import { isGiftCharge } from '../src/lib/giftCharge.js';
+import { makeCode, PAYSTACK_CHANNELS, GIFT_CODE_LENGTH } from '../src/lib/growth.js';
 import {
     assessPaidPlan,
     computePlanExpiry,
@@ -67,15 +68,20 @@ export async function createProCheckout(input: {
     plan: ProPlan;
     autoRenew?: boolean;
     gift?: boolean;
+    giftSend?: boolean;
+    recipientEmail?: string | null;
+    recipientPhone?: string | null;
 }) {
     const secret = process.env.PAYSTACK_SECRET_KEY;
     if (!secret) {
         throw Object.assign(new Error('Payments are not ready yet. Please try again shortly.'), { statusCode: 503 });
     }
-    const gift = Boolean(input.gift);
-    const autoRenew = gift ? false : Boolean(input.autoRenew);
+    const giftSend = Boolean(input.giftSend);
+    const gift = giftSend ? false : Boolean(input.gift);
+    const autoRenew = gift || giftSend ? false : Boolean(input.autoRenew);
     const amount = input.plan.amount;
     const appUrl = getPublicAppUrl();
+    const giftCode = giftSend ? makeCode(GIFT_CODE_LENGTH) : '';
     const initResponse = await fetch('https://api.paystack.co/transaction/initialize', {
         method: 'POST',
         headers: {
@@ -86,6 +92,7 @@ export async function createProCheckout(input: {
             email: input.email,
             amount: Math.round(amount * 100),
             currency: 'NGN',
+            channels: [...PAYSTACK_CHANNELS],
             callback_url: gift ? `${appUrl}/payment/gift` : `${appUrl}/payment/callback`,
             metadata: {
                 userId: input.userId,
@@ -94,6 +101,10 @@ export async function createProCheckout(input: {
                 product: 'paperstack_pro',
                 autoRenew,
                 gift,
+                giftSend,
+                giftCode,
+                recipientEmail: input.recipientEmail || '',
+                recipientPhone: input.recipientPhone || '',
             },
         }),
     });
@@ -116,6 +127,10 @@ export async function createProCheckout(input: {
             planName: input.plan.name,
             autoRenew,
             gift,
+            giftSend,
+            giftCode,
+            recipientEmail: input.recipientEmail || '',
+            recipientPhone: input.recipientPhone || '',
             status: 'initialized',
             initializedAt: new Date(),
             updatedAt: new Date(),
@@ -128,6 +143,8 @@ export async function createProCheckout(input: {
         amount,
         planId: input.plan.id,
         planName: input.plan.name,
+        giftCode,
+        giftSend,
     };
 }
 

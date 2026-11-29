@@ -7,6 +7,10 @@ import { useAnalytics } from '@/app/hooks/useAnalytics';
 import { getPremiumExpiryDate, hasSavedCard, usePricingConfig, useUserProfile } from '@/hooks/useData';
 import { resumePaystackTransaction } from '@/lib/paystack';
 import { giftAskText, parsePaywallReason, preferExamWeek } from '@/lib/paywall';
+import { giftSendText } from '@/lib/growth';
+import { fetchInvite, inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
+import { InviteFriends } from '@/app/components/InviteFriends';
+import { SocialProof } from '@/app/components/SocialProof';
 import { planById, type PlanId } from '@/lib/pricingPlans';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
@@ -24,6 +28,10 @@ export function PremiumPlans() {
     const [autoRenew, setAutoRenew] = useState(false);
     const [isPaying, setIsPaying] = useState(false);
     const [asking, setAsking] = useState(false);
+    const [gifting, setGifting] = useState(false);
+    const [giftOpen, setGiftOpen] = useState(false);
+    const [giftRecipient, setGiftRecipient] = useState('');
+    const [invite, setInvite] = useState<{ url: string; joined: number } | null>(null);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const trackedReason = useRef<string | null>(null);
@@ -45,6 +53,20 @@ export function PremiumPlans() {
         trackedReason.current = reason;
         void trackRef.current('paywall_view', { reason });
     }, [reason]);
+
+    useEffect(() => {
+        if (!user) return;
+        let cancelled = false;
+        void user.getIdToken()
+            .then((token) => fetchInvite(token))
+            .then((next) => {
+                if (!cancelled && next) setInvite(next);
+            })
+            .catch(() => {});
+        return () => {
+            cancelled = true;
+        };
+    }, [user]);
 
     useEffect(() => {
         if (!user) return;
@@ -80,7 +102,7 @@ export function PremiumPlans() {
             body: JSON.stringify({ reference }),
         });
         const text = await response.text();
-        let payload: { success?: boolean; error?: string } = {};
+        let payload: { success?: boolean; error?: string; giftSent?: boolean; giftUrl?: string; planName?: string } = {};
         try {
             payload = text ? JSON.parse(text) : {};
         } catch {
@@ -89,6 +111,7 @@ export function PremiumPlans() {
         if (!response.ok || !payload?.success) {
             throw new Error(payload?.error || 'Payment went through, but Pro is not on yet. Refresh in a moment.');
         }
+        return payload;
     };
 
     const selectPlan = (planId: PlanId) => {
@@ -151,10 +174,16 @@ export function PremiumPlans() {
             await resumePaystackTransaction(initPayload.accessCode, {
                 onSuccess: async (transaction) => {
                     try {
-                        await verifyPayment(transaction.reference, idToken);
+                        const confirmed = await verifyPayment(transaction.reference, idToken);
                         void trackRef.current('paid', { reason, plan_id: plan.id });
+                        if (confirmed.giftSent && confirmed.giftUrl) {
+                            const message = giftSendText(confirmed.planName || plan.name, confirmed.giftUrl);
+                            openWhatsApp(message);
+                            toast.success({ title: 'Gift paid', description: 'Send them the WhatsApp message.' });
+                        } else {
+                            toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
+                        }
                         setSuccess(true);
-                        toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
                     } catch (verifyError: unknown) {
                         const message = userFacingError(verifyError, 'Payment went through, but Pro is not on yet. Refresh in a moment.');
                         void trackRef.current('failed', { reason, plan_id: plan.id, stage: 'verify' });
@@ -232,6 +261,100 @@ export function PremiumPlans() {
         }
     };
 
+    const handleGift = async (recipient: string) => {
+        if (!user || gifting || isPaying || !pricingConfig) return;
+        const plan = pricingConfig.plans.find((item) => item.id === selectedPlanId);
+        if (!plan) return;
+        setError('');
+        setGifting(true);
+        try {
+            if (!paystackReady) throw new Error('Payments are being set up. Please try again in a bit.');
+            const idToken = await user.getIdToken();
+            const initResponse = await fetch('/api/paystack-initialize', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${idToken}`,
+                },
+                body: JSON.stringify({ planId: plan.id, giftSend: true, recipient }),
+            });
+            const initPayload = await initResponse.json().catch(() => ({})) as { accessCode?: string; error?: string; amount?: number };
+            if (!initResponse.ok || !initPayload.accessCode) {
+                throw new Error(initPayload.error || 'Could not open checkout.');
+            }
+            if (typeof initPayload.amount === 'number' && initPayload.amount !== plan.amount) {
+                throw new Error('The price changed. Refresh and try again.');
+            }
+            await resumePaystackTransaction(initPayload.accessCode, {
+                onSuccess: async (transaction) => {
+                    try {
+                        const confirmed = await verifyPayment(transaction.reference, idToken);
+                        if (confirmed.giftUrl) openWhatsApp(giftSendText(plan.name, confirmed.giftUrl));
+                        setSuccess(true);
+                        toast.success({ title: 'Gift paid', description: 'Send them the WhatsApp message.' });
+                    } catch (verifyError: unknown) {
+                        const message = userFacingError(verifyError, 'Payment went through, but the gift is not ready yet.');
+                        setError(message);
+                    } finally {
+                        setGifting(false);
+                    }
+                },
+                onCancel: () => {
+                    setGifting(false);
+                    setError('Checkout closed. Nothing was charged.');
+                },
+                onError: (paystackError) => {
+                    setGifting(false);
+                    setError(userFacingError(paystackError, 'Checkout could not finish.'));
+                },
+            });
+        } catch (giftError: unknown) {
+            setGifting(false);
+            setError(userFacingError(giftError, 'Could not start the gift.'));
+        }
+    };
+
+    const inviteRow = invite ? (
+        <InviteFriends
+            joined={invite.joined}
+            onWhatsApp={() => openWhatsApp(inviteMessage(invite.url))}
+            onShare={typeof navigator.share === 'function' ? () => void nativeShare('PaperStack', inviteMessage(invite.url), invite.url) : null}
+        />
+    ) : null;
+
+    const giftRow = (
+        <div className="mt-3 space-y-2">
+            {giftOpen ? (
+                <div className="flex gap-2">
+                    <input
+                        value={giftRecipient}
+                        onChange={(event) => setGiftRecipient(event.target.value)}
+                        placeholder="Email, phone, or leave blank"
+                        className="h-12 min-w-0 flex-1 rounded-2xl border border-border bg-background px-3 text-sm"
+                    />
+                    <button
+                        type="button"
+                        disabled={gifting || isPaying || !paystackReady}
+                        onClick={() => void handleGift(giftRecipient)}
+                        className="h-12 shrink-0 rounded-2xl bg-foreground px-4 text-xs font-black uppercase tracking-wider text-background disabled:opacity-50"
+                    >
+                        {gifting ? '…' : 'Pay'}
+                    </button>
+                </div>
+            ) : (
+                <button
+                    type="button"
+                    disabled={gifting || isPaying || !paystackReady}
+                    onClick={() => setGiftOpen(true)}
+                    className="h-12 w-full rounded-2xl border border-border text-xs font-bold uppercase tracking-[0.15em] text-foreground disabled:opacity-50"
+                >
+                    Gift this plan
+                </button>
+            )}
+            {inviteRow}
+        </div>
+    );
+
     return (
         <ProPaywall
             pricing={pricingConfig}
@@ -255,6 +378,8 @@ export function PremiumPlans() {
             askingSomeone={asking}
             onDone={() => navigate('/timetable')}
             onBack={() => navigate(-1)}
+            proof={<SocialProof />}
+            extra={giftRow}
         />
     );
 }

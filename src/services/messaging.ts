@@ -17,6 +17,7 @@ export const requestNotificationPermissionAndSaveToken = async (userId: string) 
                 await updateDoc(doc(db, 'users', userId), {
                     fcmTokens: arrayUnion(targetToken),
                     'notificationSettings.pushEnabled': true,
+                    'notificationSettings.remindersEnabled': true,
                 });
                 if (import.meta.env.DEV) console.log('Push notifications enabled and token registered.');
                 return targetToken;

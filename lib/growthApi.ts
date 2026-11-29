@@ -1,0 +1,72 @@
+import { verifyActiveIdToken } from './firebaseAdmin.js';
+import { redeemGift, giftRedeemMessage } from './giftGrant.js';
+import { applyReferralReward, ensureReferralCode } from './referralGrant.js';
+import { readSocialProof } from './socialProof.js';
+import { getPublicAppUrl } from '../src/lib/siteConfig.js';
+import { giftCodeOk, normalizeNgPhone } from '../src/lib/growth.js';
+
+function actionOf(req: { query?: Record<string, unknown>; body?: { action?: unknown } }): string {
+    const query = req.query?.action;
+    const fromQuery = Array.isArray(query) ? query[0] : query;
+    const raw = typeof fromQuery === 'string' && fromQuery ? fromQuery : req.body?.action;
+    return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
+}
+
+async function caller(req: { headers?: { authorization?: string } }) {
+    const authorization = String(req.headers?.authorization || '');
+    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
+    if (!token) {
+        const error = Object.assign(new Error('Please sign in.'), { statusCode: 401 });
+        throw error;
+    }
+    return verifyActiveIdToken(token);
+}
+
+export async function handleGrowth(req: any, res: any) {
+    const action = actionOf(req);
+    try {
+        if (req.method === 'GET' && (action === 'social' || action === '')) {
+            const proof = await readSocialProof();
+            return res.status(200).json({
+                students: proof.visible.students,
+                papers: proof.visible.papers,
+                questionsAnswered: proof.visible.questionsAnswered,
+            });
+        }
+        if (req.method !== 'POST') {
+            return res.status(405).json({ error: 'Method not allowed' });
+        }
+
+        const decoded = await caller(req);
+        if (action === 'invite') {
+            const invite = await ensureReferralCode(decoded.uid);
+            const url = `${getPublicAppUrl()}/signup?ref=${invite.code}`;
+            return res.status(200).json({ code: invite.code, url, joined: invite.joined });
+        }
+        if (action === 'claim') {
+            const result = await applyReferralReward(decoded.uid, 'onboarding');
+            return res.status(200).json({
+                granted: result.ok,
+                days: result.ok ? result.days : 0,
+            });
+        }
+        if (action === 'redeem') {
+            const code = String(req.body?.code || '').trim().toLowerCase();
+            if (!giftCodeOk(code)) {
+                return res.status(400).json({ error: giftRedeemMessage('missing') });
+            }
+            const phone = normalizeNgPhone(req.body?.phone);
+            const result = await redeemGift(code, decoded.uid, phone);
+            if (!result.ok) return res.status(400).json({ error: giftRedeemMessage(result.reason), reason: result.reason });
+            return res.status(200).json({ success: true, expiresAt: result.expiresAt });
+        }
+        return res.status(400).json({ error: 'That request is not ready.' });
+    } catch (error: any) {
+        console.error('Growth request error:', error);
+        const status = error?.statusCode || (String(error?.code || '').includes('auth/') ? 401 : 500);
+        const message = status === 401
+            ? 'Please sign in.'
+            : (error?.statusCode ? error.message : 'Something went wrong. Try again.');
+        return res.status(status).json({ error: message });
+    }
+}

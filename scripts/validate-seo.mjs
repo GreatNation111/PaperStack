@@ -127,7 +127,7 @@ assert.ok(structuredData['@graph'].some((item) => item['@type'] === 'SoftwareApp
 assert.ok(structuredData['@graph'].filter((item) => item.url).every((item) => item.url === origin || item.url.startsWith(`${origin}/`)));
 assert.equal(homeHtml.match(/<script type="application\/ld\+json">/g).length, 1, 'homepage must have one JSON-LD script');
 assert.match(homeHtml, /<h1[\s\S]*PaperStack Nigeria/);
-assert.match(homeHtml, /Walk in prepared/);
+assert.match(homeHtml, /Read it before you write it/);
 assert.match(homeHtml, /Past questions for students across Nigeria/);
 assert.match(homeHtml, /Find past questions for your school/);
 assert.match(homeHtml, /More schools coming soon/);

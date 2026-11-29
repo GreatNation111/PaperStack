@@ -11,6 +11,7 @@ import { SEO } from '@/app/components/SEO';
 import { AppUpdateToast, ConnectivityToasts } from '@/app/components/StatusToasts';
 import { ToastHost, toast } from '@/lib/toast';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
+import { rememberReferralCode } from '@/lib/growth';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -38,6 +39,7 @@ const AcademicCalculator = lazy(() => import('@/app/components/AcademicCalculato
 const CoursePapers = lazy(() => import('@/app/components/CoursePapers').then(m => ({ default: m.CoursePapers })));
 const PremiumPlans = lazy(() => import('@/app/components/PremiumPlans').then(m => ({ default: m.PremiumPlans })));
 const PaymentCallback = lazy(() => import('@/app/components/PaymentCallback').then(m => ({ default: m.PaymentCallback })));
+const GiftRedeem = lazy(() => import('@/app/components/GiftRedeem').then(m => ({ default: m.GiftRedeem })));
 const AdminLogin = lazy(() => import('@/app/components/admin/AdminLogin').then(m => ({ default: m.AdminLogin })));
 const AdminContainer = lazy(() => import('@/app/components/admin/AdminContainer').then(m => ({ default: m.AdminContainer })));
 const PastQuestionsViewer = lazy(() => import('@/app/components/PastQuestionsViewer').then(m => ({ default: m.PastQuestionsViewer })));
@@ -166,7 +168,12 @@ function AppContent() {
   };
 
   // Navigation Handlers
-  const skipBootSplash = ['/privacy', '/tos', '/terms', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname);
+  useEffect(() => {
+    rememberReferralCode(new URLSearchParams(location.search).get('ref'));
+  }, [location.search]);
+
+  const skipBootSplash = ['/privacy', '/tos', '/terms', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
+    || location.pathname.startsWith('/gift/');
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
   const handleSplashComplete = () => {
     setBootSplashDone(true);
@@ -177,6 +184,12 @@ function AppContent() {
   const handleSignInStart = () => navigate('/signin');
   const handleSignUpStart = () => navigate('/signup');
   const handleAuthComplete = () => {
+    const giftCode = sessionStorage.getItem('paperstack_gift');
+    if (giftCode && /^[a-hjkmnp-z2-9]{10}$/.test(giftCode)) {
+      sessionStorage.removeItem('paperstack_gift');
+      navigate(`/gift/${giftCode}`, { replace: true });
+      return;
+    }
     if (isAdmin) {
       navigate('/admin/dashboard', { replace: true });
     } else {
@@ -309,6 +322,7 @@ function AppContent() {
               {/* Protected User Routes */}
                 <Route path="/payment/callback" element={<PaymentCallback />} />
                 <Route path="/payment/gift" element={<PaymentCallback gift />} />
+                <Route path="/gift/:code" element={<GiftRedeem />} />
 
                 <Route element={<RequireAuth />}>
                 <Route path="/home" element={<Home userName={userProfile?.name || user?.displayName || 'Student'} onNotifications={handleNotifications} onExplore={handleExplore} />} />

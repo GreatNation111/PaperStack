@@ -20,7 +20,7 @@ export const SITE_SOCIAL_IMAGE = `${SITE_ORIGIN}/og-image.jpg`;
 export const SITE_SOCIAL_IMAGE_WIDTH = '1200';
 export const SITE_SOCIAL_IMAGE_HEIGHT = '630';
 export const SITE_SOCIAL_IMAGE_ALT =
-  'PaperStack Nigeria: Walk in prepared. Past questions, repeated topics, and 5.0 CGPA calculator.';
+  'PaperStack Nigeria: Read it before you write it. Past questions for students across Nigeria.';
 export const SITE_INDEXABLE_PAGES: Record<string, { title: string; description: string }> = {
   '/': {
     title: 'PaperStack | Past Questions Nigeria',

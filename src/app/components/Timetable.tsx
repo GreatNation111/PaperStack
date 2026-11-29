@@ -409,7 +409,7 @@ export function Timetable() {
       const token = await requestNotificationPermissionAndSaveToken(user.uid);
       if (token) {
         setNotificationsEnabled(true);
-        toast.success('6:00 AM exam day reminders are enabled.');
+        toast.success('Exam reminders are on for 8:00 AM.');
       } else {
         toast.info('Notification permission was not granted.');
       }

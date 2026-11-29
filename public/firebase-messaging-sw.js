@@ -42,7 +42,9 @@ self.addEventListener('notificationclick', (event) => {
     console.log('[firebase-messaging-sw.js] Notification click received.');
     event.notification.close();
 
-    const targetUrl = new URL('/notifications', self.location.origin).href;
+    const linked = typeof event.notification?.data?.link === 'string' ? event.notification.data.link : '';
+    const path = linked.startsWith('/') && !linked.startsWith('//') ? linked : '/notifications';
+    const targetUrl = new URL(path, self.location.origin).href;
 
     event.waitUntil(
         clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {

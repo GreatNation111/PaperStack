@@ -161,6 +161,7 @@ export type NotificationSwipeAction = 'markRead' | 'delete' | 'none';
 
 export interface NotificationSettings {
     pushEnabled?: boolean;
+    remindersEnabled?: boolean;
     swipeRightAction?: NotificationSwipeAction;
     swipeLeftAction?: NotificationSwipeAction;
 }

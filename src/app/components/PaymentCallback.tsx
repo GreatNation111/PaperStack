@@ -7,7 +7,7 @@ import { useAnalytics } from '@/app/hooks/useAnalytics';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 
-type Status = 'verifying' | 'success' | 'gift' | 'error';
+type Status = 'verifying' | 'success' | 'gift' | 'sent' | 'error';
 
 /**
  * Paystack redirects here after a user pays via the hosted checkout
@@ -28,6 +28,7 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
     trackRef.current = trackEvent;
     const [status, setStatus] = useState<Status>('verifying');
     const [errorMessage, setErrorMessage] = useState('');
+    const [giftUrl, setGiftUrl] = useState('');
 
     const reference = searchParams.get('trxref') || searchParams.get('reference') || '';
 
@@ -69,7 +70,7 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                 });
 
                 const text = await response.text();
-                let payload: { success?: boolean; error?: string } = {};
+                let payload: { success?: boolean; error?: string; giftSent?: boolean; giftUrl?: string; planName?: string } = {};
                 try {
                     payload = text ? JSON.parse(text) : {};
                 } catch {
@@ -79,9 +80,15 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                 if (cancelled) return;
 
                 if (response.ok && payload?.success) {
-                    void trackRef.current('paid', { reason: gift ? 'gift' : 'general', plan_id: (payload as { planId?: string }).planId || '' });
-                    setStatus('success');
-                    toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
+                    void trackRef.current('paid', { reason: gift || payload.giftSent ? 'gift' : 'general', plan_id: (payload as { planId?: string }).planId || '' });
+                    if (payload.giftSent && payload.giftUrl) {
+                        setGiftUrl(payload.giftUrl);
+                        setStatus('sent');
+                        toast.success({ title: 'Gift paid', description: 'Send them the link.' });
+                    } else {
+                        setStatus('success');
+                        toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
+                    }
                 } else {
                     const message = payload?.error ||
                         'We couldn\u2019t confirm your payment right now. If money left your account, Pro will activate automatically within a few minutes.';
@@ -141,6 +148,25 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                             className="w-full h-12 bg-muted text-foreground rounded-2xl font-bold text-xs uppercase tracking-[0.15em]"
                         >
                             Done
+                        </button>
+                    </div>
+                )}
+
+                {status === 'sent' && (
+                    <div className="space-y-4">
+                        <div className="w-16 h-16 bg-green-500/10 text-green-500 rounded-full flex items-center justify-center mx-auto">
+                            <Check className="w-8 h-8" strokeWidth={3} />
+                        </div>
+                        <h2 className="text-xl font-black text-foreground">Gift paid</h2>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const message = `I paid for your PaperStack Pro. Open this to start it: ${giftUrl}`;
+                                window.open(`https://wa.me/?text=${encodeURIComponent(message)}`, '_blank', 'noopener,noreferrer');
+                            }}
+                            className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em]"
+                        >
+                            Send on WhatsApp
                         </button>
                     </div>
                 )}

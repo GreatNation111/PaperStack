@@ -11,6 +11,7 @@ import { toast } from '@/lib/toast';
 import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { AskStackyPill } from '@/features/ai/AskStackyPill';
+import { markValueMoment } from '@/lib/growth';
 
 /**
  * Canvas-based PDF viewer using pdf.js.
@@ -265,6 +266,10 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const paper = (location.state?.paper as Paper | undefined) || fetchedPaper || downloadedPaper || (!loading ? devSample : null);
 
   // Record this course in Recently Viewed whenever a paper is opened
+  useEffect(() => {
+    if (paper) markValueMoment();
+  }, [paper?.id]);
+
   useEffect(() => {
     if (user?.uid && paper) {
       const targetCourseId = paper.courseId || paperId;
