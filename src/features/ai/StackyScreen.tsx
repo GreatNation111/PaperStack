@@ -368,7 +368,10 @@ function linesFromMessages(messages: StackyStoredMessage[]): ChatLine[] {
 export function StackyScreen({ studentName, isPro }: { studentName: string; isPro: boolean }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const navPaper = (location.state as { paper?: StackyPaperRef } | null)?.paper ?? null;
+  const navState = location.state as { paper?: StackyPaperRef; snap?: { mimeType: string; data: string }; ask?: string } | null;
+  const navPaper = navState?.paper ?? null;
+  const navSnap = navState?.snap ?? null;
+  const navAsk = navState?.ask || 'Explain this question.';
   const reduced = usePrefersReducedMotion();
   const session = useStackyLimit(isPro);
   const pricing = useLivePricing();
@@ -404,6 +407,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
   const busy = useRef(false);
+  const snapSent = useRef(false);
   const consentRef = useRef(false);
   const chatRef = useRef<string | null>(null);
   const touched = useRef(false);
@@ -511,13 +515,14 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
     });
   };
 
-  const send = async (raw: string, options?: { consented?: boolean }) => {
+  const send = async (raw: string, options?: { consented?: boolean; image?: { mimeType: string; data: string } | null }) => {
     const typed = raw.trim();
-    const attachment = photo;
+    const attachment = options && 'image' in options ? options.image || null : photo;
     if ((!typed && !attachment) || busy.current) return;
     touched.current = true;
     const message = typed || 'Explain this photo.';
     if (session.loaded && session.enabled && !consentRef.current && !options?.consented) {
+      if (attachment) setPhoto(attachment);
       setPending(message);
       setConsentOpen(true);
       return;
@@ -652,6 +657,12 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
       busy.current = false;
     }
   };
+
+  useEffect(() => {
+    if (snapSent.current || !navSnap || !session.user) return;
+    snapSent.current = true;
+    void send(navAsk, { image: navSnap });
+  }, [navAsk, navSnap, session.user]);
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();

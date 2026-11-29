@@ -1,4 +1,5 @@
 import { ArrowLeft, Download, Bookmark, ZoomIn, ZoomOut, Minimize2, Maximize2, Loader2, Sparkles, X, CheckCircle } from 'lucide-react';
+import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Paper, usePaper, useBookmarks, useDownloadedPapers, useUserProfile, recordRecentCourse } from '@/hooks/useData';
 import { useState, useEffect, useRef, useMemo } from 'react';
@@ -12,6 +13,9 @@ import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { AskStackyPill } from '@/features/ai/AskStackyPill';
 import { markValueMoment } from '@/lib/growth';
+import { PaperToolButtons, QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
+import { paperShareText, type ScanReason } from '@/lib/paperShare';
+import { SITE_ORIGIN } from '@/lib/siteConfig';
 
 /**
  * Canvas-based PDF viewer using pdf.js.
@@ -69,7 +73,15 @@ async function inlineImagesForOffline(html: string) {
   return doc.body.innerHTML;
 }
 
-function PdfCanvasViewer({ source, scale, retryKey, onRetry }: { source: PdfSource; scale: number; retryKey: number; onRetry?: () => void }) {
+function PdfCanvasViewer({ source, scale, retryKey, onRetry, cropPage, onLongPress, onSnap }: {
+  source: PdfSource;
+  scale: number;
+  retryKey: number;
+  onRetry?: () => void;
+  cropPage?: number | null;
+  onLongPress?: (pageNumber: number) => void;
+  onSnap?: (pageNumber: number, image: { mimeType: 'image/jpeg'; data: string }) => void;
+}) {
   const [pageCount, setPageCount] = useState(0);
   const [pdfLoading, setPdfLoading] = useState(true);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -143,18 +155,29 @@ function PdfCanvasViewer({ source, scale, retryKey, onRetry }: { source: PdfSour
           pdf={pdfDocRef.current}
           pageNumber={index + 1}
           scale={scale}
+          cropping={cropPage === index + 1}
+          onLongPress={() => onLongPress?.(index + 1)}
+          onSnap={(image) => onSnap?.(index + 1, image)}
         />
       ))}
     </div>
   );
 }
 
-function PdfPageCanvas({ pdf, pageNumber, scale }: { pdf: any; pageNumber: number; scale: number }) {
+function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, onSnap }: {
+  pdf: any;
+  pageNumber: number;
+  scale: number;
+  cropping?: boolean;
+  onLongPress?: () => void;
+  onSnap?: (image: { mimeType: 'image/jpeg'; data: string }) => void;
+}) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [shouldRender, setShouldRender] = useState(pageNumber === 1);
   const [height, setHeight] = useState(520);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const hold = useRef<number | null>(null);
 
   useEffect(() => {
     const wrapper = wrapperRef.current;
@@ -214,11 +237,44 @@ function PdfPageCanvas({ pdf, pageNumber, scale }: { pdf: any; pageNumber: numbe
     };
   }, [pdf, pageNumber, scale, shouldRender]);
 
+  const clearHold = () => {
+    if (hold.current) window.clearTimeout(hold.current);
+    hold.current = null;
+  };
+
+  const snapBox = (box: CropBox) => {
+    const canvas = canvasRef.current;
+    if (!canvas || !onSnap) return;
+    const image = cropCanvasJpeg(canvas, box);
+    if (!image) {
+      toast.error('Draw a smaller box around the question.');
+      return;
+    }
+    onSnap(image);
+  };
+
   return (
     <div
       ref={wrapperRef}
-      className="w-full flex justify-center"
+      className="relative w-full flex justify-center"
       style={{ minHeight: shouldRender ? undefined : `${height}px` }}
+      onPointerDown={(event) => {
+        if (cropping || (event.target as HTMLElement).closest('button')) return;
+        const startX = event.clientX;
+        const startY = event.clientY;
+        clearHold();
+        hold.current = window.setTimeout(() => onLongPress?.(), 480);
+        const move = (moveEvent: PointerEvent) => {
+          if (Math.abs(moveEvent.clientX - startX) > 10 || Math.abs(moveEvent.clientY - startY) > 10) clearHold();
+        };
+        const up = () => {
+          clearHold();
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      }}
     >
       {shouldRender ? (
         renderError ? (
@@ -226,10 +282,13 @@ function PdfPageCanvas({ pdf, pageNumber, scale }: { pdf: any; pageNumber: numbe
             Page {pageNumber} could not render: {renderError}
           </div>
         ) : (
-          <canvas
-            ref={canvasRef}
-            className="block w-full h-auto rounded shadow-[0_2px_12px_rgba(0,0,0,0.15)] bg-white"
-          />
+          <div className="relative w-full">
+            <canvas
+              ref={canvasRef}
+              className="block w-full h-auto rounded shadow-[0_2px_12px_rgba(0,0,0,0.15)] bg-white"
+            />
+            {cropping && <QuestionCrop onConfirm={snapBox} />}
+          </div>
         )
       ) : (
         <div className="w-full h-full min-h-[520px] rounded bg-card/60 border border-border animate-pulse" />
@@ -245,6 +304,9 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const { user, userProfile } = useAuth();
   const [showUpsellModal, setShowUpsellModal] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
+  const [reportBusy, setReportBusy] = useState(false);
+  const [cropPage, setCropPage] = useState<number | null>(null);
 
   const { paper: fetchedPaper, loading } = usePaper(paperId);
   const devSample: Paper | null = import.meta.env.DEV && paperId === 'sample'
@@ -418,6 +480,62 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
     }
   };
 
+  const shareUrl = paper?.id ? `${SITE_ORIGIN}/share/${paper.id}` : '';
+  const shareText = paper ? paperShareText(paper.code || '', String(paper.year || ''), shareUrl) : '';
+
+  const shareWhatsApp = () => {
+    if (!shareUrl) return;
+    window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const shareNative = () => {
+    if (!shareUrl || typeof navigator.share !== 'function') return;
+    void navigator.share({ title: paper?.code || 'PaperStack', text: shareText, url: shareUrl }).catch(() => {});
+  };
+
+  const sendReport = async (reason: ScanReason, note: string) => {
+    if (!user || !paper || reportBusy) return;
+    setReportBusy(true);
+    try {
+      await addDoc(collection(db, 'scan_reports'), {
+        uid: user.uid,
+        paperId: paper.id.slice(0, 200),
+        courseCode: (paper.code || '').slice(0, 40),
+        year: String(paper.year || '').slice(0, 20),
+        reason,
+        note: note.slice(0, 280),
+        resolved: false,
+        createdAt: serverTimestamp(),
+      });
+      setReportOpen(false);
+      toast.success('Thanks. We will look at that scan.');
+    } catch (error) {
+      toast.error(userFacingError(error, 'Could not send that report.'));
+    } finally {
+      setReportBusy(false);
+    }
+  };
+
+  const sendSnap = (image: { mimeType: 'image/jpeg'; data: string }) => {
+    if (!paper) return;
+    setCropPage(null);
+    navigate('/stacky', {
+      state: {
+        paper: {
+          id: paper.id,
+          code: paper.code,
+          title: paper.title,
+          year: paper.year,
+          semester: paper.semester,
+          courseId: paper.courseId,
+          departmentId: paper.departmentId,
+        },
+        snap: image,
+        ask: 'Explain this question.',
+      },
+    });
+  };
+
   const handleBack = () => {
     if (window.history.length > 2) {
       navigate(-1);
@@ -479,6 +597,13 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
 
           <div className="h-6 w-px bg-border mx-1 hidden sm:block" />
 
+          <PaperToolButtons
+            onWhatsApp={shareWhatsApp}
+            onShare={typeof navigator.share === 'function' ? shareNative : null}
+            onReport={() => setReportOpen((open) => !open)}
+            onCrop={pdfSource ? () => setCropPage((page) => (page ? null : 1)) : undefined}
+            cropping={cropPage !== null}
+          />
           <button 
             onClick={async () => {
               if (paper?.courseId && user) {
@@ -509,6 +634,9 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
           </button>
         </div>
       </div>
+      {reportOpen && (
+        <ScanReasonChips busy={reportBusy} onPick={(reason, note) => void sendReport(reason, note)} />
+      )}
 
       {/* Viewer Area */}
       <div className="flex-1 overflow-auto p-4 pb-24 flex justify-center bg-muted/30">
@@ -536,6 +664,9 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
             source={pdfSource}
             scale={scale}
             retryKey={pdfRetryKey}
+            cropPage={cropPage}
+            onLongPress={(pageNumber) => setCropPage(pageNumber)}
+            onSnap={(_page, image) => sendSnap(image)}
             onRetry={() => {
               void loadPdfForViewing();
               setPdfRetryKey(key => key + 1);
