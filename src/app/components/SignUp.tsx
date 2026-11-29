@@ -7,6 +7,7 @@ import { authContinueUrl } from '@/lib/firebaseAuthDomain';
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
 import { toast } from '@/lib/toast';
+import { referralCreateFields, rememberReferralCode } from '@/lib/growth';
 
 interface SignUpProps {
   onBack: () => void;
@@ -15,6 +16,9 @@ interface SignUpProps {
 }
 
 export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
+  useEffect(() => {
+    rememberReferralCode(new URLSearchParams(window.location.search).get('ref'));
+  }, []);
   const { user, userProfile, setEmailVerificationPending, refreshUserProfile } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -105,6 +109,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
         recentCourses: [],
         createdAt: serverTimestamp(),
         requiresEmailVerification: true,
+        ...referralCreateFields(),
       });
       profileCreated = true;
       await refreshUserProfile();
@@ -241,6 +246,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
           recentCourses: [],
           createdAt: serverTimestamp(),
           requiresEmailVerification: true,
+          ...referralCreateFields(),
         });
       }
       onComplete(user.displayName || 'Student');

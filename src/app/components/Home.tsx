@@ -51,6 +51,8 @@ import {
 import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
+import { hasValueMoment } from '@/lib/growth';
+import { PushOptIn } from '@/app/components/PushOptIn';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
 import {
@@ -175,7 +177,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     const pushEnabled = profile?.notificationSettings?.pushEnabled !== false;
     const dismissed = localStorage.getItem('hideNotificationBanner');
 
-    if (!pushEnabled || dismissed || !('Notification' in window) || Notification.permission !== 'default') {
+    if (!pushEnabled || dismissed || !hasValueMoment() || !('Notification' in window) || Notification.permission !== 'default') {
       setShowNotificationBanner(false);
       return;
     }
@@ -365,36 +367,9 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
 
         {/* Push Notification Banner */}
         {showNotificationBanner && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="mb-8 bg-card border border-border rounded-xl p-4 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between relative overflow-hidden shadow-sm"
-          >
-            <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 blur-3xl -mr-16 -mt-16 rounded-full" />
-            <div className="flex gap-3 items-start relative z-10">
-              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-                <Bell className="w-5 h-5 text-primary" />
-              </div>
-              <div>
-                <h3 className="text-foreground font-semibold">Enable Push Notifications</h3>
-                <p className="text-secondary text-sm">Get real-time alerts for new past questions and department updates.</p>
-              </div>
-            </div>
-            <div className="flex gap-2 w-full sm:w-auto relative z-10">
-              <button
-                onClick={handleDismissBanner}
-                className="flex-1 sm:flex-none px-4 py-2 text-sm font-medium text-secondary hover:text-foreground transition-colors"
-              >
-                Not Now
-              </button>
-              <button
-                onClick={handleEnableNotifications}
-                className="flex-1 sm:flex-none px-4 py-2 bg-primary text-primary-foreground text-sm font-medium rounded-lg hover:opacity-90 transition-opacity"
-              >
-                Enable
-              </button>
-            </div>
-          </motion.div>
+          <div className="mb-6">
+            <PushOptIn onAllow={() => void handleEnableNotifications()} onLater={handleDismissBanner} />
+          </div>
         )}
 
         {/* Search Bar */}

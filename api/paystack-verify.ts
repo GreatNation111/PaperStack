@@ -1,5 +1,10 @@
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { fulfillGiftPurchase } from '../lib/giftGrant.js';
 import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isGiftCharge, verifyPaystackReference } from '../lib/premium.js';
+import { applyReferralReward } from '../lib/referralGrant.js';
+import { isGiftSend } from '../src/lib/giftCharge.js';
+import { giftCodeOk } from '../src/lib/growth.js';
+import { getPublicAppUrl } from '../src/lib/siteConfig.js';
 
 export default async function handler(req: any, res: any) {
     if (req.method !== 'POST') {
@@ -77,6 +82,32 @@ export default async function handler(req: any, res: any) {
             return res.status(400).json({ error: 'This payment does not match the plan you chose.' });
         }
 
+        const giftSend = isGiftSend(data?.metadata, stored?.giftSend);
+        if (giftSend) {
+            const code = String(data?.metadata?.giftCode || stored?.giftCode || '').trim().toLowerCase();
+            if (!giftCodeOk(code)) {
+                return res.status(400).json({ error: 'This gift is not ready yet.' });
+            }
+            await fulfillGiftPurchase({
+                reference,
+                purchaserId: userId,
+                plan: payment.plan,
+                amount: payment.amount,
+                paidAt: data?.paid_at,
+                code,
+                recipientEmail: data?.metadata?.recipientEmail || stored?.recipientEmail,
+                recipientPhone: data?.metadata?.recipientPhone || stored?.recipientPhone,
+            });
+            return res.status(200).json({
+                success: true,
+                giftSent: true,
+                giftCode: code,
+                giftUrl: `${getPublicAppUrl()}/gift/${code}`,
+                planId: payment.plan.id,
+                planName: payment.plan.name,
+            });
+        }
+
         const gift = isGiftCharge(data?.metadata, stored?.gift);
         const result = await grantPremiumFromPayment({
             userId,
@@ -89,6 +120,11 @@ export default async function handler(req: any, res: any) {
             fixedDays: payment.fixedDays,
             gift,
         });
+        try {
+            await applyReferralReward(userId, 'paid');
+        } catch (referralError) {
+            console.error('Referral reward error:', referralError);
+        }
 
         return res.status(200).json({
             success: true,

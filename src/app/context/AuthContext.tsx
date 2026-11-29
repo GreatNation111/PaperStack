@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { referralCreateFields } from '@/lib/growth';
 import { usePresence } from '@/app/hooks/usePresence';
 
 interface AuthContextType {
@@ -129,6 +130,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                             },
                             requiresEmailVerification: !currentUser.emailVerified,
                             createdAt: serverTimestamp(),
+                            ...referralCreateFields(),
                         });
                     }
                 }

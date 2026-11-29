@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -24,6 +24,8 @@ import {
   type ProPlan,
 } from '@/lib/pricingPlans';
 import { SUPPORT_MAILTO, WHATSAPP_URL } from '@/lib/siteConfig';
+import { HERO, rememberReferralCode } from '@/lib/growth';
+import { SocialProof } from '@/app/components/SocialProof';
 
 const BROWSE_DIMENSIONS = [
   { code: 'DEPT', label: 'Department' },
@@ -107,6 +109,9 @@ function HeroCornerPinnedSheets() {
 }
 
 export function Landing() {
+  useEffect(() => {
+    rememberReferralCode(new URLSearchParams(window.location.search).get('ref'));
+  }, []);
   const [activeInstallTab, setActiveInstallTab] = useState<'ios' | 'android'>('ios');
   const pricing = useLivePricing();
   const semesterPlan = defaultPlan(pricing);
@@ -198,15 +203,16 @@ export function Landing() {
             </div>
 
             <h1 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-4xl sm:text-6xl xl:text-[4.1rem] font-extrabold tracking-[-0.035em] leading-[1.05] text-[#0A2540] mb-6 break-words">
-              PaperStack Nigeria.
+              {HERO.titleLead}
               <span className="block mt-2 font-['Fraunces',Merriweather,serif] font-semibold text-[#4F46E5] tracking-[-0.02em]">
-                Walk in prepared.
+                {HERO.titleAccent}
               </span>
             </h1>
 
             <p className="text-base sm:text-lg lg:text-xl text-slate-600 max-w-xl leading-relaxed mb-8">
-              Past questions for students across Nigeria. Revise with complete exam papers by course code, spot questions lecturers repeat, track your 5.0 CGPA, and ask Stacky when a question gets tough.
+              {HERO.sub}
             </p>
+            <SocialProof tone="landing" />
 
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 max-w-lg">
               <a

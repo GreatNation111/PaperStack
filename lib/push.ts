@@ -14,7 +14,8 @@ export async function sendPushToTokens(
     tokens: string[],
     title: string,
     body: string,
-    data: Record<string, string> = {}
+    data: Record<string, string> = {},
+    linkPath = '/timetable'
 ): Promise<PushResult> {
     const unique = [...new Set(tokens.filter(Boolean))];
     let successCount = 0;
@@ -24,10 +25,11 @@ export async function sendPushToTokens(
     for (let i = 0; i < unique.length; i += TOKEN_CHUNK) {
         const chunk = unique.slice(i, i + TOKEN_CHUNK);
         const appUrl = getPublicAppUrl();
+        const path = linkPath.startsWith('/') ? linkPath : '/timetable';
         const response = await adminMessaging().sendEachForMulticast({
             tokens: chunk,
             notification: { title, body },
-            data,
+            data: { ...data, link: path },
             webpush: {
                 headers: {
                     Urgency: 'high',
@@ -38,7 +40,7 @@ export async function sendPushToTokens(
                     icon: '/pwa-192x192.png',
                     badge: '/pwa-192x192.png',
                 },
-                fcmOptions: { link: `${appUrl}/timetable` },
+                fcmOptions: { link: `${appUrl}${path}` },
             },
         });
         successCount += response.successCount;

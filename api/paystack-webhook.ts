@@ -1,5 +1,9 @@
 import { adminDb } from '../lib/firebaseAdmin.js';
+import { fulfillGiftPurchase } from '../lib/giftGrant.js';
 import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isGiftCharge, isValidPaystackSignature } from '../lib/premium.js';
+import { applyReferralReward } from '../lib/referralGrant.js';
+import { isGiftSend } from '../src/lib/giftCharge.js';
+import { giftCodeOk } from '../src/lib/growth.js';
 
 export const config = {
     api: {
@@ -55,6 +59,25 @@ export default async function handler(req: any, res: any) {
             return res.status(200).json({ received: true, ignored: true });
         }
 
+        const giftSend = isGiftSend(data?.metadata, stored?.giftSend);
+        if (giftSend) {
+            const code = String(data?.metadata?.giftCode || stored?.giftCode || '').trim().toLowerCase();
+            if (!giftCodeOk(code)) {
+                return res.status(200).json({ received: true, ignored: true });
+            }
+            await fulfillGiftPurchase({
+                reference,
+                purchaserId: userId,
+                plan: payment.plan,
+                amount: payment.amount,
+                paidAt: data?.paid_at,
+                code,
+                recipientEmail: data?.metadata?.recipientEmail || stored?.recipientEmail,
+                recipientPhone: data?.metadata?.recipientPhone || stored?.recipientPhone,
+            });
+            return res.status(200).json({ received: true, giftSent: true });
+        }
+
         const gift = isGiftCharge(data?.metadata, stored?.gift);
         await grantPremiumFromPayment({
             userId,
@@ -67,6 +90,11 @@ export default async function handler(req: any, res: any) {
             fixedDays: payment.fixedDays,
             gift,
         });
+        try {
+            await applyReferralReward(userId, 'paid');
+        } catch (referralError) {
+            console.error('Referral reward error:', referralError);
+        }
 
         return res.status(200).json({ received: true });
     } catch (error: any) {

@@ -61,7 +61,8 @@ service cloud.firestore {
         'communityInviteClickedAt',
         'communityInviteDismissedAt',
         'communityInviteSeen',
-        'communityInviteSeenAt'
+        'communityInviteSeenAt',
+        'referredByCode'
       ];
     }
 
@@ -150,7 +151,14 @@ service cloud.firestore {
             && request.resource.data.avatar.size() < 2000
           )
         )
-        && avatarModeOk();
+        && avatarModeOk()
+        && (
+          !('referredByCode' in request.resource.data)
+          || (
+            request.resource.data.referredByCode is string
+            && request.resource.data.referredByCode.matches('^[a-hjkmnp-z2-9]{8}$')
+          )
+        );
     }
 
     function validStudentUpdate() {
@@ -571,6 +579,21 @@ service cloud.firestore {
 
     match /exam_reminders/{reminderId} {
       allow read, write: if false;
+    }
+
+    // Invite codes, rewards, and gifts are written only by the Admin SDK.
+    // Clients cannot grant Pro, extend premiumExpiresAt, or mark a reward paid.
+    match /referral_codes/{code} {
+      allow read, write: if false;
+    }
+
+    match /referral_grants/{grantId} {
+      allow read, write: if false;
+    }
+
+    match /gifts/{giftId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
   }
 }

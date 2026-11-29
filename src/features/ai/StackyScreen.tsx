@@ -25,6 +25,11 @@ import {
 import { useStackyLimit } from './useStackyLimit';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { useStreamingText } from './useStreamingText';
+import { markValueMoment } from '@/lib/growth';
+import { InviteFriends } from '@/app/components/InviteFriends';
+import { PushOptIn } from '@/app/components/PushOptIn';
+import { fetchInvite, inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
+import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 
 const PROMPTS = [
   'Explain question 1',
@@ -391,6 +396,9 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
   const [reportReason, setReportReason] = useState<'' | 'wrong_answer' | 'wrong_question' | 'not_helpful' | 'other'>('');
   const [reportNote, setReportNote] = useState('');
   const [reportError, setReportError] = useState('');
+  const [offerHelp, setOfferHelp] = useState(false);
+  const [invite, setInvite] = useState<{ url: string; joined: number } | null>(null);
+  const [askPush, setAskPush] = useState(false);
   const idRef = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -567,6 +575,18 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
         } else if (event.type === 'done') {
           session.apply({ remaining: event.remaining });
           rememberChat(event.chatId || nextChat, message);
+          if (event.text.trim()) {
+            markValueMoment();
+            setOfferHelp(true);
+            if (typeof Notification !== 'undefined' && Notification.permission === 'default' && localStorage.getItem('hideNotificationBanner') !== 'true') {
+              setAskPush(true);
+            }
+            if (session.user && !invite) {
+              void session.user.getIdToken().then((token) => fetchInvite(token)).then((next) => {
+                if (next) setInvite(next);
+              }).catch(() => {});
+            }
+          }
           setLines((current) => current.map((line) => (
             line.id === stackyId
               ? {
@@ -916,6 +936,30 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
               Not now
             </button>
           </div>
+        </div>
+      )}
+
+      {offerHelp && (askPush || invite) && (
+        <div className="space-y-2 px-4 pb-2">
+          {askPush && (
+            <PushOptIn
+              onLater={() => {
+                localStorage.setItem('hideNotificationBanner', 'true');
+                setAskPush(false);
+              }}
+              onAllow={() => {
+                if (!session.user) return;
+                void requestNotificationPermissionAndSaveToken(session.user.uid).finally(() => setAskPush(false));
+              }}
+            />
+          )}
+          {invite && (
+            <InviteFriends
+              joined={invite.joined}
+              onWhatsApp={() => openWhatsApp(inviteMessage(invite.url))}
+              onShare={typeof navigator.share === 'function' ? () => void nativeShare('PaperStack', inviteMessage(invite.url), invite.url) : null}
+            />
+          )}
         </div>
       )}
 

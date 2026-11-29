@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 import { sendPushToTokens } from '../lib/push.js';
 import { isPremiumActive } from '../lib/premium.js';
+import { refreshSocialProof } from '../lib/socialProof.js';
+import { markStudyPushDay, sendDueStudyPush, studyPushesAllowed } from '../lib/studyCampaigns.js';
+import { pickNextExam } from '../src/lib/nextExam.js';
 
 const APP_TIME_ZONE = 'Africa/Lagos';
 
@@ -196,7 +199,11 @@ export default async function handler(req: any, res: any) {
     for (const userDoc of usersSnap.docs) {
       const userData = userDoc.data() || {};
       const deptId = userData.departmentId;
-      if (!deptId || !isPremiumActive(userData)) continue;
+      const premium = isPremiumActive(userData);
+      if (!deptId || !premium) {
+        await sendDueStudyPush(userDoc.id, userData, null);
+        continue;
+      }
 
       const deptExams = departmentAllExams[deptId] || [];
 
@@ -254,7 +261,18 @@ export default async function handler(req: any, res: any) {
         });
       });
 
-      if (effectiveTodayExams.length === 0) continue;
+      if (effectiveTodayExams.length === 0) {
+        const personalExams = personalEventsSnap.docs.map((d) => d.data());
+        const nextExam = pickNextExam({
+          now: new Date(),
+          student: { level: userData.level, option: userData.option },
+          exams: deptExams,
+          overrides: Object.values(overridesByKey),
+          personalExams,
+        });
+        await sendDueStudyPush(userDoc.id, userData, nextExam);
+        continue;
+      }
 
       // Sort chronologically by start time
       effectiveTodayExams.sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')));
@@ -293,7 +311,7 @@ export default async function handler(req: any, res: any) {
       let userPushSuccess = 0;
       let userTokensCount = 0;
 
-      if (userData?.notificationSettings?.pushEnabled !== false) {
+      if (studyPushesAllowed(userData)) {
         const userTokens = Array.isArray(userData.fcmTokens)
           ? userData.fcmTokens.filter((token: unknown): token is string => typeof token === 'string' && token.length > 0)
           : [];
@@ -318,6 +336,10 @@ export default async function handler(req: any, res: any) {
 
             userPushSuccess = pushResult.successCount;
             pushSuccessCount += pushResult.successCount;
+            if (pushResult.successCount > 0) {
+              await markStudyPushDay(userDoc.id);
+              userData.lastStudyPushOn = getDateKeyInTimeZone();
+            }
 
             if (pushResult.invalidTokens && pushResult.invalidTokens.length > 0) {
               const validTokens = (userData.fcmTokens || []).filter((token: string) => !pushResult.invalidTokens.includes(token));
@@ -327,6 +349,17 @@ export default async function handler(req: any, res: any) {
             console.error(`[Exam Reminders] Push delivery failed for user ${userDoc.id}:`, pushErr);
           }
         }
+      }
+
+      if (userPushSuccess < 1) {
+        const personalExams = personalEventsSnap.docs.map((d) => d.data());
+        await sendDueStudyPush(userDoc.id, userData, pickNextExam({
+          now: new Date(),
+          student: { level: userData.level, option: userData.option },
+          exams: deptExams,
+          overrides: Object.values(overridesByKey),
+          personalExams,
+        }));
       }
 
       await reminderRef.set({
@@ -341,6 +374,12 @@ export default async function handler(req: any, res: any) {
         pushSuccessCount: userPushSuccess,
         sentAt: new Date(),
       });
+    }
+
+    try {
+      await refreshSocialProof();
+    } catch (proofError) {
+      console.error('[Exam Reminders] Social proof refresh failed:', proofError);
     }
 
     return res.status(200).json({

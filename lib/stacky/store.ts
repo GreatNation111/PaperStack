@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb, adminStorageBucket } from '../firebaseAdmin.js';
 import { isPremiumActive } from '../premium.js';
+import { noteQuestionAnswered } from '../socialProof.js';
 import { stackyDayKey } from '../../src/lib/pricingPlans.js';
 import type { RawExtractedQuestion, RawGroundingRows, RawRepeatGroup, GroundingQuery } from './grounding.js';
 import { assembleGrounding } from './grounding.js';
@@ -177,21 +178,29 @@ export async function reserveStackyQuota(uid: string, limit: number, now: Date):
   const db = adminDb();
   const ref = db.doc(`ai_usage/${stackyUsageDocId(uid, now)}`);
   const day = stackyDayKey(now);
-  return db.runTransaction(async (tx) => {
+  const decision = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     const used = snap.exists ? Math.max(0, Number(snap.data()?.used || 0)) : 0;
-    const decision = decideQuota({ used, limit, cacheHit: false });
-    if (!decision.allow) return decision;
+    const next = decideQuota({ used, limit, cacheHit: false });
+    if (!next.allow) return next;
     tx.set(ref, {
       uid,
       day,
-      used: decision.used,
+      used: next.used,
       limit,
       timezone: 'Africa/Lagos',
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
-    return decision;
+    return next;
   });
+  if (decision.allow) {
+    try {
+      await noteQuestionAnswered(1);
+    } catch (error) {
+      console.error('Could not count a Stacky answer:', error);
+    }
+  }
+  return decision;
 }
 
 export async function reserveStackyRate(uid: string, now = new Date()): Promise<RateDecision> {
@@ -227,15 +236,23 @@ export async function reserveStackyRate(uid: string, now = new Date()): Promise<
 export async function refundStackyQuota(uid: string, now: Date): Promise<void> {
   const db = adminDb();
   const ref = db.doc(`ai_usage/${stackyUsageDocId(uid, now)}`);
-  await db.runTransaction(async (tx) => {
+  const existed = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    if (!snap.exists) return;
+    if (!snap.exists) return false;
     const used = Math.max(0, Number(snap.data()?.used || 0));
     tx.set(ref, {
       used: Math.max(0, used - 1),
       updatedAt: FieldValue.serverTimestamp(),
     }, { merge: true });
+    return used > 0;
   });
+  if (existed) {
+    try {
+      await noteQuestionAnswered(-1);
+    } catch (error) {
+      console.error('Could not adjust the Stacky answer count:', error);
+    }
+  }
 }
 
 export async function readExplanationCache(id: string): Promise<CachedExplanation | null> {

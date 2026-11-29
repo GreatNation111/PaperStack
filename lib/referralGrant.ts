@@ -1,0 +1,129 @@
+import { adminDb } from './firebaseAdmin.js';
+import { syncContributorPremium } from './premium.js';
+import {
+    makeCode,
+    planReferralReward,
+    referralCodeOk,
+    type RewardKind,
+    type RewardPlan,
+} from '../src/lib/growth.js';
+
+function asDate(value: unknown): Date | null {
+    if (!value || typeof value !== 'object') return null;
+    const stamped = value as { toDate?: () => Date };
+    if (typeof stamped.toDate !== 'function') return null;
+    const date = stamped.toDate();
+    return date instanceof Date && !Number.isNaN(date.getTime()) ? date : null;
+}
+
+function text(value: unknown): string | null {
+    return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+export async function ensureReferralCode(userId: string): Promise<{ code: string; joined: number }> {
+    const db = adminDb();
+    const userRef = db.doc(`users/${userId}`);
+    const snap = await userRef.get();
+    if (!snap.exists) {
+        throw Object.assign(new Error('Sign in again.'), { statusCode: 401 });
+    }
+    const joined = Math.max(0, Number(snap.data()?.referralJoined) || 0);
+    const existing = snap.data()?.referralCode;
+    if (referralCodeOk(existing)) return { code: existing, joined };
+
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+        const code = makeCode(8);
+        const codeRef = db.doc(`referral_codes/${code}`);
+        const created = await db.runTransaction(async (tx) => {
+            const userSnap = await tx.get(userRef);
+            const current = userSnap.data()?.referralCode;
+            if (referralCodeOk(current)) return current as string;
+            const taken = await tx.get(codeRef);
+            if (taken.exists) return null;
+            tx.set(codeRef, { userId, createdAt: new Date() });
+            tx.set(userRef, { referralCode: code }, { merge: true });
+            return code;
+        });
+        if (created) return { code: created, joined };
+    }
+    throw Object.assign(new Error('Could not make your invite link. Try again.'), { statusCode: 500 });
+}
+
+export async function applyReferralReward(inviteeId: string, kind: RewardKind): Promise<RewardPlan> {
+    const db = adminDb();
+    const now = new Date();
+    const result = await db.runTransaction(async (tx) => {
+        const inviteeRef = db.doc(`users/${inviteeId}`);
+        const inviteeSnap = await tx.get(inviteeRef);
+        if (!inviteeSnap.exists) return { ok: false as const, reason: 'missing' as const };
+        const invitee = inviteeSnap.data() || {};
+        const code = invitee.referredByCode;
+        if (!referralCodeOk(code)) return { ok: false as const, reason: 'missing' as const };
+
+        const codeSnap = await tx.get(db.doc(`referral_codes/${code}`));
+        const inviterId = codeSnap.data()?.userId;
+        if (typeof inviterId !== 'string' || !inviterId) return { ok: false as const, reason: 'missing' as const };
+
+        const inviterRef = db.doc(`users/${inviterId}`);
+        const inviterSnap = await tx.get(inviterRef);
+        if (!inviterSnap.exists) return { ok: false as const, reason: 'missing' as const };
+        const inviter = inviterSnap.data() || {};
+
+        const grantRef = db.doc(`referral_grants/${inviteeId}`);
+        const grantSnap = await tx.get(grantRef);
+        const grantData = grantSnap.data();
+        const plan = planReferralReward({
+            invitee: {
+                id: inviteeId,
+                email: text(invitee.email),
+                phone: text(invitee.phone),
+                referredByCode: code,
+                name: text(invitee.name),
+                departmentId: text(invitee.departmentId),
+                level: text(invitee.level),
+                profileIncomplete: invitee.profileIncomplete === true,
+            },
+            inviter: {
+                id: inviterId,
+                email: text(inviter.email),
+                phone: text(inviter.phone),
+                premiumExpiresAt: asDate(inviter.premiumExpiresAt),
+            },
+            grant: grantSnap.exists
+                ? {
+                    onboardingGranted: grantData?.onboardingGranted === true,
+                    paidGranted: grantData?.paidGranted === true,
+                }
+                : null,
+            kind,
+            now,
+        });
+        if (!plan.ok) return plan;
+
+        tx.set(grantRef, {
+            inviteeId,
+            inviterId,
+            code,
+            onboardingGranted: plan.grant.onboardingGranted,
+            paidGranted: plan.grant.paidGranted,
+            createdAt: grantData?.createdAt || now,
+            updatedAt: now,
+        }, { merge: true });
+
+        const userUpdate: Record<string, unknown> = {
+            isPremium: true,
+            premiumExpiresAt: plan.expiresAt,
+            premiumUpdatedAt: now,
+        };
+        if (!text(inviter.premiumPlanName)) userUpdate.premiumPlanName = 'Pro';
+        if (!asDate(inviter.premiumStartedAt)) userUpdate.premiumStartedAt = now;
+        if (plan.joinedDelta > 0) {
+            userUpdate.referralJoined = Math.max(0, Number(inviter.referralJoined) || 0) + plan.joinedDelta;
+        }
+        tx.set(inviterRef, userUpdate, { merge: true });
+        return plan;
+    });
+
+    if (result.ok) await syncContributorPremium(result.inviterId, true);
+    return result;
+}

@@ -1,0 +1,128 @@
+import { useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
+import { useAuth } from '@/app/context/AuthContext';
+import { clearStoredGiftCode, giftCodeOk, rememberGiftCode } from '@/lib/growth';
+import { userFacingError } from '@/utils/userFacingError';
+
+export function GiftRedeem() {
+    const { code = '' } = useParams();
+    const navigate = useNavigate();
+    const { user, loading } = useAuth();
+    const [phone, setPhone] = useState('');
+    const [needPhone, setNeedPhone] = useState(false);
+    const [error, setError] = useState('');
+    const [busy, setBusy] = useState(false);
+    const [done, setDone] = useState(false);
+    const giftCode = code.trim().toLowerCase();
+
+    const redeem = async (withPhone = false) => {
+        if (!user || busy) return;
+        setBusy(true);
+        setError('');
+        try {
+            const idToken = await user.getIdToken();
+            const response = await fetch('/api/growth', {
+                method: 'POST',
+                headers: {
+                    Authorization: `Bearer ${idToken}`,
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    action: 'redeem',
+                    code: giftCode,
+                    phone: withPhone ? phone : '',
+                }),
+            });
+            const payload = await response.json().catch(() => ({})) as { error?: string; reason?: string };
+            if (!response.ok) {
+                if (payload.reason === 'phone') setNeedPhone(true);
+                throw new Error(payload.error || 'That gift link is not ready.');
+            }
+            clearStoredGiftCode();
+            setDone(true);
+        } catch (redeemError) {
+            setError(userFacingError(redeemError, 'That gift link is not ready.'));
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    if (!giftCodeOk(giftCode)) {
+        return (
+            <div className="min-h-screen px-6 py-16 text-center">
+                <h1 className="text-xl font-black text-foreground">That gift link is not ready.</h1>
+            </div>
+        );
+    }
+
+    if (loading) {
+        return (
+            <div className="grid min-h-screen place-items-center">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            </div>
+        );
+    }
+
+    if (!user) {
+        return (
+            <div className="min-h-screen px-6 py-16">
+                <div className="mx-auto max-w-sm space-y-4 text-center">
+                    <h1 className="text-2xl font-black text-foreground">Your Pro is ready</h1>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            rememberGiftCode(giftCode);
+                            navigate('/signin');
+                        }}
+                        className="h-12 w-full rounded-2xl bg-primary text-sm font-black text-primary-foreground"
+                    >
+                        Sign in
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            rememberGiftCode(giftCode);
+                            navigate('/signup');
+                        }}
+                        className="h-12 w-full rounded-2xl bg-muted text-sm font-bold text-foreground"
+                    >
+                        Create account
+                    </button>
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="min-h-screen px-6 py-16">
+            <div className="mx-auto max-w-sm space-y-4 text-center">
+                <h1 className="text-2xl font-black text-foreground">{done ? 'Pro is on' : 'Open your Pro'}</h1>
+                {needPhone && !done && (
+                    <input
+                        value={phone}
+                        onChange={(event) => setPhone(event.target.value)}
+                        inputMode="tel"
+                        placeholder="Phone number on the gift"
+                        className="h-12 w-full rounded-2xl border border-border bg-card px-4 text-sm"
+                    />
+                )}
+                {error && <p className="text-sm font-semibold text-red-500">{error}</p>}
+                {done ? (
+                    <button type="button" onClick={() => navigate('/timetable')} className="h-12 w-full rounded-2xl bg-primary text-sm font-black text-primary-foreground">
+                        Open my timetable
+                    </button>
+                ) : (
+                    <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void redeem(needPhone)}
+                        className="h-12 w-full rounded-2xl bg-primary text-sm font-black text-primary-foreground disabled:opacity-60"
+                    >
+                        {busy ? 'Opening…' : 'Start Pro'}
+                    </button>
+                )}
+            </div>
+        </div>
+    );
+}

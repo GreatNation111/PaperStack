@@ -1,3 +1,4 @@
+import { type ReactNode } from 'react';
 import { ArrowLeft, Check, Crown, Loader2, Minus } from 'lucide-react';
 import { NairaAmount, NairaText } from '@/app/components/NairaSymbol';
 import {
@@ -69,6 +70,8 @@ export function ProPaywall({
     askingSomeone = false,
     onDone,
     onBack,
+    proof,
+    extra,
 }: {
     pricing: ResolvedPricing | null;
     loading?: boolean;
@@ -91,6 +94,8 @@ export function ProPaywall({
     askingSomeone?: boolean;
     onDone: () => void;
     onBack: () => void;
+    proof?: ReactNode;
+    extra?: ReactNode;
 }) {
     const freeDaily = pricing?.stacky.freeDailyLimit ?? 3;
     const proDaily = pricing?.stacky.proDailyLimit ?? 30;
@@ -122,6 +127,7 @@ export function ProPaywall({
                     {examLine && reason !== 'countdown' && (
                         <p className="mt-3 text-sm font-semibold text-foreground">{examLine}</p>
                     )}
+                    {proof}
                 </div>
 
                 {loading ? (
@@ -145,6 +151,7 @@ export function ProPaywall({
                         <button type="button" onClick={onDone} className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em]">
                             Open my timetable
                         </button>
+                        {extra && <div className="mt-4 text-left">{extra}</div>}
                     </div>
                 ) : (
                     <div className="space-y-3">
@@ -238,6 +245,7 @@ export function ProPaywall({
                                     {askingSomeone ? <Loader2 className="w-5 h-5 animate-spin mx-auto" /> : 'Ask someone to pay'}
                                 </button>
                             )}
+                            {extra}
                             <p className="text-[11px] text-secondary/80 text-center mt-4 leading-relaxed">
                                 Paid through Paystack. Past questions stay free either way.
                             </p>

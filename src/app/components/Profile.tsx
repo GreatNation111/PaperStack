@@ -8,6 +8,8 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
 import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
+import { InviteFriends } from '@/app/components/InviteFriends';
+import { claimReferral, fetchInvite, inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
@@ -167,6 +169,12 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
       // 1. Immediately write to Firestore so local onSnapshot listeners fire instantly
       await updateUserProfile(user.uid, updates);
+      try {
+        const idToken = await user.getIdToken();
+        void claimReferral(idToken);
+      } catch {
+        // The profile is saved. The invite reward can be claimed next time.
+      }
 
       // 2. Concurrently sync to Firebase Auth user in background without blocking UI
       if (trimmedName && trimmedName !== user.displayName) {
@@ -204,8 +212,31 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const proSince = useProSince(user?.uid, Boolean(profile?.isPremium), profile?.premiumStartedAt);
   const notificationSettings = {
     pushEnabled: profile?.notificationSettings?.pushEnabled !== false,
+    remindersEnabled: profile?.notificationSettings?.remindersEnabled !== false,
     swipeRightAction: profile?.notificationSettings?.swipeRightAction || 'markRead',
     swipeLeftAction: profile?.notificationSettings?.swipeLeftAction || 'delete',
+  };
+  const [invite, setInvite] = useState<{ url: string; joined: number } | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let cancelled = false;
+    void user.getIdToken().then((token) => fetchInvite(token)).then((next) => {
+      if (!cancelled && next) setInvite(next);
+    }).catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  const shareInvite = (kind: 'whatsapp' | 'native') => {
+    if (!invite?.url) return;
+    const message = inviteMessage(invite.url);
+    if (kind === 'whatsapp') {
+      openWhatsApp(message);
+      return;
+    }
+    void nativeShare('PaperStack', message, invite.url);
   };
 
   const userContributor = contributors.find(c => (user?.uid && c.id === user.uid) || c.name === displayName);
@@ -590,6 +621,14 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             </button>
           )}
 
+          {invite && (
+            <InviteFriends
+              joined={invite.joined}
+              onWhatsApp={() => shareInvite('whatsapp')}
+              onShare={typeof navigator.share === 'function' ? () => shareInvite('native') : null}
+            />
+          )}
+
           <button
             type="button"
             onClick={() => navigate('/academic')}
@@ -696,6 +735,22 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                   className="overflow-hidden border-t border-border"
                 >
                   <div className="p-4 space-y-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <span className="text-sm font-medium text-foreground">Exam reminders</span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={notificationSettings.remindersEnabled}
+                        disabled={savingNotificationSettings}
+                        onClick={() => void saveNotificationSettings({
+                          ...notificationSettings,
+                          remindersEnabled: !notificationSettings.remindersEnabled,
+                        })}
+                        className={`relative h-7 w-12 rounded-full transition-colors ${notificationSettings.remindersEnabled ? 'bg-primary' : 'bg-border'}`}
+                      >
+                        <span className={`absolute top-1 h-5 w-5 rounded-full bg-card transition-transform ${notificationSettings.remindersEnabled ? 'translate-x-6' : 'translate-x-1'}`} />
+                      </button>
+                    </div>
                     <div className="space-y-3">
                       <GestureControl
                         label="Swipe right"
