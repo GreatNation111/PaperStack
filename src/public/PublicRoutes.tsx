@@ -7,8 +7,11 @@ import { CatalogOutlet } from './CatalogPages';
 import { PublicHead } from './head';
 
 const PaywallPreview = import.meta.env?.DEV
-  ? lazy(() => import('@/app/components/PaywallPreview').then((module) => ({ default: module.PaywallPreview })))
-  : null;
+    ? lazy(() => import('@/app/components/PaywallPreview').then((module) => ({ default: module.PaywallPreview })))
+    : null;
+const PaperViewerPreview = import.meta.env?.DEV
+    ? lazy(() => import('@/app/components/PaperViewerPreview').then((module) => ({ default: module.PaperViewerPreview })))
+    : null;
 
 function SignedInHomeRedirect() {
   useEffect(() => {
@@ -48,6 +51,16 @@ export function PublicRoutes() {
             element={(
               <Suspense fallback={null}>
                 <PaywallPreview />
+              </Suspense>
+            )}
+          />
+        ) : null}
+        {PaperViewerPreview ? (
+          <Route
+            path="/preview/paper"
+            element={(
+              <Suspense fallback={null}>
+                <PaperViewerPreview />
               </Suspense>
             )}
           />

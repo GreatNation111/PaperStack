@@ -595,5 +595,39 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow write: if false;
     }
+
+    // Bad-scan reports. Students can only create their own. Admins read them
+    // and mark them resolved. Clients cannot edit or delete a report.
+    match /scan_reports/{reportId} {
+      allow create: if isAuthenticated()
+        && request.resource.data.keys().hasOnly([
+          'uid',
+          'paperId',
+          'courseCode',
+          'year',
+          'reason',
+          'note',
+          'resolved',
+          'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.paperId is string
+        && request.resource.data.paperId.size() > 0
+        && request.resource.data.paperId.size() <= 200
+        && request.resource.data.courseCode is string
+        && request.resource.data.courseCode.size() <= 40
+        && request.resource.data.year is string
+        && request.resource.data.year.size() <= 20
+        && request.resource.data.reason in ['blurry', 'missing_page', 'wrong_course', 'other']
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 280
+        && request.resource.data.resolved == false
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'resolvedAt'])
+        && request.resource.data.resolved is bool;
+      allow delete: if false;
+    }
   }
 }

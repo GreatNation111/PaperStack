@@ -19,6 +19,7 @@ import {
   Crown,
   ClipboardList,
   AlertTriangle,
+  ImageOff,
 } from 'lucide-react';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { collection, onSnapshot, getDocs, addDoc, deleteDoc, doc, query, where, serverTimestamp } from 'firebase/firestore';
@@ -156,6 +157,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'reports', label: 'Feature Requests', icon: Flag, badge: featureRequestCount },
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText, badge: feedbackCount },
     { id: 'stacky-reports', label: 'Stacky reports', icon: AlertTriangle },
+    { id: 'scan-reports', label: 'Bad scans', icon: ImageOff },
     { id: 'activity', label: 'Activity Log', icon: ClipboardList },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];

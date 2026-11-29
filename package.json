@@ -31,6 +31,7 @@
     "test:repeated-questions": "tsx scripts/test-repeated-questions.ts",
     "test:pricing": "tsx scripts/test-pricing-plans.ts",
     "test:growth": "tsx scripts/test-growth.ts",
+    "test:paper": "tsx scripts/test-paper-share.ts",
     "test:stacky": "tsx scripts/test-stacky.ts && tsx scripts/test-stacky-safety.ts",
     "stacky:eval": "tsx scripts/stacky-eval.ts"
   },

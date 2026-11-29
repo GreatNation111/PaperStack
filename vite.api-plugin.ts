@@ -61,6 +61,10 @@ export function vercelApiDevPlugin(): Plugin {
         apply: 'serve',
         configureServer(server: ViteDevServer) {
             server.middlewares.use(async (req, res, next) => {
+                const shareMatch = (req.url || '').split('?')[0].match(/^\/share\/([^/]+)$/);
+                if (shareMatch) {
+                    req.url = `/api/send-push?paper=${encodeURIComponent(decodeURIComponent(shareMatch[1]))}`;
+                }
                 const url = req.url?.split('?')[0] || '';
                 if (!url.startsWith('/api/')) {
                     next();

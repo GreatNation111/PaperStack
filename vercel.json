@@ -80,6 +80,10 @@
       "destination": "/api/paystack-initialize?growth=1"
     },
     {
+      "source": "/share/:paperId",
+      "destination": "/api/send-push?paper=:paperId"
+    },
+    {
       "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|terms|gift|403)(.*)",
       "destination": "/noindex.html"
     },

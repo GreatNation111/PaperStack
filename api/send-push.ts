@@ -1,7 +1,21 @@
 import { sendPushToTokens } from '../lib/push.js';
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { handlePaperShare } from '../lib/paperOg.js';
 
 export default async function handler(req: any, res: any) {
+    const paper = req.query?.paper;
+    if (req.method === 'GET' && (typeof paper === 'string' || Array.isArray(paper))) {
+        try {
+            await handlePaperShare(req, res);
+        } catch (error) {
+            console.error('Paper share preview failed:', error);
+            if (!res.writableEnded && !res.headersSent) {
+                res.status(500).json({ error: 'Could not open that paper.' });
+            }
+        }
+        return;
+    }
+
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed. Use POST.' });
     }
