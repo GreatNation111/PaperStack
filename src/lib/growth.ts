@@ -1,4 +1,4 @@
-import { addDays, computePlanExpiry, type ProPlan } from './pricingPlans';
+import { addDays, computePlanExpiry, type ProPlan } from './pricingPlans.js';
 
 /** Free Pro days for the inviter when a new student finishes setting up their profile. */
 export const REFERRAL_ONBOARDING_DAYS = 3;
