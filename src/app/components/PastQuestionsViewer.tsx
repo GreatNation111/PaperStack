@@ -17,6 +17,8 @@ import { trackPositiveMoment } from '@/lib/ratePrompt';
 import { PaperToolButtons, QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
 import { paperShareText, type ScanReason } from '@/lib/paperShare';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
+import { nativeShare, openWhatsApp } from '@/lib/growthClient';
+import { isNativeApp } from '@/native/platform';
 import { SITE_ORIGIN, SUPPORT_EMAIL } from '@/lib/siteConfig';
 
 /**
@@ -491,12 +493,12 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
 
   const shareWhatsApp = () => {
     if (!shareUrl) return;
-    window.open(`https://wa.me/?text=${encodeURIComponent(shareText)}`, '_blank', 'noopener,noreferrer');
+    openWhatsApp(shareText);
   };
 
   const shareNative = () => {
-    if (!shareUrl || typeof navigator.share !== 'function') return;
-    void navigator.share({ title: paper?.code || 'PaperStack', text: shareText, url: shareUrl }).catch(() => {});
+    if (!shareUrl) return;
+    void nativeShare(paper?.code || 'PaperStack', shareText, shareUrl);
   };
 
   const sendReport = async (reason: ScanReason, note: string) => {
@@ -608,7 +610,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
 
           <PaperToolButtons
             onWhatsApp={shareWhatsApp}
-            onShare={typeof navigator.share === 'function' ? shareNative : null}
+            onShare={isNativeApp() || typeof navigator.share === 'function' ? shareNative : null}
             onReport={() => setReportOpen((open) => !open)}
             onCrop={pdfSource ? () => setCropPage((page) => (page ? null : 1)) : undefined}
             cropping={cropPage !== null}

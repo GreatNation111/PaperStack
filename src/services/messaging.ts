@@ -1,8 +1,13 @@
 import { getMessaging, getToken } from 'firebase/messaging';
 import { doc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db, app } from '../lib/firebase';
+import { isNativeApp } from '@/native/platform';
 
 export const requestNotificationPermissionAndSaveToken = async (userId: string) => {
+    if (isNativeApp()) {
+        const { registerNativePush } = await import('@/native/push');
+        return registerNativePush(userId);
+    }
     try {
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {

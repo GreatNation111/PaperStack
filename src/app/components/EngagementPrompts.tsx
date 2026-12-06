@@ -7,6 +7,7 @@ import { db } from '@/lib/firebase';
 import { useAuth } from '@/app/context/AuthContext';
 import { submitStudentFeedback, useDepartments, useUserProfile } from '@/hooks/useData';
 import { REPORT_ISSUE_EVENT } from '@/lib/reportIssue';
+import { isNativeApp } from '@/native/platform';
 
 type PromptId = 'feedback' | 'install';
 type ActivePrompt = PromptId | null;
@@ -286,7 +287,8 @@ export function EngagementPrompts({ enabled }: { enabled: boolean }) {
       const canAskFeedback = !feedbackPromptState?.submitted
         && !isSnoozed(feedbackPromptState)
         && weeklyCount(feedbackPromptState) < 2;
-      const canAskInstall = !isStandaloneApp()
+      const canAskInstall = !isNativeApp()
+        && !isStandaloneApp()
         && !installPromptState?.completed
         && !isSnoozed(installPromptState);
 

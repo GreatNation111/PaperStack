@@ -11,6 +11,9 @@ interface ImportMetaEnv {
     readonly VITE_FIREBASE_VAPID_KEY?: string;
     readonly VITE_PAYSTACK_PUBLIC_KEY?: string;
     readonly VITE_FIREBASE_APPCHECK_RECAPTCHA_SITE_KEY?: string;
+    readonly VITE_REVENUECAT_ENABLED?: string;
+    readonly VITE_REVENUECAT_ANDROID_KEY?: string;
+    readonly VITE_REVENUECAT_IOS_KEY?: string;
 }
 
 interface ImportMeta {

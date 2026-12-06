@@ -2,9 +2,16 @@ import { applyCors } from '../lib/http.js';
 import { adminDb } from '../lib/firebaseAdmin.js';
 import { fulfillGiftPurchase } from '../lib/giftGrant.js';
 import { assessPaystackCharge, checkoutRecordMatches, getPricingConfig, grantPremiumFromPayment, isGiftCharge, isValidPaystackSignature, storedGiftCode } from '../lib/premium.js';
+import { applyRevenueCatEvent, isValidRevenueCatAuthorization, readRevenueCatEvent } from '../lib/revenueCat.js';
 import { applyReferralReward } from '../lib/referralGrant.js';
 import { isGiftSend } from '../src/lib/giftCharge.js';
 import { giftCodeOk } from '../src/lib/growth.js';
+
+function queryFlag(req: any, key: string): boolean {
+    const value = req.query?.[key];
+    const text = Array.isArray(value) ? value[0] : value;
+    return text === '1' || text === 'true';
+}
 
 export const config = {
     api: {
@@ -31,6 +38,31 @@ export default async function handler(req: any, res: any) {
 
     try {
         const rawBody = await readRawBody(req);
+        if (queryFlag(req, 'revenuecat')) {
+            const authorization = String(req.headers?.authorization || req.headers?.Authorization || '');
+            if (!isValidRevenueCatAuthorization(authorization)) {
+                return res.status(401).json({ error: 'Invalid authorization' });
+            }
+            let parsed: unknown = null;
+            try {
+                parsed = rawBody ? JSON.parse(rawBody) : null;
+            } catch {
+                return res.status(400).json({ error: 'Invalid JSON' });
+            }
+            const event = readRevenueCatEvent(parsed);
+            if (!event) return res.status(200).json({ received: true, ignored: true });
+            try {
+                const result = await applyRevenueCatEvent(event);
+                return res.status(200).json({ received: true, ...result });
+            } catch (error: any) {
+                if (error?.message === 'User not found') {
+                    return res.status(500).json({ error: 'User not found' });
+                }
+                console.error('RevenueCat webhook error:', error);
+                return res.status(500).json({ error: 'Could not apply the store purchase.' });
+            }
+        }
+
         const signature = String(req.headers['x-paystack-signature'] || '');
 
         if (!isValidPaystackSignature(rawBody, signature)) {

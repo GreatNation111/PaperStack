@@ -9,6 +9,8 @@ import { useUserProfile, updateUserProfile, useDepartments, useContributors, get
 import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { lightHaptic } from '@/lib/haptics';
+import { isNativeApp } from '@/native/platform';
+import { DeleteAccountButton } from '@/native/DeleteAccountButton';
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { claimReferral, fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
 import { updateDoc, doc } from 'firebase/firestore';
@@ -287,14 +289,16 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
     try {
       if (nextPushEnabled) {
-        if (!('Notification' in window)) {
+        if (!isNativeApp() && !('Notification' in window)) {
           toast.error('Push notifications are not supported on this browser.');
           return;
         }
 
         const token = await requestNotificationPermissionAndSaveToken(user.uid);
-        if (!token && Notification.permission !== 'granted') {
-          toast.error('Notifications are blocked in your browser settings.');
+        if (!token && (isNativeApp() || Notification.permission !== 'granted')) {
+          toast.error(isNativeApp()
+            ? 'Notifications are blocked in your device settings.'
+            : 'Notifications are blocked in your browser settings.');
           return;
         }
 
@@ -779,8 +783,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           </div>
         </div>
 
-        {/* Install PaperStack */}
-        <div className="w-full bg-card border border-border rounded-xl overflow-hidden mb-3">
+        {/* Install PaperStack. Hidden in the store apps. */}
+        {!isNativeApp() && <div className="w-full bg-card border border-border rounded-xl overflow-hidden mb-3">
           <button
             type="button"
             id="install-paperstack-btn"
@@ -874,7 +878,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               </motion.div>
             )}
           </AnimatePresence>
-        </div>
+        </div>}
 
         {/* Premium Card */}
         <div className="bg-gradient-to-br from-primary to-accent rounded-[2.5rem] p-8 mb-8 text-primary-foreground relative overflow-hidden group">
@@ -901,7 +905,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 </li>
               ))}
             </ul>
-            {profile?.isPremium && (
+            {profile?.isPremium && !isNativeApp() && (
               <div className="mb-4">
                 <button
                   type="button"
@@ -976,6 +980,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         <ProfileExtras inviteUrl={invite?.url ?? null} />
 
         <div className="space-y-3">
+          <DeleteAccountButton />
           <button
             onClick={onSignOut}
             className="w-full bg-card border border-destructive/20 rounded-xl p-4 flex items-center justify-center gap-2 hover:bg-destructive/5 transition-all"
