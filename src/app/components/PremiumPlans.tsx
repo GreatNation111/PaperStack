@@ -8,7 +8,7 @@ import { getPremiumExpiryDate, hasSavedCard, usePricingConfig, useUserProfile } 
 import { resumePaystackTransaction } from '@/lib/paystack';
 import { giftAskText, parsePaywallReason, preferExamWeek } from '@/lib/paywall';
 import { giftSendText } from '@/lib/growth';
-import { fetchInvite, inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
+import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { SocialProof } from '@/app/components/SocialProof';
 import { planById, type PlanId } from '@/lib/pricingPlans';
@@ -31,7 +31,7 @@ export function PremiumPlans() {
     const [gifting, setGifting] = useState(false);
     const [giftOpen, setGiftOpen] = useState(false);
     const [giftRecipient, setGiftRecipient] = useState('');
-    const [invite, setInvite] = useState<{ url: string; joined: number } | null>(null);
+    const [invite, setInvite] = useState<InviteLink | null>(null);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const trackedReason = useRef<string | null>(null);
@@ -317,6 +317,8 @@ export function PremiumPlans() {
     const inviteRow = invite ? (
         <InviteFriends
             joined={invite.joined}
+            code={invite.code}
+            pro={isPremium}
             onWhatsApp={() => openWhatsApp(inviteMessage(invite.url))}
             onShare={typeof navigator.share === 'function' ? () => void nativeShare('PaperStack', inviteMessage(invite.url), invite.url) : null}
         />

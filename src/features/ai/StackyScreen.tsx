@@ -28,7 +28,7 @@ import { useStreamingText } from './useStreamingText';
 import { markValueMoment } from '@/lib/growth';
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { PushOptIn } from '@/app/components/PushOptIn';
-import { fetchInvite, inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
+import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 
 const PROMPTS = [
@@ -400,7 +400,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
   const [reportNote, setReportNote] = useState('');
   const [reportError, setReportError] = useState('');
   const [offerHelp, setOfferHelp] = useState(false);
-  const [invite, setInvite] = useState<{ url: string; joined: number } | null>(null);
+  const [invite, setInvite] = useState<InviteLink | null>(null);
   const [askPush, setAskPush] = useState(false);
   const idRef = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
@@ -967,6 +967,8 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
           {invite && (
             <InviteFriends
               joined={invite.joined}
+              code={invite.code}
+              pro={session.isPro}
               onWhatsApp={() => openWhatsApp(inviteMessage(invite.url))}
               onShare={typeof navigator.share === 'function' ? () => void nativeShare('PaperStack', inviteMessage(invite.url), invite.url) : null}
             />

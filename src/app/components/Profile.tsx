@@ -9,7 +9,7 @@ import { useUserProfile, updateUserProfile, useDepartments, useContributors, get
 import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { InviteFriends } from '@/app/components/InviteFriends';
-import { claimReferral, fetchInvite, inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
+import { claimReferral, fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
@@ -216,7 +216,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     swipeRightAction: profile?.notificationSettings?.swipeRightAction || 'markRead',
     swipeLeftAction: profile?.notificationSettings?.swipeLeftAction || 'delete',
   };
-  const [invite, setInvite] = useState<{ url: string; joined: number } | null>(null);
+  const [invite, setInvite] = useState<InviteLink | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -624,6 +624,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           {invite && (
             <InviteFriends
               joined={invite.joined}
+              code={invite.code}
+              pro={Boolean(profile?.isPremium)}
               onWhatsApp={() => shareInvite('whatsapp')}
               onShare={typeof navigator.share === 'function' ? () => shareInvite('native') : null}
             />

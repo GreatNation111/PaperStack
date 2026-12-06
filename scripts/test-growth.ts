@@ -110,6 +110,35 @@ if (paid.ok) {
     assert.equal(paid.expiresAt.getTime() - extendExpiry(null, now, 3).getTime(), 7 * 24 * 60 * 60 * 1000);
 }
 
+const activeProExpiry = new Date('2026-12-01T00:00:00.000Z');
+const onActivePro = planReferralReward({
+    invitee,
+    inviter: { ...inviter, premiumExpiresAt: activeProExpiry },
+    grant: null,
+    kind: 'onboarding',
+    now,
+});
+assert.equal(onActivePro.ok, true);
+if (onActivePro.ok) {
+    assert.equal(onActivePro.days, REFERRAL_ONBOARDING_DAYS);
+    assert.equal(onActivePro.expiresAt.toISOString(), extendExpiry(activeProExpiry, now, REFERRAL_ONBOARDING_DAYS).toISOString());
+    assert.equal(onActivePro.expiresAt.getTime() - activeProExpiry.getTime(), REFERRAL_ONBOARDING_DAYS * 24 * 60 * 60 * 1000);
+}
+
+const lapsedExpiry = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+const afterLapse = planReferralReward({
+    invitee,
+    inviter: { ...inviter, premiumExpiresAt: lapsedExpiry },
+    grant: null,
+    kind: 'paid',
+    now,
+});
+assert.equal(afterLapse.ok, true);
+if (afterLapse.ok) {
+    assert.equal(afterLapse.expiresAt.toISOString(), extendExpiry(lapsedExpiry, now, REFERRAL_PAID_DAYS).toISOString());
+    assert.equal(afterLapse.expiresAt.getTime(), now.getTime() + REFERRAL_PAID_DAYS * 24 * 60 * 60 * 1000);
+}
+
 assert.deepEqual(planReferralReward({
     invitee: { ...invitee, departmentId: 'General' },
     inviter,
