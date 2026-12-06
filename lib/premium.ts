@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'crypto';
+import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { adminDb } from './firebaseAdmin.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
 import { isGiftCharge } from '../src/lib/giftCharge.js';
@@ -62,6 +62,32 @@ export async function syncContributorPremium(userId: string, isPremium: boolean)
     }
 }
 
+export function newPaymentReference(): string {
+    return `ps_${randomBytes(16).toString('hex')}`;
+}
+
+/** A charge can grant Pro only when our server wrote the checkout first. */
+export function checkoutRecordMatches(
+    stored: { userId?: string; planId?: string; amount?: number; status?: string } | null | undefined,
+    userId: string,
+): boolean {
+    if (!stored || stored.userId !== userId) return false;
+    if (stored.status === 'failed' || stored.status === 'cancelled' || stored.status === 'refunded') return false;
+    return typeof stored.planId === 'string' && stored.planId.length > 0 && Number(stored.amount) > 0;
+}
+
+/** Gift codes come from the checkout we stored. A mismatched metadata code is rejected. */
+export function storedGiftCode(
+    stored: { giftCode?: string } | null | undefined,
+    metadataCode: unknown,
+): string {
+    const storedCode = String(stored?.giftCode || '').trim().toLowerCase();
+    const meta = String(metadataCode || '').trim().toLowerCase();
+    if (!storedCode) return '';
+    if (meta && meta !== storedCode) return '';
+    return storedCode;
+}
+
 export async function createProCheckout(input: {
     userId: string;
     email: string;
@@ -82,6 +108,27 @@ export async function createProCheckout(input: {
     const amount = input.plan.amount;
     const appUrl = getPublicAppUrl();
     const giftCode = giftSend ? makeCode(GIFT_CODE_LENGTH) : '';
+    const reference = newPaymentReference();
+    const paymentRef = adminDb().doc(`payments/${reference}`);
+    await paymentRef.set({
+        reference,
+        userId: input.userId,
+        email: input.email,
+        amount,
+        currency: 'NGN',
+        product: 'paperstack_pro',
+        planId: input.plan.id,
+        planName: input.plan.name,
+        autoRenew,
+        gift,
+        giftSend,
+        giftCode,
+        recipientEmail: input.recipientEmail || '',
+        recipientPhone: input.recipientPhone || '',
+        status: 'initialized',
+        initializedAt: new Date(),
+        updatedAt: new Date(),
+    });
     const initResponse = await fetch('https://api.paystack.co/transaction/initialize', {
         method: 'POST',
         headers: {
@@ -92,6 +139,7 @@ export async function createProCheckout(input: {
             email: input.email,
             amount: Math.round(amount * 100),
             currency: 'NGN',
+            reference,
             channels: [...PAYSTACK_CHANNELS],
             callback_url: gift ? `${appUrl}/payment/gift` : `${appUrl}/payment/callback`,
             metadata: {
@@ -109,33 +157,13 @@ export async function createProCheckout(input: {
         }),
     });
     const payload = await initResponse.json();
-    if (!payload?.status || !payload?.data?.access_code) {
-        throw Object.assign(new Error(payload?.message || 'Could not start payment.'), { statusCode: 400 });
+    const returnedReference = String(payload?.data?.reference || '').trim();
+    if (!payload?.status || !payload?.data?.access_code || returnedReference !== reference) {
+        await paymentRef.set({ status: 'failed', updatedAt: new Date() }, { merge: true });
+        throw Object.assign(new Error('Could not start payment.'), { statusCode: 400 });
     }
-    const reference = String(payload.data.reference || '').trim();
     const accessCode = String(payload.data.access_code);
     const authorizationUrl = String(payload.data.authorization_url || '').trim();
-    if (reference) {
-        await adminDb().doc(`payments/${reference}`).set({
-            reference,
-            userId: input.userId,
-            email: input.email,
-            amount,
-            currency: 'NGN',
-            product: 'paperstack_pro',
-            planId: input.plan.id,
-            planName: input.plan.name,
-            autoRenew,
-            gift,
-            giftSend,
-            giftCode,
-            recipientEmail: input.recipientEmail || '',
-            recipientPhone: input.recipientPhone || '',
-            status: 'initialized',
-            initializedAt: new Date(),
-            updatedAt: new Date(),
-        }, { merge: true });
-    }
     return {
         accessCode,
         reference,
@@ -228,7 +256,14 @@ export async function grantPremiumFromPayment(params: {
 
     const result = await db.runTransaction(async (tx) => {
         const existing = await tx.get(paymentRef);
-        if (existing.exists && existing.data()?.status === 'success') {
+        const existingStatus = existing.data()?.status;
+        if (existing.exists && existingStatus === 'success') {
+            return {
+                alreadyProcessed: true,
+                expiresAt: existing.data()?.expiresAt,
+            };
+        }
+        if (existingStatus === 'refunded') {
             return {
                 alreadyProcessed: true,
                 expiresAt: existing.data()?.expiresAt,

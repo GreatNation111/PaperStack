@@ -19,6 +19,7 @@ function KatexChunk({ tex, display }: KatexChunkProps) {
         displayMode: display,
         output: 'html',
         strict: 'ignore',
+        trust: false,
       }));
     }).catch(() => {
       if (!cancelled) setHtml('');

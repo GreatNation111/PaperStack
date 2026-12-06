@@ -1,3 +1,5 @@
+import { assertAppCheck } from '../lib/appCheck.js';
+import { applyCors } from '../lib/http.js';
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { isPremiumActive } from '../lib/premium.js';
 
@@ -76,8 +78,10 @@ function calculateTargetCgpaFromSummary(
 }
 
 export default async function handler(req: any, res: any) {
+  if (applyCors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
+    await assertAppCheck(req);
     const header = String(req.headers?.authorization || '');
     if (!header.startsWith('Bearer ')) return res.status(401).json({ error: 'Sign in to calculate your target plan.' });
     const user = await verifyActiveIdToken(header.slice(7));
@@ -131,6 +135,11 @@ export default async function handler(req: any, res: any) {
   } catch (error: any) {
     if (error?.code === 'LIMIT_REACHED' || error?.message === 'LIMIT_REACHED') {
       return res.status(429).json({ error: 'You have used your 3 free target plans this month. Get Pro to continue creating target plans.' });
+    }
+    if (error?.statusCode === 401 || error?.code === 'auth/email-not-verified') {
+      return res.status(error.code === 'auth/email-not-verified' ? 403 : 401).json({
+        error: error.code === 'auth/email-not-verified' ? 'Verify your email, then try again.' : 'Sign in to calculate your target plan.',
+      });
     }
     console.error('Academic planner error:', error);
     return res.status(500).json({ error: 'Could not calculate that target plan. Please try again.' });

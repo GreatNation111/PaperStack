@@ -1,3 +1,6 @@
+import { allowAbuseWindow } from './abuseLimit.js';
+import { assertAppCheck } from './appCheck.js';
+import { publicErrorMessage } from './http.js';
 import { adminDb, verifyActiveIdToken } from './firebaseAdmin.js';
 import { redeemGift, giftRedeemMessage } from './giftGrant.js';
 import { applyReferralReward, ensureReferralCode } from './referralGrant.js';
@@ -37,7 +40,19 @@ export async function handleGrowth(req: any, res: any) {
             return res.status(405).json({ error: 'Method not allowed' });
         }
 
+        await assertAppCheck(req);
         const decoded = await caller(req);
+        if (action === 'redeem' || action === 'claim') {
+            const allowed = await allowAbuseWindow(
+                action === 'redeem' ? 'giftredeem' : 'referralclaim',
+                decoded.uid,
+                action === 'redeem' ? 8 : 20,
+                60 * 60 * 1000,
+            );
+            if (!allowed) {
+                return res.status(429).json({ error: 'Too many attempts. Wait a while and try again.' });
+            }
+        }
         if (action === 'invite') {
             const invite = await ensureReferralCode(decoded.uid);
             const url = `${getPublicAppUrl()}/signup?ref=${invite.code}`;
@@ -81,10 +96,8 @@ export async function handleGrowth(req: any, res: any) {
         return res.status(400).json({ error: 'That request is not ready.' });
     } catch (error: any) {
         console.error('Growth request error:', error);
-        const status = error?.statusCode || (String(error?.code || '').includes('auth/') ? 401 : 500);
-        const message = status === 401
-            ? 'Please sign in.'
-            : (error?.statusCode ? error.message : 'Something went wrong. Try again.');
-        return res.status(status).json({ error: message });
+        const status = Number(error?.statusCode) || (String(error?.code || '').includes('auth/') ? 401 : 500);
+        const fallback = status === 401 ? 'Please sign in.' : 'Something went wrong. Try again.';
+        return res.status(status).json({ error: publicErrorMessage(error, fallback, status) });
     }
 }

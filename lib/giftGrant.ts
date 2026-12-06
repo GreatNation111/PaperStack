@@ -1,4 +1,4 @@
-import { adminDb } from './firebaseAdmin.js';
+import { adminAuth, adminDb } from './firebaseAdmin.js';
 import { getPricingConfig, syncContributorPremium } from './premium.js';
 import {
     giftCodeOk,
@@ -82,13 +82,27 @@ export async function fulfillGiftPurchase(input: {
     let redeemed = false;
     const email = normalizeEmail(input.recipientEmail || '');
     if (created && email) {
-        const matches = await db.collection('users').where('email', '==', email).limit(2).get();
-        if (matches.size === 1 && matches.docs[0].id !== input.purchaserId) {
-            const result = await redeemGift(input.code, matches.docs[0].id);
-            redeemed = result.ok;
+        try {
+            const account = await adminAuth().getUserByEmail(email);
+            if (account.uid !== input.purchaserId) {
+                const result = await redeemGift(input.code, account.uid);
+                redeemed = result.ok;
+            }
+        } catch (error: any) {
+            if (error?.code !== 'auth/user-not-found') throw error;
         }
     }
     return { code: input.code, redeemed };
+}
+
+async function authEmailOf(uid: string): Promise<string | null> {
+    try {
+        const account = await adminAuth().getUser(uid);
+        return normalizeEmail(account.email || '');
+    } catch (error: any) {
+        if (error?.code === 'auth/user-not-found') return null;
+        throw error;
+    }
 }
 
 export async function redeemGift(code: string, recipientId: string, typedPhone?: unknown): Promise<GiftRedeemPlan> {
@@ -98,6 +112,7 @@ export async function redeemGift(code: string, recipientId: string, typedPhone?:
     const pricing = await getPricingConfig();
     const giftRef = db.doc(`gifts/${code}`);
     const recipientRef = db.doc(`users/${recipientId}`);
+    const authEmail = await authEmailOf(recipientId);
 
     const result = await db.runTransaction(async (tx) => {
         const giftSnap = await tx.get(giftRef);
@@ -126,7 +141,7 @@ export async function redeemGift(code: string, recipientId: string, typedPhone?:
             },
             recipient: {
                 id: recipientId,
-                email: text(recipient.email),
+                email: authEmail,
                 phone,
                 premiumExpiresAt: asDate(recipient.premiumExpiresAt),
             },

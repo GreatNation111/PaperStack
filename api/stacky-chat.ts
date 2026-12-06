@@ -1,3 +1,5 @@
+import { assertAppCheck } from '../lib/appCheck.js';
+import { applyCors } from '../lib/http.js';
 import { verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { getPricingConfig } from '../lib/premium.js';
 import { stackyDayKey } from '../src/lib/pricingPlans.js';
@@ -262,7 +264,7 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
       student: profile.student,
       departmentId: profile.departmentId,
       memory,
-      loadGrounding: (query) => loadStackyGrounding(query),
+      loadGrounding: (query) => loadStackyGrounding(query, { includePremiumNotes: profile.isPro }),
       readCache: (id) => readExplanationCache(id),
       writeCache: (id, value) => writeExplanationCache(id, value),
       reserve: () => reserveStackyQuota(uid, limit, now),
@@ -294,6 +296,7 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
       lookupPapers: async (courseCode) => {
         const result = await executeStackyTool('find_papers', { courseCode }, {
           uid,
+          isPro: profile.isPro,
           message: String(body.message || ''),
           stackyLeft: Math.max(0, limit - used),
           stackyLimit: limit,
@@ -363,6 +366,7 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
               }),
               runTool: (name, args) => executeStackyTool(name, args, {
                 uid,
+                isPro: profile.isPro,
                 message: String(body.message || ''),
                 stackyLeft: Math.max(0, limit - used - 1),
                 stackyLimit: limit,
@@ -446,7 +450,9 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
 }
 
 export default async function handler(req: any, res: any) {
+  if (applyCors(req, res)) return;
   try {
+    await assertAppCheck(req);
     const user = await requireUser(req);
     if (req.method === 'GET') {
       await handleStatus(user.uid, res);

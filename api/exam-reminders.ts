@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { bearerSecretOk, applyCors } from '../lib/http.js';
 import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 import { sendPushToTokens } from '../lib/push.js';
 import { isPremiumActive } from '../lib/premium.js';
@@ -9,9 +10,8 @@ import { pickNextExam } from '../src/lib/nextExam.js';
 const APP_TIME_ZONE = 'Africa/Lagos';
 
 function isAuthorizedCron(req: any) {
-  const cronSecret = process.env.CRON_SECRET;
   const authHeader = String(req.headers?.authorization || '');
-  return Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+  return bearerSecretOk(authHeader, process.env.CRON_SECRET);
 }
 
 function getDateKeyInTimeZone(date = new Date(), timeZone = APP_TIME_ZONE) {
@@ -154,6 +154,7 @@ function getUserReminderDocId(dateKey: string, userId: string, exams: any[]) {
 }
 
 export default async function handler(req: any, res: any) {
+  if (applyCors(req, res)) return;
   if (req.method !== 'GET' && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }

@@ -17,6 +17,7 @@ import { canAskNotificationSoftPrompt } from '@/lib/notificationPrompt';
 import { ExamReminderPrompt } from '@/app/components/ExamReminderPrompt';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
+import { apiHeaders } from '@/lib/apiHeaders';
 
 export function PremiumPlans() {
     const { user } = useAuth();
@@ -81,7 +82,7 @@ export function PremiumPlans() {
             try {
                 const idToken = await user.getIdToken();
                 const response = await fetch('/api/next-exam', {
-                    headers: { Authorization: `Bearer ${idToken}` },
+                    headers: await apiHeaders(idToken),
                 });
                 if (!response.ok) return;
                 const payload = await response.json() as { courseCode?: string | null; daysAway?: number | null };
@@ -101,10 +102,7 @@ export function PremiumPlans() {
     const verifyPayment = async (reference: string, idToken: string) => {
         const response = await fetch('/api/paystack-verify', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${idToken}`,
-            },
+            headers: await apiHeaders(idToken, true),
             body: JSON.stringify({ reference }),
         });
         const text = await response.text();
@@ -151,10 +149,7 @@ export function PremiumPlans() {
             const idToken = await user.getIdToken();
             const initResponse = await fetch('/api/paystack-initialize', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${idToken}`,
-                },
+                headers: await apiHeaders(idToken, true),
                 body: JSON.stringify({ planId: plan.id, autoRenew }),
             });
             const initText = await initResponse.text();
@@ -175,17 +170,14 @@ export function PremiumPlans() {
 
             const recordCheckoutLifecycleEvent = (clientEvent: 'cancelled' | 'error') => {
                 if (!initPayload.reference) return;
-                void fetch('/api/paystack-verify', {
+                void apiHeaders(idToken, true).then((headers) => fetch('/api/paystack-verify', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${idToken}`,
-                    },
+                    headers,
                     body: JSON.stringify({
                         reference: initPayload.reference,
                         clientEvent,
                     }),
-                }).catch(() => {});
+                }).catch(() => {}));
             };
 
             await resumePaystackTransaction(initPayload.accessCode, {
@@ -252,10 +244,7 @@ export function PremiumPlans() {
             const idToken = await user.getIdToken();
             const response = await fetch('/api/paystack-gift', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${idToken}`,
-                },
+                headers: await apiHeaders(idToken, true),
                 body: JSON.stringify({ planId: plan.id }),
             });
             const text = await response.text();
@@ -293,10 +282,7 @@ export function PremiumPlans() {
             const idToken = await user.getIdToken();
             const initResponse = await fetch('/api/paystack-initialize', {
                 method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${idToken}`,
-                },
+                headers: await apiHeaders(idToken, true),
                 body: JSON.stringify({ planId: plan.id, giftSend: true, recipient }),
             });
             const initPayload = await initResponse.json().catch(() => ({})) as { accessCode?: string; error?: string; amount?: number };

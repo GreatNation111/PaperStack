@@ -22,6 +22,7 @@ import {
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from '@/lib/toast';
 import { userFacingError } from '@/utils/userFacingError';
+import { apiHeaders } from '@/lib/apiHeaders';
 import { useAuth } from '@/app/context/AuthContext';
 import { isPremiumActive, useCourses, useDepartments, useGlobalConfig, useUserProfile } from '@/hooks/useData';
 import { useAcademicRecords } from '@/hooks/useAcademicRecords';
@@ -1260,7 +1261,7 @@ export function AcademicCalculator() {
       const token = await user.getIdToken();
       const response = await fetch('/api/academic-planner', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        headers: await apiHeaders(token, true),
         body: JSON.stringify({
           currentCgpa: currentNum,
           completedSemesters: completedNum,

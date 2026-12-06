@@ -1,4 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
+import { applyCors, bearerSecretOk, publicErrorMessage } from '../lib/http.js';
 import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 import { getRepeatedQuestionsAiConfig } from '../lib/repeatedQuestionsAi.js';
 import { createRepeatedQuestionJob, processRepeatedQuestionJob } from '../lib/repeatedQuestionsPipeline.js';
@@ -6,9 +7,8 @@ import { createRepeatedQuestionJob, processRepeatedQuestionJob } from '../lib/re
 export const maxDuration = 60;
 
 function isAuthorizedCron(req: any) {
-  const cronSecret = process.env.CRON_SECRET;
   const authHeader = String(req.headers?.authorization || '');
-  return Boolean(cronSecret && authHeader === `Bearer ${cronSecret}`);
+  return bearerSecretOk(authHeader, process.env.CRON_SECRET);
 }
 
 function requestPath(req: any) {
@@ -96,6 +96,7 @@ async function handleProcess(req: any, res: any) {
 }
 
 export default async function handler(req: any, res: any) {
+  if (applyCors(req, res)) return;
   try {
     if (isProcessRoute(req)) {
       return await handleProcess(req, res);
@@ -105,7 +106,9 @@ export default async function handler(req: any, res: any) {
     const fallback = isProcessRoute(req)
       ? 'Could not process the analysis job.'
       : 'Could not manage analysis jobs.';
-    const status = error?.status || (error?.code === 'auth/id-token-expired' ? 401 : 500);
-    return res.status(status).json({ error: error?.message || fallback });
+    const status = Number(error?.status) || (error?.code === 'auth/id-token-expired' ? 401 : 500);
+    return res.status(status >= 400 && status < 600 ? status : 500).json({
+      error: publicErrorMessage(error, fallback, status),
+    });
   }
 }

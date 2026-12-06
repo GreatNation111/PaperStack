@@ -1,8 +1,10 @@
 import { adminDb } from './firebaseAdmin.js';
 import { syncContributorPremium } from './premium.js';
 import {
+    lagosDateKey,
     makeCode,
     planReferralReward,
+    REFERRAL_ONBOARDING_DAILY_CAP,
     referralCodeOk,
     type RewardKind,
     type RewardPlan,
@@ -100,6 +102,13 @@ export async function applyReferralReward(inviteeId: string, kind: RewardKind): 
         });
         if (!plan.ok) return plan;
 
+        let rewardCount = Math.max(0, Number(inviter.referralRewardCount) || 0);
+        const rewardDay = lagosDateKey(now);
+        if (inviter.referralRewardDay !== rewardDay) rewardCount = 0;
+        if (kind === 'onboarding' && rewardCount >= REFERRAL_ONBOARDING_DAILY_CAP) {
+            return { ok: false as const, reason: 'limit' as const };
+        }
+
         tx.set(grantRef, {
             inviteeId,
             inviterId,
@@ -119,6 +128,10 @@ export async function applyReferralReward(inviteeId: string, kind: RewardKind): 
         if (!asDate(inviter.premiumStartedAt)) userUpdate.premiumStartedAt = now;
         if (plan.joinedDelta > 0) {
             userUpdate.referralJoined = Math.max(0, Number(inviter.referralJoined) || 0) + plan.joinedDelta;
+        }
+        if (kind === 'onboarding') {
+            userUpdate.referralRewardDay = rewardDay;
+            userUpdate.referralRewardCount = rewardCount + 1;
         }
         tx.set(inviterRef, userUpdate, { merge: true });
         return plan;

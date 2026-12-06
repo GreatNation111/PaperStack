@@ -1,4 +1,5 @@
 import { FieldPath, type DocumentData, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import { applyCors } from '../lib/http.js';
 import { adminAuth, adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import metricsHandler from '../lib/adminUserMetrics.js';
 
@@ -43,6 +44,7 @@ function serializeProfile(profile: QueryDocumentSnapshot<DocumentData>) {
 }
 
 export default async function handler(req: any, res: any) {
+    if (applyCors(req, res)) return;
     if (wantsUserMetrics(req)) return metricsHandler(req, res);
 
     if (req.method !== 'GET') {

@@ -14,6 +14,7 @@ import {
 
 export interface StackyToolContext {
   uid: string;
+  isPro: boolean;
   message: string;
   stackyLeft: number;
   stackyLimit: number;
@@ -159,7 +160,8 @@ async function findPapers(courseCode: string, query: string) {
   return { papers: trimmed.items, count: trimmed.count, truncated: trimmed.truncated };
 }
 
-async function repeatedQuestions(courseId: string, courseCode: string) {
+async function repeatedQuestions(courseId: string, courseCode: string, isPro: boolean) {
+  if (!isPro) return { error: 'Repeated questions are part of Pro.' };
   const db = adminDb();
   const groups: Array<{ years: string[]; text: string }> = [];
   const collect = (docs: Array<{ data: () => Record<string, any> }>) => {
@@ -189,7 +191,7 @@ async function repeatedQuestions(courseId: string, courseCode: string) {
   return { questions: groups, count: groups.length };
 }
 
-async function myTimetable(uid: string, range: TimetableRange) {
+async function myTimetable(uid: string, range: TimetableRange, isPro: boolean) {
   const db = adminDb();
   const userSnap = await db.doc(`users/${uid}`).get();
   const user = userSnap.data() || {};
@@ -197,7 +199,7 @@ async function myTimetable(uid: string, range: TimetableRange) {
   const today = stackyDayKey(new Date());
   const entries: TimetableEntry[] = [];
 
-  if (departmentId && departmentId !== 'General' && !departmentId.includes('/')) {
+  if (isPro && departmentId && departmentId !== 'General' && !departmentId.includes('/')) {
     const timetable = await db.doc(`timetables/${departmentId}`).get();
     const exams = Array.isArray(timetable.data()?.exams) ? timetable.data()?.exams : [];
     const overridesSnap = await db.collection(`users/${uid}/timetable_overrides`).get();
@@ -296,8 +298,8 @@ export async function executeStackyTool(
     return findPapers(String(checked.args.courseCode || ''), String(checked.args.query || ''));
   }
   if (checked.name === 'get_repeated_questions') {
-    return repeatedQuestions(String(checked.args.courseId || ''), String(checked.args.courseCode || ''));
+    return repeatedQuestions(String(checked.args.courseId || ''), String(checked.args.courseCode || ''), ctx.isPro);
   }
-  if (checked.name === 'get_my_timetable') return myTimetable(ctx.uid, checked.args.range as TimetableRange);
+  if (checked.name === 'get_my_timetable') return myTimetable(ctx.uid, checked.args.range as TimetableRange, ctx.isPro);
   return myPlan(ctx);
 }

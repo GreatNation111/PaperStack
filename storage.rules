@@ -7,6 +7,11 @@ service firebase.storage {
              && firestore.exists(/databases/(default)/documents/admins/$(request.auth.uid));
     }
 
+    function accountActive() {
+      return request.auth != null
+             && !firestore.exists(/databases/(default)/documents/deleted_accounts/$(request.auth.uid));
+    }
+
     // --- PAPER PDFs ---
     // Public read so students can view/download papers
     // Admin-only write so only admins can upload/delete
@@ -34,11 +39,12 @@ service firebase.storage {
     // Deploy with: firebase deploy --only storage,firestore:rules
     match /avatars/{userId}/{fileName} {
       allow read: if true;
-      allow create, update: if request.auth != null
+      allow create, update: if accountActive()
                             && request.auth.uid == userId
+                            && fileName.matches('[A-Za-z0-9._-]{1,128}')
                             && request.resource.size <= 2 * 1024 * 1024
                             && request.resource.contentType.matches('image/jpeg|image/png|image/webp');
-      allow delete: if request.auth != null && request.auth.uid == userId;
+      allow delete: if accountActive() && request.auth.uid == userId;
     }
 
     // --- DEFAULT: deny everything else ---
