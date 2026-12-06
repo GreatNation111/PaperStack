@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useRef, useState } from 'r
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
+import { setSignedInHint } from '@/lib/authHint';
 import { referralCreateFields } from '@/lib/growth';
 import { usePresence } from '@/app/hooks/usePresence';
 
@@ -45,6 +46,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
         const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
             if (import.meta.env.DEV) console.log('[AuthContext] Auth state changed - user:', currentUser?.uid);
+            // Persist before any await so the next cold load can skip the landing page at first paint.
+            setSignedInHint(Boolean(currentUser));
 
             const isSameUser = Boolean(currentUser && activeUidRef.current === currentUser.uid);
             activeUidRef.current = currentUser ? currentUser.uid : null;
@@ -151,7 +154,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }, []);
 
     const logout = async () => {
-        await signOut(auth);
+        setSignedInHint(false);
+        try {
+            await signOut(auth);
+        } catch (error) {
+            if (auth.currentUser) setSignedInHint(true);
+            throw error;
+        }
     };
 
     const refreshUserProfile = async () => {

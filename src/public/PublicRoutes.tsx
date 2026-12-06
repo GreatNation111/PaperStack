@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Route, Routes, useLocation } from 'react-router-dom';
 import { Landing } from '@/app/components/Landing';
+import { isLandingPreview, setSignedInHint, shouldSkipLanding } from '@/lib/authHint';
 import PrivacyPolicy from '@/app/components/PrivacyPolicy';
 import TermsOfService from '@/app/components/TermsOfService';
 import { CatalogOutlet } from './CatalogPages';
@@ -13,10 +14,29 @@ const PaperViewerPreview = import.meta.env?.DEV
     ? lazy(() => import('@/app/components/PaperViewerPreview').then((module) => ({ default: module.PaperViewerPreview })))
     : null;
 
-function SignedInHomeRedirect() {
+function openAppSplash() {
+  const search = window.location.search;
+  const hash = window.location.hash;
+  window.location.replace(`/splash${search}${hash}`);
+}
+
+/**
+ * The prerendered homepage is the landing page, and that is what logged-out
+ * visitors and crawlers should get. A known signed-in session (or an installed
+ * PWA) must not mount Landing: auth is still unknown on the first render, so
+ * `user === null` is not a logged-out visitor.
+ */
+function HomeEntry() {
+  const location = useLocation();
+  const skip = typeof window !== 'undefined' && shouldSkipLanding(location.pathname, location.search);
+
   useEffect(() => {
-    if (window.location.pathname !== '/') return;
-    if (new URLSearchParams(window.location.search).get('preview') === 'landing') return;
+    if (skip) {
+      openAppSplash();
+      return;
+    }
+    const path = location.pathname.replace(/\/+$/, '') || '/';
+    if (path !== '/') return;
     let cancelled = false;
     let unsubscribe = () => {};
     void import('@/lib/firebase')
@@ -24,7 +44,9 @@ function SignedInHomeRedirect() {
         const { onAuthStateChanged } = await import('firebase/auth');
         if (cancelled) return;
         unsubscribe = onAuthStateChanged(auth, (user) => {
-          if (user) window.location.replace('/home');
+          setSignedInHint(Boolean(user));
+          if (!user || cancelled || isLandingPreview(window.location.search)) return;
+          openAppSplash();
         });
       })
       .catch(() => {});
@@ -32,17 +54,20 @@ function SignedInHomeRedirect() {
       cancelled = true;
       unsubscribe();
     };
-  }, []);
-  return null;
+  }, [skip, location.pathname, location.search]);
+
+  if (skip) {
+    return <div className="fixed inset-0 bg-background" aria-busy="true" aria-label="Opening PaperStack" />;
+  }
+  return <Landing />;
 }
 
 export function PublicRoutes() {
   return (
     <>
       <PublicHead />
-      <SignedInHomeRedirect />
       <Routes>
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<HomeEntry />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/tos" element={<TermsOfService />} />
         {PaywallPreview ? (

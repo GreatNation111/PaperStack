@@ -99,9 +99,21 @@ assert.match(robots, new RegExp(`^Sitemap: ${origin.replaceAll('.', '\\.')}\\/si
 
 const manifest = JSON.parse(readDist('manifest.webmanifest'));
 assert.equal(manifest.id, '/');
-assert.equal(manifest.start_url, '/');
+// Installed PWAs open the app shell. `/` stays the indexable marketing URL.
+assert.equal(manifest.start_url, '/splash');
 assert.equal(manifest.scope, '/');
 assert.equal(manifest.name, 'PaperStack');
+
+const headHtml = homeHtml.slice(0, homeHtml.indexOf('</head>'));
+assert.match(headHtml, /paperstack_signed_in/, 'homepage keeps the signed-in hint script');
+assert.match(headHtml, /ps-skip-landing/, 'homepage can hide prerendered landing before paint');
+assert.match(headHtml, /firebase:authUser:/, 'homepage hint also sees Firebase local persistence');
+assert.match(headHtml, /display-mode:\s*standalone/);
+assert.match(headHtml, /preview=landing/);
+assert.match(homeHtml, /<h1[\s\S]*PaperStack Nigeria/, 'signed-in hint must not strip prerendered landing content');
+assert.match(noindexHtml, /paperstack_signed_in/);
+assert.match(readDist('schools/index.html'), /<h1/i);
+assert.match(readDist('schools/index.html'), /paperstack_signed_in/);
 
 const structuredDataMatch = homeHtml.match(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/);
 assert.ok(structuredDataMatch, 'homepage JSON-LD must exist');

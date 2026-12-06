@@ -1,5 +1,6 @@
 import { createRoot, hydrateRoot } from "react-dom/client";
 import "./styles/index.css";
+import { SKIP_LANDING_CLASS, concealPrerenderedLanding, shouldSkipLanding } from "./lib/authHint";
 import { initPwaUpdater } from "./utils/pwaUpdater";
 
 initPwaUpdater();
@@ -11,13 +12,17 @@ if (!root) {
 const rootElement: HTMLElement = root;
 
 const rawPathname = window.location.pathname.replace(/\/+$/, "") || "/";
-const isStandalonePwa =
-  typeof window.matchMedia === "function" &&
-  (window.matchMedia("(display-mode: standalone)").matches ||
-    (window.navigator as Navigator & { standalone?: boolean }).standalone === true);
+const rawSearch = window.location.search;
+// The inline script in index.html adds SKIP_LANDING_CLASS before first paint.
+// Honor that decision here so a hinted or installed-app session never hydrates Landing.
+const skipLanding =
+  document.documentElement.classList.contains(SKIP_LANDING_CLASS) ||
+  shouldSkipLanding(rawPathname, rawSearch);
 
-if (rawPathname === "/" && isStandalonePwa) {
-  window.history.replaceState(null, "", "/splash");
+if (skipLanding && rawPathname === "/") {
+  concealPrerenderedLanding();
+  window.history.replaceState(null, "", `/splash${rawSearch}${window.location.hash}`);
+  rootElement.replaceChildren();
 }
 
 const pathname = window.location.pathname.replace(/\/+$/, "") || "/";

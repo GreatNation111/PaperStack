@@ -3,6 +3,64 @@
 
 <head>
   <meta charset="UTF-8" />
+  <!--
+    Before first paint: returning signed-in sessions and installed PWAs must not
+    see the prerendered landing page. Logged-out visitors and crawlers have no
+    flag, so this script leaves the landing markup in place. Keep in sync with
+    src/lib/authHint.ts (paperstack_signed_in, firebase:authUser, ps-skip-landing).
+  -->
+  <script>
+    (function () {
+      try {
+        var path = location.pathname.replace(/\/+$/, "") || "/";
+        if (path !== "/") return;
+        if (/(?:^|[?&])preview=landing(?:&|$)/.test(location.search)) return;
+        var hinted = false;
+        try {
+          hinted = localStorage.getItem("paperstack_signed_in") === "1";
+          if (!hinted) {
+            for (var i = 0; i < localStorage.length; i++) {
+              var key = localStorage.key(i) || "";
+              if (key.indexOf("firebase:authUser:") === 0) {
+                var raw = localStorage.getItem(key);
+                if (raw && raw.indexOf('"uid"') !== -1) {
+                  hinted = true;
+                  break;
+                }
+              }
+            }
+          }
+        } catch (e) {}
+        var standalone = false;
+        try {
+          standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+        } catch (e) {}
+        if (!hinted && !standalone) return;
+        if (hinted) {
+          try { localStorage.setItem("paperstack_signed_in", "1"); } catch (e) {}
+        }
+        var root = document.documentElement;
+        try {
+          if (localStorage.getItem("paperstack_theme") === "dark") root.classList.add("dark");
+        } catch (e) {}
+        root.classList.add("ps-skip-landing");
+      } catch (e) {}
+    })();
+  </script>
+  <style>
+    html.ps-skip-landing,
+    html.ps-skip-landing body {
+      background: #FAFAFA;
+      min-height: 100%;
+    }
+    html.dark.ps-skip-landing,
+    html.dark.ps-skip-landing body {
+      background: #0F0F0F;
+    }
+    html.ps-skip-landing #root {
+      display: none !important;
+    }
+  </style>
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>PaperStack | Past Questions Nigeria</title>
   <meta name="description" content="Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared." />
