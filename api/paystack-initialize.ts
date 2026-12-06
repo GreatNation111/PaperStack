@@ -1,4 +1,7 @@
-import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { allowAbuseWindow } from '../lib/abuseLimit.js';
+import { assertAppCheck } from '../lib/appCheck.js';
+import { applyCors, publicErrorMessage } from '../lib/http.js';
+import { verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { handleGrowth } from '../lib/growthApi.js';
 import { lookupNextExam } from '../lib/nextExamLookup.js';
 import { createProCheckout, getQuotedPlan } from '../lib/premium.js';
@@ -14,10 +17,10 @@ function sendError(res: any, error: any, fallback: string) {
     if (error?.code === 'auth/email-not-verified') {
         return res.status(403).json({ error: 'Please verify your email before starting a payment.' });
     }
-    if (error?.statusCode) {
-        return res.status(error.statusCode).json({ error: error.message || fallback });
-    }
-    return res.status(500).json({ error: fallback });
+    const status = Number(error?.statusCode) || 500;
+    return res.status(status >= 400 && status < 600 ? status : 500).json({
+        error: publicErrorMessage(error, fallback, status),
+    });
 }
 
 async function readStudent(req: any, res: any) {
@@ -31,6 +34,7 @@ async function readStudent(req: any, res: any) {
 }
 
 export default async function handler(req: any, res: any) {
+    if (applyCors(req, res)) return;
     if (queryFlag(req, 'growth')) {
         return handleGrowth(req, res);
     }
@@ -41,6 +45,7 @@ export default async function handler(req: any, res: any) {
             return res.status(405).json({ error: 'Method not allowed' });
         }
         try {
+            await assertAppCheck(req);
             const decoded = await readStudent(req, res);
             if (!decoded) return;
             const next = await lookupNextExam(decoded.uid);
@@ -62,8 +67,13 @@ export default async function handler(req: any, res: any) {
     const gift = !giftSend && (queryFlag(req, 'gift') || req.body?.gift === true);
 
     try {
+        await assertAppCheck(req);
         const decoded = await readStudent(req, res);
         if (!decoded) return;
+        const allowed = await allowAbuseWindow('payinit', decoded.uid, 8, 10 * 60 * 1000);
+        if (!allowed) {
+            return res.status(429).json({ error: 'Too many payment attempts. Wait a few minutes and try again.' });
+        }
 
         const requestedPlanId = req.body?.planId;
         if (gift || giftSend) {
@@ -75,8 +85,7 @@ export default async function handler(req: any, res: any) {
         }
 
         const { plan } = await getQuotedPlan(typeof requestedPlanId === 'string' ? requestedPlanId : undefined);
-        const userSnap = await adminDb().doc(`users/${decoded.uid}`).get();
-        const email = decoded.email || userSnap.data()?.email;
+        const email = typeof decoded.email === 'string' ? decoded.email.trim() : '';
         if (!email) {
             return res.status(400).json({ error: 'Your account needs an email address to pay.' });
         }

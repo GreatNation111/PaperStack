@@ -1,8 +1,10 @@
+import { applyCors } from '../lib/http.js';
 import { sendPushToTokens } from '../lib/push.js';
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { handlePaperShare } from '../lib/paperOg.js';
 
 export default async function handler(req: any, res: any) {
+    if (applyCors(req, res)) return;
     const paper = req.query?.paper;
     if (req.method === 'GET' && (typeof paper === 'string' || Array.isArray(paper))) {
         try {

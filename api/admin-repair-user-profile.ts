@@ -1,4 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
+import { applyCors } from '../lib/http.js';
 import { adminAuth, adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 
 const DEFAULT_NOTIFICATION_SETTINGS = {
@@ -8,6 +9,7 @@ const DEFAULT_NOTIFICATION_SETTINGS = {
 };
 
 export default async function handler(req: any, res: any) {
+    if (applyCors(req, res)) return;
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed. Use POST.' });
     }

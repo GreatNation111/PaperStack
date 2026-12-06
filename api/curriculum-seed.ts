@@ -1,4 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
+import { applyCors, publicErrorMessage } from '../lib/http.js';
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -896,6 +897,7 @@ async function analyzeDatabaseState() {
 }
 
 export default async function handler(req: any, res: any) {
+  if (applyCors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed.' });
   try {
     const user = await requireAdmin(req);
@@ -1295,11 +1297,9 @@ export default async function handler(req: any, res: any) {
   } catch (error: any) {
     const status = Number(error?.status) || 500;
     console.error('Curriculum seed error:', error);
-    return res.status(status).json({
-      error:
-        status >= 500
-          ? 'Could not complete the curriculum seed. No unreviewed records were written.'
-          : error.message,
+    const fallback = 'Could not complete the curriculum seed. No unreviewed records were written.';
+    return res.status(status >= 400 && status < 600 ? status : 500).json({
+      error: publicErrorMessage(error, fallback, status),
     });
   }
 }

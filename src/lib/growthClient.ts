@@ -1,3 +1,4 @@
+import { apiHeaders } from './apiHeaders';
 import { inviteShareText, socialProofItems, visibleSocialProof } from './growth';
 
 export interface InviteLink {
@@ -9,10 +10,7 @@ export interface InviteLink {
 export async function fetchInvite(token: string): Promise<InviteLink | null> {
     const response = await fetch('/api/growth', {
         method: 'POST',
-        headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-        },
+        headers: await apiHeaders(token, true),
         body: JSON.stringify({ action: 'invite' }),
     });
     if (!response.ok) return null;
@@ -28,10 +26,7 @@ export async function fetchInvite(token: string): Promise<InviteLink | null> {
 export async function claimReferral(token: string): Promise<void> {
     await fetch('/api/growth', {
         method: 'POST',
-        headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json',
-        },
+        headers: await apiHeaders(token, true),
         body: JSON.stringify({ action: 'claim' }),
     });
 }

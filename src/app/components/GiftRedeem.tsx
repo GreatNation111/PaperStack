@@ -8,6 +8,7 @@ import { clearStoredGiftCode, giftCodeOk, rememberGiftCode } from '@/lib/growth'
 import { canAskNotificationSoftPrompt } from '@/lib/notificationPrompt';
 import { readReceipt, type ReceiptDetails } from '@/lib/receipt';
 import { userFacingError } from '@/utils/userFacingError';
+import { apiHeaders } from '@/lib/apiHeaders';
 
 const PaymentReceipt = lazy(() => import('@/app/components/PaymentReceipt').then((module) => ({ default: module.PaymentReceipt })));
 
@@ -32,10 +33,7 @@ export function GiftRedeem() {
             const idToken = await user.getIdToken();
             const response = await fetch('/api/growth', {
                 method: 'POST',
-                headers: {
-                    Authorization: `Bearer ${idToken}`,
-                    'Content-Type': 'application/json',
-                },
+                headers: await apiHeaders(idToken, true),
                 body: JSON.stringify({
                     action: 'redeem',
                     code: giftCode,

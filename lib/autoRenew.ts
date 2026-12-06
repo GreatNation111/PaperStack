@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin.js';
-import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isPremiumActive, syncContributorPremium } from './premium.js';
+import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isPremiumActive, newPaymentReference, syncContributorPremium } from './premium.js';
 import { defaultPlan, planById, planPriceAllowed } from '../src/lib/pricingPlans.js';
 import { sendPushToTokens } from './push.js';
 
@@ -69,6 +69,22 @@ export async function runAutoRenewals(dryRun = false) {
         if (dryRun) continue;
 
         try {
+            const reference = newPaymentReference();
+            await db.doc(`payments/${reference}`).set({
+                reference,
+                userId: userDoc.id,
+                email: user.email,
+                amount: plan.amount,
+                currency: 'NGN',
+                product: 'paperstack_pro',
+                planId: plan.id,
+                planName: plan.name,
+                autoRenew: true,
+                status: 'initialized',
+                kind: 'auto_renew',
+                initializedAt: new Date(),
+                updatedAt: new Date(),
+            });
             const chargeResponse = await fetch('https://api.paystack.co/transaction/charge_authorization', {
                 method: 'POST',
                 headers: {
@@ -80,6 +96,7 @@ export async function runAutoRenewals(dryRun = false) {
                     email: user.email,
                     amount: Math.round(plan.amount * 100),
                     currency: 'NGN',
+                    reference,
                     metadata: {
                         userId: userDoc.id,
                         planId: plan.id,
@@ -92,8 +109,9 @@ export async function runAutoRenewals(dryRun = false) {
             });
             const payload = await chargeResponse.json();
             const data = payload?.data;
-            if (!payload?.status || data?.status !== 'success') {
-                throw new Error(payload?.message || 'Auto-renew charge failed');
+            if (!payload?.status || data?.status !== 'success' || String(data?.reference || '') !== reference) {
+                await db.doc(`payments/${reference}`).set({ status: 'failed', updatedAt: new Date() }, { merge: true });
+                throw new Error('Auto-renew charge failed');
             }
             const paid = assessPaystackCharge(data, pricing, { planId: plan.id, amount: plan.amount });
             if (!paid.ok) {
@@ -102,7 +120,7 @@ export async function runAutoRenewals(dryRun = false) {
 
             await grantPremiumFromPayment({
                 userId: userDoc.id,
-                reference: data.reference,
+                reference,
                 amount: paid.amount,
                 paidAt: data.paid_at,
                 authorization: data.authorization,

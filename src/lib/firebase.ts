@@ -21,6 +21,16 @@ const firebaseConfig = {
 };
 
 export const app = initializeApp(firebaseConfig);
+
+const appCheckSiteKey = import.meta.env.VITE_FIREBASE_APPCHECK_RECAPTCHA_SITE_KEY;
+if (typeof window !== 'undefined' && appCheckSiteKey) {
+  void import('firebase/app-check').then(({ initializeAppCheck, ReCaptchaEnterpriseProvider }) => {
+    initializeAppCheck(app, {
+      provider: new ReCaptchaEnterpriseProvider(appCheckSiteKey),
+      isTokenAutoRefreshEnabled: true,
+    });
+  });
+}
 export const auth = getAuth(app);
 setPersistence(auth, browserLocalPersistence);
 

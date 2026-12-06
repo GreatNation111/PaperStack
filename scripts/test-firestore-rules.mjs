@@ -1,0 +1,159 @@
+/**
+ * Firestore and Storage rules tests. Run with the emulators:
+ * npm run test:rules
+ */
+import { readFileSync } from 'node:fs';
+import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
+import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { ref, uploadBytes } from 'firebase/storage';
+
+const projectId = 'paperstack-rules';
+const testEnv = await initializeTestEnvironment({
+    projectId,
+    firestore: {
+        rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8'),
+    },
+    storage: {
+        rules: readFileSync(new URL('../storage.rules', import.meta.url), 'utf8'),
+    },
+});
+
+function student(email, verified) {
+    return {
+        email,
+        email_verified: verified,
+    };
+}
+
+function profile(email, extra = {}) {
+    return {
+        name: 'Ada',
+        email,
+        departmentId: 'General',
+        level: '100L',
+        role: 'student',
+        isPremium: false,
+        bookmarks: [],
+        readNotifications: [],
+        recentCourses: [],
+        downloadsCount: 0,
+        notificationSettings: {
+            pushEnabled: true,
+            swipeRightAction: 'markRead',
+            swipeLeftAction: 'delete',
+        },
+        createdAt: new Date(),
+        ...extra,
+    };
+}
+
+try {
+    await testEnv.clearFirestore();
+    await testEnv.clearStorage();
+
+    const verified = testEnv.authenticatedContext('alice', student('alice@uni.edu', true));
+    const other = testEnv.authenticatedContext('bob', student('bob@uni.edu', true));
+    const unverified = testEnv.authenticatedContext('cara', student('cara@uni.edu', false));
+    const anon = testEnv.unauthenticatedContext();
+
+    await assertSucceeds(setDoc(
+        doc(verified.firestore(), 'users/alice'),
+        profile('alice@uni.edu', { requiresEmailVerification: false }),
+    ));
+    await assertSucceeds(updateDoc(doc(verified.firestore(), 'users/alice'), { name: 'Ada L.' }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { isPremium: true }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { role: 'admin' }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { premiumExpiresAt: new Date(Date.now() + 86400000) }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { referralCode: 'abcd2345' }));
+    await assertFails(getDoc(doc(other.firestore(), 'users/alice')));
+    await assertFails(getDoc(doc(anon.firestore(), 'users/alice')));
+
+    await assertFails(setDoc(
+        doc(unverified.firestore(), 'users/cara'),
+        profile('cara@uni.edu'),
+    ));
+    await assertFails(setDoc(
+        doc(unverified.firestore(), 'users/cara'),
+        profile('cara@uni.edu', { requiresEmailVerification: false }),
+    ));
+    await assertSucceeds(setDoc(
+        doc(unverified.firestore(), 'users/cara'),
+        profile('cara@uni.edu', { requiresEmailVerification: true }),
+    ));
+    const dave = testEnv.authenticatedContext('dave', student('dave@uni.edu', true));
+    await assertFails(setDoc(
+        doc(dave.firestore(), 'users/dave'),
+        profile('attacker@uni.edu', { requiresEmailVerification: false }),
+    ));
+
+    await assertFails(setDoc(doc(verified.firestore(), 'admins/alice'), { role: 'admin' }));
+    await assertFails(setDoc(doc(verified.firestore(), 'payments/ref1'), { userId: 'alice', amount: 1 }));
+    await assertFails(setDoc(doc(verified.firestore(), 'gifts/abcdefghij'), { status: 'unredeemed' }));
+    await assertFails(setDoc(doc(verified.firestore(), 'referral_codes/abcd2345'), { userId: 'alice' }));
+
+    await assertSucceeds(setDoc(doc(verified.firestore(), 'scan_reports/r1'), {
+        uid: 'alice',
+        paperId: 'paper1',
+        courseCode: 'MTH 101',
+        year: '2024',
+        reason: 'blurry',
+        note: 'page 2',
+        resolved: false,
+        createdAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(verified.firestore(), 'scan_reports/r2'), {
+        uid: 'bob',
+        paperId: 'paper1',
+        courseCode: 'MTH 101',
+        year: '2024',
+        reason: 'blurry',
+        note: '',
+        resolved: false,
+        createdAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(verified.firestore(), 'scan_reports/r3'), {
+        uid: 'alice',
+        paperId: 'paper1',
+        courseCode: 'MTH 101',
+        year: '2024',
+        reason: 'stolen',
+        note: '',
+        resolved: false,
+        createdAt: serverTimestamp(),
+    }));
+
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), 'admins/admin1'), { role: 'admin' });
+        await setDoc(doc(context.firestore(), 'deleted_accounts/gone'), { deletedAt: new Date() });
+    });
+    const admin = testEnv.authenticatedContext('admin1', student('admin@paperstack.ng', true));
+    await assertSucceeds(getDoc(doc(admin.firestore(), 'users/alice')));
+    await assertFails(setDoc(doc(admin.firestore(), 'admins/bob'), { role: 'admin' }));
+
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    await assertSucceeds(uploadBytes(
+        ref(verified.storage(), 'avatars/alice/photo.jpg'),
+        jpeg,
+        { contentType: 'image/jpeg' },
+    ));
+    await assertFails(uploadBytes(
+        ref(other.storage(), 'avatars/alice/photo.jpg'),
+        jpeg,
+        { contentType: 'image/jpeg' },
+    ));
+    await assertFails(uploadBytes(
+        ref(verified.storage(), 'avatars/alice/notes.pdf'),
+        jpeg,
+        { contentType: 'application/pdf' },
+    ));
+    const gone = testEnv.authenticatedContext('gone', student('gone@uni.edu', true));
+    await assertFails(uploadBytes(
+        ref(gone.storage(), 'avatars/gone/photo.jpg'),
+        jpeg,
+        { contentType: 'image/jpeg' },
+    ));
+
+    console.log('rules checks passed');
+} finally {
+    await testEnv.cleanup();
+}

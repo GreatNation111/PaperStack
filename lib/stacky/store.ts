@@ -350,7 +350,10 @@ async function safeQuery<T>(label: string, fallback: T, run: () => Promise<T>): 
   }
 }
 
-export async function loadStackyGrounding(query: GroundingQuery): Promise<ReturnType<typeof assembleGrounding>> {
+export async function loadStackyGrounding(
+  query: GroundingQuery,
+  options?: { includePremiumNotes?: boolean },
+): Promise<ReturnType<typeof assembleGrounding>> {
   const db = adminDb();
   let paperId = text(query.paperId, 200);
   let courseId = text(query.courseId, 200);
@@ -395,22 +398,25 @@ export async function loadStackyGrounding(query: GroundingQuery): Promise<Return
     })
     : null;
 
-  const groups = await safeQuery('groups', [] as RawRepeatGroup[], async () => {
-    const col = db.collection('repeated_question_groups');
-    if (courseId) {
-      const snap = await col.where('courseId', '==', courseId).limit(20).get();
-      return snap.docs.map((docSnap) => mapGroup(docSnap.data() || {}));
-    }
-    const rows: RawRepeatGroup[] = [];
-    for (const code of codeVariants(courseCode).slice(0, 2)) {
-      const snap = await col.where('courseCode', '==', code).limit(8).get();
-      rows.push(...snap.docs.map((docSnap) => mapGroup(docSnap.data() || {})));
-    }
-    return rows;
-  });
+  const includePremiumNotes = options?.includePremiumNotes === true;
+  const groups = includePremiumNotes
+    ? await safeQuery('groups', [] as RawRepeatGroup[], async () => {
+      const col = db.collection('repeated_question_groups');
+      if (courseId) {
+        const snap = await col.where('courseId', '==', courseId).limit(20).get();
+        return snap.docs.map((docSnap) => mapGroup(docSnap.data() || {}));
+      }
+      const rows: RawRepeatGroup[] = [];
+      for (const code of codeVariants(courseCode).slice(0, 2)) {
+        const snap = await col.where('courseCode', '==', code).limit(8).get();
+        rows.push(...snap.docs.map((docSnap) => mapGroup(docSnap.data() || {})));
+      }
+      return rows;
+    })
+    : [];
 
   const wanted = compactCode(courseCode);
-  const legacyNotes = await safeQuery('legacy', [] as string[], async () => {
+  const legacyNotes = !includePremiumNotes ? [] : await safeQuery('legacy', [] as string[], async () => {
     if (!departmentId || departmentId === 'General' || !wanted) return [];
     const snap = await db.doc(`repeated_questions/${departmentId}`).get();
     const items = Array.isArray(snap.data()?.items) ? snap.data()?.items : [];

@@ -69,6 +69,19 @@ function ChartContainer({
   );
 }
 
+function cssToken(value: string): string {
+  return value.replace(/[^a-zA-Z0-9_-]/g, "");
+}
+
+function cssColor(value: string | undefined): string | null {
+  if (!value) return null;
+  const color = value.trim();
+  if (/^#[0-9a-fA-F]{3,8}$/.test(color)) return color;
+  if (/^(rgb|hsl)a?\([0-9.,%\s/]+\)$/.test(color)) return color;
+  if (/^[a-zA-Z]{3,32}$/.test(color)) return color;
+  return null;
+}
+
 const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
   const colorConfig = Object.entries(config).filter(
     ([, config]) => config.theme || config.color,
@@ -84,13 +97,15 @@ const ChartStyle = ({ id, config }: { id: string; config: ChartConfig }) => {
         __html: Object.entries(THEMES)
           .map(
             ([theme, prefix]) => `
-${prefix} [data-chart=${id}] {
+${prefix} [data-chart=${cssToken(id)}] {
 ${colorConfig
   .map(([key, itemConfig]) => {
-    const color =
+    const color = cssColor(
       itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ||
-      itemConfig.color;
-    return color ? `  --color-${key}: ${color};` : null;
+      itemConfig.color,
+    );
+    const name = cssToken(key);
+    return color && name ? `  --color-${name}: ${color};` : null;
   })
   .join("\n")}
 }

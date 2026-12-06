@@ -1,6 +1,8 @@
+import { assertAppCheck } from '../lib/appCheck.js';
+import { applyCors, publicErrorMessage } from '../lib/http.js';
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { fulfillGiftPurchase } from '../lib/giftGrant.js';
-import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isGiftCharge, verifyPaystackReference } from '../lib/premium.js';
+import { assessPaystackCharge, checkoutRecordMatches, getPricingConfig, grantPremiumFromPayment, isGiftCharge, storedGiftCode, verifyPaystackReference } from '../lib/premium.js';
 import { applyReferralReward } from '../lib/referralGrant.js';
 import { isGiftSend } from '../src/lib/giftCharge.js';
 import { giftCodeOk } from '../src/lib/growth.js';
@@ -49,6 +51,7 @@ function paymentMethodLabel(data: {
 }
 
 export default async function handler(req: any, res: any) {
+    if (applyCors(req, res)) return;
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed' });
     }
@@ -60,8 +63,12 @@ export default async function handler(req: any, res: any) {
             return res.status(401).json({ error: 'Please sign in to finish payment.' });
         }
 
+        await assertAppCheck(req);
         const decoded = await verifyActiveIdToken(token);
         const reference = String(req.body?.reference || '').trim();
+        if (reference.length > 100) {
+            return res.status(400).json({ error: 'Missing payment reference.' });
+        }
         const clientEvent = String(req.body?.clientEvent || '').trim().toLowerCase();
         if (!reference) {
             return res.status(400).json({ error: 'Missing payment reference.' });
@@ -114,6 +121,9 @@ export default async function handler(req: any, res: any) {
         if (stored?.userId && stored.userId !== decoded.uid) {
             return res.status(403).json({ error: 'This payment does not belong to your account.' });
         }
+        if (!checkoutRecordMatches(stored, decoded.uid)) {
+            return res.status(400).json({ error: 'This payment could not be confirmed.' });
+        }
         const payment = assessPaystackCharge(data, pricing, stored);
 
         if (!userId || userId !== decoded.uid) {
@@ -126,7 +136,7 @@ export default async function handler(req: any, res: any) {
 
         const giftSend = isGiftSend(data?.metadata, stored?.giftSend);
         if (giftSend) {
-            const code = String(data?.metadata?.giftCode || stored?.giftCode || '').trim().toLowerCase();
+            const code = storedGiftCode(stored, data?.metadata?.giftCode);
             if (!giftCodeOk(code)) {
                 return res.status(400).json({ error: 'This gift is not ready yet.' });
             }
@@ -184,6 +194,12 @@ export default async function handler(req: any, res: any) {
         if (error.code === 'auth/email-not-verified') {
             return res.status(403).json({ error: 'Please verify your email before confirming payment.' });
         }
-        return res.status(500).json({ error: 'Could not confirm payment.' });
+        if (error?.statusCode === 401) {
+            return res.status(401).json({ error: 'App Check is required.' });
+        }
+        const status = Number(error?.statusCode) || 500;
+        return res.status(status >= 400 && status < 600 ? status : 500).json({
+            error: publicErrorMessage(error, 'Could not confirm payment.', status),
+        });
     }
 }

@@ -2,6 +2,8 @@ import { addDays, computePlanExpiry, type ProPlan } from './pricingPlans.js';
 
 /** Free Pro days for the inviter when a new student finishes setting up their profile. */
 export const REFERRAL_ONBOARDING_DAYS = 3;
+/** Onboarding rewards one inviter can receive in a Lagos day. Paid rewards are not capped here. */
+export const REFERRAL_ONBOARDING_DAILY_CAP = 12;
 /** Extra free Pro days for the inviter when that student pays for any plan. */
 export const REFERRAL_PAID_DAYS = 7;
 
@@ -57,13 +59,36 @@ export function giftCodeOk(value: unknown): value is string {
     return typeof value === 'string' && new RegExp(`^[${CODE_ALPHABET}]{${GIFT_CODE_LENGTH}}$`).test(value);
 }
 
-export function makeCode(length: number, random: () => number = Math.random): string {
+function cryptoRandom(): number {
+    const cryptoObj = globalThis.crypto;
+    if (cryptoObj?.getRandomValues) {
+        const buf = new Uint32Array(1);
+        cryptoObj.getRandomValues(buf);
+        return buf[0] / 0x100000000;
+    }
+    return Math.random();
+}
+
+export function makeCode(length: number, random: () => number = cryptoRandom): string {
     let out = '';
     for (let i = 0; i < length; i += 1) {
         const index = Math.min(CODE_ALPHABET.length - 1, Math.floor(random() * CODE_ALPHABET.length));
         out += CODE_ALPHABET[index];
     }
     return out;
+}
+
+/** Gmail dots and plus-tags are the same mailbox. Other addresses stay as typed. */
+export function canonicalEmail(raw: unknown): string | null {
+    const email = normalizeEmail(raw);
+    if (!email) return null;
+    const at = email.lastIndexOf('@');
+    const local = email.slice(0, at);
+    const domain = email.slice(at + 1);
+    const host = domain === 'googlemail.com' ? 'gmail.com' : domain;
+    if (host !== 'gmail.com') return email;
+    const base = local.split('+')[0].replace(/\./g, '');
+    return base ? `${base}@gmail.com` : null;
 }
 
 export function normalizeNgPhone(raw: unknown): string | null {
@@ -143,8 +168,8 @@ export interface ReferralParty {
 
 export function isSelfReferral(invitee: ReferralParty, inviter: ReferralParty): boolean {
     if (!invitee.id || !inviter.id || invitee.id === inviter.id) return true;
-    const inviteeEmail = normalizeEmail(invitee.email || '');
-    const inviterEmail = normalizeEmail(inviter.email || '');
+    const inviteeEmail = canonicalEmail(invitee.email || '');
+    const inviterEmail = canonicalEmail(inviter.email || '');
     if (inviteeEmail && inviterEmail && inviteeEmail === inviterEmail) return true;
     const inviteePhone = normalizeNgPhone(invitee.phone || '');
     const inviterPhone = normalizeNgPhone(inviter.phone || '');
@@ -201,7 +226,7 @@ export interface RewardPlanInput {
 }
 
 export type RewardPlan =
-    | { ok: false; reason: 'missing' | 'self' | 'incomplete' | 'already' }
+    | { ok: false; reason: 'missing' | 'self' | 'incomplete' | 'already' | 'limit' }
     | {
         ok: true;
         inviterId: string;

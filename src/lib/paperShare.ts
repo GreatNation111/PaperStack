@@ -22,7 +22,9 @@ export function escapeHtml(value: string): string {
         .replace(/&/g, '&amp;')
         .replace(/</g, '&lt;')
         .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;')
+        .replace(/[\u0000-\u001F\u007F]/g, '');
 }
 
 export function paperShareText(code: string, year: string, url: string): string {

@@ -10,6 +10,7 @@ import { canAskNotificationSoftPrompt } from '@/lib/notificationPrompt';
 import { readReceipt, type ReceiptDetails } from '@/lib/receipt';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
+import { apiHeaders } from '@/lib/apiHeaders';
 
 const PaymentReceipt = lazy(() => import('@/app/components/PaymentReceipt').then((module) => ({ default: module.PaymentReceipt })));
 
@@ -70,10 +71,7 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                 const idToken = await user.getIdToken();
                 const response = await fetch('/api/paystack-verify', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        Authorization: `Bearer ${idToken}`,
-                    },
+                    headers: await apiHeaders(idToken, true),
                     body: JSON.stringify({ reference }),
                 });
 

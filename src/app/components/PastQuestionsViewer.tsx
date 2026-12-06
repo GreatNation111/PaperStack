@@ -15,6 +15,7 @@ import { AskStackyPill } from '@/features/ai/AskStackyPill';
 import { markValueMoment } from '@/lib/growth';
 import { PaperToolButtons, QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
 import { paperShareText, type ScanReason } from '@/lib/paperShare';
+import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
 import { SITE_ORIGIN } from '@/lib/siteConfig';
 
 /**
@@ -456,7 +457,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         setHasOfflineCopy(true);
       } else if (paper.richTextContent) {
         // Native Doc Offline Download
-        const offlineHtmlContent = await inlineImagesForOffline(paper.richTextContent);
+        const offlineHtmlContent = await inlineImagesForOffline(sanitizeRichHtml(paper.richTextContent));
         await savePaperOffline(paper.id, 'html', offlineHtmlContent, { title: paper.title || `${paper.code} ${paper.year}` });
         setOfflineHtml(offlineHtmlContent);
         setHasOfflineCopy(true);
@@ -652,7 +653,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
           >
             <div
               className="native-doc-page native-doc-readonly"
-              dangerouslySetInnerHTML={{ __html: offlineHtml || paper?.richTextContent || '' }}
+              dangerouslySetInnerHTML={{ __html: sanitizeRichHtml(offlineHtml || paper?.richTextContent || '') }}
             />
           </div>
         ) : pdfLoadingBytes ? (

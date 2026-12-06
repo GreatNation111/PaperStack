@@ -94,12 +94,10 @@ async function readJson(response: Response): Promise<Record<string, unknown>> {
 }
 
 async function postJson(token: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const { apiHeaders } = await import('@/lib/apiHeaders');
   const response = await fetch('/api/stacky-chat', {
     method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
+    headers: await apiHeaders(token, true),
     body: JSON.stringify(body),
   });
   const data = await readJson(response);
@@ -115,8 +113,9 @@ async function postJson(token: string, body: Record<string, unknown>): Promise<R
 }
 
 export async function fetchStackyStatus(token: string): Promise<StackyStatus> {
+  const { apiHeaders } = await import('@/lib/apiHeaders');
   const response = await fetch('/api/stacky-chat', {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: await apiHeaders(token),
   });
   const data = await readJson(response);
   if (!response.ok) {
@@ -220,11 +219,11 @@ export async function streamStackyChat(token: string, input: {
   image: { mimeType: string; data: string } | null;
   chatId?: string | null;
 }, onEvent: (event: StackyServerEvent) => void): Promise<void> {
+  const { apiHeaders } = await import('@/lib/apiHeaders');
   const response = await fetch('/api/stacky-chat', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
+      ...(await apiHeaders(token, true)),
       Accept: 'text/event-stream',
     },
     body: JSON.stringify({

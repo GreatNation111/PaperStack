@@ -1,6 +1,7 @@
+import { applyCors } from '../lib/http.js';
 import { adminDb } from '../lib/firebaseAdmin.js';
 import { fulfillGiftPurchase } from '../lib/giftGrant.js';
-import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isGiftCharge, isValidPaystackSignature } from '../lib/premium.js';
+import { assessPaystackCharge, checkoutRecordMatches, getPricingConfig, grantPremiumFromPayment, isGiftCharge, isValidPaystackSignature, storedGiftCode } from '../lib/premium.js';
 import { applyReferralReward } from '../lib/referralGrant.js';
 import { isGiftSend } from '../src/lib/giftCharge.js';
 import { giftCodeOk } from '../src/lib/growth.js';
@@ -23,6 +24,7 @@ async function readRawBody(req: any): Promise<string> {
 }
 
 export default async function handler(req: any, res: any) {
+    if (applyCors(req, res)) return;
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed' });
     }
@@ -50,7 +52,7 @@ export default async function handler(req: any, res: any) {
         const pricing = await getPricingConfig();
         const storedSnap = await adminDb().doc(`payments/${reference}`).get();
         const stored = storedSnap.data();
-        if (stored?.userId && stored.userId !== userId) {
+        if (!checkoutRecordMatches(stored, userId)) {
             return res.status(200).json({ received: true, ignored: true });
         }
         const payment = assessPaystackCharge(data, pricing, stored);
@@ -61,7 +63,7 @@ export default async function handler(req: any, res: any) {
 
         const giftSend = isGiftSend(data?.metadata, stored?.giftSend);
         if (giftSend) {
-            const code = String(data?.metadata?.giftCode || stored?.giftCode || '').trim().toLowerCase();
+            const code = storedGiftCode(stored, data?.metadata?.giftCode);
             if (!giftCodeOk(code)) {
                 return res.status(200).json({ received: true, ignored: true });
             }
