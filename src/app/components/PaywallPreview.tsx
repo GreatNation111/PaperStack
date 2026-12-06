@@ -24,6 +24,7 @@ export function PaywallPreview() {
     const [giftOpen, setGiftOpen] = useState(false);
     const [recipient, setRecipient] = useState('');
     const [pushOn, setPushOn] = useState(params.get('push') === '1');
+    const proPreview = params.get('pro') === '1';
     const selectedPlanId = chosenPlanId
         ?? (preferExamWeek(nextExam?.daysAway ?? null) ? 'exam_week' : DEFAULT_PRICING_CONFIG.defaultPlanId);
 
@@ -46,8 +47,8 @@ export function PaywallPreview() {
                 onSelectPlan={setChosenPlanId}
                 autoRenew={autoRenew}
                 onAutoRenew={setAutoRenew}
-                isPremium={false}
-                expiryLabel={null}
+                isPremium={proPreview}
+                expiryLabel={proPreview ? 'Jun 30, 2026' : null}
                 payReady
                 paying={false}
                 success={false}
@@ -78,7 +79,13 @@ export function PaywallPreview() {
                                 Gift this plan
                             </button>
                         )}
-                        <InviteFriends joined={0} onWhatsApp={() => setNote('Invite link')} onShare={() => setNote('Share sheet')} />
+                        <InviteFriends
+                            joined={0}
+                            code="k7m2pqrx"
+                            pro={proPreview}
+                            onWhatsApp={() => setNote('Invite link')}
+                            onShare={() => setNote('Share sheet')}
+                        />
                     </div>
                 )}
             />

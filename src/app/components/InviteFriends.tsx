@@ -1,4 +1,7 @@
-import { Share2 } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Info, Share2, X } from 'lucide-react';
+import { REFERRAL_ONBOARDING_DAYS, REFERRAL_PAID_DAYS } from '@/lib/growth';
 
 function WhatsAppIcon({ className = 'w-4 h-4' }: { className?: string }) {
     return (
@@ -8,44 +11,192 @@ function WhatsAppIcon({ className = 'w-4 h-4' }: { className?: string }) {
     );
 }
 
+function inviteCopy(pro: boolean) {
+    const joinedDays = REFERRAL_ONBOARDING_DAYS;
+    const upgradeDays = REFERRAL_PAID_DAYS;
+    const reward = `${joinedDays} days when they join, and ${upgradeDays} more when they upgrade.`;
+    return {
+        headline: pro ? 'Invite friends, add free days to your Pro' : 'Invite friends, get free Pro',
+        detail: pro
+            ? `Get ${joinedDays} more days on your Pro when a friend joins, and ${upgradeDays} more when they upgrade.`
+            : `Get ${joinedDays} Pro days when a friend joins, and ${upgradeDays} more when they upgrade.`,
+        steps: [
+            { title: 'Share your link', body: 'Send your invite to a friend.' },
+            { title: 'Your friend joins with it', body: 'They sign up using your code.' },
+            pro
+                ? { title: 'Days are added to your Pro', body: reward }
+                : { title: 'You get Pro days', body: reward },
+        ],
+        note: pro
+            ? 'Days are added to your current plan automatically.'
+            : 'Days are added to your account automatically.',
+    };
+}
+
+function HowItWorks({
+    pro,
+    onClose,
+}: {
+    pro: boolean;
+    onClose: () => void;
+}) {
+    const titleId = useId();
+    const panelRef = useRef<HTMLDivElement>(null);
+    const closeRef = useRef<HTMLButtonElement>(null);
+    const copy = inviteCopy(pro);
+
+    useEffect(() => {
+        const previousOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        closeRef.current?.focus();
+        const onKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                onClose();
+                return;
+            }
+            if (event.key !== 'Tab') return;
+            const panel = panelRef.current;
+            if (!panel) return;
+            const focusable = [...panel.querySelectorAll<HTMLElement>('button, [href], input, [tabindex]:not([tabindex="-1"])')];
+            if (focusable.length === 0) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+                event.preventDefault();
+                last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+                event.preventDefault();
+                first.focus();
+            }
+        };
+        window.addEventListener('keydown', onKey);
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            window.removeEventListener('keydown', onKey);
+        };
+    }, [onClose]);
+
+    return createPortal(
+        <div className="fixed inset-0 z-[80] flex items-end justify-center">
+            <button type="button" className="absolute inset-0 bg-black/50" aria-label="Close" onClick={onClose} />
+            <div
+                ref={panelRef}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                data-testid="invite-how-sheet"
+                className="relative w-full max-w-xl rounded-t-3xl border border-border bg-card px-4 pt-3 text-foreground shadow-2xl"
+                style={{ paddingBottom: 'max(1.25rem, env(safe-area-inset-bottom))' }}
+            >
+                <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" aria-hidden="true" />
+                <div className="flex items-center justify-between gap-3">
+                    <h2 id={titleId} className="text-base font-semibold">How it works</h2>
+                    <button
+                        ref={closeRef}
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close"
+                        className="grid h-8 w-8 place-items-center rounded-full text-secondary hover:bg-muted"
+                    >
+                        <X className="h-4 w-4" />
+                    </button>
+                </div>
+                <ol className="mt-3 space-y-3">
+                    {copy.steps.map((step, index) => (
+                        <li key={step.title} className="flex items-start gap-3">
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-muted text-xs font-semibold text-foreground">
+                                {index + 1}
+                            </span>
+                            <span className="min-w-0">
+                                <span className="block text-sm font-semibold leading-snug">{step.title}</span>
+                                <span className="mt-0.5 block text-xs leading-snug text-secondary">{step.body}</span>
+                            </span>
+                        </li>
+                    ))}
+                </ol>
+                <p className="mt-4 text-xs leading-snug text-secondary">{copy.note}</p>
+            </div>
+        </div>,
+        document.body,
+    );
+}
+
 export function InviteFriends({
     joined,
+    code,
+    pro = false,
     busy = false,
     onWhatsApp,
     onShare,
 }: {
     joined: number;
+    code?: string | null;
+    pro?: boolean;
     busy?: boolean;
     onWhatsApp: () => void;
     onShare?: (() => void) | null;
 }) {
+    const [howOpen, setHowOpen] = useState(false);
+    const howRef = useRef<HTMLButtonElement>(null);
+    const closeHow = useCallback(() => {
+        setHowOpen(false);
+        howRef.current?.focus();
+    }, []);
     const count = Number.isInteger(joined) && joined > 0 ? joined : 0;
+    const inviteCode = typeof code === 'string' ? code.trim() : '';
+    const copy = inviteCopy(pro);
+
     return (
-        <div className="flex items-center gap-1 rounded-xl border border-border bg-card p-2">
-            <button
-                type="button"
-                onClick={onWhatsApp}
-                disabled={busy}
-                className="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-1 py-1 text-left disabled:opacity-60"
-            >
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600">
-                    <WhatsAppIcon className="h-4 w-4" />
-                </span>
-                <span className="min-w-0">
-                    <span className="block font-semibold text-foreground">Invite friends</span>
-                    <span className="text-xs text-secondary">{count} joined</span>
-                </span>
-            </button>
-            {onShare && (
+        <div className="rounded-xl border border-border bg-card p-3" data-testid="invite-friends">
+            <div className="flex items-start justify-between gap-2">
+                <p className="min-w-0 font-semibold leading-snug text-foreground">{copy.headline}</p>
+                {onShare && (
+                    <button
+                        type="button"
+                        onClick={onShare}
+                        aria-label="Share invite"
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-secondary hover:bg-muted"
+                    >
+                        <Share2 className="h-4 w-4" />
+                    </button>
+                )}
+            </div>
+            <p className="mt-1 text-xs leading-snug text-secondary">{copy.detail}</p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                <p className="min-w-0 text-[11px] leading-snug text-secondary">
+                    <span className="font-medium">{inviteCode ? 'Your invite code' : 'Your invite link'}</span>
+                    {inviteCode ? (
+                        <span className="ml-1.5 font-mono text-xs font-semibold tracking-wide text-foreground">{inviteCode}</span>
+                    ) : null}
+                </p>
+                <button
+                    ref={howRef}
+                    type="button"
+                    onClick={() => setHowOpen(true)}
+                    aria-haspopup="dialog"
+                    aria-expanded={howOpen}
+                    data-testid="invite-how-it-works"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full text-xs font-medium text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring dark:text-blue-300"
+                >
+                    <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                    How it works
+                </button>
+            </div>
+            <div className="mt-2.5 flex items-center gap-2">
                 <button
                     type="button"
-                    onClick={onShare}
-                    aria-label="Share invite"
-                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-secondary hover:bg-muted"
+                    onClick={onWhatsApp}
+                    disabled={busy}
+                    className="flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-500/10 text-sm font-semibold text-emerald-700 hover:bg-emerald-500/15 disabled:opacity-60 dark:text-emerald-400"
                 >
-                    <Share2 className="h-4 w-4" />
+                    <WhatsAppIcon className="h-4 w-4" />
+                    WhatsApp
                 </button>
-            )}
+                {count > 0 && (
+                    <span className="shrink-0 text-xs text-secondary">{count} joined</span>
+                )}
+            </div>
+            {howOpen && <HowItWorks pro={pro} onClose={closeHow} />}
         </div>
     );
 }
