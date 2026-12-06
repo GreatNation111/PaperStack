@@ -8,6 +8,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
 import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
+import { lightHaptic } from '@/lib/haptics';
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { claimReferral, fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
 import { updateDoc, doc } from 'firebase/firestore';
@@ -279,6 +280,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     if (!user || savingNotificationSettings) return;
 
     const nextPushEnabled = !notificationSettings.pushEnabled;
+    lightHaptic();
     setSavingNotificationSettings(true);
 
     try {
@@ -432,7 +434,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
 
   return (
-    <div className="pb-28 min-h-screen">
+    <div className="min-h-screen pb-28 pt-safe">
       <div className="px-6 py-8">
         {/* Profile Header */}
         <div className="relative mb-8">
@@ -712,12 +714,12 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                       void handleTogglePushNotifications();
                     }
                   }}
-                  className={`relative w-12 h-7 rounded-full transition-colors flex-shrink-0 ${
+                  className={`pressable relative w-12 h-7 rounded-full transition-colors flex-shrink-0 ${
                     notificationSettings.pushEnabled ? 'bg-primary' : 'bg-border'
                   } ${savingNotificationSettings ? 'opacity-60' : ''}`}
                 >
                   <span
-                    className={`absolute top-1 w-5 h-5 bg-card rounded-full transition-transform flex items-center justify-center ${
+                    className={`absolute top-1 w-5 h-5 bg-card rounded-full transition-transform duration-300 ease-[cubic-bezier(0.34,1.45,0.64,1)] flex items-center justify-center motion-reduce:transition-none ${
                       notificationSettings.pushEnabled ? 'translate-x-6' : 'translate-x-1'
                     }`}
                   >

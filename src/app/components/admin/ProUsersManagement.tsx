@@ -7,6 +7,7 @@ import { ProBadge } from '@/app/components/ProBadge';
 import { toast } from '@/lib/toast';
 import { useDepartments, usePricingConfig } from '@/hooks/useData';
 import { format } from 'date-fns';
+import { CountUp } from '@/app/components/CountUp';
 
 type ProUser = {
   id: string;
@@ -293,7 +294,7 @@ export function ProUsersManagement() {
           ['Auto-renew on', stats.autoRenew],
         ].map(([label, value]) => (
           <div key={String(label)} className="bg-card border border-border rounded-2xl p-5">
-            <div className="text-2xl font-black text-foreground">{value}</div>
+            <div className="text-2xl font-black text-foreground"><CountUp value={Number(value) || 0} /></div>
             <div className="text-[10px] font-bold text-secondary uppercase tracking-widest mt-1">{label}</div>
           </div>
         ))}

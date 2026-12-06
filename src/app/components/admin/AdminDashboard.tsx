@@ -3,6 +3,7 @@ import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, Refre
 import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { seedDatabase } from '@/utils/seed';
+import { CountUp } from '@/app/components/CountUp';
 import { LiftableStatCard } from './LiftableStatCard';
 import { userFacingError } from '@/utils/userFacingError';
 
@@ -95,7 +96,9 @@ function StatCard({ label, value, icon: Icon, color, description }: StatCardProp
         </div>
       </div>
       <div>
-        <div className="text-4xl font-black text-foreground tracking-tight mb-1">{value}</div>
+        <div className="text-4xl font-black text-foreground tracking-tight mb-1">
+          {/^\d[\d,]*$/.test(value) ? <CountUp value={Number(value.replace(/,/g, ''))} /> : value}
+        </div>
         <div className="text-[10px] font-black text-secondary uppercase tracking-[0.2em] opacity-40">{label}</div>
         {description && <div className="mt-2 text-xs leading-relaxed text-secondary">{description}</div>}
       </div>

@@ -1,4 +1,4 @@
-import { verifyActiveIdToken } from './firebaseAdmin.js';
+import { adminDb, verifyActiveIdToken } from './firebaseAdmin.js';
 import { redeemGift, giftRedeemMessage } from './giftGrant.js';
 import { applyReferralReward, ensureReferralCode } from './referralGrant.js';
 import { readSocialProof } from './socialProof.js';
@@ -58,7 +58,25 @@ export async function handleGrowth(req: any, res: any) {
             const phone = normalizeNgPhone(req.body?.phone);
             const result = await redeemGift(code, decoded.uid, phone);
             if (!result.ok) return res.status(400).json({ error: giftRedeemMessage(result.reason), reason: result.reason });
-            return res.status(200).json({ success: true, expiresAt: result.expiresAt });
+            const giftSnap = await adminDb().doc(`gifts/${code}`).get();
+            const gift = giftSnap.data() || {};
+            const stamped = gift.paidAt as { toDate?: () => Date } | string | Date | undefined;
+            const paidDate = stamped instanceof Date
+                ? stamped
+                : (stamped && typeof stamped === 'object' && typeof stamped.toDate === 'function' ? stamped.toDate() : null);
+            const paidAt = paidDate && !Number.isNaN(paidDate.getTime())
+                ? paidDate.toISOString()
+                : (typeof stamped === 'string' ? stamped : new Date().toISOString());
+            return res.status(200).json({
+                success: true,
+                expiresAt: result.expiresAt,
+                planId: result.plan.id,
+                planName: result.plan.name,
+                amount: Number(gift.amount) || result.plan.amount,
+                reference: String(gift.reference || code),
+                paidAt,
+                method: 'Gift',
+            });
         }
         return res.status(400).json({ error: 'That request is not ready.' });
     } catch (error: any) {

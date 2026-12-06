@@ -12,6 +12,9 @@ import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink 
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { SocialProof } from '@/app/components/SocialProof';
 import { planById, type PlanId } from '@/lib/pricingPlans';
+import { readReceipt, type ReceiptDetails } from '@/lib/receipt';
+import { canAskNotificationSoftPrompt } from '@/lib/notificationPrompt';
+import { ExamReminderPrompt } from '@/app/components/ExamReminderPrompt';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 
@@ -34,6 +37,9 @@ export function PremiumPlans() {
     const [invite, setInvite] = useState<InviteLink | null>(null);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
+    const [receipt, setReceipt] = useState<ReceiptDetails | null>(null);
+    const [giftPaid, setGiftPaid] = useState(false);
+    const [askReminders, setAskReminders] = useState(false);
     const trackedReason = useRef<string | null>(null);
     const trackRef = useRef(trackEvent);
     trackRef.current = trackEvent;
@@ -102,7 +108,18 @@ export function PremiumPlans() {
             body: JSON.stringify({ reference }),
         });
         const text = await response.text();
-        let payload: { success?: boolean; error?: string; giftSent?: boolean; giftUrl?: string; planName?: string } = {};
+        let payload: {
+            success?: boolean;
+            error?: string;
+            giftSent?: boolean;
+            giftUrl?: string;
+            planName?: string;
+            amount?: number;
+            expiresAt?: string;
+            reference?: string;
+            method?: string | null;
+            paidAt?: string;
+        } = {};
         try {
             payload = text ? JSON.parse(text) : {};
         } catch {
@@ -179,8 +196,12 @@ export function PremiumPlans() {
                         if (confirmed.giftSent && confirmed.giftUrl) {
                             const message = giftSendText(confirmed.planName || plan.name, confirmed.giftUrl);
                             openWhatsApp(message);
+                            setReceipt(null);
+                            setGiftPaid(true);
                             toast.success({ title: 'Gift paid', description: 'Send them the WhatsApp message.' });
                         } else {
+                            setGiftPaid(false);
+                            setReceipt(readReceipt(confirmed, transaction.reference));
                             toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
                         }
                         setSuccess(true);
@@ -290,6 +311,8 @@ export function PremiumPlans() {
                     try {
                         const confirmed = await verifyPayment(transaction.reference, idToken);
                         if (confirmed.giftUrl) openWhatsApp(giftSendText(plan.name, confirmed.giftUrl));
+                        setReceipt(null);
+                        setGiftPaid(true);
                         setSuccess(true);
                         toast.success({ title: 'Gift paid', description: 'Send them the WhatsApp message.' });
                     } catch (verifyError: unknown) {
@@ -358,6 +381,7 @@ export function PremiumPlans() {
     );
 
     return (
+        <>
         <ProPaywall
             pricing={pricingConfig}
             loading={pricingLoading}
@@ -374,14 +398,25 @@ export function PremiumPlans() {
             payReady={paystackReady && Boolean(user)}
             paying={isPaying}
             success={success}
+            receipt={receipt}
+            giftPaid={giftPaid}
+            onReceiptSettled={() => {
+                if (canAskNotificationSoftPrompt()) setAskReminders(true);
+            }}
             payError={error}
             onPay={() => void handlePay()}
             onAskSomeone={() => void handleAskSomeone()}
             askingSomeone={asking}
-            onDone={() => navigate('/timetable')}
+            onDone={() => navigate('/home')}
             onBack={() => navigate(-1)}
             proof={<SocialProof />}
             extra={giftRow}
         />
+        <ExamReminderPrompt
+            open={askReminders}
+            userId={user?.uid || null}
+            onClose={() => setAskReminders(false)}
+        />
+        </>
     );
 }

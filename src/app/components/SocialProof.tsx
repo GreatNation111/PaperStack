@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { formatCount } from '@/lib/growth';
+import { CountUp } from '@/app/components/CountUp';
 import { loadSocialProof } from '@/lib/growthClient';
 
 export function SocialProof({ tone = 'app' }: { tone?: 'app' | 'landing' }) {
@@ -25,7 +25,12 @@ export function SocialProof({ tone = 'app' }: { tone?: 'app' | 'landing' }) {
         : 'text-xs font-semibold text-secondary';
     return (
         <p className={className}>
-            {items.map((item) => `${formatCount(item.value)} ${item.label}`).join(' · ')}
+            {items.map((item, index) => (
+                <span key={item.label}>
+                    {index > 0 ? ' · ' : ''}
+                    <CountUp value={item.value} /> {item.label}
+                </span>
+            ))}
         </p>
     );
 }

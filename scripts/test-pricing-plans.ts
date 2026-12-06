@@ -155,6 +155,17 @@ const kept = computePlanExpiry({
 });
 assert.equal(kept.getTime(), addDays(existing, 120).getTime());
 
+const paidAfterExams = new Date('2026-12-06T04:05:00.000Z');
+const afterPastExams = computePlanExpiry({
+    plan: semester,
+    now: paidAfterExams,
+    exams: [{ date: '2026-06-30', semester: 'First', level: '200L' }],
+    currentSemester: 'First',
+    student: { level: '200' },
+});
+assert.ok(afterPastExams.getTime() > paidAfterExams.getTime());
+assert.equal(daysFrom(paidAfterExams, afterPastExams), semester.durationDays);
+
 const quoted = assessPaidPlan({
     currency: 'NGN',
     amountKobo: 240000,

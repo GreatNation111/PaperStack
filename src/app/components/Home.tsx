@@ -50,9 +50,6 @@ import {
 } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
-import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
-import { hasValueMoment } from '@/lib/growth';
-import { PushOptIn } from '@/app/components/PushOptIn';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
 import {
@@ -118,7 +115,6 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
       }
     };
   }, []);
-  const [showNotificationBanner, setShowNotificationBanner] = useState(false);
   const [examPaperCounts, setExamPaperCounts] = useState<Record<string, number>>({});
   const [now, setNow] = useState(() => new Date());
   const [communityBannerDismissedLocally, setCommunityBannerDismissedLocally] = useState(false);
@@ -171,33 +167,6 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     return `${safeCount} PDF ${safeCount === 1 ? 'page' : 'pages'}`;
   };
   const formatViewPaperLabel = (count?: number) => `View ${count === 1 ? 'Paper' : 'Papers'}`;
-
-  // Check notification permission status and profile preference.
-  useEffect(() => {
-    const pushEnabled = profile?.notificationSettings?.pushEnabled !== false;
-    const dismissed = localStorage.getItem('hideNotificationBanner');
-
-    if (!pushEnabled || dismissed || !hasValueMoment() || !('Notification' in window) || Notification.permission !== 'default') {
-      setShowNotificationBanner(false);
-      return;
-    }
-
-    setShowNotificationBanner(true);
-  }, [profile?.notificationSettings?.pushEnabled]);
-
-  const handleEnableNotifications = async () => {
-    if (!user) return;
-    const success = await requestNotificationPermissionAndSaveToken(user.uid);
-    if (success) {
-      localStorage.removeItem('hideNotificationBanner');
-      setShowNotificationBanner(false);
-    }
-  };
-
-  const handleDismissBanner = () => {
-    setShowNotificationBanner(false);
-    localStorage.setItem('hideNotificationBanner', 'true');
-  };
 
   // Fetch course paper counts for exam widget enrichment.
   useEffect(() => {
@@ -323,7 +292,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   };
 
   return (
-    <div className="pb-28 min-h-screen">
+    <div className="min-h-screen pb-28 pt-safe">
       {/* Header */}
       <div className="px-6 py-8">
         <div className="flex items-start justify-between mb-8">
@@ -364,13 +333,6 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
             </button>
           </div>
         </div>
-
-        {/* Push Notification Banner */}
-        {showNotificationBanner && (
-          <div className="mb-6">
-            <PushOptIn onAllow={() => void handleEnableNotifications()} onLater={handleDismissBanner} />
-          </div>
-        )}
 
         {/* Search Bar */}
         <div className="mb-8">

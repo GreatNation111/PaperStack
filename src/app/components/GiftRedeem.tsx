@@ -1,9 +1,15 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { useAuth } from '@/app/context/AuthContext';
+import { ExamReminderPrompt } from '@/app/components/ExamReminderPrompt';
+import { PaymentStatusCard } from '@/app/components/PaymentStatusCard';
 import { clearStoredGiftCode, giftCodeOk, rememberGiftCode } from '@/lib/growth';
+import { canAskNotificationSoftPrompt } from '@/lib/notificationPrompt';
+import { readReceipt, type ReceiptDetails } from '@/lib/receipt';
 import { userFacingError } from '@/utils/userFacingError';
+
+const PaymentReceipt = lazy(() => import('@/app/components/PaymentReceipt').then((module) => ({ default: module.PaymentReceipt })));
 
 export function GiftRedeem() {
     const { code = '' } = useParams();
@@ -14,6 +20,8 @@ export function GiftRedeem() {
     const [error, setError] = useState('');
     const [busy, setBusy] = useState(false);
     const [done, setDone] = useState(false);
+    const [receipt, setReceipt] = useState<ReceiptDetails | null>(null);
+    const [askReminders, setAskReminders] = useState(false);
     const giftCode = code.trim().toLowerCase();
 
     const redeem = async (withPhone = false) => {
@@ -34,12 +42,23 @@ export function GiftRedeem() {
                     phone: withPhone ? phone : '',
                 }),
             });
-            const payload = await response.json().catch(() => ({})) as { error?: string; reason?: string };
+            const payload = await response.json().catch(() => ({})) as {
+                error?: string;
+                reason?: string;
+                success?: boolean;
+                planName?: string;
+                amount?: number;
+                expiresAt?: string;
+                reference?: string;
+                method?: string;
+                paidAt?: string;
+            };
             if (!response.ok) {
                 if (payload.reason === 'phone') setNeedPhone(true);
                 throw new Error(payload.error || 'That gift link is not ready.');
             }
             clearStoredGiftCode();
+            setReceipt(readReceipt(payload, giftCode));
             setDone(true);
         } catch (redeemError) {
             setError(userFacingError(redeemError, 'That gift link is not ready.'));
@@ -97,7 +116,9 @@ export function GiftRedeem() {
     return (
         <div className="min-h-screen px-6 py-16">
             <div className="mx-auto max-w-sm space-y-4 text-center">
-                <h1 className="text-2xl font-black text-foreground">{done ? 'Pro is on' : 'Open your Pro'}</h1>
+                {!(done && receipt) && (
+                    <h1 className="text-2xl font-black text-foreground">{done ? "You're on Pro" : 'Open your Pro'}</h1>
+                )}
                 {needPhone && !done && (
                     <input
                         value={phone}
@@ -109,9 +130,21 @@ export function GiftRedeem() {
                 )}
                 {error && <p className="text-sm font-semibold text-red-500">{error}</p>}
                 {done ? (
-                    <button type="button" onClick={() => navigate('/timetable')} className="h-12 w-full rounded-2xl bg-primary text-sm font-black text-primary-foreground">
-                        Open my timetable
-                    </button>
+                    receipt ? (
+                        <Suspense fallback={<PaymentStatusCard phase="done" />}>
+                            <PaymentReceipt
+                                details={receipt}
+                                onStudy={() => navigate('/home')}
+                                onSettled={() => {
+                                    if (canAskNotificationSoftPrompt()) setAskReminders(true);
+                                }}
+                            />
+                        </Suspense>
+                    ) : (
+                        <button type="button" onClick={() => navigate('/home')} className="h-12 w-full rounded-2xl bg-primary text-sm font-black text-primary-foreground">
+                            Start studying
+                        </button>
+                    )
                 ) : (
                     <button
                         type="button"
@@ -123,6 +156,11 @@ export function GiftRedeem() {
                     </button>
                 )}
             </div>
+            <ExamReminderPrompt
+                open={askReminders}
+                userId={user?.uid || null}
+                onClose={() => setAskReminders(false)}
+            />
         </div>
     );
 }

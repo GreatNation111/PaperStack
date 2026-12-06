@@ -7,7 +7,7 @@ import { ProBadge } from '@/app/components/ProBadge';
 import { parsePaywallReason, preferExamWeek } from '@/lib/paywall';
 import { DEFAULT_PRICING_CONFIG, type PlanId } from '@/lib/pricingPlans';
 import { InviteFriends } from '@/app/components/InviteFriends';
-import { PushOptIn } from '@/app/components/PushOptIn';
+import { ExamReminderSheet } from '@/app/components/ExamReminderSheet';
 
 /** Dev-only stand-in so the paywall can be checked without a signed-in student. */
 export function PaywallPreview() {
@@ -59,9 +59,11 @@ export function PaywallPreview() {
                 onBack={() => { window.location.href = '/'; }}
                 extra={(
                     <div className="mt-3 space-y-2">
-                        {pushOn && (
-                            <PushOptIn onAllow={() => setPushOn(false)} onLater={() => setPushOn(false)} />
-                        )}
+                        <ExamReminderSheet
+                            open={pushOn}
+                            onNotNow={() => setPushOn(false)}
+                            onTurnOn={() => setPushOn(false)}
+                        />
                         {giftOpen ? (
                             <div className="flex gap-2">
                                 <input

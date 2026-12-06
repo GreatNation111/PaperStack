@@ -332,6 +332,24 @@ const giftServer = readFileSync(join(project, 'lib/giftGrant.ts'), 'utf8');
 assert.match(giftServer, /planGiftRedeem\(/);
 assert.match(giftServer, /isPremium: true/);
 
+const appShell = readFileSync(join(project, 'src/app/App.tsx'), 'utf8');
+assert.doesNotMatch(appShell, /\/preview\/receipt/);
+assert.doesNotMatch(appShell, /Play again/);
+assert.doesNotMatch(appShell, /Show reminder/);
+const publicRoutes = readFileSync(join(project, 'src/public/PublicRoutes.tsx'), 'utf8');
+const mainEntry = readFileSync(join(project, 'src/main.tsx'), 'utf8');
+assert.match(publicRoutes, /import\.meta\.env\?\.DEV[\s\S]*ReceiptPreview/);
+assert.match(mainEntry, /import\.meta\.env\.DEV && \(pathname === "\/preview\/paywall"/);
+const receiptPreview = readFileSync(join(project, 'src/app/components/ReceiptPreview.tsx'), 'utf8');
+assert.match(receiptPreview, /import\.meta\.env\?\.DEV !== true/);
+assert.match(receiptPreview, /Play again/);
+assert.match(receiptPreview, /Show reminder/);
+for (const file of ['src/app/components/PaymentReceipt.tsx', 'src/app/components/PaymentCallback.tsx', 'src/app/components/ProPaywall.tsx', 'src/app/components/GiftRedeem.tsx']) {
+    const source = readFileSync(join(project, file), 'utf8');
+    assert.doesNotMatch(source, /Play again/);
+    assert.doesNotMatch(source, /Show reminder/);
+}
+
 const vercel = readFileSync(join(project, 'vercel.json'), 'utf8');
 assert.match(vercel, /"schedule": "0 7 \* \* \*"/);
 assert.match(vercel, /\/api\/growth/);
