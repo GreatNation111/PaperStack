@@ -21,7 +21,7 @@ const SAMPLE: ReceiptDetails = {
 export function ReceiptPreview() {
     const [run, setRun] = useState(0);
     const [reminders, setReminders] = useState(false);
-    if (!import.meta.env.DEV) return null;
+    if (import.meta.env?.DEV !== true) return null;
 
     return (
         <div className="min-h-screen bg-background px-6 pt-safe pb-safe">

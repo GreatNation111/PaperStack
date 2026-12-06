@@ -338,10 +338,10 @@ assert.doesNotMatch(appShell, /Play again/);
 assert.doesNotMatch(appShell, /Show reminder/);
 const publicRoutes = readFileSync(join(project, 'src/public/PublicRoutes.tsx'), 'utf8');
 const mainEntry = readFileSync(join(project, 'src/main.tsx'), 'utf8');
-assert.match(publicRoutes, /import\.meta\.env\.DEV[\s\S]*ReceiptPreview/);
+assert.match(publicRoutes, /import\.meta\.env\?\.DEV[\s\S]*ReceiptPreview/);
 assert.match(mainEntry, /import\.meta\.env\.DEV && \(pathname === "\/preview\/paywall"/);
 const receiptPreview = readFileSync(join(project, 'src/app/components/ReceiptPreview.tsx'), 'utf8');
-assert.match(receiptPreview, /if \(!import\.meta\.env\.DEV\) return null/);
+assert.match(receiptPreview, /import\.meta\.env\?\.DEV !== true/);
 assert.match(receiptPreview, /Play again/);
 assert.match(receiptPreview, /Show reminder/);
 for (const file of ['src/app/components/PaymentReceipt.tsx', 'src/app/components/PaymentCallback.tsx', 'src/app/components/ProPaywall.tsx', 'src/app/components/GiftRedeem.tsx']) {

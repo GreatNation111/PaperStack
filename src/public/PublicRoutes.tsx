@@ -7,13 +7,16 @@ import TermsOfService from '@/app/components/TermsOfService';
 import { CatalogOutlet } from './CatalogPages';
 import { PublicHead } from './head';
 
-const PaywallPreview = import.meta.env.DEV
+// Optional chain: prerender runs this file in Node, where import.meta.env is unset.
+// Vite still drops the dev-only imports from the production client bundle.
+const devPreview = Boolean(import.meta.env?.DEV);
+const PaywallPreview = devPreview
     ? lazy(() => import('@/app/components/PaywallPreview').then((module) => ({ default: module.PaywallPreview })))
     : null;
-const PaperViewerPreview = import.meta.env.DEV
+const PaperViewerPreview = devPreview
     ? lazy(() => import('@/app/components/PaperViewerPreview').then((module) => ({ default: module.PaperViewerPreview })))
     : null;
-const ReceiptPreview = import.meta.env.DEV
+const ReceiptPreview = devPreview
     ? lazy(() => import('@/app/components/ReceiptPreview').then((module) => ({ default: module.ReceiptPreview })))
     : null;
 
