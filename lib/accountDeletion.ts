@@ -2,6 +2,17 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from './firebaseAdmin.js';
 
 /**
+ * `/api/delete-account` is rewritten onto the admin delete function with `self=1`.
+ * Self-service is also detected from the original path so a missing query flag
+ * cannot fall through into the admin delete path.
+ */
+export function isSelfServiceDelete(input: { url?: string; querySelf?: unknown }): boolean {
+    const raw = Array.isArray(input.querySelf) ? input.querySelf[0] : input.querySelf;
+    if (raw === '1' || raw === 'true' || raw === true) return true;
+    return String(input.url || '').includes('/api/delete-account');
+}
+
+/**
  * Deletes the Firebase Auth user and the personal Firestore data for that uid.
  * Shared academic content (papers, courses, departments) is kept.
  * `deleted_accounts/{uid}` is written first so an ID token that is still valid
@@ -44,4 +55,18 @@ export async function deleteAccountData(targetUid: string, deletedBy: string, op
         await batch.commit();
         if (installations.size < 400) break;
     }
+}
+
+/** Finishes deletion flags left when `/api/delete-account` did not complete. */
+export async function processDeletionRequests(limit = 20): Promise<number> {
+    const snap = await adminDb().collection('users')
+        .where('accountDeletionRequested', '==', true)
+        .limit(limit)
+        .get();
+    let deleted = 0;
+    for (const docSnap of snap.docs) {
+        await deleteAccountData(docSnap.id, 'deletion-request', { removeAdmin: true });
+        deleted += 1;
+    }
+    return deleted;
 }

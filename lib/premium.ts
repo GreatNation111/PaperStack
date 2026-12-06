@@ -259,13 +259,7 @@ export async function grantPremiumFromPayment(params: {
     const result = await db.runTransaction(async (tx) => {
         const existing = await tx.get(paymentRef);
         const existingStatus = existing.data()?.status;
-        if (existing.exists && existingStatus === 'success') {
-            return {
-                alreadyProcessed: true,
-                expiresAt: existing.data()?.expiresAt,
-            };
-        }
-        if (existingStatus === 'refunded') {
+        if (existing.exists && (existingStatus === 'success' || existingStatus === 'refunded')) {
             return {
                 alreadyProcessed: true,
                 expiresAt: existing.data()?.expiresAt,

@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { addDays, computePlanExpiry, DEFAULT_PRICING_CONFIG } from '../src/lib/pricingPlans.ts';
 import { planIdFromStoreProduct, STORE_PLANS, storePriceNgn } from '../src/lib/storeCatalog.ts';
-import { decideRevenueCatAction, isValidRevenueCatAuthorization, readRevenueCatEvent } from '../lib/revenueCat.ts';
+import { decideRevenueCatAction, firebaseUidOk, isValidRevenueCatAuthorization, readRevenueCatEvent } from '../lib/revenueCat.ts';
+import { isSelfServiceDelete } from '../lib/accountDeletion.ts';
+import { isAllowedApiOrigin } from '../lib/http.ts';
 import { nativePathFromUrl, pathFromPushData } from '../src/native/deepLinks.ts';
 
 assert.deepEqual(STORE_PLANS.map((plan) => plan.amount), [1200, 2900, 4900]);
@@ -39,6 +41,31 @@ if (decision.action === 'grant') {
     assert.equal(decision.amount, 2900);
     assert.equal(decision.userId, 'student-1');
 }
+assert.equal(firebaseUidOk('student-1'), true);
+assert.equal(firebaseUidOk('$RCAnonymousID:abc'), false);
+assert.equal(firebaseUidOk('users/victim'), false);
+
+const sandbox = readRevenueCatEvent({
+    event: {
+        type: 'NON_RENEWING_PURCHASE',
+        id: 'evt_sbx',
+        app_user_id: 'student-1',
+        product_id: 'semester',
+        transaction_id: 'txn_sbx',
+        environment: 'SANDBOX',
+    },
+});
+assert.ok(sandbox);
+assert.equal(decideRevenueCatAction(sandbox).action, 'ignore');
+assert.equal(decideRevenueCatAction(sandbox, { allowSandbox: true }).action, 'grant');
+
+assert.equal(isSelfServiceDelete({ querySelf: '1' }), true);
+assert.equal(isSelfServiceDelete({ url: '/api/delete-account', querySelf: undefined }), true);
+assert.equal(isSelfServiceDelete({ url: '/api/admin-delete-user', querySelf: undefined }), false);
+assert.equal(isSelfServiceDelete({ url: '/api/admin-delete-user?self=0' }), false);
+assert.equal(isAllowedApiOrigin('https://localhost'), true);
+assert.equal(isAllowedApiOrigin('capacitor://localhost'), true);
+assert.equal(isAllowedApiOrigin('https://evil.example'), false);
 
 const again = decideRevenueCatAction({
     ...grant,

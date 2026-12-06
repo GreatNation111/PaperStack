@@ -1,12 +1,6 @@
 import { applyCors } from '../lib/http.js';
 import { adminAuth, adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
-import { deleteAccountData } from '../lib/accountDeletion.js';
-
-function queryFlag(req: any, key: string): boolean {
-    const value = req.query?.[key];
-    const text = Array.isArray(value) ? value[0] : value;
-    return text === '1' || text === 'true';
-}
+import { deleteAccountData, isSelfServiceDelete } from '../lib/accountDeletion.js';
 
 function getBearerToken(req: any) {
     const authorization = String(req.headers?.authorization || '');
@@ -22,8 +16,17 @@ export default async function handler(req: any, res: any) {
     const token = getBearerToken(req);
     if (!token) return res.status(401).json({ error: 'Authentication is required.' });
 
+    const requestUrl = [
+        req.url,
+        req.originalUrl,
+        req.headers?.['x-invoke-path'],
+        req.headers?.['x-forwarded-uri'],
+        req.headers?.['x-vercel-original-url'],
+    ].filter(Boolean).join(' ');
+    const selfService = isSelfServiceDelete({ url: requestUrl, querySelf: req.query?.self });
+
     try {
-        if (queryFlag(req, 'self')) {
+        if (selfService) {
             let caller: { uid: string };
             try {
                 caller = await adminAuth().verifyIdToken(token, true);

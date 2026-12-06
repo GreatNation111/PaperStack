@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'crypto';
-import { getPricingConfig, grantPremiumFromPayment, revokePremium } from './premium.js';
+import { adminDb } from './firebaseAdmin.js';
+import { getPricingConfig, grantPremiumFromPayment, syncContributorPremium } from './premium.js';
 import { planById } from '../src/lib/pricingPlans.js';
 import { planIdFromStoreProduct, storePriceNgn, type StorePlanId } from '../src/lib/storeCatalog.js';
 
@@ -13,8 +14,14 @@ export interface RevenueCatEvent {
     productId: string;
     transactionId: string;
     store: string;
+    environment: string;
     purchasedAtMs: number | null;
     cancelReason: string;
+}
+
+/** Firebase Auth uids. Rejects anonymous RevenueCat ids and path characters. */
+export function firebaseUidOk(value: string): boolean {
+    return /^[A-Za-z0-9_-]{1,128}$/.test(value) && !value.startsWith('$');
 }
 
 export type RevenueCatDecision =
@@ -47,16 +54,20 @@ export function readRevenueCatEvent(body: unknown): RevenueCatEvent | null {
     const id = typeof event.id === 'string' ? event.id.trim() : '';
     const transactionId = typeof event.transaction_id === 'string' ? event.transaction_id.trim() : '';
     const store = typeof event.store === 'string' ? event.store.trim() : '';
+    const environment = typeof event.environment === 'string' ? event.environment.trim().toUpperCase() : '';
     const purchasedAtMs = typeof event.purchased_at_ms === 'number' && Number.isFinite(event.purchased_at_ms)
         ? event.purchased_at_ms
         : null;
     const cancelReason = typeof event.cancel_reason === 'string' ? event.cancel_reason.trim() : '';
-    return { type, id, appUserId, productId, transactionId, store, purchasedAtMs, cancelReason };
+    return { type, id, appUserId, productId, transactionId, store, environment, purchasedAtMs, cancelReason };
 }
 
-export function decideRevenueCatAction(event: RevenueCatEvent): RevenueCatDecision {
+export function decideRevenueCatAction(event: RevenueCatEvent, options?: { allowSandbox?: boolean }): RevenueCatDecision {
     if (event.type === 'TEST') return { action: 'ignore', reason: 'test' };
-    if (!event.appUserId || event.appUserId.startsWith('$RCAnonymous')) {
+    if (event.environment === 'SANDBOX' && !options?.allowSandbox) {
+        return { action: 'ignore', reason: 'sandbox' };
+    }
+    if (!firebaseUidOk(event.appUserId)) {
         return { action: 'ignore', reason: 'anonymous' };
     }
     const reference = `rc_${event.transactionId || event.id || 'missing'}`;
@@ -91,11 +102,42 @@ export function decideRevenueCatAction(event: RevenueCatEvent): RevenueCatDecisi
  * That helper extends an unexpired plan (the same idea as `extendExpiry`) and
  * lines semester and session plans up with the student's exam dates.
  */
+async function revokeStorePurchase(userId: string, reference: string): Promise<boolean> {
+    const db = adminDb();
+    const paymentRef = db.doc(`payments/${reference}`);
+    const userRef = db.doc(`users/${userId}`);
+    const revoked = await db.runTransaction(async (tx) => {
+        const payment = await tx.get(paymentRef);
+        if (payment.data()?.status === 'refunded') return false;
+        const user = await tx.get(userRef);
+        tx.set(paymentRef, {
+            reference,
+            userId,
+            status: 'refunded',
+            provider: 'revenuecat',
+            updatedAt: new Date(),
+        }, { merge: true });
+        if (!user.exists) return false;
+        const current = user.data()?.premiumReference;
+        if (typeof current === 'string' && current && current !== reference) return false;
+        tx.set(userRef, {
+            isPremium: false,
+            autoRenew: false,
+            premiumUpdatedAt: new Date(),
+        }, { merge: true });
+        return true;
+    });
+    if (revoked) await syncContributorPremium(userId, false);
+    return revoked;
+}
+
 export async function applyRevenueCatEvent(event: RevenueCatEvent) {
-    const decision = decideRevenueCatAction(event);
+    const decision = decideRevenueCatAction(event, {
+        allowSandbox: process.env.REVENUECAT_ALLOW_SANDBOX === '1',
+    });
     if (decision.action === 'ignore') return decision;
     if (decision.action === 'revoke') {
-        await revokePremium(decision.userId);
+        await revokeStorePurchase(decision.userId, decision.reference);
         return decision;
     }
     const pricing = await getPricingConfig();
