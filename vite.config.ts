@@ -129,7 +129,11 @@ export default defineConfig(({ mode, command }) => {
         name: 'PaperStack',
         short_name: 'PaperStack',
         description: 'Your Ultimate Past Questions Repository',
-        start_url: '/',
+        // Installed apps open the shell, not the marketing page. `/` stays the
+        // canonical public URL. Sessions that still launch `/` are diverted
+        // before paint by the inline script in index.html. Keep `id` stable
+        // so an existing install is the same app.
+        start_url: '/splash',
         scope: '/',
         theme_color: '#0A2540',
         background_color: '#0F1115',

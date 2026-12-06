@@ -41,7 +41,11 @@ export function PublicOnly() {
     const { user, userProfile, emailVerificationPending, loading } = useAuth();
     const location = useLocation();
 
-    if (loading) return null; // Or splash
+    // Auth is still unknown. `user` is null until Firebase restores the session,
+    // so this must not fall through to Landing. Match the splash background.
+    if (loading) {
+        return <div className="fixed inset-0 bg-background" aria-busy="true" aria-label="Opening PaperStack" />;
+    }
 
     if (user && !user.emailVerified && (emailVerificationPending || userProfile?.requiresEmailVerification)) {
         return location.pathname === '/signup'

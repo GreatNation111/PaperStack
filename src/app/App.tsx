@@ -1,5 +1,5 @@
 import { Routes, Route, useNavigate, useLocation, Navigate, Outlet } from 'react-router-dom';
-import { lazy, Suspense, useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { Splash } from '@/app/components/Splash';
 import { BottomNav } from '@/app/components/BottomNav';
@@ -58,6 +58,7 @@ const GlobalLoader = () => (
 );
 import { AuthProvider, useAuth } from '@/app/context/AuthContext';
 import { RequireAuth, PublicOnly, RequireAdmin } from '@/app/cards/RouteGuards';
+import { revealAppShell } from '@/lib/authHint';
 
 function AppContent() {
   const navigate = useNavigate();
@@ -175,11 +176,20 @@ function AppContent() {
   const skipBootSplash = ['/privacy', '/tos', '/terms', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
     || location.pathname.startsWith('/gift/');
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
+  const [splashNavWaiting, setSplashNavWaiting] = useState(false);
+  // Drop the pre-paint landing conceal once the app shell has committed.
+  useLayoutEffect(() => {
+    revealAppShell();
+  }, []);
   const handleSplashComplete = () => {
     setBootSplashDone(true);
-    if (location.pathname === '/splash') {
-      navigate(user ? '/home' : '/welcome', { replace: true });
+    if (location.pathname !== '/splash') return;
+    // Firebase may still be resolving. A null user here is not a logged-out visitor.
+    if (authLoading) {
+      setSplashNavWaiting(true);
+      return;
     }
+    navigate(user ? '/home' : '/welcome', { replace: true });
   };
   const handleSignInStart = () => navigate('/signin');
   const handleSignUpStart = () => navigate('/signup');
@@ -266,6 +276,13 @@ function AppContent() {
     || location.pathname.startsWith('/course/'));
 
   const isAiPreview = location.pathname === '/ai-preview';
+  const showBootSplash = !bootSplashDone || splashNavWaiting;
+
+  useEffect(() => {
+    if (!splashNavWaiting || authLoading || location.pathname !== '/splash') return;
+    setSplashNavWaiting(false);
+    navigate(user ? '/home' : '/welcome', { replace: true });
+  }, [splashNavWaiting, authLoading, user, location.pathname, navigate]);
 
   if (authLoading && hasAdminPreference && !isAdminRoute && !isAiPreview) {
     return (
@@ -278,7 +295,7 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-background font-[Inter,system-ui,sans-serif]">
       <SEO />
-      {!bootSplashDone && (
+      {showBootSplash && (
         <Splash ready={!authLoading} onComplete={handleSplashComplete} />
       )}
       <div className={`${isFullWidthRoute ? 'w-full' : 'w-full max-w-xl mx-auto'} bg-background min-h-screen relative`}>
@@ -310,10 +327,16 @@ function AppContent() {
               <Route
                 path="/splash"
                 element={
-                  bootSplashDone ? (
+                  bootSplashDone && !splashNavWaiting ? (
                     <Splash
                       ready={!authLoading}
-                      onComplete={() => navigate(user ? '/home' : '/welcome', { replace: true })}
+                      onComplete={() => {
+                        if (authLoading) {
+                          setSplashNavWaiting(true);
+                          return;
+                        }
+                        navigate(user ? '/home' : '/welcome', { replace: true });
+                      }}
                     />
                   ) : null
                 }
