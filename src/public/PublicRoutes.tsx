@@ -13,6 +13,9 @@ const PaywallPreview = import.meta.env?.DEV
 const PaperViewerPreview = import.meta.env?.DEV
     ? lazy(() => import('@/app/components/PaperViewerPreview').then((module) => ({ default: module.PaperViewerPreview })))
     : null;
+const ReceiptPreview = import.meta.env?.DEV
+    ? lazy(() => import('@/app/components/ReceiptPreview').then((module) => ({ default: module.ReceiptPreview })))
+    : null;
 
 function openAppSplash() {
   const search = window.location.search;
@@ -76,6 +79,16 @@ export function PublicRoutes() {
             element={(
               <Suspense fallback={null}>
                 <PaywallPreview />
+              </Suspense>
+            )}
+          />
+        ) : null}
+        {ReceiptPreview ? (
+          <Route
+            path="/preview/receipt"
+            element={(
+              <Suspense fallback={null}>
+                <ReceiptPreview />
               </Suspense>
             )}
           />

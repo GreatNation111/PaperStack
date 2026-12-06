@@ -1,5 +1,9 @@
-import { type ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { ArrowLeft, Check, Crown, Loader2, Minus } from 'lucide-react';
+import { PaymentStatusCard } from '@/app/components/PaymentStatusCard';
+import type { ReceiptDetails } from '@/lib/receipt';
+
+const PaymentReceipt = lazy(() => import('@/app/components/PaymentReceipt').then((module) => ({ default: module.PaymentReceipt })));
 import { NairaAmount, NairaText } from '@/app/components/NairaSymbol';
 import {
     nextExamLine,
@@ -64,6 +68,9 @@ export function ProPaywall({
     payReady,
     paying,
     success,
+    receipt = null,
+    giftPaid = false,
+    onReceiptSettled,
     payError,
     onPay,
     onAskSomeone,
@@ -88,6 +95,9 @@ export function ProPaywall({
     payReady: boolean;
     paying: boolean;
     success: boolean;
+    receipt?: ReceiptDetails | null;
+    giftPaid?: boolean;
+    onReceiptSettled?: () => void;
     payError: string;
     onPay: () => void;
     onAskSomeone?: () => void;
@@ -139,17 +149,27 @@ export function ProPaywall({
                         <h3 className="text-lg font-black text-foreground">Pro is temporarily unavailable</h3>
                         <p className="mt-2 text-sm font-medium leading-relaxed text-secondary">{loadError || 'Please try again shortly.'}</p>
                     </div>
+                ) : success && receipt ? (
+                    <Suspense fallback={<PaymentStatusCard phase="confirming" />}>
+                        <PaymentReceipt
+                            details={receipt}
+                            onStudy={onDone}
+                            onSettled={onReceiptSettled}
+                        />
+                    </Suspense>
                 ) : success ? (
                     <div className="bg-card border border-border rounded-[1.75rem] p-6 text-center">
                         <div className="w-16 h-16 bg-green-500/10 text-green-500 rounded-full flex items-center justify-center mx-auto mb-4">
                             <Check className="w-8 h-8" strokeWidth={3} />
                         </div>
-                        <h3 className="text-xl font-black text-foreground mb-2">Pro is on</h3>
+                        <h3 className="text-xl font-black text-foreground mb-2">{giftPaid ? 'Gift paid' : "You're on Pro"}</h3>
                         <p className="text-secondary text-sm font-medium px-2 mb-6">
-                            {expiryLabel ? `You're covered until ${expiryLabel}.` : 'Your timetable, reminders, and extra Stacky explanations are ready.'}
+                            {giftPaid
+                                ? 'Send them the link. Their Pro starts when they open it.'
+                                : (expiryLabel ? `You're covered until ${expiryLabel}.` : 'Your timetable, reminders, and extra Stacky explanations are ready.')}
                         </p>
                         <button type="button" onClick={onDone} className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em]">
-                            Open my timetable
+                            {giftPaid ? 'Done' : 'Start studying'}
                         </button>
                         {extra && <div className="mt-4 text-left">{extra}</div>}
                     </div>

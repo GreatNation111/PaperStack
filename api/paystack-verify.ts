@@ -6,6 +6,48 @@ import { isGiftSend } from '../src/lib/giftCharge.js';
 import { giftCodeOk } from '../src/lib/growth.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
 
+function isoStamp(value: unknown): string | null {
+    if (!value) return null;
+    if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+    if (typeof value === 'string') {
+        const date = new Date(value);
+        return Number.isNaN(date.getTime()) ? null : date.toISOString();
+    }
+    if (typeof value === 'object' && typeof (value as { toDate?: unknown }).toDate === 'function') {
+        const date = (value as { toDate: () => Date }).toDate();
+        return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
+    }
+    return null;
+}
+
+function paymentMethodLabel(data: {
+    channel?: string;
+    authorization?: { channel?: string; card_type?: string; brand?: string; bank?: string; last4?: string };
+} | null | undefined): string | null {
+    const authorization = data?.authorization;
+    const channel = String(data?.channel || authorization?.channel || '').toLowerCase();
+    const last4 = String(authorization?.last4 || '').replace(/\D/g, '').slice(-4);
+    const brand = String(authorization?.card_type || authorization?.brand || '').trim();
+    const bank = String(authorization?.bank || '').trim();
+    if (channel === 'card') {
+        const name = brand || 'Card';
+        return last4 ? `${name} ···· ${last4}` : name;
+    }
+    const known: Record<string, string> = {
+        bank: 'Bank',
+        bank_transfer: 'Bank transfer',
+        dedicated_nuban: 'Bank transfer',
+        ussd: 'USSD',
+        qr: 'QR',
+        mobile_money: 'Mobile money',
+        eft: 'Bank transfer',
+    };
+    const label = known[channel];
+    if (!label) return null;
+    if (bank && channel !== 'ussd' && channel !== 'qr') return `${label} · ${bank}`;
+    return label;
+}
+
 export default async function handler(req: any, res: any) {
     if (req.method !== 'POST') {
         return res.status(405).json({ error: 'Method not allowed' });
@@ -129,8 +171,13 @@ export default async function handler(req: any, res: any) {
         return res.status(200).json({
             success: true,
             alreadyProcessed: result.alreadyProcessed,
-            expiresAt: result.expiresAt,
+            expiresAt: isoStamp(result.expiresAt),
             planId: payment.plan.id,
+            planName: payment.plan.name,
+            amount: payment.amount,
+            reference,
+            paidAt: isoStamp(data?.paid_at) || isoStamp(data?.paidAt) || new Date().toISOString(),
+            method: paymentMethodLabel(data),
         });
     } catch (error: any) {
         console.error('Paystack verify error:', error);

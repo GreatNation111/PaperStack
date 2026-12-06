@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { Check, XCircle, Loader2, Crown } from 'lucide-react';
+import { Check, XCircle } from 'lucide-react';
 import { useAuth } from '@/app/context/AuthContext';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
+import { ExamReminderPrompt } from '@/app/components/ExamReminderPrompt';
+import { PaymentStatusCard } from '@/app/components/PaymentStatusCard';
+import { canAskNotificationSoftPrompt } from '@/lib/notificationPrompt';
+import { readReceipt, type ReceiptDetails } from '@/lib/receipt';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
+
+const PaymentReceipt = lazy(() => import('@/app/components/PaymentReceipt').then((module) => ({ default: module.PaymentReceipt })));
 
 type Status = 'verifying' | 'success' | 'gift' | 'sent' | 'error';
 
@@ -29,6 +35,8 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
     const [status, setStatus] = useState<Status>('verifying');
     const [errorMessage, setErrorMessage] = useState('');
     const [giftUrl, setGiftUrl] = useState('');
+    const [receipt, setReceipt] = useState<ReceiptDetails | null>(null);
+    const [askReminders, setAskReminders] = useState(false);
 
     const reference = searchParams.get('trxref') || searchParams.get('reference') || '';
 
@@ -70,7 +78,18 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                 });
 
                 const text = await response.text();
-                let payload: { success?: boolean; error?: string; giftSent?: boolean; giftUrl?: string; planName?: string } = {};
+                let payload: {
+                    success?: boolean;
+                    error?: string;
+                    giftSent?: boolean;
+                    giftUrl?: string;
+                    planName?: string;
+                    amount?: number;
+                    expiresAt?: string;
+                    reference?: string;
+                    method?: string;
+                    paidAt?: string;
+                } = {};
                 try {
                     payload = text ? JSON.parse(text) : {};
                 } catch {
@@ -86,6 +105,7 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                         setStatus('sent');
                         toast.success({ title: 'Gift paid', description: 'Send them the link.' });
                     } else {
+                        setReceipt(readReceipt(payload, reference));
                         setStatus('success');
                         toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
                     }
@@ -115,23 +135,24 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
     }, [reference, user, loading, gift]);
 
     return (
-        <div className="min-h-screen flex items-center justify-center px-6">
+        <div className="flex min-h-screen items-center justify-center px-6 pt-safe pb-safe">
             <motion.div
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.4 }}
                 className="w-full max-w-sm text-center"
             >
-                {status === 'verifying' && (
-                    <div className="space-y-4">
-                        <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto">
-                            <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                        </div>
-                        <h2 className="text-xl font-black text-foreground">Confirming payment…</h2>
-                        <p className="text-sm text-secondary font-medium">
-                            Hold on while we verify your transaction with Paystack.
-                        </p>
-                    </div>
+                {(status === 'verifying' || status === 'success') && (
+                    <Suspense fallback={<PaymentStatusCard phase="confirming" />}>
+                        <PaymentReceipt
+                            confirming={status === 'verifying'}
+                            details={status === 'success' ? receipt : null}
+                            onStudy={() => navigate('/home')}
+                            onSettled={() => {
+                                if (canAskNotificationSoftPrompt()) setAskReminders(true);
+                            }}
+                        />
+                    </Suspense>
                 )}
 
                 {status === 'gift' && (
@@ -171,33 +192,6 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                     </div>
                 )}
 
-                {status === 'success' && (
-                    <div className="space-y-4">
-                        <div className="w-16 h-16 bg-green-500/10 text-green-500 rounded-full flex items-center justify-center mx-auto">
-                            <Check className="w-8 h-8" strokeWidth={3} />
-                        </div>
-                        <h2 className="text-xl font-black text-foreground">Pro is on 🎉</h2>
-                        <p className="text-sm text-secondary font-medium px-4">
-                            Your timetable, reminders, extra bookmarks, and offline saves are ready.
-                        </p>
-                        <div className="flex flex-col gap-3 pt-2">
-                            <button
-                                onClick={() => navigate('/timetable')}
-                                className="w-full h-14 bg-primary text-primary-foreground rounded-2xl font-black text-xs uppercase tracking-[0.2em] flex items-center justify-center gap-2"
-                            >
-                                <Crown className="w-4 h-4" />
-                                Open my timetable
-                            </button>
-                            <button
-                                onClick={() => navigate('/home')}
-                                className="w-full h-12 bg-muted text-foreground rounded-2xl font-bold text-xs uppercase tracking-[0.15em]"
-                            >
-                                Go home
-                            </button>
-                        </div>
-                    </div>
-                )}
-
                 {status === 'error' && (
                     <div className="space-y-4">
                         <div className="w-16 h-16 bg-red-500/10 text-red-500 rounded-full flex items-center justify-center mx-auto">
@@ -233,6 +227,11 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                     </div>
                 )}
             </motion.div>
+            <ExamReminderPrompt
+                open={askReminders}
+                userId={user?.uid || null}
+                onClose={() => setAskReminders(false)}
+            />
         </div>
     );
 }

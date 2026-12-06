@@ -49,6 +49,9 @@ import {
 } from '@/utils/timetable';
 import { resolveDepartmentSpec } from '@/data/curriculum';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
+import { ExamReminderPrompt } from '@/app/components/ExamReminderPrompt';
+import { lightHaptic } from '@/lib/haptics';
+import { notificationPermission } from '@/lib/notificationPrompt';
 
 type ViewMode = 'day' | 'all';
 type ScheduleScope = 'my_schedule' | 'unclassified';
@@ -206,6 +209,7 @@ export function Timetable() {
     if (typeof window === 'undefined' || !('Notification' in window)) return false;
     return Notification.permission === 'granted';
   });
+  const [reminderOpen, setReminderOpen] = useState(false);
 
   // Modals for personal events, official overrides, and admin correction reports
   const [eventModalOpen, setEventModalOpen] = useState(false);
@@ -399,22 +403,35 @@ export function Timetable() {
     setSelectedDate((prev) => addDaysToDateKey(prev, deltaDays));
   };
 
+  const askForExamReminder = () => {
+    if (notificationPermission() === 'default') setReminderOpen(true);
+  };
+
   const handleToggleNotifications = async () => {
     if (!isPremium) {
       navigate('/premium');
       return;
     }
     if (!user?.uid) return;
+    lightHaptic();
+    if (notificationPermission() === 'default') {
+      setReminderOpen(true);
+      return;
+    }
+    if (notificationPermission() === 'denied') {
+      toast.info('Reminders stay off until you allow them in your phone settings.');
+      return;
+    }
     try {
       const token = await requestNotificationPermissionAndSaveToken(user.uid);
       if (token) {
         setNotificationsEnabled(true);
         toast.success('Exam reminders are on for 8:00 AM.');
       } else {
-        toast.info('Notification permission was not granted.');
+        toast.info('Reminders stay off until you allow them in your phone settings.');
       }
     } catch {
-      toast.error('Could not configure notifications right now.');
+      toast.error('Could not turn on reminders right now.');
     }
   };
 
@@ -502,6 +519,10 @@ export function Timetable() {
       });
       setSelectedDate(personalForm.date);
       setEventModalOpen(false);
+      if (personalForm.category === 'exam') {
+        lightHaptic();
+        askForExamReminder();
+      }
       toast.success(
         editingPersonalEvent
           ? 'Personal event updated in your planner.'
@@ -573,6 +594,10 @@ export function Timetable() {
         setSelectedDate(overrideForm.customDate);
       }
       setOverrideModalTarget(null);
+      if (!overrideForm.hidden && overrideForm.customDate) {
+        lightHaptic();
+        askForExamReminder();
+      }
       toast.success(
         overrideForm.hidden
           ? 'Exam hidden from your personal view.'
@@ -1917,6 +1942,12 @@ export function Timetable() {
           </div>
         </div>
       )}
+      <ExamReminderPrompt
+        open={reminderOpen}
+        userId={user?.uid || null}
+        onClose={() => setReminderOpen(false)}
+        onGranted={() => setNotificationsEnabled(true)}
+      />
     </div>
   );
 }

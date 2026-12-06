@@ -59,6 +59,7 @@ const GlobalLoader = () => (
 import { AuthProvider, useAuth } from '@/app/context/AuthContext';
 import { RequireAuth, PublicOnly, RequireAdmin } from '@/app/cards/RouteGuards';
 import { revealAppShell } from '@/lib/authHint';
+import { lightHaptic } from '@/lib/haptics';
 
 function AppContent() {
   const navigate = useNavigate();
@@ -164,6 +165,7 @@ function AppContent() {
 
   const handleToggleDarkMode = () => {
     const next = !isDarkMode;
+    lightHaptic();
     setIsDarkMode(next);
     localStorage.setItem('paperstack_theme', next ? 'dark' : 'light');
   };

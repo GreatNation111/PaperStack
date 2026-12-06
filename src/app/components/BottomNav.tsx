@@ -1,5 +1,5 @@
 import { Compass, Home, BookMarked, User, type LucideIcon } from 'lucide-react';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { StackyBlob } from '@/features/ai/StackyBlob';
 
 export type AppTab = 'home' | 'explore' | 'stacky' | 'library' | 'profile';
@@ -33,21 +33,30 @@ function SideTab({
   active: boolean;
   onTabChange: (tab: AppTab) => void;
 }) {
+  const reduced = useReducedMotion();
   return (
-    <motion.button
+    <button
       type="button"
       onClick={() => onTabChange(id)}
       data-tour={`${id}-tab`}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      className={`flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 transition-colors duration-300 ${
-        active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'
+      className={`relative flex min-w-0 items-center justify-center gap-1.5 rounded-xl px-2.5 py-2.5 ${
+        active ? 'text-primary-foreground' : 'text-muted-foreground'
       }`}
-      whileTap={{ scale: 0.98 }}
     >
-      <Icon className="h-5 w-5 shrink-0" strokeWidth={2} />
-      {active && <span className="truncate text-sm font-medium">{label}</span>}
-    </motion.button>
+      {active && (
+        <motion.span
+          layoutId="student-tab-pill"
+          className="absolute inset-0 rounded-xl bg-primary"
+          transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 36, mass: 0.7 }}
+        />
+      )}
+      <span className="relative z-10 flex items-center gap-1.5">
+        <Icon className="h-5 w-5 shrink-0" strokeWidth={2} />
+        {active && <span className="truncate text-sm font-medium">{label}</span>}
+      </span>
+    </button>
   );
 }
 

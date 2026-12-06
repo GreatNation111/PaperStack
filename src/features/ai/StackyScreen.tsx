@@ -27,9 +27,7 @@ import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { useStreamingText } from './useStreamingText';
 import { markValueMoment } from '@/lib/growth';
 import { InviteFriends } from '@/app/components/InviteFriends';
-import { PushOptIn } from '@/app/components/PushOptIn';
 import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
-import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 
 const PROMPTS = [
   'Explain question 1',
@@ -401,7 +399,6 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
   const [reportError, setReportError] = useState('');
   const [offerHelp, setOfferHelp] = useState(false);
   const [invite, setInvite] = useState<InviteLink | null>(null);
-  const [askPush, setAskPush] = useState(false);
   const idRef = useRef(1);
   const endRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
@@ -583,9 +580,6 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
           if (event.text.trim()) {
             markValueMoment();
             setOfferHelp(true);
-            if (typeof Notification !== 'undefined' && Notification.permission === 'default' && localStorage.getItem('hideNotificationBanner') !== 'true') {
-              setAskPush(true);
-            }
             if (session.user && !invite) {
               void session.user.getIdToken().then((token) => fetchInvite(token)).then((next) => {
                 if (next) setInvite(next);
@@ -950,20 +944,8 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
         </div>
       )}
 
-      {offerHelp && (askPush || invite) && (
+      {offerHelp && invite && (
         <div className="space-y-2 px-4 pb-2">
-          {askPush && (
-            <PushOptIn
-              onLater={() => {
-                localStorage.setItem('hideNotificationBanner', 'true');
-                setAskPush(false);
-              }}
-              onAllow={() => {
-                if (!session.user) return;
-                void requestNotificationPermissionAndSaveToken(session.user.uid).finally(() => setAskPush(false));
-              }}
-            />
-          )}
           {invite && (
             <InviteFriends
               joined={invite.joined}

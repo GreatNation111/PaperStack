@@ -54,7 +54,7 @@ export function Library() {
   );
 
   return (
-    <div className="pb-28 min-h-screen">
+    <div className="min-h-screen pb-28 pt-safe">
       {/* Header */}
       <div className="px-6 py-8">
         <div className="flex items-center justify-between mb-6">

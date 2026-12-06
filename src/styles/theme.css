@@ -259,3 +259,83 @@
 .dark .pro-avatar-ring {
   box-shadow: 0 0 0 1px rgba(246, 217, 138, 0.35);
 }
+
+/* Native app feel: no tap flash, no rubber-band, springy presses. */
+html {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+
+body {
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+a,
+summary,
+label,
+[role="button"],
+[role="switch"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="switch"],
+  .pressable {
+    transition-property: scale, filter, color, background-color, border-color, opacity, box-shadow, transform;
+    transition-duration: 180ms;
+    transition-timing-function:
+      cubic-bezier(0.22, 1.45, 0.36, 1),
+      cubic-bezier(0.22, 1.45, 0.36, 1),
+      cubic-bezier(0.2, 0, 0, 1),
+      cubic-bezier(0.2, 0, 0, 1),
+      cubic-bezier(0.2, 0, 0, 1),
+      cubic-bezier(0.2, 0, 0, 1),
+      cubic-bezier(0.2, 0, 0, 1),
+      cubic-bezier(0.22, 1.45, 0.36, 1);
+  }
+
+  button:not(:disabled):active,
+  [role="button"]:not([aria-disabled="true"]):active,
+  [role="switch"]:active,
+  .pressable:active {
+    scale: 0.97;
+    filter: brightness(0.96);
+  }
+}
+
+[data-slot="dialog-content"],
+[data-slot="alert-dialog-content"],
+[data-slot="sheet-content"] {
+  animation-duration: 440ms;
+  animation-timing-function: cubic-bezier(0.22, 1.2, 0.36, 1);
+}
+
+[data-slot="dialog-overlay"],
+[data-slot="alert-dialog-overlay"],
+[data-slot="sheet-overlay"],
+[data-slot="drawer-overlay"] {
+  background-color: rgba(10, 18, 32, 0.55);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="sheet-content"] {
+    animation-duration: 1ms;
+  }
+
+  button:active,
+  [role="button"]:active,
+  [role="switch"]:active,
+  .pressable:active {
+    scale: none;
+    filter: none;
+  }
+}
