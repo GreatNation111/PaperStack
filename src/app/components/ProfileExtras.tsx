@@ -19,8 +19,10 @@ import { openExternal, openWebApp, readNativePlatform, shareMessageFor, shareWit
 import { openReportIssue } from '@/lib/reportIssue';
 import { toast } from '@/lib/toast';
 
-const TERMS_PATH = '/tos';
+const TERMS_PATH = '/terms';
 const PRIVACY_PATH = '/privacy';
+const COPYRIGHT_PATH = '/copyright';
+const REFUNDS_PATH = '/refunds';
 
 function XGlyph({ className }: { className?: string }) {
   return (
@@ -228,6 +230,8 @@ export function ProfileExtras({
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
             <Link to={TERMS_PATH} className="pressable text-sm font-medium text-foreground">Terms</Link>
             <Link to={PRIVACY_PATH} className="pressable text-sm font-medium text-foreground">Privacy</Link>
+            <Link to={COPYRIGHT_PATH} className="pressable text-sm font-medium text-foreground">Copyright</Link>
+            <Link to={REFUNDS_PATH} className="pressable text-sm font-medium text-foreground">Refunds</Link>
           </div>
         </div>
       </section>

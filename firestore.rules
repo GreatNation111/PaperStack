@@ -850,7 +850,7 @@ service cloud.firestore {
         && request.resource.data.courseCode.size() <= 40
         && request.resource.data.year is string
         && request.resource.data.year.size() <= 20
-        && request.resource.data.reason in ['blurry', 'missing_page', 'wrong_course', 'other']
+        && request.resource.data.reason in ['blurry', 'missing_page', 'wrong_course', 'copyright', 'other']
         && request.resource.data.note is string
         && request.resource.data.note.size() <= 280
         && request.resource.data.resolved == false

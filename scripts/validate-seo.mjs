@@ -39,18 +39,36 @@ function assertPublicPage(file, route, title) {
 assert.ok(existsSync(path.join(distRoot, 'index.html')), 'dist/index.html must exist');
 assert.ok(existsSync(path.join(distRoot, 'og-image.jpg')), 'dist/og-image.jpg must exist');
 assert.ok(existsSync(path.join(distRoot, 'privacy/index.html')), 'privacy snapshot must exist');
-assert.ok(existsSync(path.join(distRoot, 'tos/index.html')), 'terms snapshot must exist');
+assert.ok(existsSync(path.join(distRoot, 'terms/index.html')), 'terms snapshot must exist');
+assert.ok(existsSync(path.join(distRoot, 'copyright/index.html')), 'copyright snapshot must exist');
+assert.ok(existsSync(path.join(distRoot, 'refunds/index.html')), 'refunds snapshot must exist');
+assert.equal(existsSync(path.join(distRoot, 'tos/index.html')), false, 'old /tos path redirects and is not a second terms page');
 assert.ok(existsSync(path.join(distRoot, 'noindex.html')), 'noindex shell must exist');
 assert.ok(existsSync(path.join(distRoot, 'sw.js')), 'PWA service worker must exist');
 
 const homeHtml = assertPublicPage('index.html', '/', 'PaperStack | Past Questions Nigeria');
 
 const privacyHtml = assertPublicPage('privacy/index.html', '/privacy', 'Privacy Policy | PaperStack');
-const tosHtml = assertPublicPage('tos/index.html', '/tos', 'Terms of Service | PaperStack');
+const termsHtml = assertPublicPage('terms/index.html', '/terms', 'Terms of Use | PaperStack');
+const copyrightHtml = assertPublicPage('copyright/index.html', '/copyright', 'Copyright and takedown | PaperStack');
+const refundsHtml = assertPublicPage('refunds/index.html', '/refunds', 'Refunds | PaperStack');
 assert.match(privacyHtml, /<h1[^>]*>Privacy Policy<\/h1>/);
-assert.match(tosHtml, /<h1[^>]*>Terms of Service<\/h1>/);
+assert.match(termsHtml, /<h1[^>]*>Terms of Use<\/h1>/);
+assert.match(copyrightHtml, /<h1[^>]*>Copyright and takedown<\/h1>/);
+assert.match(refundsHtml, /<h1[^>]*>Refunds<\/h1>/);
+assert.match(privacyHtml, /Nigeria Data Protection Act 2023/);
+assert.match(privacyHtml, /6 December 2026/);
+assert.match(privacyHtml, /babalolagreatnation@gmail.com/);
+assert.match(termsHtml, /Lagos State/);
+assert.match(termsHtml, /Exam Week/);
+assert.match(copyrightHtml, /72 hours/);
+assert.match(copyrightHtml, /Copyright \/ removal request/);
+assert.match(refundsHtml, /Google Play/);
+assert.match(refundsHtml, /Apple/);
 assert.doesNotMatch(privacyHtml, /SoftwareApplication/);
-assert.doesNotMatch(tosHtml, /SoftwareApplication/);
+assert.doesNotMatch(termsHtml, /SoftwareApplication/);
+assert.doesNotMatch(privacyHtml, /Gemini|OpenAI|Anthropic/);
+assert.doesNotMatch(termsHtml, /Gemini|OpenAI|Anthropic/);
 
 const noindexHtml = readDist('noindex.html');
 assert.match(noindexHtml, /<meta name="robots" content="noindex, nofollow"\s*\/>/);
@@ -65,7 +83,9 @@ const sitemapUrls = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) =>
 const requiredUrls = [
   `${origin}/`,
   `${origin}/privacy`,
-  `${origin}/tos`,
+  `${origin}/terms`,
+  `${origin}/copyright`,
+  `${origin}/refunds`,
   `${origin}/schools`,
   `${origin}/unn`,
   `${origin}/unn/biology-education`,
@@ -75,6 +95,7 @@ for (const value of requiredUrls) {
   assert.ok(sitemapUrls.includes(value), `sitemap missing ${value}`);
 }
 assert.ok(!sitemapUrls.includes(`${origin}/ai-preview`), 'ai preview must stay out of the sitemap');
+assert.ok(!sitemapUrls.includes(`${origin}/tos`), 'the old terms URL redirects and stays out of the sitemap');
 assert.equal(new Set(sitemapUrls).size, sitemapUrls.length, 'sitemap URLs must be unique');
 assert.ok(!existsSync(path.join(distRoot, 'ai-preview', 'index.html')), 'ai preview must not be prerendered');
 assert.ok(sitemapUrls.length > 20, 'sitemap should include hub pages and courses that have papers');
@@ -143,6 +164,10 @@ assert.match(homeHtml, /Read it before you write it/);
 assert.match(homeHtml, /Past questions for students across Nigeria/);
 assert.match(homeHtml, /Find past questions for your school/);
 assert.match(homeHtml, /More schools coming soon/);
+assert.match(homeHtml, /href="\/terms"/);
+assert.match(homeHtml, /href="\/privacy"/);
+assert.match(homeHtml, /href="\/copyright"/);
+assert.match(homeHtml, /Papers are for study only/);
 assert.match(homeHtml, /href="\/schools"/);
 assert.match(homeHtml, /href="\/unn"/);
 assert.match(homeHtml, new RegExp(`https://wa\\.me/${siteConfig.whatsappNumber}`));
@@ -322,6 +347,15 @@ for (const [source, destination] of yabatechRedirects) {
   assert.equal(rule.destination, destination);
   assert.equal(rule.statusCode, 301);
 }
+const termsRedirect = vercel.redirects.find((item) => item.source === '/tos');
+assert.equal(termsRedirect?.destination, '/terms');
+assert.equal(termsRedirect?.statusCode, 301);
+for (const legalPath of ['/privacy', '/terms', '/copyright', '/refunds']) {
+  assert.ok(
+    vercel.rewrites.some((rule) => rule.source === legalPath && rule.destination === `${legalPath}/index.html`),
+    `${legalPath} must be served as a prerendered page`
+  );
+}
 const noindexTokens = vercel.rewrites.find((rule) => rule.destination === '/noindex.html').source.match(/\(([^)]+)\)/)[1].split('|');
 assert.ok(noindexTokens.includes('ai-preview'), 'ai preview must use the noindex shell');
 assert.ok(noindexTokens.includes('stacky'), 'stacky must use the noindex shell');
@@ -329,6 +363,13 @@ for (const publicPath of ['/schools', '/unn', '/unn/biology-education/mcb-201-pa
   const first = publicPath.split('/').filter(Boolean)[0];
   assert.ok(!noindexTokens.some((token) => first === token || first.startsWith(token)), `${publicPath} must stay out of the noindex rewrite`);
 }
+const noindexSource = vercel.rewrites.find((rule) => rule.destination === '/noindex.html').source;
+const noindexPattern = new RegExp(`^${noindexSource}$`);
+for (const legalPath of ['/privacy', '/terms', '/copyright', '/refunds']) {
+  assert.equal(noindexPattern.test(legalPath), false, `${legalPath} must not match the noindex rewrite`);
+}
+assert.equal(noindexPattern.test('/course/abc'), true, 'course papers stay on the app shell');
+assert.equal(noindexPattern.test('/view-paper/abc'), true, 'the paper viewer stays on the app shell');
 const immutableHeader = vercel.headers.find((rule) => rule.headers?.some((header) => header.value === 'public, max-age=31536000, immutable'));
 assert.ok(immutableHeader, 'hashed asset cache header must exist');
 assert.match(immutableHeader.source, /\(\?!__\)/, 'immutable cache header must not apply to /__/*');

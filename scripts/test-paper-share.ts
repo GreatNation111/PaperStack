@@ -38,7 +38,8 @@ assert.match(missing, /not on PaperStack/);
 assert.doesNotMatch(missing, /Open this paper/);
 
 assert.equal(paperShareText('GSP 101', '2023', 'https://paperstack.ng/share/abc'), 'GSP 101 2023 on PaperStack. https://paperstack.ng/share/abc');
-assert.deepEqual(SCAN_REASONS.map((reason) => reason.id), ['blurry', 'missing_page', 'wrong_course', 'other']);
+assert.deepEqual(SCAN_REASONS.map((reason) => reason.id), ['blurry', 'missing_page', 'wrong_course', 'copyright', 'other']);
+assert.equal(isScanReason('copyright'), true);
 assert.equal(isScanReason('blurry'), true);
 assert.equal(isScanReason('spam'), false);
 assert.equal(paperIdOk('abc_123'), true);
@@ -46,7 +47,7 @@ assert.equal(paperIdOk('../secrets'), false);
 
 const rules = readFileSync(join(root, 'firestore.rules'), 'utf8');
 assert.match(rules, /match \/scan_reports\/\{reportId\}/);
-assert.match(rules, /request\.resource\.data\.reason in \['blurry', 'missing_page', 'wrong_course', 'other'\]/);
+assert.match(rules, /request\.resource\.data\.reason in \['blurry', 'missing_page', 'wrong_course', 'copyright', 'other'\]/);
 assert.match(rules, /request\.resource\.data\.resolved == false/);
 assert.match(rules, /allow update: if isAdmin\(\)/);
 assert.match(rules, /allow delete: if false;/);

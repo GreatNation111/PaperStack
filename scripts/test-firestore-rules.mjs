@@ -101,6 +101,16 @@ try {
         resolved: false,
         createdAt: serverTimestamp(),
     }));
+    await assertSucceeds(setDoc(doc(verified.firestore(), 'scan_reports/copyright1'), {
+        uid: 'alice',
+        paperId: 'paper1',
+        courseCode: 'MTH 101',
+        year: '2024',
+        reason: 'copyright',
+        note: 'Removal request from the paper viewer.',
+        resolved: false,
+        createdAt: serverTimestamp(),
+    }));
     await assertFails(setDoc(doc(verified.firestore(), 'scan_reports/r2'), {
         uid: 'bob',
         paperId: 'paper1',

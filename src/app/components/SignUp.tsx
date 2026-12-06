@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Mail, Lock, Eye, EyeOff, User, Loader2, CheckCircle } from 'lucide-react';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
+import { LegalConsent } from '@/app/components/legal/LegalPage';
 import { createUserWithEmailAndPassword, GoogleAuthProvider, reload, sendEmailVerification, signInWithPopup, signOut, updateProfile } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase';
 import { authContinueUrl } from '@/lib/firebaseAuthDomain';
@@ -418,6 +419,8 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
               )}
             </div>
           )}
+
+          <LegalConsent />
 
           <button
             type="submit"
