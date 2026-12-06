@@ -206,7 +206,7 @@ export function SignUp({ onBack, onSignIn, onComplete }: SignUpProps) {
       try {
         await signOut(auth);
       } catch (err) {
-        console.error('Could not sign out before returning to sign in:', err);
+        console.error('Could not log out before returning to sign in:', err);
         setVerificationMessage('Could not return to sign in. Please try again.');
         return;
       }

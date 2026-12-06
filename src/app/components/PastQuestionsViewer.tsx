@@ -13,6 +13,7 @@ import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { AskStackyPill } from '@/features/ai/AskStackyPill';
 import { markValueMoment } from '@/lib/growth';
+import { trackPositiveMoment } from '@/lib/ratePrompt';
 import { PaperToolButtons, QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
 import { paperShareText, type ScanReason } from '@/lib/paperShare';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
@@ -330,7 +331,10 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
 
   // Record this course in Recently Viewed whenever a paper is opened
   useEffect(() => {
-    if (paper) markValueMoment();
+    if (paper) {
+      markValueMoment();
+      if (paper.id) trackPositiveMoment('paper', paper.id);
+    }
   }, [paper?.id]);
 
   useEffect(() => {

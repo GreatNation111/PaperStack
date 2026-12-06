@@ -11,6 +11,7 @@ import { readReceipt, type ReceiptDetails } from '@/lib/receipt';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 import { apiHeaders } from '@/lib/apiHeaders';
+import { trackPositiveMoment } from '@/lib/ratePrompt';
 
 const PaymentReceipt = lazy(() => import('@/app/components/PaymentReceipt').then((module) => ({ default: module.PaymentReceipt })));
 
@@ -101,10 +102,12 @@ export function PaymentCallback({ gift = false }: { gift?: boolean }) {
                     if (payload.giftSent && payload.giftUrl) {
                         setGiftUrl(payload.giftUrl);
                         setStatus('sent');
+                        trackPositiveMoment('payment');
                         toast.success({ title: 'Gift paid', description: 'Send them the link.' });
                     } else {
                         setReceipt(readReceipt(payload, reference));
                         setStatus('success');
+                        trackPositiveMoment('payment');
                         toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
                     }
                 } else {

@@ -19,6 +19,9 @@ const PaperViewerPreview = devPreview
 const ReceiptPreview = devPreview
     ? lazy(() => import('@/app/components/ReceiptPreview').then((module) => ({ default: module.ReceiptPreview })))
     : null;
+const ProfilePreview = devPreview
+    ? lazy(() => import('@/app/components/ProfilePreview').then((module) => ({ default: module.ProfilePreview })))
+    : null;
 
 function openAppSplash() {
   const search = window.location.search;
@@ -102,6 +105,16 @@ export function PublicRoutes() {
             element={(
               <Suspense fallback={null}>
                 <PaperViewerPreview />
+              </Suspense>
+            )}
+          />
+        ) : null}
+        {ProfilePreview ? (
+          <Route
+            path="/preview/profile"
+            element={(
+              <Suspense fallback={null}>
+                <ProfilePreview />
               </Suspense>
             )}
           />

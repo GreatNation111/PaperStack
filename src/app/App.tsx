@@ -4,6 +4,8 @@ import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { Splash } from '@/app/components/Splash';
 import { BottomNav } from '@/app/components/BottomNav';
 import { EngagementPrompts } from '@/app/components/EngagementPrompts';
+import { RatePromptHost } from '@/app/components/RatePrompt';
+import { LOG_OUT_BODY, LOG_OUT_BUSY, LOG_OUT_ERROR, LOG_OUT_LABEL, LOG_OUT_TITLE } from '@/copy/logout';
 import { OnboardingTour } from '@/app/components/OnboardingTour';
 import { Forbidden } from '@/app/components/Forbidden';
 import { MaintenanceGate } from '@/app/components/MaintenanceGate';
@@ -247,9 +249,9 @@ function AppContent() {
       setShowSignOutDialog(false);
       navigate('/welcome', { replace: true });
     } catch (error) {
-      console.error('Sign out failed:', error);
-      setSignOutError('Could not sign you out. Please try again.');
-      toast.error('Could not sign you out. Please try again.');
+      console.error('Log out failed:', error);
+      setSignOutError(LOG_OUT_ERROR);
+      toast.error(LOG_OUT_ERROR);
     } finally {
       setSigningOut(false);
     }
@@ -388,9 +390,9 @@ function AppContent() {
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Sign out of PaperStack?</AlertDialogTitle>
+              <AlertDialogTitle>{LOG_OUT_TITLE}</AlertDialogTitle>
               <AlertDialogDescription>
-                You’ll need to sign in again to access your account.
+                {LOG_OUT_BODY}
               </AlertDialogDescription>
             </AlertDialogHeader>
             {signOutError && <p className="text-sm text-destructive" role="alert">{signOutError}</p>}
@@ -402,7 +404,7 @@ function AppContent() {
                 disabled={signingOut}
                 className="inline-flex items-center justify-center rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-60"
               >
-                {signingOut ? 'Signing out…' : 'Sign out'}
+                {signingOut ? LOG_OUT_BUSY : LOG_OUT_LABEL}
               </button>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -411,6 +413,7 @@ function AppContent() {
         <OnboardingTour enabled={!!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile} />
 
         <EngagementPrompts enabled={!!user && !isAdminRoute && !authLoading} />
+        <RatePromptHost />
 
         <ToastHost />
         <AppUpdateToast />
