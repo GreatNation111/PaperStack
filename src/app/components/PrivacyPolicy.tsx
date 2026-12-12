@@ -140,7 +140,7 @@ export default function PrivacyPolicy() {
         <ul className="list-disc ml-5 space-y-1">
           <li>Access the personal data we hold about you</li>
           <li>Correct data that is wrong (you can also edit your name, department, and level in Profile)</li>
-          <li>Delete your account and personal data</li>
+          <li>Delete your account and personal data, in Profile, or by email if you cannot open the app</li>
           <li>Object to a use based on legitimate interests, or ask us to restrict it</li>
           <li>Provide a copy of the data you gave us, in a common format (portability)</li>
           <li>Withdraw consent for Stacky or notifications. That does not undo a use that already happened.</li>
@@ -155,14 +155,18 @@ export default function PrivacyPolicy() {
 
       <LegalSection title="How to delete your account">
         <p>
-          Email{' '}
-          <LegalLink to={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</LegalLink>
-          {' '}from the address on the account, with the subject &quot;Delete my account&quot;.
+          Open Profile and choose Delete account, then hold the button until it confirms. That removes the login,
+          the profile, saved study records tied to you, and Stacky chats.
         </p>
         <p>
-          We delete the login, the profile, saved study records tied to you, and Stacky chats. Papers and other shared study
-          material stay on PaperStack, because other students use them. Payment records may be kept for the period above.
-          We aim to finish a deletion request within 30 days.
+          If you cannot open the app, email{' '}
+          <LegalLink to={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</LegalLink>
+          {' '}from the address on the account, with the subject &quot;Delete my account&quot;.
+          We aim to finish an email request within 30 days.
+        </p>
+        <p>
+          Papers and other shared study material stay on PaperStack, because other students use them.
+          Payment records may be kept for the period above.
         </p>
       </LegalSection>
 
