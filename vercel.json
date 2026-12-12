@@ -51,6 +51,12 @@
       "statusCode": 301
     },
     {
+      "source": "/",
+      "has": [{ "type": "host", "value": "admin.paperstack.ng" }],
+      "destination": "/admin",
+      "statusCode": 302
+    },
+    {
       "source": "/admin",
       "has": [{ "type": "host", "value": "paperstack.ng" }],
       "destination": "https://paperstack.ng/",
