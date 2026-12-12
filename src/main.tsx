@@ -1,9 +1,11 @@
 import { createRoot, hydrateRoot } from "react-dom/client";
 import "./styles/index.css";
-import { SKIP_LANDING_CLASS, concealPrerenderedLanding, shouldSkipLanding } from "./lib/authHint";
+import { SKIP_LANDING_CLASS, concealPrerenderedLanding, isNativeShell, shouldSkipLanding } from "./lib/authHint";
+import { installNativeBridges } from "./native/bridge";
 import { initPwaUpdater } from "./utils/pwaUpdater";
 
-initPwaUpdater();
+installNativeBridges();
+if (!isNativeShell()) initPwaUpdater();
 
 const root = document.getElementById("root");
 if (!root) {

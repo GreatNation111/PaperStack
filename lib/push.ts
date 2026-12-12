@@ -30,6 +30,19 @@ export async function sendPushToTokens(
             tokens: chunk,
             notification: { title, body },
             data: { ...data, link: path },
+            android: {
+                priority: 'high',
+                notification: {
+                    channelId: 'paperstack',
+                    sound: 'default',
+                },
+            },
+            apns: {
+                headers: { 'apns-priority': '10' },
+                payload: {
+                    aps: { sound: 'default' },
+                },
+            },
             webpush: {
                 headers: {
                     Urgency: 'high',

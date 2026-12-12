@@ -39,7 +39,7 @@ const Timetable = lazy(() => import('@/app/components/Timetable').then(m => ({ d
 const RepeatedQuestions = lazy(() => import('@/app/components/RepeatedQuestions').then(m => ({ default: m.RepeatedQuestions })));
 const AcademicCalculator = lazy(() => import('@/app/components/AcademicCalculator').then(m => ({ default: m.AcademicCalculator })));
 const CoursePapers = lazy(() => import('@/app/components/CoursePapers').then(m => ({ default: m.CoursePapers })));
-const PremiumPlans = lazy(() => import('@/app/components/PremiumPlans').then(m => ({ default: m.PremiumPlans })));
+const PremiumPlans = lazy(() => import('@/native/PremiumPlansEntry').then(m => ({ default: m.PremiumPlans })));
 const PaymentCallback = lazy(() => import('@/app/components/PaymentCallback').then(m => ({ default: m.PaymentCallback })));
 const GiftRedeem = lazy(() => import('@/app/components/GiftRedeem').then(m => ({ default: m.GiftRedeem })));
 const AdminLogin = lazy(() => import('@/app/components/admin/AdminLogin').then(m => ({ default: m.AdminLogin })));
@@ -63,6 +63,8 @@ import { AuthProvider, useAuth } from '@/app/context/AuthContext';
 import { RequireAuth, PublicOnly, RequireAdmin } from '@/app/cards/RouteGuards';
 import { revealAppShell } from '@/lib/authHint';
 import { lightHaptic } from '@/lib/haptics';
+import { isNativeApp } from '@/native/platform';
+import { NativeHost } from '@/native/NativeHost';
 
 function AppContent() {
   const navigate = useNavigate();
@@ -99,7 +101,7 @@ function AppContent() {
       void import('@/app/components/AcademicCalculator');
       void import('@/app/components/RepeatedQuestions');
       void import('@/app/components/CoursePapers');
-      void import('@/app/components/PremiumPlans');
+      void import('@/native/PremiumPlansEntry');
       void import('@/app/components/HelpSupport');
     });
 
@@ -300,6 +302,7 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-background font-[Inter,system-ui,sans-serif]">
       <SEO />
+      <NativeHost />
       {showBootSplash && (
         <Splash ready={!authLoading} onComplete={handleSplashComplete} />
       )}
@@ -317,7 +320,7 @@ function AppContent() {
             <Route element={<MaintenanceGate><Outlet /></MaintenanceGate>}>
               {/* Public Routes */}
               <Route element={<PublicOnly />}>
-                <Route path="/" element={<Landing />} />
+                <Route path="/" element={isNativeApp() ? <Navigate to="/splash" replace /> : <Landing />} />
                 <Route path="/welcome" element={<Welcome onSignIn={handleSignInStart} onSignUp={handleSignUpStart} />} />
                 <Route path="/signin" element={<SignIn onBack={handleBackToWelcome} onSignUp={handleSignUpStart} onComplete={handleAuthComplete} />} />
                 <Route path="/signup" element={<SignUp onBack={handleBackToWelcome} onSignIn={handleSignInStart} onComplete={handleAuthComplete} />} />

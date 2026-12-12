@@ -46,7 +46,8 @@ export function readNativePlatform(): 'web' | 'android' | 'ios' {
  * the web build must keep working before the native app adds it.
  */
 export function inAppReviewPlugin(): InAppReviewPlugin | null {
-  if (readNativePlatform() !== 'android') return null;
+  const platform = readNativePlatform();
+  if (platform !== 'android' && platform !== 'ios') return null;
   const plugin = capacitor()?.Plugins?.InAppReview;
   if (plugin && typeof plugin.requestReview === 'function') return plugin;
   return null;

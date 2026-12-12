@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { bearerSecretOk, applyCors } from '../lib/http.js';
+import { processDeletionRequests } from '../lib/accountDeletion.js';
 import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 import { sendPushToTokens } from '../lib/push.js';
 import { isPremiumActive } from '../lib/premium.js';
@@ -164,6 +165,7 @@ export default async function handler(req: any, res: any) {
       await assertAdminRequest(req);
     }
 
+    const deletionRequests = await processDeletionRequests();
     const db = adminDb();
     const requestedDate = req.query?.date || req.body?.date;
     const targetDateKey = normalizeExamDateKey(requestedDate) || getDateKeyInTimeZone();
@@ -391,6 +393,7 @@ export default async function handler(req: any, res: any) {
       skippedAlreadySent,
       pushTokensTargeted,
       pushSuccessCount,
+      deletionRequests,
     });
   } catch (error: any) {
     console.error('[Exam Reminders] Error:', error);
