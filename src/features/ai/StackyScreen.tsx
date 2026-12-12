@@ -26,6 +26,7 @@ import { useStackyLimit } from './useStackyLimit';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { useStreamingText } from './useStreamingText';
 import { markValueMoment } from '@/lib/growth';
+import { trackPositiveMoment } from '@/lib/ratePrompt';
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
 
@@ -579,6 +580,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
           rememberChat(event.chatId || nextChat, message);
           if (event.text.trim()) {
             markValueMoment();
+            trackPositiveMoment('stacky');
             setOfferHelp(true);
             if (session.user && !invite) {
               void session.user.getIdToken().then((token) => fetchInvite(token)).then((next) => {

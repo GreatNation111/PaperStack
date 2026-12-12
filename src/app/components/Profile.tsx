@@ -16,6 +16,8 @@ import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
 import { getDepartmentOptions } from '@/data/curriculum';
 import { CommunityInviteCard } from './CommunityInviteCard';
+import { ProfileExtras } from './ProfileExtras';
+import { LOG_OUT_LABEL } from '@/copy/logout';
 import { isPhotoUrl, portraitSource } from '@/lib/avatar';
 import { ProfilePhotoMenu } from './ProfilePhotoMenu';
 import { ProBadge } from './ProBadge';
@@ -971,30 +973,15 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         {/* WhatsApp Student Community Invitation Card */}
         <CommunityInviteCard userId={user?.uid} />
 
-        {/* Footer Links */}
+        <ProfileExtras inviteUrl={invite?.url ?? null} />
+
         <div className="space-y-3">
-          <button
-            onClick={() => navigate('/help')}
-            className="w-full bg-card border border-border rounded-xl p-4 flex items-center justify-between hover:border-primary transition-all"
-          >
-            <span className="font-medium text-foreground">Help & Support</span>
-            <ChevronRight className="w-5 h-5 text-secondary" strokeWidth={2} />
-          </button>
-
-          <button
-            onClick={() => navigate('/terms')}
-            className="w-full bg-card border border-border rounded-xl p-4 flex items-center justify-between hover:border-primary transition-all"
-          >
-            <span className="font-medium text-foreground">Terms & Privacy</span>
-            <ChevronRight className="w-5 h-5 text-secondary" strokeWidth={2} />
-          </button>
-
           <button
             onClick={onSignOut}
             className="w-full bg-card border border-destructive/20 rounded-xl p-4 flex items-center justify-center gap-2 hover:bg-destructive/5 transition-all"
           >
             <LogOut className="w-5 h-5 text-destructive" strokeWidth={2} />
-            <span className="font-medium text-destructive">Sign out</span>
+            <span className="font-medium text-destructive">{LOG_OUT_LABEL}</span>
           </button>
         </div>
       </div>

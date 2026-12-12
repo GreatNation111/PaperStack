@@ -18,6 +18,7 @@ import { ExamReminderPrompt } from '@/app/components/ExamReminderPrompt';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 import { apiHeaders } from '@/lib/apiHeaders';
+import { trackPositiveMoment } from '@/lib/ratePrompt';
 
 export function PremiumPlans() {
     const { user } = useAuth();
@@ -190,10 +191,12 @@ export function PremiumPlans() {
                             openWhatsApp(message);
                             setReceipt(null);
                             setGiftPaid(true);
+                            trackPositiveMoment('payment');
                             toast.success({ title: 'Gift paid', description: 'Send them the WhatsApp message.' });
                         } else {
                             setGiftPaid(false);
                             setReceipt(readReceipt(confirmed, transaction.reference));
+                            trackPositiveMoment('payment');
                             toast.success({ title: 'Pro is on', description: 'Your payment went through.' });
                         }
                         setSuccess(true);
@@ -300,6 +303,7 @@ export function PremiumPlans() {
                         setReceipt(null);
                         setGiftPaid(true);
                         setSuccess(true);
+                        trackPositiveMoment('payment');
                         toast.success({ title: 'Gift paid', description: 'Send them the WhatsApp message.' });
                     } catch (verifyError: unknown) {
                         const message = userFacingError(verifyError, 'Payment went through, but the gift is not ready yet.');

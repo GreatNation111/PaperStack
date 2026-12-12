@@ -29,6 +29,7 @@
     "test:api-esm": "node scripts/check-api-esm-imports.mjs",
     "test:security": "tsx scripts/test-security.ts",
     "test:rules": "npx -y firebase-tools@latest emulators:exec --only firestore,storage --project paperstack-rules \"node scripts/test-firestore-rules.mjs\"",
+    "test:profile": "tsx scripts/test-rate-prompt.ts",
     "process:repeated-questions": "tsx scripts/process-repeated-questions.ts",
     "seed:repeated-questions": "tsx scripts/seed-repeated-questions.ts",
     "test:repeated-questions": "tsx scripts/test-repeated-questions.ts",
