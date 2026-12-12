@@ -71,11 +71,11 @@ assert.ok(
   'Profile.tsx missing CommunityInviteCard import or usage'
 );
 
-const contributorIndex = profileContent.indexOf('Become a Contributor');
+const contributorIndex = profileContent.indexOf('Become a contributor');
 const communityCardIndex = profileContent.indexOf('<CommunityInviteCard');
 assert.ok(
   contributorIndex !== -1,
-  'Profile.tsx missing Become a Contributor'
+  'Profile.tsx missing Become a contributor'
 );
 assert.ok(
   communityCardIndex !== -1,
@@ -85,7 +85,7 @@ assert.ok(
   communityCardIndex > contributorIndex,
   'CommunityInviteCard must be positioned below Become a Contributor'
 );
-console.log('✔ CommunityInviteCard is positioned directly below Become a Contributor in Profile.tsx.');
+console.log('✔ CommunityInviteCard is positioned directly below Become a contributor in Profile.tsx.');
 
 // Test 5: Verify Home.tsx integration
 const homePath = path.join(rootDir, 'src/app/components/Home.tsx');
