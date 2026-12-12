@@ -44,6 +44,23 @@
       "source": "/yabatech",
       "destination": "/unn",
       "statusCode": 301
+    },
+    {
+      "source": "/tos",
+      "destination": "/terms",
+      "statusCode": 301
+    },
+    {
+      "source": "/admin",
+      "has": [{ "type": "host", "value": "paperstack.ng" }],
+      "destination": "https://paperstack.ng/",
+      "statusCode": 302
+    },
+    {
+      "source": "/admin/:path*",
+      "has": [{ "type": "host", "value": "paperstack.ng" }],
+      "destination": "https://paperstack.ng/",
+      "statusCode": 302
     }
   ],
   "rewrites": [
@@ -64,6 +81,22 @@
       "destination": "/api/admin-user-directory?action=metrics"
     },
     {
+      "source": "/api/admin-session",
+      "destination": "/api/admin-user-directory?action=session"
+    },
+    {
+      "source": "/api/admin-allowlist",
+      "destination": "/api/admin-user-directory?action=allowlist"
+    },
+    {
+      "source": "/api/admin-activity",
+      "destination": "/api/admin-user-directory?action=activity"
+    },
+    {
+      "source": "/api/admin-act",
+      "destination": "/api/admin-user-directory?action=act"
+    },
+    {
       "source": "/api/repeated-questions-process",
       "destination": "/api/repeated-questions?action=process"
     },
@@ -80,20 +113,41 @@
       "destination": "/api/paystack-initialize?growth=1"
     },
     {
-      "source": "/share/:paperId",
-      "destination": "/api/send-push?paper=:paperId"
+      "source": "/api/revenuecat-webhook",
+      "destination": "/api/paystack-webhook?revenuecat=1"
     },
     {
-      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|study-card|terms|gift|403)(.*)",
-      "destination": "/noindex.html"
+      "source": "/api/delete-account",
+      "destination": "/api/admin-delete-user?self=1"
+    },
+    {
+      "source": "/share/:paperId",
+      "destination": "/api/send-push?paper=:paperId"
     },
     {
       "source": "/privacy",
       "destination": "/privacy/index.html"
     },
     {
-      "source": "/tos",
-      "destination": "/tos/index.html"
+      "source": "/terms",
+      "destination": "/terms/index.html"
+    },
+    {
+      "source": "/copyright",
+      "destination": "/copyright/index.html"
+    },
+    {
+      "source": "/refunds",
+      "destination": "/refunds/index.html"
+    },
+    {
+      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|study-card|gift|403)(/.*)?",
+      "destination": "/noindex.html"
+    },
+    {
+      "source": "/((?!api/)(?!__/)(?!.*\\.).*)",
+      "has": [{ "type": "host", "value": "admin.paperstack.ng" }],
+      "destination": "/noindex.html"
     }
   ],
   "headers": [
@@ -122,12 +176,12 @@
         },
         {
           "key": "Content-Security-Policy",
-          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://js.paystack.co https://checkout.paystack.com https://apis.google.com https://accounts.google.com https://www.google.com https://www.gstatic.com https://www.googletagmanager.com https://*.firebaseapp.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.europe-west1.firebasedatabase.app wss://*.europe-west1.firebasedatabase.app https://*.firebaseapp.com https://*.firebasestorage.app https://api.paystack.co https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com; frame-src 'self' https://js.paystack.co https://checkout.paystack.com https://accounts.google.com https://apis.google.com https://www.google.com https://*.firebaseapp.com; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' blob: https:; form-action 'self' https://accounts.google.com https://checkout.paystack.com"
+          "value": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://js.paystack.co https://checkout.paystack.com https://apis.google.com https://accounts.google.com https://www.google.com https://www.gstatic.com https://www.googletagmanager.com https://*.firebaseapp.com https://appleid.apple.com https://appleid.cdn-apple.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https://fonts.gstatic.com; connect-src 'self' blob: https://*.googleapis.com https://*.gstatic.com https://*.google.com https://*.firebaseio.com wss://*.firebaseio.com https://*.firebasedatabase.app wss://*.firebasedatabase.app https://*.europe-west1.firebasedatabase.app wss://*.europe-west1.firebasedatabase.app https://*.firebaseapp.com https://*.firebasestorage.app https://api.paystack.co https://*.google-analytics.com https://*.analytics.google.com https://*.googletagmanager.com https://paperstack.ng https://www.paperstack.ng https://admin.paperstack.ng https://api.revenuecat.com https://*.revenuecat.com https://appleid.apple.com https://appleid.cdn-apple.com; frame-src 'self' https://admin.paperstack.ng https://paperstack.ng https://js.paystack.co https://checkout.paystack.com https://accounts.google.com https://apis.google.com https://www.google.com https://*.firebaseapp.com https://appleid.apple.com; worker-src 'self' blob:; manifest-src 'self'; media-src 'self' blob: https:; form-action 'self' https://accounts.google.com https://checkout.paystack.com https://appleid.apple.com"
         }
       ]
     },
     {
-      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|study-card|terms|gift|403)(.*)",
+      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|study-card|gift|403)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",
@@ -141,6 +195,16 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)",
+      "has": [{ "type": "host", "value": "admin.paperstack.ng" }],
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
         }
       ]
     },

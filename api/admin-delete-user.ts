@@ -1,6 +1,7 @@
 import { applyCors } from '../lib/http.js';
-import { adminAuth, adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
-import { FieldValue } from 'firebase-admin/firestore';
+import { adminAuth, adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
+import { deleteAccountData, isSelfServiceDelete } from '../lib/accountDeletion.js';
+import { writeAdminAudit } from '../lib/adminAudit.js';
 
 function getBearerToken(req: any) {
     const authorization = String(req.headers?.authorization || '');
@@ -16,12 +17,35 @@ export default async function handler(req: any, res: any) {
     const token = getBearerToken(req);
     if (!token) return res.status(401).json({ error: 'Authentication is required.' });
 
+    const requestUrl = [
+        req.url,
+        req.originalUrl,
+        req.headers?.['x-invoke-path'],
+        req.headers?.['x-forwarded-uri'],
+        req.headers?.['x-vercel-original-url'],
+    ].filter(Boolean).join(' ');
+    const selfService = isSelfServiceDelete({ url: requestUrl, querySelf: req.query?.self });
+
     try {
-        const actor = await verifyActiveIdToken(token);
-        const actorAdmin = await adminDb().collection('admins').doc(actor.uid).get();
-        if (!actorAdmin.exists) {
-            return res.status(403).json({ error: 'Administrator access is required.' });
+        if (selfService) {
+            let caller: { uid: string };
+            try {
+                caller = await adminAuth().verifyIdToken(token, true);
+            } catch {
+                return res.status(401).json({ error: 'Your session is no longer valid. Sign in again, then delete the account.' });
+            }
+            const alreadyDeleted = await adminDb().collection('deleted_accounts').doc(caller.uid).get();
+            if (alreadyDeleted.exists) {
+                return res.status(401).json({ error: 'This account is no longer active.' });
+            }
+            await deleteAccountData(caller.uid, caller.uid, { removeAdmin: true });
+            return res.status(200).json({
+                success: true,
+                message: 'Your account and personal profile data were deleted. Shared academic content was retained.',
+            });
         }
+
+        const actor = await assertAdminRequest(req);
 
         const targetUid = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
         if (!targetUid || targetUid.length > 128 || targetUid.includes('/')) {
@@ -37,38 +61,21 @@ export default async function handler(req: any, res: any) {
             return res.status(403).json({ error: 'Administrator accounts must be managed separately.' });
         }
 
-        const deletedAccountRef = database.collection('deleted_accounts').doc(targetUid);
-        await deletedAccountRef.set({
-            deletedAt: FieldValue.serverTimestamp(),
-            deletedBy: actor.uid,
-        }, { merge: true });
-
-        try {
-            await adminAuth().revokeRefreshTokens(targetUid);
-        } catch (error: any) {
-            if (error.code !== 'auth/user-not-found') throw error;
-        }
-
-        try {
-            await adminAuth().deleteUser(targetUid);
-        } catch (error: any) {
-            if (error.code !== 'auth/user-not-found') throw error;
-        }
-
-        await database.recursiveDelete(database.collection('users').doc(targetUid));
-        await database.collection('contributors').doc(targetUid).delete();
-
-        const installationQuery = database.collection('pwa_installations')
-            .where('userId', '==', targetUid)
-            .limit(400);
-        while (true) {
-            const installations = await installationQuery.get();
-            if (installations.empty) break;
-            const batch = database.batch();
-            installations.docs.forEach(installation => batch.delete(installation.ref));
-            await batch.commit();
-            if (installations.size < 400) break;
-        }
+        const profile = await database.collection('users').doc(targetUid).get();
+        const profileData = profile.data() || {};
+        await writeAdminAudit({
+            uid: actor.uid,
+            email: actor.email,
+            action: 'delete-user',
+            target: targetUid,
+            before: {
+                email: typeof profileData.email === 'string' ? profileData.email : '',
+                isPremium: profileData.isPremium === true,
+            },
+            after: { deleted: true },
+            req,
+        });
+        await deleteAccountData(targetUid, actor.uid);
 
         return res.status(200).json({
             success: true,
@@ -76,6 +83,8 @@ export default async function handler(req: any, res: any) {
         });
     } catch (error: any) {
         console.error('Admin account deletion failed:', error);
+        const status = Number(error?.status) || 0;
+        if (status === 401 || status === 403) return res.status(status).json({ error: error.message });
         if (typeof error.code === 'string' && error.code.startsWith('auth/')) {
             return res.status(401).json({ error: 'Your administrator session is no longer valid.' });
         }

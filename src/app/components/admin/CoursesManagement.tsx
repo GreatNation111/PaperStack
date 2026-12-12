@@ -18,6 +18,7 @@ import {
   writeBatch
 } from 'firebase/firestore';
 import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+import { notePaperChange } from '@/lib/adminApi';
 import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches, useDepartments } from '@/hooks/useData';
 import { buildCourseCodeSuggestions, courseOfferingId, courseIdFromCode, findDuplicatePaper, normalizeCourseCode, rankCourseSuggestions } from '@/utils/courseAdmin';
@@ -480,11 +481,13 @@ export function CoursesManagement() {
           ...(!targetPaperId ? { createdAt: serverTimestamp(), downloads: 0 } : {}),
           lastUpdated: serverTimestamp(),
         };
+        let savedPaperId = targetPaperId || '';
         if (targetPaperId) {
           await updateDoc(doc(db, 'papers', targetPaperId), nextPaperPayload);
         } else {
-          await addDoc(collection(db, 'papers'), nextPaperPayload);
+          savedPaperId = (await addDoc(collection(db, 'papers'), nextPaperPayload)).id;
         }
+        notePaperChange(savedPaperId, { courseId: customId }, { title: paperPayload.title, courseId: customId });
       }
 
       // If native doc was written, save it as a paper
@@ -503,11 +506,13 @@ export function CoursesManagement() {
           ...(!targetPaperId ? { createdAt: serverTimestamp(), downloads: 0 } : {}),
           lastUpdated: serverTimestamp(),
         };
+        let savedPaperId = targetPaperId || '';
         if (targetPaperId) {
           await updateDoc(doc(db, 'papers', targetPaperId), nextPaperPayload);
         } else {
-          await addDoc(collection(db, 'papers'), nextPaperPayload);
+          savedPaperId = (await addDoc(collection(db, 'papers'), nextPaperPayload)).id;
         }
+        notePaperChange(savedPaperId, { courseId: customId }, { title: paperPayload.title, courseId: customId });
       }
 
       clearCourseDataCaches();
@@ -603,6 +608,7 @@ export function CoursesManagement() {
 
         // Delete the course document from database
         await deleteDoc(doc(db, 'courses', id));
+        notePaperChange(id, { courseId: id }, { deleted: true });
         clearCourseDataCaches();
       } catch (err) {
         console.error("Error deleting course:", err);

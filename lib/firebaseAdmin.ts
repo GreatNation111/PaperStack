@@ -1,8 +1,9 @@
 import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
-import { getFirestore, type Firestore } from 'firebase-admin/firestore';
+import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
 import { getDatabaseWithUrl } from 'firebase-admin/database';
+import { decideAdminAccess, isOwnerEmail, normalizeAdminEmail, type AdminRole } from './adminAllowlist.js';
 
 function sanitizePrivateKey(value: string): string {
     let privateKey = value || '';
@@ -67,21 +68,82 @@ function getBearerToken(req: { headers?: Record<string, unknown> }) {
     return authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
 }
 
-export async function assertAdminRequest(req: { headers?: Record<string, unknown> }) {
+function httpError(status: number, message: string) {
+    const error = new Error(message) as Error & { status: number };
+    error.status = status;
+    return error;
+}
+
+export type AdminCaller = {
+    uid: string;
+    email: string;
+    name: string;
+    adminRole: AdminRole;
+    email_verified: boolean;
+};
+
+function callerName(name: unknown, email: string): string {
+    const clean = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
+    return (clean || email.split('@')[0] || 'Admin').slice(0, 80);
+}
+
+/**
+ * Admin APIs accept a verified ID token whose email is the owner, on the
+ * allowlist, or already recorded in `admins`. The allowlist and `admins`
+ * documents are written here with the Admin SDK. Clients cannot write them.
+ */
+export async function assertAdminRequest(req: { headers?: Record<string, unknown> }): Promise<AdminCaller> {
     const token = getBearerToken(req);
-    if (!token) {
-        const error = new Error('Authentication is required.') as Error & { status: number };
-        error.status = 401;
-        throw error;
+    if (!token) throw httpError(401, 'Authentication is required.');
+
+    let decoded: { uid: string; email?: string; email_verified?: boolean; name?: string };
+    try {
+        decoded = await adminAuth().verifyIdToken(token, true);
+    } catch {
+        throw httpError(401, 'Your session is no longer valid.');
     }
-    const caller = await verifyActiveIdToken(token);
-    const actorAdmin = await adminDb().collection('admins').doc(caller.uid).get();
-    if (!actorAdmin.exists) {
-        const error = new Error('Administrator access is required.') as Error & { status: number };
-        error.status = 403;
-        throw error;
+
+    const database = adminDb();
+    const email = normalizeAdminEmail(decoded.email || '');
+    const [deleted, allowSnap, adminSnap] = await Promise.all([
+        database.collection('deleted_accounts').doc(decoded.uid).get(),
+        email ? database.collection('adminAllowlist').doc(email).get() : Promise.resolve(null),
+        database.collection('admins').doc(decoded.uid).get(),
+    ]);
+    const role = decideAdminAccess({
+        emailVerified: decoded.email_verified === true,
+        email,
+        allowlisted: Boolean(allowSnap?.exists),
+        adminDoc: adminSnap.exists,
+        deleted: deleted.exists,
+    });
+    if (!role || !email) throw httpError(403, 'Administrator access is required.');
+
+    const adminData = adminSnap.data() || {};
+    if (!adminSnap.exists || adminData.email !== email || adminData.role !== role) {
+        await database.collection('admins').doc(decoded.uid).set({
+            email,
+            name: callerName(decoded.name, email),
+            role,
+            updatedAt: FieldValue.serverTimestamp(),
+            ...(adminSnap.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+        }, { merge: true });
     }
-    return caller;
+    if (isOwnerEmail(email) && !allowSnap?.exists) {
+        await database.collection('adminAllowlist').doc(email).set({
+            email,
+            role: 'owner',
+            createdAt: FieldValue.serverTimestamp(),
+        });
+    }
+
+    return {
+        uid: decoded.uid,
+        email,
+        name: callerName(decoded.name, email),
+        adminRole: role,
+        email_verified: true,
+    };
 }
 
 export async function verifyActiveIdToken(idToken: string) {

@@ -1,5 +1,7 @@
 import { apiHeaders } from './apiHeaders';
 import { inviteShareText, socialProofItems, visibleSocialProof } from './growth';
+import { isNativeApp } from '@/native/platform';
+import { shareContent } from '@/native/share';
 
 export interface InviteLink {
     code: string;
@@ -44,18 +46,15 @@ export async function loadSocialProof(): Promise<{ value: number; label: string 
 }
 
 export function openWhatsApp(text: string): void {
+    if (isNativeApp()) {
+        void shareContent({ title: 'PaperStack', text });
+        return;
+    }
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
 }
 
 export async function nativeShare(title: string, text: string, url: string): Promise<boolean> {
-    if (typeof navigator.share !== 'function') return false;
-    try {
-        await navigator.share({ title, text, url });
-        return true;
-    } catch (error) {
-        if ((error as { name?: string })?.name === 'AbortError') return true;
-        return false;
-    }
+    return shareContent({ title, text, url });
 }
 
 export function inviteMessage(url: string): string {

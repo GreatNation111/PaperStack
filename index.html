@@ -35,7 +35,11 @@
         try {
           standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
         } catch (e) {}
-        if (!hinted && !standalone) return;
+        var nativeApp = false;
+        try {
+          nativeApp = !!(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform());
+        } catch (e) {}
+        if (!hinted && !standalone && !nativeApp) return;
         if (hinted) {
           try { localStorage.setItem("paperstack_signed_in", "1"); } catch (e) {}
         }

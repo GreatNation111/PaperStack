@@ -250,6 +250,8 @@ export async function grantPremiumFromPayment(params: {
     plan: ProPlan;
     fixedDays?: number;
     gift?: boolean;
+    provider?: 'paystack' | 'revenuecat';
+    store?: string | null;
 }) {
     const db = adminDb();
     const paymentRef = db.doc(`payments/${params.reference}`);
@@ -257,13 +259,7 @@ export async function grantPremiumFromPayment(params: {
     const result = await db.runTransaction(async (tx) => {
         const existing = await tx.get(paymentRef);
         const existingStatus = existing.data()?.status;
-        if (existing.exists && existingStatus === 'success') {
-            return {
-                alreadyProcessed: true,
-                expiresAt: existing.data()?.expiresAt,
-            };
-        }
-        if (existingStatus === 'refunded') {
+        if (existing.exists && (existingStatus === 'success' || existingStatus === 'refunded')) {
             return {
                 alreadyProcessed: true,
                 expiresAt: existing.data()?.expiresAt,
@@ -349,6 +345,8 @@ export async function grantPremiumFromPayment(params: {
             createdAt: existing.data()?.createdAt || now,
             autoRenew: Boolean(params.autoRenew && reusable && !gift),
             gift,
+            provider: params.provider || 'paystack',
+            ...(params.store ? { store: params.store } : {}),
             updatedAt: now,
         }, { merge: true });
 

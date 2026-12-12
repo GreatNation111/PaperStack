@@ -1,83 +1,200 @@
-import { ArrowLeft, FileText } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/siteConfig';
+import { LegalContact, LegalLink, LegalPage, LegalSection } from '@/app/components/legal/LegalPage';
 
 export default function TermsOfService() {
-  const navigate = useNavigate();
-
-  const handleBack = () => {
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate('/');
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-background pb-12">
-      <div className="max-w-3xl mx-auto px-6 py-8">
-        <div className="flex items-center gap-4 mb-8">
-          <button
-            type="button"
-            onClick={handleBack}
-            aria-label="Back to PaperStack"
-            className="w-10 h-10 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-all"
-          >
-            <ArrowLeft className="w-5 h-5 text-foreground" strokeWidth={2} />
-          </button>
-          <h1 className="text-2xl font-bold text-foreground">Terms of Service</h1>
-        </div>
+    <LegalPage path="/terms" title="Terms of Use">
+      <p>
+        These terms are the agreement between you and PaperStack (&quot;we&quot;, &quot;us&quot;) for the study service
+        at paperstack.ng, the installed web app, and the Android and iOS apps when those are available. If you do not
+        agree, do not create an account or keep using PaperStack.
+      </p>
 
-        <div className="bg-card border border-border rounded-2xl p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <FileText className="w-6 h-6 text-primary" />
-            <h2 className="text-lg font-bold text-foreground">Agreement</h2>
-          </div>
+      <LegalSection title="Who we are">
+        <p>
+          PaperStack is a study tool. We are not a university, a polytechnic, an exam body, or a government agency.
+          School and course names appear so you can find the right material. They do not mean the school made, checked,
+          or approved anything on PaperStack.
+        </p>
+      </LegalSection>
 
-          <div className="text-sm text-secondary space-y-4 leading-relaxed">
-            <p>
-              By using PaperStack (&quot;the Service&quot;), you agree to these terms. If you do not agree, do not use the Service.
-            </p>
+      <LegalSection title="Eligibility">
+        <p>
+          PaperStack is for students, including university and polytechnic students in Nigeria. You need to be able to
+          enter an agreement under Nigerian law, or a parent or guardian needs to agree for you.
+        </p>
+        <p>
+          The service is not directed at children under 13. If you are under 18, use PaperStack only with a parent or
+          guardian&apos;s consent. You must give an email address you can actually open.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Acceptable Use</h3>
-            <ul className="list-disc ml-5 space-y-1">
-              <li>Use the Service for educational and lawful study purposes only</li>
-              <li>Do not upload unlawful, harmful, or infringing content</li>
-              <li>Do not attempt to disrupt, scrape, or reverse engineer the Service</li>
-            </ul>
+      <LegalSection title="Accounts">
+        <p>
+          You are responsible for your login and for what happens under it. Tell us if you think someone else is using
+          your account. One person per account. Do not share a login to collect referral rewards or to pass a paid plan
+          around.
+        </p>
+        <p>
+          Keep your name, department, and level accurate. Those fields decide which papers and exam dates we show you.
+          You can correct them in Profile.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Content and Ownership</h3>
-            <p>
-              Past questions, repeated-question summaries, and AI explanations are provided &quot;as is&quot; for revision purposes. Always verify against official university course outlines and announcements.
-            </p>
+      <LegalSection title="Acceptable use">
+        <p>Use PaperStack for personal study and other lawful purposes. Do not:</p>
+        <ul className="list-disc ml-5 space-y-1">
+          <li>Upload or send anything unlawful, harmful, or that you do not have the right to share</li>
+          <li>Harass anyone, or try to read another student&apos;s account, results, or chats</li>
+          <li>Scrape, overload, break, or probe the service, or bypass a usage limit</li>
+          <li>Resell access, or pretend a paper or a Stacky answer is an official question or marking scheme</li>
+          <li>Create extra accounts to farm invites, gifts, or free Pro time</li>
+          <li>Use the service in a live exam or assignment in a way your school forbids</li>
+        </ul>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Accounts and Pro Access</h3>
-            <p>
-              You are responsible for maintaining the confidentiality of your account and for all activities under your account. Pro access plans cover the selected exam week, semester, or academic session window shown at checkout.
-            </p>
+      <LegalSection title="Material you send us">
+        <p>
+          Students do not upload files straight into the public library. Contributors send papers to us, usually on
+          WhatsApp, and we publish the ones we add. If you send us a paper, a solution, a correction, or any other
+          material, you confirm that you have the right to share it with us and with other students for study.
+        </p>
+        <p>
+          You keep ownership of what you send. You grant PaperStack a non-exclusive, worldwide, royalty-free licence to
+          host, store, reproduce, and display that material on the service so students can study it. The licence lasts
+          until we remove the material, except that a backup copy may remain for a short time. We may edit the file
+          for clarity (for example, crop a scan) or refuse it. We may remove it if these terms or the{' '}
+          <LegalLink to="/copyright">copyright policy</LegalLink> require that.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Termination</h3>
-            <p>
-              We may suspend or terminate access if you violate these terms or misuse the Service.
-            </p>
+      <LegalSection title="Intellectual property">
+        <p>
+          The PaperStack name, logo, app screens, and writing we create belong to us or our licensors. You do not get
+          ownership of them by using the service. Past questions and course materials may belong to a school, a lecturer,
+          or an exam body. We do not claim to own those questions. If you believe something should come down, use the{' '}
+          <LegalLink to="/copyright">copyright policy</LegalLink>.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Changes</h3>
-            <p>
-              We may update these terms from time to time. Continued use indicates acceptance of the updated terms.
-            </p>
+      <LegalSection title="Papers are for study only">
+        <p>
+          Papers, repeated-question notes, timetables, and grade tools are for personal study and reference. They are
+          not an official question paper, a marking scheme, or a promise of what will be set. A scan can be incomplete
+          or hard to read. An exam date can change. Always check your course outline and your department&apos;s own
+          announcements. Do not hand this material in as your own coursework.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Contact</h3>
-            <p>
-              For questions, contact:{' '}
-              <a className="text-primary underline" href={SUPPORT_MAILTO}>
-                {SUPPORT_EMAIL}
-              </a>
-            </p>
+      <LegalSection title="No affiliation">
+        <p>
+          PaperStack is not affiliated with, endorsed by, or officially connected to any university, polytechnic,
+          school, lecturer, or exam body. A course code on a page is there so you can recognise your course. It is not
+          a statement that the institution supplied the file or supports PaperStack.
+        </p>
+      </LegalSection>
 
-            <p className="text-xs text-secondary mt-6">Last updated: November 2026</p>
-          </div>
-        </div>
-      </div>
-    </div>
+      <LegalSection title="Stacky">
+        <p>
+          Stacky is a study assistant. It can be wrong, incomplete, or out of date. Check anything important against
+          your notes and the paper itself. Stacky is not your lecturer, not an official marking guide, and not
+          professional advice. Do not rely on it for a grade. What we send to our AI service providers is described in
+          the <LegalLink to="/privacy">Privacy Policy</LegalLink>. You can decline Stacky and still use the rest of PaperStack.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Pro plans, payments, and expiry">
+        <p>
+          Most of the library is free. Pro is optional. The price and the length you see at checkout are the ones that
+          apply to that purchase. Prices are in Naira. Paystack processes the payment on the web.
+        </p>
+        <ul className="list-disc ml-5 space-y-1">
+          <li>
+            <span className="text-foreground font-medium">Exam Week</span> is a short fixed pass. It is 7 days unless the plan at checkout says a different number of days.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Semester</span> stays on until the last exam we have for you this semester. If those dates are not posted yet, it lasts for the fallback number of days shown at checkout.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Full Session</span> covers both semesters of the academic year in the same way: until the last relevant exam, or the fallback length shown at checkout if the dates are not there yet.
+          </li>
+        </ul>
+        <p>
+          A plan is for you. It is not transferable, except a gift you buy for someone else. If you tick auto-renew, we
+          charge the same plan again when it ends, using the card token Paystack saved. You can turn auto-renew off in
+          Profile before the next charge. A later price change applies to future purchases. It does not cut short a plan
+          you have already paid for. Access ends when the plan ends, when a payment is reversed, or when we close the
+          account under these terms.
+        </p>
+        <p>
+          Refunds are in the <LegalLink to="/refunds">refund policy</LegalLink>. Purchases made inside Google Play or
+          the App Store follow that store&apos;s payment rules.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Referrals and gifts">
+        <p>
+          If you invite a new student and they finish setting up their profile, you may receive a short Pro extension.
+          At the moment that is 3 days. If they later pay for any plan, you may receive another extension. At the moment
+          that is 7 days. Each new account can trigger each of those once. You cannot refer yourself.
+        </p>
+        <p>
+          A gift is a plan you pay for and someone else redeems. A gift works once. If you attach an email or phone
+          number, only that person can redeem it. You cannot redeem your own gift.
+        </p>
+        <p>
+          We may refuse, reverse, or revoke a referral reward or a gift if we reasonably believe it was abused. That
+          includes fake or duplicate accounts, shared logins, and a payment that is later reversed. Unused rewards do
+          not have cash value and are not a promise that Pro will stay free.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Ending access">
+        <p>
+          You can stop using PaperStack at any time and ask us to delete your account, as described in the{' '}
+          <LegalLink to="/privacy">Privacy Policy</LegalLink>. We may suspend or close an account that breaks these
+          terms, misuses payments, or creates a legal risk for other students or for us. If we close an account for
+          abuse, unused referral rewards on it can end as well.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Limitation of liability">
+        <p>
+          PaperStack is provided as it is. We do not guarantee that every paper is complete, that a scan is clear, that
+          an exam date is current, or that Stacky is accurate. To the extent Nigerian law allows, we are not liable for
+          lost marks, a missed exam, lost data, or indirect or consequential loss.
+        </p>
+        <p>
+          If we are liable for a claim about the service, the most we owe is what you paid us for Pro in the three months
+          before the claim. If you only used the free service, that amount is zero. Nothing in these terms limits
+          liability that Nigerian law does not allow us to limit, including liability for fraud, or for death or personal
+          injury caused by negligence.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Indemnity">
+        <p>
+          If you send us material, or use the service, in a way that leads to a claim against us (for example a
+          copyright claim about a paper you supplied), you agree to cover the reasonable losses and costs we suffer
+          because of that claim, to the extent the law allows.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Governing law">
+        <p>
+          These terms are governed by the laws of the Federal Republic of Nigeria. The courts of Lagos State have
+          jurisdiction, except where Nigerian law gives you the right to bring a claim somewhere else.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Changes">
+        <p>
+          We may update these terms. The date at the top will change. If a change is important, we will try to tell you
+          in the app or by email. If you keep using PaperStack after the new date, the update applies. If you do not
+          agree, stop using the service and ask us to delete your account.
+        </p>
+      </LegalSection>
+
+      <LegalContact />
+    </LegalPage>
   );
 }

@@ -1,5 +1,5 @@
 import { FieldPath, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
-import { adminAuth, adminDb, adminPresenceDatabase, verifyActiveIdToken } from './firebaseAdmin.js';
+import { adminAuth, adminDb, adminPresenceDatabase, assertAdminRequest } from './firebaseAdmin.js';
 
 const PAGE_SIZE = 500;
 const AUTH_PAGE_SIZE = 1000;
@@ -59,17 +59,9 @@ export default async function handler(req: any, res: any) {
         return res.status(405).json({ error: 'Method not allowed. Use GET.' });
     }
 
-    const authorization = String(req.headers?.authorization || '');
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    if (!token) return res.status(401).json({ error: 'Authentication is required.' });
-
     try {
-        const caller = await verifyActiveIdToken(token);
+        await assertAdminRequest(req);
         const database = adminDb();
-        const actorAdmin = await database.collection('admins').doc(caller.uid).get();
-        if (!actorAdmin.exists) {
-            return res.status(403).json({ error: 'Administrator access is required.' });
-        }
 
         const presence = await readPresenceMetrics();
         if (req.query?.presenceOnly === '1') {
@@ -334,8 +326,9 @@ export default async function handler(req: any, res: any) {
         });
     } catch (error: any) {
         console.error('Admin user metrics failed:', error);
-        if (error.code?.startsWith('auth/')) {
-            return res.status(401).json({ error: 'Your administrator session is no longer valid.' });
+        const status = Number(error?.status) || (typeof error?.code === 'string' && error.code.startsWith('auth/') ? 401 : 500);
+        if (status >= 400 && status < 500) {
+            return res.status(status).json({ error: status === 401 ? 'Your administrator session is no longer valid.' : 'Administrator access is required.' });
         }
         return res.status(500).json({ error: 'Could not load user metrics.' });
     }

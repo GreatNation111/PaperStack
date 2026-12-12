@@ -1,13 +1,8 @@
 import { FieldPath, type DocumentData, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
 import { applyCors } from '../lib/http.js';
-import { adminAuth, adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { adminAuth, adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 import metricsHandler from '../lib/adminUserMetrics.js';
-
-function wantsUserMetrics(req: { query?: { action?: unknown }; url?: string }) {
-    const action = String(req.query?.action || '').toLowerCase();
-    const path = String(req.url || '');
-    return action === 'metrics' || path.includes('admin-user-metrics');
-}
+import { adminRoute, handleActivity, handleAdminAct, handleAdminSession, handleAllowlist, sendAdminError } from '../lib/adminHttp.js';
 
 const PAGE_SIZE = 500;
 const AUTH_PAGE_SIZE = 1000;
@@ -34,6 +29,7 @@ function serializeProfile(profile: QueryDocumentSnapshot<DocumentData>) {
         role: data.role === 'admin' || data.role === 'contributor' ? data.role : 'student',
         createdAt: serializeCreatedAt(data.createdAt),
         lastSeenAt: serializeCreatedAt(data.lastSeenAt),
+        lastActiveAt: serializeCreatedAt(data.lastActiveAt),
         avatar: typeof data.avatar === 'string' ? data.avatar : undefined,
         avatarMode: data.avatarMode === 'photo' || data.avatarMode === 'google' || data.avatarMode === 'blob'
             ? data.avatarMode
@@ -45,23 +41,21 @@ function serializeProfile(profile: QueryDocumentSnapshot<DocumentData>) {
 
 export default async function handler(req: any, res: any) {
     if (applyCors(req, res)) return;
-    if (wantsUserMetrics(req)) return metricsHandler(req, res);
-
-    if (req.method !== 'GET') {
-        return res.status(405).json({ error: 'Method not allowed. Use GET.' });
-    }
-
-    const authorization = String(req.headers?.authorization || '');
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    if (!token) return res.status(401).json({ error: 'Authentication is required.' });
+    const action = adminRoute(req);
+    if (action === 'metrics') return metricsHandler(req, res);
 
     try {
-        const caller = await verifyActiveIdToken(token);
-        const database = adminDb();
-        const adminProfile = await database.collection('admins').doc(caller.uid).get();
-        if (!adminProfile.exists) {
-            return res.status(403).json({ error: 'Administrator access is required.' });
+        if (action === 'session') return await handleAdminSession(req, res);
+        if (action === 'allowlist') return await handleAllowlist(req, res);
+        if (action === 'activity') return await handleActivity(req, res);
+        if (action === 'act') return await handleAdminAct(req, res);
+
+        if (req.method !== 'GET') {
+            return res.status(405).json({ error: 'Method not allowed. Use GET.' });
         }
+
+        await assertAdminRequest(req);
+        const database = adminDb();
 
         const profilesRef = database.collection('users');
         const profileCountPromise = profilesRef.count().get();
@@ -140,6 +134,7 @@ export default async function handler(req: any, res: any) {
                 isPremium: false,
                 downloadsCount: 0,
                 lastSeenAt: null,
+                lastActiveAt: null,
                 hasAuthAccount: true,
                 hasProfile: false,
             });
@@ -160,6 +155,6 @@ export default async function handler(req: any, res: any) {
         });
     } catch (error) {
         console.error('Admin user directory failed:', error);
-        return res.status(500).json({ error: 'Could not load the user directory.' });
+        return sendAdminError(res, error, 'Could not load the user directory.');
     }
 }

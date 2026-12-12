@@ -26,6 +26,7 @@ import { useStackyLimit } from './useStackyLimit';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 import { useStreamingText } from './useStreamingText';
 import { markValueMoment } from '@/lib/growth';
+import { trackPositiveMoment } from '@/lib/ratePrompt';
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
 
@@ -77,8 +78,9 @@ function firstName(name: string): string {
 }
 
 function helloText(name: string, paper: StackyPaperRef | null): string {
-  if (paper) return `Ask about ${paper.code}. I can explain a question, the ones that repeat, or say it in Pidgin.`;
-  return `${name ? `Hi ${name}. ` : ''}Open a paper and tap Ask Stacky, or ask me here.`;
+  const caution = 'I can make mistakes, so check anything important.';
+  if (paper) return `Ask about ${paper.code}. I can explain a question, the ones that repeat, or say it in Pidgin. ${caution}`;
+  return `${name ? `Hi ${name}. ` : ''}Open a paper and tap Ask Stacky, or ask me here. ${caution}`;
 }
 
 function Overlay({
@@ -318,6 +320,7 @@ function Bubble({
         {line.saved && ready && (
           <p className="mt-2 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">Saved</p>
         )}
+        {ready && <p className="mt-2 text-[11px] leading-relaxed text-secondary">Stacky can make mistakes. Please check this.</p>}
         {ready && <AnswerActions text={shown} onFeedback={onFeedback} onRetry={onRetry} onReport={onReport} />}
       </div>
     </div>
@@ -579,6 +582,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
           rememberChat(event.chatId || nextChat, message);
           if (event.text.trim()) {
             markValueMoment();
+            trackPositiveMoment('stacky');
             setOfferHelp(true);
             if (session.user && !invite) {
               void session.user.getIdToken().then((token) => fetchInvite(token)).then((next) => {
@@ -1017,7 +1021,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
             </div>
           )}
         >
-          <p className="mt-2 text-sm leading-relaxed">Stacky sends your question and this paper so it can answer.</p>
+          <p className="mt-2 text-sm leading-relaxed">Stacky sends your question and this paper so it can answer. Answers can be wrong, so check them.</p>
           <p className="mt-1 text-sm leading-relaxed">We keep short notes you ask us to, and today's count.</p>
           <button type="button" className="mt-2 text-sm font-semibold text-primary" onClick={() => setConsentMore((open) => !open)}>
             What we keep

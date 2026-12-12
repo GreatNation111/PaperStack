@@ -1,6 +1,6 @@
 import { applyCors } from '../lib/http.js';
 import { sendPushToTokens } from '../lib/push.js';
-import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { assertAdminRequest } from '../lib/firebaseAdmin.js';
 import { handlePaperShare } from '../lib/paperOg.js';
 
 export default async function handler(req: any, res: any) {
@@ -22,18 +22,8 @@ export default async function handler(req: any, res: any) {
         return res.status(405).json({ error: 'Method not allowed. Use POST.' });
     }
 
-    const authorization = String(req.headers?.authorization || '');
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
-    if (!token) {
-        return res.status(401).json({ error: 'Authentication is required.' });
-    }
-
     try {
-        const caller = await verifyActiveIdToken(token);
-        const admin = await adminDb().collection('admins').doc(caller.uid).get();
-        if (!admin.exists) {
-            return res.status(403).json({ error: 'Administrator access is required.' });
-        }
+        await assertAdminRequest(req);
 
         if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body)) {
             return res.status(400).json({ error: 'A notification payload is required.' });
@@ -67,6 +57,8 @@ export default async function handler(req: any, res: any) {
         });
     } catch (error: any) {
         console.error('Error dispatching push notification:', error);
+        const status = Number(error?.status) || 0;
+        if (status === 401 || status === 403) return res.status(status).json({ error: error.message });
         if (error.code === 'auth/id-token-expired' || error.code === 'auth/argument-error'
             || error.code === 'auth/invalid-id-token' || error.code === 'auth/revoked-id-token') {
             return res.status(401).json({ error: 'Your session has expired. Please sign in again.' });

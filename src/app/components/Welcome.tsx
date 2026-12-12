@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Bookmark, TrendingUp, FileText, Download, CheckSquare } from 'lucide-react';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
+import { LegalConsent } from '@/app/components/legal/LegalPage';
 
 interface WelcomeProps {
   onSignIn: () => void;
@@ -280,11 +281,7 @@ export function Welcome({ onSignIn, onSignUp }: WelcomeProps) {
               Sign Up
             </button>
           </div>
-          <div className="flex items-center justify-center gap-4 text-xs text-white/70">
-            <a className="hover:underline" href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>
-            <span>•</span>
-            <a className="hover:underline" href="/tos" target="_blank" rel="noopener noreferrer">Terms of Service</a>
-          </div>
+          <LegalConsent tone="dark" />
         </div>
       </motion.div>
     </div>

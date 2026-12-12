@@ -1,4 +1,6 @@
-/** Light tap. No-ops when the device has no vibration API. */
+import { isNativeApp } from '@/native/platform';
+
+/** Light tap. Uses the system vibrator, and the Capacitor haptic engine inside the store app. */
 export function lightHaptic(duration = 10): void {
     try {
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
@@ -7,4 +9,6 @@ export function lightHaptic(duration = 10): void {
     } catch {
         // A few browsers expose vibrate and then throw.
     }
+    if (!isNativeApp()) return;
+    void import('@/native/haptics').then(({ tapHaptic }) => tapHaptic()).catch(() => undefined);
 }

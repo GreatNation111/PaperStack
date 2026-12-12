@@ -24,7 +24,10 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isAuthenticated() && isAdminIdentity();
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function isOwner(userId) {
@@ -88,7 +91,8 @@ service cloud.firestore {
         'communityInviteSeen',
         'communityInviteSeenAt',
         'accountDeletionRequested',
-        'accountDeletionRequestedAt'
+        'accountDeletionRequestedAt',
+        'lastActiveAt'
       ];
     }
 
@@ -276,6 +280,8 @@ service cloud.firestore {
     }
 
     // The owner can flag the account for deletion once. They cannot clear it.
+    // The server deletes the Auth user and the profile. This flag is the fallback
+    // when that request does not finish.
     function deletionRequestOk() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return !changed.hasAny(['accountDeletionRequested', 'accountDeletionRequestedAt'])
@@ -289,10 +295,40 @@ service cloud.firestore {
         );
     }
 
+    function lastActiveAtOk() {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      return !changed.hasAny(['lastActiveAt'])
+        || (
+          request.resource.data.lastActiveAt == request.time
+          && (
+            !('lastActiveAt' in resource.data)
+            || resource.data.lastActiveAt < request.time - duration.value(4, 'h')
+          )
+        );
+    }
+
+    // Admins can edit a student record, but not stamp lastActiveAt or grant Pro.
+    // Those writes go through the Admin SDK so the audit log cannot be skipped.
+    function adminUserUpdateOk() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+        'lastActiveAt',
+        'isPremium',
+        'premiumExpiresAt',
+        'premiumPlanId',
+        'premiumPlanName',
+        'premiumSource',
+        'premiumStartedAt',
+        'premiumUpdatedAt',
+        'premiumReference',
+        'autoRenew'
+      ]);
+    }
+
     function validStudentUpdate() {
       let changed = request.resource.data.diff(resource.data).affectedKeys();
       return changed.hasOnly(userSelfUpdateFields())
         && deletionRequestOk()
+        && lastActiveAtOk()
         && avatarUpdateOk()
         && avatarModeUpdateOk()
         && notificationSettingsOk()
@@ -333,6 +369,29 @@ service cloud.firestore {
           && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid))
         );
       allow write: if false; 
+    }
+
+    // Email allowlist. The owner email is also fixed in server code.
+    // Clients cannot create, change, or delete these documents.
+    match /adminAllowlist/{emailId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Append-only admin history. The Admin SDK writes it. Clients cannot.
+    match /adminAuditLog/{entryId} {
+      allow read: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    match /adminStats/{statId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /activityRollup/{weekId} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Tombstones prevent already-issued Firebase ID tokens from regaining access
@@ -396,7 +455,7 @@ service cloud.firestore {
         && request.auth.uid == userId
         && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid))
         && validStudentCreate();
-      allow update: if resource != null && ((isOwner(userId) && validStudentUpdate()) || isAdmin());
+      allow update: if resource != null && ((isOwner(userId) && validStudentUpdate()) || (isAdmin() && adminUserUpdateOk()));
       allow delete: if isAdmin();
       
       // --- USER SUBCOLLECTIONS ---
@@ -500,7 +559,7 @@ service cloud.firestore {
     // Added rule to allow everyone to read global config, but only admins to modify it
     match /config/{configId} {
       allow read: if true;
-      allow write: if isAdmin();
+      allow write: if false;
     }
 
     // --- ADMIN COLLECTIONS ---
@@ -823,9 +882,7 @@ service cloud.firestore {
         && request.resource.data.resolved == false
         && request.resource.data.createdAt == request.time;
       allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
-      allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'resolvedAt'])
-        && request.resource.data.resolved is bool;
+      allow update: if false;
       allow delete: if false;
     }
 
@@ -896,15 +953,13 @@ service cloud.firestore {
         && request.resource.data.courseCode.size() <= 40
         && request.resource.data.year is string
         && request.resource.data.year.size() <= 20
-        && request.resource.data.reason in ['blurry', 'missing_page', 'wrong_course', 'other']
+        && request.resource.data.reason in ['blurry', 'missing_page', 'wrong_course', 'copyright', 'other']
         && request.resource.data.note is string
         && request.resource.data.note.size() <= 280
         && request.resource.data.resolved == false
         && request.resource.data.createdAt == request.time;
       allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
-      allow update: if isAdmin()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['resolved', 'resolvedAt'])
-        && request.resource.data.resolved is bool;
+      allow update: if false;
       allow delete: if false;
     }
   }

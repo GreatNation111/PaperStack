@@ -1,9 +1,9 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Settings, Loader2, Save, Calendar, Crown } from 'lucide-react';
-import { db } from '@/lib/firebase';
-import { doc, setDoc } from 'firebase/firestore';
-import { DEFAULT_PRICING_CONFIG, GlobalConfig, PricingConfig, pricingDocumentFromConfig, useGlobalConfig, usePricingConfig, validatePricingDraft } from '@/hooks/useData';
+import { postAdminAct } from '@/lib/adminApi';
+import { AdminAccessPanel } from './AdminAccessPanel';
+import { DEFAULT_PRICING_CONFIG, GlobalConfig, PricingConfig, useGlobalConfig, usePricingConfig, validatePricingDraft } from '@/hooks/useData';
 import { NairaAmount, NairaSymbol } from '@/app/components/NairaSymbol';
 import { PAYSTACK_FLAT_FEE_FROM, type PlanId, type ProPlan } from '@/lib/pricingPlans';
 import { getAcademicYearOptions } from '@/utils/academicYear';
@@ -42,9 +42,16 @@ export function AdminSettings() {
     setIsSaving(true);
     setConfigSaveSuccess(false);
     try {
-      const configRef = doc(db, 'config', 'global');
       const newConfig = { ...localConfig, ...updates };
-      await setDoc(configRef, newConfig, { merge: true });
+      await postAdminAct('settings', {
+        scope: 'global',
+        patch: {
+          maintenanceMode: newConfig.maintenanceMode,
+          platformName: newConfig.platformName,
+          currentSession: newConfig.currentSession,
+          currentSemester: newConfig.currentSemester,
+        },
+      });
       setLocalConfig(newConfig);
       setConfigSaveSuccess(true);
       setTimeout(() => setConfigSaveSuccess(false), 3000);
@@ -70,16 +77,17 @@ export function AdminSettings() {
       return;
     }
 
-    const nextDocument = pricingDocumentFromConfig({
-      ...localPricingConfig,
-      title: localPricingConfig.title.trim() || DEFAULT_PRICING_CONFIG.title,
-      description: localPricingConfig.description.trim() || DEFAULT_PRICING_CONFIG.description,
-    });
-
     setIsSaving(true);
     setPricingSaveSuccess(false);
     try {
-      await setDoc(doc(db, 'config', 'pricing'), nextDocument, { merge: true });
+      await postAdminAct('settings', {
+        scope: 'pricing',
+        pricing: {
+          ...localPricingConfig,
+          title: localPricingConfig.title.trim() || DEFAULT_PRICING_CONFIG.title,
+          description: localPricingConfig.description.trim() || DEFAULT_PRICING_CONFIG.description,
+        },
+      });
       setPricingSaveSuccess(true);
       setTimeout(() => setPricingSaveSuccess(false), 3000);
     } catch (error) {
@@ -125,6 +133,8 @@ export function AdminSettings() {
           </div>
         </div>
       </div>
+
+      <AdminAccessPanel />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
         <div className="lg:col-span-1 space-y-8">

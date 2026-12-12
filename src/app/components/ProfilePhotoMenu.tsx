@@ -138,24 +138,24 @@ const AvatarButton = forwardRef<HTMLButtonElement, {
       ref={ref}
       type="button"
       onClick={onClick}
-      className="relative mb-4 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className="relative mb-2 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       aria-label="Edit profile photo"
       aria-haspopup="dialog"
       aria-expanded={open}
     >
       <UserAvatar
         user={portrait}
-        size={96}
+        size={64}
         animate="hover"
         pro={pro}
-        className={pro ? 'shadow-xl' : 'shadow-xl ring-4 ring-background'}
+        className={pro ? '' : 'ring-2 ring-background'}
         alt={displayName}
       />
       <span
         aria-hidden
-        className="absolute bottom-0 right-0 flex h-7 w-7 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm"
+        className="absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm"
       >
-        <Pencil className="h-3.5 w-3.5" strokeWidth={2} />
+        <Pencil className="h-3 w-3" strokeWidth={2} />
       </span>
     </button>
   );

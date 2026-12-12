@@ -1,6 +1,7 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { applyCors, publicErrorMessage } from '../lib/http.js';
-import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
+import { writeAdminAudit } from '../lib/adminAudit.js';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
@@ -660,16 +661,7 @@ function buildCurriculumCatalog() {
 const curriculumCatalog = buildCurriculumCatalog();
 
 async function requireAdmin(req: any) {
-  const header = String(req.headers?.authorization || '');
-  if (!header.startsWith('Bearer ')) {
-    throw Object.assign(new Error('Sign in as an administrator to manage the curriculum catalogue.'), { status: 401 });
-  }
-  const user = await verifyActiveIdToken(header.slice(7));
-  const adminSnap = await adminDb().doc(`admins/${user.uid}`).get();
-  if (!adminSnap.exists) {
-    throw Object.assign(new Error('You are not authorized to seed the curriculum catalogue.'), { status: 403 });
-  }
-  return user;
+  return assertAdminRequest(req);
 }
 
 async function analyzeDatabaseState() {
@@ -1018,6 +1010,15 @@ export default async function handler(req: any, res: any) {
         semester,
         units: hasValidUnits ? unitsNum : null,
       });
+      await writeAdminAudit({
+        uid: user.uid,
+        email: user.email,
+        action: 'settings',
+        target: code || docId,
+        before: existingSnap.exists ? { title: existingData.title || '', units: existingData.units ?? '' } : null,
+        after: { title, units: hasValidUnits ? unitsNum : '' },
+        req,
+      });
 
       const updatedState = await analyzeDatabaseState();
       return res.status(200).json({
@@ -1291,6 +1292,18 @@ export default async function handler(req: any, res: any) {
       operationId,
       result,
       source: rawSource.source,
+    });
+    await writeAdminAudit({
+      uid: user.uid,
+      email: user.email,
+      action: 'settings',
+      target: 'curriculum',
+      after: {
+        operationId,
+        createdCourses: result.createdCourses,
+        enrichedCourses: result.enrichedCourses,
+      },
+      req,
     });
 
     return res.status(200).json({ result });

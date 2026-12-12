@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, Crown, Loader2, Minus } from 'lucide-react';
 import { PaymentStatusCard } from '@/app/components/PaymentStatusCard';
 import type { ReceiptDetails } from '@/lib/receipt';
@@ -267,7 +268,10 @@ export function ProPaywall({
                             )}
                             {extra}
                             <p className="text-[11px] text-secondary/80 text-center mt-4 leading-relaxed">
-                                Paid through Paystack. Past questions stay free either way.
+                                Paid through Paystack. Past questions stay free either way.{' '}
+                                <Link to="/terms" className="underline">Terms</Link>
+                                {' · '}
+                                <Link to="/refunds" className="underline">Refunds</Link>
                             </p>
                         </div>
                     </div>

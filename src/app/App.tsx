@@ -4,6 +4,8 @@ import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { Splash } from '@/app/components/Splash';
 import { BottomNav } from '@/app/components/BottomNav';
 import { EngagementPrompts } from '@/app/components/EngagementPrompts';
+import { RatePromptHost } from '@/app/components/RatePrompt';
+import { LOG_OUT_BODY, LOG_OUT_BUSY, LOG_OUT_ERROR, LOG_OUT_LABEL, LOG_OUT_TITLE } from '@/copy/logout';
 import { OnboardingTour } from '@/app/components/OnboardingTour';
 import { Forbidden } from '@/app/components/Forbidden';
 import { MaintenanceGate } from '@/app/components/MaintenanceGate';
@@ -12,6 +14,7 @@ import { AppUpdateToast, ConnectivityToasts } from '@/app/components/StatusToast
 import { ToastHost, toast } from '@/lib/toast';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
 import { rememberReferralCode } from '@/lib/growth';
+import { isAdminHostname, isPublicProductionHost } from '@/lib/adminHost';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -37,16 +40,20 @@ const Timetable = lazy(() => import('@/app/components/Timetable').then(m => ({ d
 const RepeatedQuestions = lazy(() => import('@/app/components/RepeatedQuestions').then(m => ({ default: m.RepeatedQuestions })));
 const AcademicCalculator = lazy(() => import('@/app/components/AcademicCalculator').then(m => ({ default: m.AcademicCalculator })));
 const CoursePapers = lazy(() => import('@/app/components/CoursePapers').then(m => ({ default: m.CoursePapers })));
-const PremiumPlans = lazy(() => import('@/app/components/PremiumPlans').then(m => ({ default: m.PremiumPlans })));
+const PremiumPlans = lazy(() => import('@/native/PremiumPlansEntry').then(m => ({ default: m.PremiumPlans })));
 const PaymentCallback = lazy(() => import('@/app/components/PaymentCallback').then(m => ({ default: m.PaymentCallback })));
 const GiftRedeem = lazy(() => import('@/app/components/GiftRedeem').then(m => ({ default: m.GiftRedeem })));
 const AdminLogin = lazy(() => import('@/app/components/admin/AdminLogin').then(m => ({ default: m.AdminLogin })));
+const AdminPreview = import.meta.env.DEV
+  ? lazy(() => import('@/app/components/admin/AdminPreview').then(m => ({ default: m.AdminPreview })))
+  : null;
 const AdminContainer = lazy(() => import('@/app/components/admin/AdminContainer').then(m => ({ default: m.AdminContainer })));
 const PastQuestionsViewer = lazy(() => import('@/app/components/PastQuestionsViewer').then(m => ({ default: m.PastQuestionsViewer })));
 const HelpSupport = lazy(() => import('@/app/components/HelpSupport').then(m => ({ default: m.HelpSupport })));
-const TermsPrivacy = lazy(() => import('@/app/components/TermsPrivacy').then(m => ({ default: m.TermsPrivacy })));
 const PrivacyPolicy = lazy(() => import('@/app/components/PrivacyPolicy').then(m => ({ default: m.default })));
 const TermsOfService = lazy(() => import('@/app/components/TermsOfService').then(m => ({ default: m.default })));
+const CopyrightPolicy = lazy(() => import('@/app/components/CopyrightPolicy').then(m => ({ default: m.default })));
+const RefundPolicy = lazy(() => import('@/app/components/RefundPolicy').then(m => ({ default: m.default })));
 const AiPreviewPage = lazy(() => import('@/features/ai/AiPreviewPage'));
 const StackyScreen = lazy(() => import('@/features/ai/StackyScreen').then(m => ({ default: m.StackyScreen })));
 const StudyCardPage = lazy(() => import('@/features/study-card/StudyCardPage').then(m => ({ default: m.StudyCardPage })));
@@ -62,6 +69,8 @@ import { RequireAuth, PublicOnly, RequireAdmin } from '@/app/cards/RouteGuards';
 import { revealAppShell } from '@/lib/authHint';
 import { lightHaptic } from '@/lib/haptics';
 import { useStudyDay } from '@/features/study-card/trackStudy';
+import { isNativeApp } from '@/native/platform';
+import { NativeHost } from '@/native/NativeHost';
 
 function AppContent() {
   const navigate = useNavigate();
@@ -99,7 +108,7 @@ function AppContent() {
       void import('@/app/components/AcademicCalculator');
       void import('@/app/components/RepeatedQuestions');
       void import('@/app/components/CoursePapers');
-      void import('@/app/components/PremiumPlans');
+      void import('@/native/PremiumPlansEntry');
       void import('@/app/components/HelpSupport');
     });
 
@@ -147,11 +156,17 @@ function AppContent() {
   // If authenticated admin has persisted admin workspace preference and is not on an admin route, redirect.
   // Non-admins never redirect to admin routes and clean up any lingering local storage markers.
   useEffect(() => {
+    if (!isAdminHostname()) return;
+    if (location.pathname === '/admin' || location.pathname.startsWith('/admin/')) return;
+    navigate('/admin', { replace: true });
+  }, [location.pathname, navigate]);
+
+  useEffect(() => {
     if (!authLoading) {
       if (!isAdmin && localStorage.getItem('paperstack_admin_mode')) {
         localStorage.removeItem('paperstack_admin_mode');
       }
-      if (isAdmin && adminPersisted && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
+      if (isAdmin && adminPersisted && !isPublicProductionHost() && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
         navigate('/admin/dashboard', { replace: true });
       }
     }
@@ -178,7 +193,7 @@ function AppContent() {
     rememberReferralCode(new URLSearchParams(location.search).get('ref'));
   }, [location.search]);
 
-  const skipBootSplash = ['/privacy', '/tos', '/terms', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
+  const skipBootSplash = ['/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
     || location.pathname.startsWith('/gift/');
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
   const [splashNavWaiting, setSplashNavWaiting] = useState(false);
@@ -205,7 +220,7 @@ function AppContent() {
       navigate(`/gift/${giftCode}`, { replace: true });
       return;
     }
-    if (isAdmin) {
+    if (isAdmin && !isPublicProductionHost()) {
       navigate('/admin/dashboard', { replace: true });
     } else {
       navigate('/home');
@@ -250,9 +265,9 @@ function AppContent() {
       setShowSignOutDialog(false);
       navigate('/welcome', { replace: true });
     } catch (error) {
-      console.error('Sign out failed:', error);
-      setSignOutError('Could not sign you out. Please try again.');
-      toast.error('Could not sign you out. Please try again.');
+      console.error('Log out failed:', error);
+      setSignOutError(LOG_OUT_ERROR);
+      toast.error(LOG_OUT_ERROR);
     } finally {
       setSigningOut(false);
     }
@@ -300,6 +315,7 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-background font-[Inter,system-ui,sans-serif]">
       <SEO />
+      <NativeHost />
       {showBootSplash && (
         <Splash ready={!authLoading} onComplete={handleSplashComplete} />
       )}
@@ -307,17 +323,26 @@ function AppContent() {
         <Suspense fallback={<GlobalLoader />}>
           <Routes location={location}>
             <Route path="/ai-preview" element={<AiPreviewPage />} />
-            {/* Admin Routes - NOT Gated */}
-            <Route path="/admin" element={<AdminLogin onComplete={() => navigate('/admin/dashboard')} />} />
-            <Route element={<RequireAdmin />}>
-              <Route path="/admin/dashboard/*" element={<AdminContainer onLogout={handleSignOut} isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode} />} />
-            </Route>
+            {isPublicProductionHost() ? (
+              <>
+                <Route path="/admin" element={<Navigate to="/" replace />} />
+                <Route path="/admin/*" element={<Navigate to="/" replace />} />
+              </>
+            ) : (
+              <>
+                {AdminPreview && <Route path="/admin/preview" element={<AdminPreview />} />}
+                <Route path="/admin" element={<AdminLogin onComplete={() => navigate('/admin/dashboard')} />} />
+                <Route element={<RequireAdmin />}>
+                  <Route path="/admin/dashboard/*" element={<AdminContainer onLogout={handleSignOut} isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode} />} />
+                </Route>
+              </>
+            )}
 
             {/* User Routes - Gated by MaintenanceGate */}
             <Route element={<MaintenanceGate><Outlet /></MaintenanceGate>}>
               {/* Public Routes */}
               <Route element={<PublicOnly />}>
-                <Route path="/" element={<Landing />} />
+                <Route path="/" element={isAdminHostname() ? <Navigate to="/admin" replace /> : isNativeApp() ? <Navigate to="/splash" replace /> : <Landing />} />
                 <Route path="/welcome" element={<Welcome onSignIn={handleSignInStart} onSignUp={handleSignUpStart} />} />
                 <Route path="/signin" element={<SignIn onBack={handleBackToWelcome} onSignUp={handleSignUpStart} onComplete={handleAuthComplete} />} />
                 <Route path="/signup" element={<SignUp onBack={handleBackToWelcome} onSignIn={handleSignInStart} onComplete={handleAuthComplete} />} />
@@ -325,8 +350,10 @@ function AppContent() {
 
               {/* Shared Legal Pages */}
               <Route path="/privacy" element={<PrivacyPolicy />} />
-              <Route path="/tos" element={<TermsOfService />} />
-              <Route path="/terms" element={<TermsPrivacy />} />
+              <Route path="/terms" element={<TermsOfService />} />
+              <Route path="/tos" element={<Navigate to="/terms" replace />} />
+              <Route path="/copyright" element={<CopyrightPolicy />} />
+              <Route path="/refunds" element={<RefundPolicy />} />
 
               {/* Splash/Index */}
               <Route
@@ -392,9 +419,9 @@ function AppContent() {
         >
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Sign out of PaperStack?</AlertDialogTitle>
+              <AlertDialogTitle>{LOG_OUT_TITLE}</AlertDialogTitle>
               <AlertDialogDescription>
-                You’ll need to sign in again to access your account.
+                {LOG_OUT_BODY}
               </AlertDialogDescription>
             </AlertDialogHeader>
             {signOutError && <p className="text-sm text-destructive" role="alert">{signOutError}</p>}
@@ -406,7 +433,7 @@ function AppContent() {
                 disabled={signingOut}
                 className="inline-flex items-center justify-center rounded-md bg-destructive px-4 py-2 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-60"
               >
-                {signingOut ? 'Signing out…' : 'Sign out'}
+                {signingOut ? LOG_OUT_BUSY : LOG_OUT_LABEL}
               </button>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -415,6 +442,7 @@ function AppContent() {
         <OnboardingTour enabled={!!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile} />
 
         <EngagementPrompts enabled={!!user && !isAdminRoute && !authLoading} />
+        <RatePromptHost />
 
         <ToastHost />
         <AppUpdateToast />

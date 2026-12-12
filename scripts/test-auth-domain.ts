@@ -41,5 +41,13 @@ assert.equal(
   'staging.example.com'
 );
 assert.equal(resolveAuthDomain({ hostname: 'PaperStack.NG', host: 'paperstack.ng' }), 'paperstack.ng');
+assert.equal(
+  resolveAuthDomain({
+    hostname: 'admin.paperstack.ng',
+    host: 'admin.paperstack.ng',
+    configuredAuthDomain: FIREBASE_DEFAULT_AUTH_DOMAIN,
+  }),
+  'admin.paperstack.ng'
+);
 
 console.log('auth domain checks passed');

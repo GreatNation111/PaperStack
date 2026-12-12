@@ -20,8 +20,10 @@ import {
   ClipboardList,
   AlertTriangle,
   ImageOff,
+  Shield,
 } from 'lucide-react';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
+import { LOG_OUT_LABEL } from '@/copy/logout';
 import { collection, onSnapshot, getDocs, addDoc, deleteDoc, doc, query, where, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 
@@ -153,12 +155,13 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'timetable', label: 'Timetable', icon: Calendar, badge: timetableCorrectionCount },
     { id: 'repeated-questions', label: 'Repeated Questions', icon: MessageCircleQuestion },
     { id: 'users', label: 'Users', icon: Users },
+    { id: 'admins', label: 'Admins', icon: Shield },
     { id: 'pro-users', label: 'Pro students', icon: Crown },
     { id: 'reports', label: 'Feature Requests', icon: Flag, badge: featureRequestCount },
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText, badge: feedbackCount },
     { id: 'stacky-reports', label: 'Stacky reports', icon: AlertTriangle },
     { id: 'scan-reports', label: 'Bad scans', icon: ImageOff },
-    { id: 'activity', label: 'Activity Log', icon: ClipboardList },
+    { id: 'activity', label: 'Activity', icon: ClipboardList },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -249,7 +252,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
             className={`w-full h-12 px-4 rounded-xl flex items-center gap-4 transition-all text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10`}
           >
             <LogOut className="w-5 h-5" strokeWidth={1.5} />
-            <span className="text-[10px] font-black uppercase tracking-[0.2em]">Sign out</span>
+            <span className="text-[10px] font-black uppercase tracking-[0.2em]">{LOG_OUT_LABEL}</span>
           </button>
         </div>
       </aside>
@@ -330,7 +333,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
                   className="w-full h-14 px-4 rounded-xl flex items-center gap-4 transition-colors text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10"
                 >
                   <LogOut className="w-5 h-5" strokeWidth={1.5} />
-                  <span className="text-xs font-black uppercase tracking-[0.1em]">Sign out</span>
+                  <span className="text-xs font-black uppercase tracking-[0.1em]">{LOG_OUT_LABEL}</span>
                 </button>
               </div>
             </motion.aside>

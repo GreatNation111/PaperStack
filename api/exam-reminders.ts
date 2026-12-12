@@ -1,9 +1,11 @@
 import { createHash } from 'node:crypto';
 import { bearerSecretOk, applyCors } from '../lib/http.js';
+import { processDeletionRequests } from '../lib/accountDeletion.js';
 import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 import { sendPushToTokens } from '../lib/push.js';
 import { isPremiumActive } from '../lib/premium.js';
 import { refreshSocialProof } from '../lib/socialProof.js';
+import { getActivityStats } from '../lib/activityStats.js';
 import { markStudyPushDay, sendDueStudyPush, studyPushesAllowed } from '../lib/studyCampaigns.js';
 import { pickNextExam } from '../src/lib/nextExam.js';
 
@@ -164,6 +166,7 @@ export default async function handler(req: any, res: any) {
       await assertAdminRequest(req);
     }
 
+    const deletionRequests = await processDeletionRequests();
     const db = adminDb();
     const requestedDate = req.query?.date || req.body?.date;
     const targetDateKey = normalizeExamDateKey(requestedDate) || getDateKeyInTimeZone();
@@ -383,6 +386,12 @@ export default async function handler(req: any, res: any) {
       console.error('[Exam Reminders] Social proof refresh failed:', proofError);
     }
 
+    try {
+      await getActivityStats(true);
+    } catch (activityError) {
+      console.error('[Exam Reminders] Activity rollup failed:', activityError);
+    }
+
     return res.status(200).json({
       success: true,
       date: targetDateKey,
@@ -391,6 +400,7 @@ export default async function handler(req: any, res: any) {
       skippedAlreadySent,
       pushTokensTargeted,
       pushSuccessCount,
+      deletionRequests,
     });
   } catch (error: any) {
     console.error('[Exam Reminders] Error:', error);

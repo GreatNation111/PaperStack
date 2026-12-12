@@ -9,6 +9,7 @@ import { createHash, timingSafeEqual } from 'crypto';
 const STATIC_ORIGINS = new Set([
     'https://paperstack.ng',
     'https://www.paperstack.ng',
+    'https://admin.paperstack.ng',
     'https://localhost',
     'capacitor://localhost',
     'http://localhost',

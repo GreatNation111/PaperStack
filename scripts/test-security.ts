@@ -34,6 +34,7 @@ assert.equal(bearerSecretOk('Bearer secret-value', 'other-value'), false);
 assert.equal(bearerSecretOk('Bearer secret-value', ''), false);
 assert.equal(isAllowedApiOrigin('https://paperstack.ng'), true);
 assert.equal(isAllowedApiOrigin('https://www.paperstack.ng'), true);
+assert.equal(isAllowedApiOrigin('https://admin.paperstack.ng'), true);
 assert.equal(isAllowedApiOrigin('https://localhost'), true);
 assert.equal(isAllowedApiOrigin('capacitor://localhost'), true);
 assert.equal(isAllowedApiOrigin('http://localhost:5173'), true);

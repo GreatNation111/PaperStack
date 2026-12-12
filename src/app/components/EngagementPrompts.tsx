@@ -6,6 +6,8 @@ import { collection, doc, getDoc, setDoc, serverTimestamp } from 'firebase/fires
 import { db } from '@/lib/firebase';
 import { useAuth } from '@/app/context/AuthContext';
 import { submitStudentFeedback, useDepartments, useUserProfile } from '@/hooks/useData';
+import { REPORT_ISSUE_EVENT } from '@/lib/reportIssue';
+import { isNativeApp } from '@/native/platform';
 
 type PromptId = 'feedback' | 'install';
 type ActivePrompt = PromptId | null;
@@ -90,6 +92,18 @@ export function EngagementPrompts({ enabled }: { enabled: boolean }) {
   const isQuietStudentRoute = ['/home', '/explore', '/library', '/past-questions'].includes(location.pathname);
   const promptSessionKey = user?.uid ? `paperstack_prompt_shown_${user.uid}` : '';
   const currentWeekKey = getWeekKey();
+
+  useEffect(() => {
+    const openReport = () => {
+      setRating(0);
+      setFeedbackMessage('');
+      setFeedbackSubmitted(false);
+      setSubmittingFeedback(false);
+      setActivePrompt('feedback');
+    };
+    window.addEventListener(REPORT_ISSUE_EVENT, openReport);
+    return () => window.removeEventListener(REPORT_ISSUE_EVENT, openReport);
+  }, []);
 
   useEffect(() => {
     const handleBeforeInstallPrompt = (event: Event) => {
@@ -273,7 +287,8 @@ export function EngagementPrompts({ enabled }: { enabled: boolean }) {
       const canAskFeedback = !feedbackPromptState?.submitted
         && !isSnoozed(feedbackPromptState)
         && weeklyCount(feedbackPromptState) < 2;
-      const canAskInstall = !isStandaloneApp()
+      const canAskInstall = !isNativeApp()
+        && !isStandaloneApp()
         && !installPromptState?.completed
         && !isSnoozed(installPromptState);
 

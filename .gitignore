@@ -36,6 +36,12 @@ firebase-debug.log
 # Firebase
 serviceAccountKey.json
 .firebase
+android/app/google-services.json
+ios/App/App/GoogleService-Info.plist
+
+# Store signing. Never commit a release keystore.
+*.jks
+*.keystore
 data/repeated-questions/.cache/
 
 # Testing

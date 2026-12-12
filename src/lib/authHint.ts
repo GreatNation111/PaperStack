@@ -66,12 +66,28 @@ export function isLandingPreview(search: string): boolean {
 }
 
 /**
+ * True when the Capacitor native shell injected `window.Capacitor` before paint.
+ * The browser and the installed PWA do not set this. Keep the check in `index.html`
+ * in sync: a store build must not paint the marketing page.
+ */
+export function isNativeShell(): boolean {
+  if (typeof window === 'undefined') return false;
+  const cap = (window as Window & { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
+  try {
+    return Boolean(cap?.isNativePlatform?.());
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `/` should boot the app splash instead of the marketing page.
  * Logged-out browser visits and `?preview=landing` stay on the landing page.
  */
 export function shouldSkipLanding(pathname: string, search: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path !== '/') return false;
+  if (isNativeShell()) return true;
   if (isLandingPreview(search)) return false;
   return hasSignedInHint() || isStandalonePwa();
 }
