@@ -181,6 +181,11 @@ export default defineConfig(({ mode, command }) => {
           '**/unn/**',
           '**/landing/**',
           '**/404.html',
+          '**/privacy/**',
+          '**/terms/**',
+          '**/copyright/**',
+          '**/refunds/**',
+          '**/tos/**',
         ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024, // 5MB – pdf.worker.min.mjs is ~1.5MB
         // Do not apply SPA navigation fallback to proxied Firebase helpers.
@@ -206,7 +211,6 @@ export default defineConfig(({ mode, command }) => {
           /^\/signin(?:\/.*)?$/,
           /^\/signup(?:\/.*)?$/,
           /^\/splash(?:\/.*)?$/,
-          /^\/terms(?:\/.*)?$/,
           /^\/ai-preview(?:\/.*)?$/,
           /^\/stacky(?:\/.*)?$/,
         ],

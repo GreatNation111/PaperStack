@@ -29,7 +29,10 @@ const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
 const publicDocument =
   pathname === "/" ||
   pathname === "/privacy" ||
+  pathname === "/terms" ||
   pathname === "/tos" ||
+  pathname === "/copyright" ||
+  pathname === "/refunds" ||
   pathname === "/schools" ||
   pathname === "/yabatech" ||
   pathname === "/unn" ||

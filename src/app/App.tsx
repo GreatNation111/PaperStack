@@ -46,9 +46,10 @@ const AdminLogin = lazy(() => import('@/app/components/admin/AdminLogin').then(m
 const AdminContainer = lazy(() => import('@/app/components/admin/AdminContainer').then(m => ({ default: m.AdminContainer })));
 const PastQuestionsViewer = lazy(() => import('@/app/components/PastQuestionsViewer').then(m => ({ default: m.PastQuestionsViewer })));
 const HelpSupport = lazy(() => import('@/app/components/HelpSupport').then(m => ({ default: m.HelpSupport })));
-const TermsPrivacy = lazy(() => import('@/app/components/TermsPrivacy').then(m => ({ default: m.TermsPrivacy })));
 const PrivacyPolicy = lazy(() => import('@/app/components/PrivacyPolicy').then(m => ({ default: m.default })));
 const TermsOfService = lazy(() => import('@/app/components/TermsOfService').then(m => ({ default: m.default })));
+const CopyrightPolicy = lazy(() => import('@/app/components/CopyrightPolicy').then(m => ({ default: m.default })));
+const RefundPolicy = lazy(() => import('@/app/components/RefundPolicy').then(m => ({ default: m.default })));
 const AiPreviewPage = lazy(() => import('@/features/ai/AiPreviewPage'));
 const StackyScreen = lazy(() => import('@/features/ai/StackyScreen').then(m => ({ default: m.StackyScreen })));
 
@@ -177,7 +178,7 @@ function AppContent() {
     rememberReferralCode(new URLSearchParams(location.search).get('ref'));
   }, [location.search]);
 
-  const skipBootSplash = ['/privacy', '/tos', '/terms', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
+  const skipBootSplash = ['/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
     || location.pathname.startsWith('/gift/');
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
   const [splashNavWaiting, setSplashNavWaiting] = useState(false);
@@ -324,8 +325,10 @@ function AppContent() {
 
               {/* Shared Legal Pages */}
               <Route path="/privacy" element={<PrivacyPolicy />} />
-              <Route path="/tos" element={<TermsOfService />} />
-              <Route path="/terms" element={<TermsPrivacy />} />
+              <Route path="/terms" element={<TermsOfService />} />
+              <Route path="/tos" element={<Navigate to="/terms" replace />} />
+              <Route path="/copyright" element={<CopyrightPolicy />} />
+              <Route path="/refunds" element={<RefundPolicy />} />
 
               {/* Splash/Index */}
               <Route

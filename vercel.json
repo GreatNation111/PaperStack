@@ -44,6 +44,11 @@
       "source": "/yabatech",
       "destination": "/unn",
       "statusCode": 301
+    },
+    {
+      "source": "/tos",
+      "destination": "/terms",
+      "statusCode": 301
     }
   ],
   "rewrites": [
@@ -84,16 +89,24 @@
       "destination": "/api/send-push?paper=:paperId"
     },
     {
-      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|terms|gift|403)(.*)",
-      "destination": "/noindex.html"
-    },
-    {
       "source": "/privacy",
       "destination": "/privacy/index.html"
     },
     {
-      "source": "/tos",
-      "destination": "/tos/index.html"
+      "source": "/terms",
+      "destination": "/terms/index.html"
+    },
+    {
+      "source": "/copyright",
+      "destination": "/copyright/index.html"
+    },
+    {
+      "source": "/refunds",
+      "destination": "/refunds/index.html"
+    },
+    {
+      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|gift|403)(/.*)?",
+      "destination": "/noindex.html"
     }
   ],
   "headers": [
@@ -127,7 +140,7 @@
       ]
     },
     {
-      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|terms|gift|403)(.*)",
+      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|splash|stacky|gift|403)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",

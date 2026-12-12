@@ -1,89 +1,216 @@
-import { ArrowLeft, Shield } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/siteConfig';
+import { LegalContact, LegalLink, LegalPage, LegalSection } from '@/app/components/legal/LegalPage';
+import { SUPPORT_EMAIL } from '@/lib/siteConfig';
 
 export default function PrivacyPolicy() {
-  const navigate = useNavigate();
-
-  const handleBack = () => {
-    if (typeof window !== 'undefined' && window.history.length > 1) {
-      navigate(-1);
-    } else {
-      navigate('/');
-    }
-  };
-
   return (
-    <div className="min-h-screen bg-background pb-12">
-      <div className="max-w-3xl mx-auto px-6 py-8">
-        <div className="flex items-center gap-4 mb-8">
-          <button
-            type="button"
-            onClick={handleBack}
-            aria-label="Back to PaperStack"
-            className="w-10 h-10 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-all"
-          >
-            <ArrowLeft className="w-5 h-5 text-foreground" strokeWidth={2} />
-          </button>
-          <h1 className="text-2xl font-bold text-foreground">Privacy Policy</h1>
-        </div>
+    <LegalPage path="/privacy" title="Privacy Policy">
+      <p>
+        PaperStack (&quot;we&quot;, &quot;us&quot;) is a study app for university and polytechnic students in Nigeria.
+        This policy explains what we collect, why we collect it, and the choices you have. It covers the website at
+        paperstack.ng, the installed web app, and the Android and iOS apps when those are available.
+      </p>
+      <p>
+        We follow the Nigeria Data Protection Act 2023 (NDPA) and the same kind of care the GDPR expects: a clear
+        reason for each use, limited sharing, and a way for you to reach us.
+      </p>
 
-        <div className="bg-card border border-border rounded-2xl p-6">
-          <div className="flex items-center gap-3 mb-4">
-            <Shield className="w-6 h-6 text-primary" />
-            <h2 className="text-lg font-bold text-foreground">Your Privacy Matters</h2>
-          </div>
+      <LegalSection title="Information we collect">
+        <p>We collect only what the product needs.</p>
+        <ul className="list-disc ml-5 space-y-1">
+          <li>
+            <span className="text-foreground font-medium">Account.</span> Your name, email, and the sign-in method you choose.
+            If you use a password, Firebase Authentication stores it. We never see the password itself. If you use Google,
+            we receive the name and email Google shares with us.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Study profile.</span> Department or school, level, programme, and option,
+            so papers, timetables, and reminders match your courses.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Profile photo.</span> Only if you add one.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Study activity.</span> Bookmarks, papers you save or download, recent courses,
+            semester results you choose to save, calculator drafts on your device, and personal timetable events.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Exam dates.</span> The timetable for your department and level, and the
+            reminders we send from it. The timetable itself is shared study information, not a private record about you.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Payments.</span> The plan you buy, the amount, the Paystack reference,
+            whether Pro is active, and when it ends. If you turn on auto-renew, we keep a Paystack token plus the last four
+            digits and bank name of the card. We never store the full card number or the CVV.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Push tokens.</span> A Firebase Cloud Messaging token if you allow notifications,
+            so exam reminders and study notices can reach this device.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Stacky.</span> Questions you ask, answers, photos you attach, short notes you
+            ask Stacky to remember, and a daily count of questions. To answer well, we also send your department, level, and
+            the course on the open paper to our AI service providers. The assistant you see is Stacky. We do not brand it as the model vendor.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Referrals and gifts.</span> Your invite code, whether someone joined from it,
+            and, if you send or redeem a gift, the recipient email or Nigerian phone number you provide.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Reports and support.</span> Bad-scan reports, copyright removal requests,
+            Stacky reports, and messages you send us by email or WhatsApp.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Usage.</span> Firebase Analytics events (for example, that a feature was opened),
+            a basic note of whether the app is installed and on which kind of device, and preferences stored on the device itself.
+          </li>
+        </ul>
+        <p>We do not ask for your bank account number, national ID, or matric number to create an account.</p>
+      </LegalSection>
 
-          <div className="text-sm text-secondary space-y-4 leading-relaxed">
-            <p>
-              PaperStack (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;) provides a study platform that curates past examination
-              questions and related study resources for university students in Nigeria. This policy describes how we collect, use, and protect
-              your information when you use our services.
-            </p>
+      <LegalSection title="Why we use it, and the legal basis">
+        <ul className="list-disc ml-5 space-y-1">
+          <li>
+            <span className="text-foreground font-medium">Contract.</span> To create your account, show papers, save your library,
+            run Pro, send exam reminders you turned on, and deliver a gift or referral reward you asked for.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Consent.</span> Stacky only runs after you agree on that screen. Push
+            notifications only run after the device asks and you allow them. You can withdraw either one without closing your account.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Legitimate interests.</span> To keep the service secure, stop fake referrals
+            and gift abuse, fix errors, and understand which study tools are used. We do not sell ads based on this.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Legal obligation.</span> To keep payment records we may need for accounting,
+            fraud checks, or a dispute.
+          </li>
+        </ul>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Information We Collect</h3>
-            <ul className="list-disc ml-5 space-y-1">
-              <li>Account data: name, email, school, department, and level</li>
-              <li>Usage data: saved papers, GPA records, timetable preferences, and in-app study interactions</li>
-            </ul>
+      <LegalSection title="Who processes it">
+        <p>We do not sell your personal data. These providers process it only so PaperStack can run:</p>
+        <ul className="list-disc ml-5 space-y-1">
+          <li>
+            <span className="text-foreground font-medium">Google Firebase.</span> Accounts, the database, file storage for papers
+            and photos, analytics, and push notifications.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Vercel.</span> Hosting for the website and the server functions that
+            start payments, send reminders, and run Stacky.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Paystack.</span> Card, transfer, and USSD payments, and the token used
+            if you turn on auto-renew.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">AI service providers.</span> They generate Stacky&apos;s answers from the
+            question, the paper, and the short study context above. We do not authorise them to use your chats to advertise to you.
+          </li>
+        </ul>
+        <p>
+          WhatsApp and email are used only when you contact us, or when you choose to share a paper or an invite yourself.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">How We Use Information</h3>
-            <ul className="list-disc ml-5 space-y-1">
-              <li>To provide and personalize your academic dashboard, past questions, and exam reminders</li>
-              <li>To improve content accuracy and platform reliability</li>
-              <li>To communicate service updates and important account notices</li>
-            </ul>
+      <LegalSection title="How long we keep it">
+        <ul className="list-disc ml-5 space-y-1">
+          <li>Account and study data stay while the account is open.</li>
+          <li>Stacky chats stay until you delete that chat, or until the account is deleted. Memory notes stay until you remove them in Stacky or the account is deleted.</li>
+          <li>Push tokens stay until you turn notifications off, uninstall, or the token stops working.</li>
+          <li>Scan reports and removal requests stay while we look at them, and for a short time afterwards so we can see repeat problems.</li>
+          <li>Payment records are kept for as long as we need them for accounting, fraud checks, and disputes. That is usually up to six years.</li>
+          <li>
+            After deletion we keep a small marker that the account was deleted, so an old login cannot be used to get back in.
+            That marker is not your profile.
+          </li>
+        </ul>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Data Sharing</h3>
-            <p>
-              We do not sell your personal data. We may share limited data with infrastructure and payment providers strictly to
-              operate core features (authentication, cloud storage, and payment verification), bound by confidentiality obligations.
-            </p>
+      <LegalSection title="Security">
+        <p>
+          Sign-in, database rules, and encrypted connections (HTTPS) limit who can read your data. Staff access is limited to
+          operating the service. Paystack handles card entry. No method of sending data on the internet is perfectly secure,
+          so please use a password you do not reuse and log out on shared devices.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Security</h3>
-            <p>
-              We implement reasonable technical and organizational measures to protect your data. However, no
-              method of transmission over the internet is 100% secure.
-            </p>
+      <LegalSection title="Your rights">
+        <p>Under the NDPA, and in line with GDPR-style practice, you can ask us to:</p>
+        <ul className="list-disc ml-5 space-y-1">
+          <li>Access the personal data we hold about you</li>
+          <li>Correct data that is wrong (you can also edit your name, department, and level in Profile)</li>
+          <li>Delete your account and personal data</li>
+          <li>Object to a use based on legitimate interests, or ask us to restrict it</li>
+          <li>Provide a copy of the data you gave us, in a common format (portability)</li>
+          <li>Withdraw consent for Stacky or notifications. That does not undo a use that already happened.</li>
+        </ul>
+        <p>
+          Email {SUPPORT_EMAIL} from the address on the account and say what you want. We aim to reply within 30 days.
+          You can also complain to the Nigeria Data Protection Commission. If you are in the UK or the European Economic Area,
+          you may contact your local data protection authority as well. We operate from Nigeria and do not currently appoint
+          a representative in the EU or the UK.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Your Choices</h3>
-            <ul className="list-disc ml-5 space-y-1">
-              <li>You can access and update your profile information in the app</li>
-              <li>You can request deletion of your account and personal data by contacting support</li>
-            </ul>
+      <LegalSection title="How to delete your account">
+        <p>
+          Email{' '}
+          <LegalLink to={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</LegalLink>
+          {' '}from the address on the account, with the subject &quot;Delete my account&quot;.
+        </p>
+        <p>
+          We delete the login, the profile, saved study records tied to you, and Stacky chats. Papers and other shared study
+          material stay on PaperStack, because other students use them. Payment records may be kept for the period above.
+          We aim to finish a deletion request within 30 days.
+        </p>
+      </LegalSection>
 
-            <h3 className="text-foreground font-semibold">Contact</h3>
-            <p>
-              For privacy questions or requests, contact:{' '}
-              <a className="text-primary underline" href={SUPPORT_MAILTO}>
-                {SUPPORT_EMAIL}
-              </a>
-            </p>
+      <LegalSection title="Children">
+        <p>
+          PaperStack is for university and polytechnic students. It is not directed at children under 13, and we do not
+          knowingly collect their data. If you are under 18, a parent or guardian needs to agree to the{' '}
+          <LegalLink to="/terms">Terms</LegalLink> and this policy before you use PaperStack. If we learn we have data
+          from a child under 13, we will delete it.
+        </p>
+      </LegalSection>
 
-            <p className="text-xs text-secondary mt-6">Last updated: November 2026</p>
-          </div>
-        </div>
-      </div>
-    </div>
+      <LegalSection title="Cookies and storage on your device">
+        <p>We do not use advertising cookies. The app stores a few things on your device so it can work:</p>
+        <ul className="list-disc ml-5 space-y-1">
+          <li>Your sign-in session, kept by Firebase</li>
+          <li>A local flag that you are signed in, so the app can open without flashing the marketing page</li>
+          <li>Your theme (light or dark)</li>
+          <li>An invite code if you opened a referral link</li>
+          <li>A calculator draft, and whether you have finished the short tour</li>
+          <li>The service worker cache that lets the installed app open offline</li>
+        </ul>
+        <p>You can clear these in your browser or device settings. Clearing them signs you out and removes on-device drafts.</p>
+      </LegalSection>
+
+      <LegalSection title="International transfers">
+        <p>
+          Firebase, Vercel, Paystack, and our AI service providers may process data outside Nigeria, including in the
+          United States and the European Union. We send only what the feature needs, and we rely on their contracts and
+          security measures for that transfer. By using PaperStack from Nigeria, you understand that this processing is
+          part of running the service.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Changes">
+        <p>
+          If we change this policy, we will update the date at the top. If a change is important, we will try to tell you
+          in the app or by email. The new policy applies from that date.
+        </p>
+      </LegalSection>
+
+      <LegalContact />
+      <p className="text-xs">
+        Privacy requests go to the same address: {SUPPORT_EMAIL}. Related pages:{' '}
+        <LegalLink to="/terms">Terms</LegalLink>,{' '}
+        <LegalLink to="/copyright">Copyright</LegalLink>,{' '}
+        <LegalLink to="/refunds">Refunds</LegalLink>.
+      </p>
+    </LegalPage>
   );
 }

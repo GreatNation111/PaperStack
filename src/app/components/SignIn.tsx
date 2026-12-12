@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
+import { LegalConsent } from '@/app/components/legal/LegalPage';
 import { signInWithEmailAndPassword, sendPasswordResetEmail, GoogleAuthProvider, signInWithPopup } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { authContinueUrl } from '@/lib/firebaseAuthDomain';
@@ -216,6 +217,12 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
               </p>
             ) : null}
           </div>
+
+          {!resetMode && (
+            <div className="pt-1">
+              <LegalConsent />
+            </div>
+          )}
 
           <button
             type="submit"

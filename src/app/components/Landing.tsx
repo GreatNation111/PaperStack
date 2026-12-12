@@ -915,16 +915,24 @@ export function Landing() {
             </div>
           </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-            <p>&copy; {new Date().getFullYear()} PaperStack Nigeria. All rights reserved.</p>
-            <div className="flex items-center gap-5 font-semibold">
-              <a href="/privacy" className="hover:text-white transition-colors">
-                Privacy Policy
-              </a>
-              <a href="/tos" className="hover:text-white transition-colors">
-                Terms of Service
-              </a>
+          <div className="pt-6 flex flex-col gap-3 text-xs text-slate-400">
+            <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+              <p>&copy; {new Date().getFullYear()} PaperStack Nigeria. All rights reserved.</p>
+              <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 font-semibold">
+                <a href="/terms" className="hover:text-white transition-colors">
+                  Terms
+                </a>
+                <a href="/privacy" className="hover:text-white transition-colors">
+                  Privacy
+                </a>
+                <a href="/copyright" className="hover:text-white transition-colors">
+                  Copyright
+                </a>
+              </div>
             </div>
+            <p className="text-center sm:text-left text-[11px] text-slate-500">
+              PaperStack isn&apos;t affiliated with any school. Papers are for study only.
+            </p>
           </div>
         </div>
       </footer>

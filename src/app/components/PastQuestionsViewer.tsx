@@ -17,7 +17,7 @@ import { trackPositiveMoment } from '@/lib/ratePrompt';
 import { PaperToolButtons, QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
 import { paperShareText, type ScanReason } from '@/lib/paperShare';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
-import { SITE_ORIGIN } from '@/lib/siteConfig';
+import { SITE_ORIGIN, SUPPORT_EMAIL } from '@/lib/siteConfig';
 
 /**
  * Canvas-based PDF viewer using pdf.js.
@@ -308,6 +308,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const [isDownloading, setIsDownloading] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
+  const [removalSent, setRemovalSent] = useState(false);
   const [cropPage, setCropPage] = useState<number | null>(null);
 
   const { paper: fetchedPaper, loading } = usePaper(paperId);
@@ -513,7 +514,10 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         createdAt: serverTimestamp(),
       });
       setReportOpen(false);
-      toast.success('Thanks. We will look at that scan.');
+      if (reason === 'copyright') setRemovalSent(true);
+      toast.success(reason === 'copyright'
+        ? { title: 'Removal request received', description: `We will review it within 72 hours. You can also email ${SUPPORT_EMAIL}.` }
+        : 'Thanks. We will look at that scan.');
     } catch (error) {
       toast.error(userFacingError(error, 'Could not send that report.'));
     } finally {
@@ -642,6 +646,22 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
       {reportOpen && (
         <ScanReasonChips busy={reportBusy} onPick={(reason, note) => void sendReport(reason, note)} />
       )}
+      <p className="px-4 py-2 text-[11px] leading-relaxed text-secondary border-b border-border bg-card">
+        PaperStack isn&apos;t affiliated with any school. Papers are for study only.
+        {paper && user && (
+          <>
+            {' '}
+            <button
+              type="button"
+              disabled={reportBusy || removalSent}
+              onClick={() => void sendReport('copyright', 'Removal request from the paper viewer.')}
+              className="font-semibold text-primary underline disabled:opacity-60"
+            >
+              {removalSent ? 'Removal requested' : 'Request removal'}
+            </button>
+          </>
+        )}
+      </p>
 
       {/* Viewer Area */}
       <div className="flex-1 overflow-auto p-4 pb-24 flex justify-center bg-muted/30">

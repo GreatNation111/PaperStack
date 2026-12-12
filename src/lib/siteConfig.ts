@@ -30,12 +30,22 @@ export const SITE_INDEXABLE_PAGES: Record<string, { title: string; description: 
   '/privacy': {
     title: 'Privacy Policy | PaperStack',
     description:
-      'Read how PaperStack collects, uses and protects information when you use its academic study platform.',
+      'How PaperStack collects, uses, and protects student information under the Nigeria Data Protection Act 2023.',
   },
-  '/tos': {
-    title: 'Terms of Service | PaperStack',
+  '/terms': {
+    title: 'Terms of Use | PaperStack',
     description:
-      'Review the terms that apply when using PaperStack academic resources and study tools.',
+      'The terms for using PaperStack to study past questions, including accounts, uploads, Pro plans, and Stacky.',
+  },
+  '/copyright': {
+    title: 'Copyright and takedown | PaperStack',
+    description:
+      'How schools, lecturers, and other rights holders can ask PaperStack to remove a paper.',
+  },
+  '/refunds': {
+    title: 'Refunds | PaperStack',
+    description:
+      'When PaperStack refunds a Pro payment, and how Google Play and Apple refunds work.',
   },
 };
 

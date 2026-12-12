@@ -1,8 +1,10 @@
 import { lazy, Suspense, useEffect } from 'react';
-import { Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Landing } from '@/app/components/Landing';
 import { isLandingPreview, setSignedInHint, shouldSkipLanding } from '@/lib/authHint';
+import CopyrightPolicy from '@/app/components/CopyrightPolicy';
 import PrivacyPolicy from '@/app/components/PrivacyPolicy';
+import RefundPolicy from '@/app/components/RefundPolicy';
 import TermsOfService from '@/app/components/TermsOfService';
 import { CatalogOutlet } from './CatalogPages';
 import { PublicHead } from './head';
@@ -78,7 +80,10 @@ export function PublicRoutes() {
       <Routes>
         <Route path="/" element={<HomeEntry />} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
-        <Route path="/tos" element={<TermsOfService />} />
+        <Route path="/terms" element={<TermsOfService />} />
+        <Route path="/tos" element={<Navigate to="/terms" replace />} />
+        <Route path="/copyright" element={<CopyrightPolicy />} />
+        <Route path="/refunds" element={<RefundPolicy />} />
         {PaywallPreview ? (
           <Route
             path="/preview/paywall"
