@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminAuth, adminDb, assertAdminRequest, type AdminCaller } from './firebaseAdmin.js';
-import { canChangeAdmin, isOwnerEmail, normalizeAdminEmail, OWNER_ADMIN_EMAIL } from './adminAllowlist.js';
+import { adminAuth, adminDb, type AdminCaller } from './firebaseAdmin.js';
+import { adminAccessSentence, canChangeAdmin, displayName, isOwnerEmail, normalizeAdminEmail, OWNER_ADMIN_EMAIL } from './adminAllowlist.js';
 import { writeAdminAudit } from './adminAudit.js';
 
 function httpError(status: number, message: string) {
@@ -9,18 +9,76 @@ function httpError(status: number, message: string) {
     return error;
 }
 
+function asIso(value: unknown): string | null {
+    if (!value || typeof value !== 'object' || !('toDate' in value)) return null;
+    const date = (value as { toDate: () => Date }).toDate();
+    return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString() : null;
+}
+
+function text(value: unknown): string {
+    return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim() : '';
+}
+
+type ListedAdmin = {
+    email: string;
+    name: string;
+    role: 'owner' | 'admin';
+    signedIn: boolean;
+    addedByName: string;
+    addedByEmail: string;
+    addedAt: string | null;
+};
+
 export async function listAllowlist(actor: AdminCaller) {
-    const snap = await adminDb().collection('adminAllowlist').get();
-    const emails = new Map<string, { email: string; role: 'owner' | 'admin' }>();
-    emails.set(OWNER_ADMIN_EMAIL, { email: OWNER_ADMIN_EMAIL, role: 'owner' });
-    snap.docs.forEach((item) => {
-        const email = normalizeAdminEmail(item.data()?.email || item.id);
+    const database = adminDb();
+    const [allowSnap, adminSnap] = await Promise.all([
+        database.collection('adminAllowlist').get(),
+        database.collection('admins').get(),
+    ]);
+    const people = new Map<string, ListedAdmin>();
+    const ensure = (email: string): ListedAdmin => {
+        const existing = people.get(email);
+        if (existing) return existing;
+        const row: ListedAdmin = {
+            email,
+            name: '',
+            role: isOwnerEmail(email) ? 'owner' : 'admin',
+            signedIn: false,
+            addedByName: '',
+            addedByEmail: '',
+            addedAt: null,
+        };
+        people.set(email, row);
+        return row;
+    };
+    ensure(OWNER_ADMIN_EMAIL);
+    allowSnap.docs.forEach((item) => {
+        const data = item.data() || {};
+        const email = normalizeAdminEmail(data.email || item.id);
         if (!email) return;
-        emails.set(email, { email, role: isOwnerEmail(email) ? 'owner' : 'admin' });
+        const row = ensure(email);
+        row.addedByName = text(data.addedByName);
+        row.addedByEmail = normalizeAdminEmail(data.addedByEmail);
+        row.addedAt = asIso(data.createdAt) || row.addedAt;
+    });
+    adminSnap.docs.forEach((item) => {
+        const data = item.data() || {};
+        const email = normalizeAdminEmail(data.email);
+        if (!email) return;
+        const row = ensure(email);
+        row.signedIn = true;
+        row.name = text(data.name);
+        if (!row.addedAt) row.addedAt = asIso(data.createdAt);
+        if (data.role === 'owner' || isOwnerEmail(email)) row.role = 'owner';
+    });
+    const listed = [...people.values()].sort((left, right) => {
+        if (left.role !== right.role) return left.role === 'owner' ? -1 : 1;
+        return left.email.localeCompare(right.email);
     });
     return {
         role: actor.adminRole,
-        admins: [...emails.values()].sort((left, right) => left.email.localeCompare(right.email)),
+        admins: listed.map((person) => ({ email: person.email, role: person.role })),
+        people: listed,
     };
 }
 
@@ -35,13 +93,17 @@ export async function addAllowlistedAdmin(actor: AdminCaller, rawEmail: unknown,
         email,
         role: 'admin',
         addedBy: actor.uid,
+        addedByName: actor.name,
+        addedByEmail: actor.email,
         createdAt: FieldValue.serverTimestamp(),
     }, { merge: true });
 
     let uid = '';
+    let targetName = displayName('', email);
     try {
         const account = await adminAuth().getUserByEmail(email);
         uid = account.uid;
+        targetName = displayName(account.displayName, email);
         if (account.emailVerified) {
             await database.collection('admins').doc(account.uid).set({
                 email,
@@ -57,8 +119,17 @@ export async function addAllowlistedAdmin(actor: AdminCaller, rawEmail: unknown,
     await writeAdminAudit({
         uid: actor.uid,
         email: actor.email,
+        actorName: actor.name,
         action: 'add-admin',
-        target: email,
+        target: uid || email,
+        targetName,
+        targetEmail: email,
+        summary: adminAccessSentence({
+            action: 'add',
+            actorName: actor.name,
+            actorEmail: actor.email,
+            targetEmail: email,
+        }),
         after: { email, uid: uid || 'pending' },
         req,
     });
@@ -75,9 +146,11 @@ export async function removeAllowlistedAdmin(actor: AdminCaller, rawEmail: unkno
     await database.collection('adminAllowlist').doc(email).delete().catch(() => undefined);
 
     let uid = '';
+    let targetName = displayName('', email);
     try {
         const account = await adminAuth().getUserByEmail(email);
         uid = account.uid;
+        targetName = displayName(account.displayName, email);
         await database.collection('admins').doc(account.uid).delete().catch(() => undefined);
     } catch (error: any) {
         if (error?.code !== 'auth/user-not-found') throw error;
@@ -88,8 +161,17 @@ export async function removeAllowlistedAdmin(actor: AdminCaller, rawEmail: unkno
     await writeAdminAudit({
         uid: actor.uid,
         email: actor.email,
+        actorName: actor.name,
         action: 'remove-admin',
-        target: email,
+        target: uid || email,
+        targetName,
+        targetEmail: email,
+        summary: adminAccessSentence({
+            action: 'remove',
+            actorName: actor.name,
+            actorEmail: actor.email,
+            targetEmail: email,
+        }),
         before: { email, uid },
         req,
     });

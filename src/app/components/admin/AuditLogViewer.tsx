@@ -9,6 +9,10 @@ type AuditEntry = {
   email?: string;
   uid?: string;
   target?: string;
+  summary?: string;
+  actorName?: string;
+  targetName?: string;
+  targetEmail?: string;
   before?: Record<string, unknown> | null;
   after?: Record<string, unknown> | null;
   createdAt?: { toDate?: () => Date } | null;
@@ -45,6 +49,24 @@ function summary(value: AuditEntry['before']) {
 }
 
 const SAMPLE: AuditEntry[] = [
+  {
+    id: 'a0',
+    action: 'add-admin',
+    email: 'babalolagreatnation@gmail.com',
+    actorName: 'Babalola Great Nation',
+    targetEmail: 'tunde@school.edu',
+    summary: 'Babalola Great Nation added tunde@school.edu as admin',
+    createdAt: { toDate: () => new Date('2026-12-12T11:00:00Z') },
+  },
+  {
+    id: 'a0b',
+    action: 'remove-admin',
+    email: 'babalolagreatnation@gmail.com',
+    actorName: 'Babalola Great Nation',
+    targetEmail: 'ada@school.edu',
+    summary: 'Babalola Great Nation removed ada@school.edu from admins',
+    createdAt: { toDate: () => new Date('2026-12-12T10:20:00Z') },
+  },
   {
     id: 'a1',
     action: 'grant-pro',
@@ -142,11 +164,11 @@ export function AuditLogViewer() {
             return (
               <div key={entry.id} className="border-b border-border p-4 last:border-b-0">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <strong className="text-sm text-foreground">{ACTION_LABELS[entry.action || ''] || entry.action || 'Action'}</strong>
+                  <strong className="text-sm text-foreground">{entry.summary || ACTION_LABELS[entry.action || ''] || entry.action || 'Action'}</strong>
                   <span className="text-xs text-secondary">{formatWhen(entry.createdAt)}</span>
                 </div>
-                <p className="mt-1 text-xs text-secondary">{entry.email || 'Unknown admin'}{entry.target ? ` · ${entry.target}` : ''}</p>
-                {(before || after) && (
+                {!entry.summary && <p className="mt-1 text-xs text-secondary">{entry.email || 'Unknown admin'}{entry.target ? ` · ${entry.target}` : ''}</p>}
+                {!entry.summary && (before || after) && (
                   <p className="mt-2 text-xs text-secondary">{before ? `Before ${before}` : ''}{before && after ? ' → ' : ''}{after ? `After ${after}` : ''}</p>
                 )}
               </div>

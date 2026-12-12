@@ -169,6 +169,7 @@ try {
     await assertFails(getDoc(doc(verified.firestore(), 'adminAuditLog/e1')));
     await assertFails(deleteDoc(doc(admin.firestore(), 'adminAuditLog/e1')));
     await assertFails(updateDoc(doc(admin.firestore(), 'adminAuditLog/e1'), { action: 'delete-user' }));
+
     const unverifiedAdmin = testEnv.authenticatedContext('unverifiedAdmin', student('cara@uni.edu', false));
     await assertFails(getDoc(doc(unverifiedAdmin.firestore(), 'users/alice')));
     await assertFails(getDoc(doc(unverifiedAdmin.firestore(), 'adminAuditLog/e1')));

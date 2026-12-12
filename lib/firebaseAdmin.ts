@@ -77,9 +77,15 @@ function httpError(status: number, message: string) {
 export type AdminCaller = {
     uid: string;
     email: string;
+    name: string;
     adminRole: AdminRole;
     email_verified: boolean;
 };
+
+function callerName(name: unknown, email: string): string {
+    const clean = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
+    return (clean || email.split('@')[0] || 'Admin').slice(0, 80);
+}
 
 /**
  * Admin APIs accept a verified ID token whose email is the owner, on the
@@ -90,7 +96,7 @@ export async function assertAdminRequest(req: { headers?: Record<string, unknown
     const token = getBearerToken(req);
     if (!token) throw httpError(401, 'Authentication is required.');
 
-    let decoded: { uid: string; email?: string; email_verified?: boolean };
+    let decoded: { uid: string; email?: string; email_verified?: boolean; name?: string };
     try {
         decoded = await adminAuth().verifyIdToken(token, true);
     } catch {
@@ -117,6 +123,7 @@ export async function assertAdminRequest(req: { headers?: Record<string, unknown
     if (!adminSnap.exists || adminData.email !== email || adminData.role !== role) {
         await database.collection('admins').doc(decoded.uid).set({
             email,
+            name: callerName(decoded.name, email),
             role,
             updatedAt: FieldValue.serverTimestamp(),
             ...(adminSnap.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
@@ -133,6 +140,7 @@ export async function assertAdminRequest(req: { headers?: Record<string, unknown
     return {
         uid: decoded.uid,
         email,
+        name: callerName(decoded.name, email),
         adminRole: role,
         email_verified: true,
     };

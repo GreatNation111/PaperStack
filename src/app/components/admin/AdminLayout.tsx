@@ -20,6 +20,7 @@ import {
   ClipboardList,
   AlertTriangle,
   ImageOff,
+  Shield,
 } from 'lucide-react';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { LOG_OUT_LABEL } from '@/copy/logout';
@@ -154,6 +155,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'timetable', label: 'Timetable', icon: Calendar, badge: timetableCorrectionCount },
     { id: 'repeated-questions', label: 'Repeated Questions', icon: MessageCircleQuestion },
     { id: 'users', label: 'Users', icon: Users },
+    { id: 'admins', label: 'Admins', icon: Shield },
     { id: 'pro-users', label: 'Pro students', icon: Crown },
     { id: 'reports', label: 'Feature Requests', icon: Flag, badge: featureRequestCount },
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText, badge: feedbackCount },

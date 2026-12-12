@@ -30,7 +30,7 @@ export function fetchAllowlist() {
   return adminFetch('/api/admin-allowlist', 'GET');
 }
 
-export function changeAllowlist(op: 'add' | 'remove', email: string) {
+export function changeAllowlist(op: 'add' | 'remove' | 'revoke', email: string) {
   return adminFetch('/api/admin-allowlist', 'POST', { op, email });
 }
 

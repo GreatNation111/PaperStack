@@ -40,7 +40,7 @@ export async function handleAllowlist(req: any, res: any) {
         const result = await addAllowlistedAdmin(actor, req.body?.email, req);
         return res.status(200).json(result);
     }
-    if (op === 'remove') {
+    if (op === 'remove' || op === 'revoke') {
         const result = await removeAllowlistedAdmin(actor, req.body?.email, req);
         return res.status(200).json(result);
     }

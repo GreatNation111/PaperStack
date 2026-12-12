@@ -35,6 +35,26 @@ export function decideAdminAccess(input: {
     return null;
 }
 
+export function displayName(name: unknown, email: unknown): string {
+    const clean = typeof name === 'string' ? name.replace(/\s+/g, ' ').trim() : '';
+    if (clean) return clean.slice(0, 80);
+    const normalized = normalizeAdminEmail(email);
+    return normalized ? normalized.split('@')[0] : 'Someone';
+}
+
+/** Activity lines for allowlist changes. The actor's name and the target email are both in the sentence. */
+export function adminAccessSentence(input: {
+    action: 'add' | 'remove';
+    actorName: unknown;
+    actorEmail: unknown;
+    targetEmail: unknown;
+}): string {
+    const actor = displayName(input.actorName, input.actorEmail);
+    const email = normalizeAdminEmail(input.targetEmail) || 'that address';
+    if (input.action === 'add') return `${actor} added ${email} as admin`;
+    return `${actor} removed ${email} from admins`;
+}
+
 /** Only the owner may change the allowlist, and the owner email cannot be removed. */
 export function canChangeAdmin(actor: AdminRole | null, targetEmail: unknown, removing: boolean): boolean {
     if (actor !== 'owner') return false;

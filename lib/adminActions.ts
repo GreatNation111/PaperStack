@@ -152,15 +152,17 @@ async function saveSettings(actor: AdminCaller, body: Record<string, unknown>, r
     throw httpError(400, 'Unknown settings.');
 }
 
-async function setResolved(actor: AdminCaller, collection: 'scan_reports' | 'ai_reports', id: string, resolved: boolean, action: AuditAction, req: { headers?: Record<string, unknown> }) {
+async function setResolved(actor: AdminCaller, collection: 'scan_reports' | 'ai_reports', id: string, resolved: boolean, action: AuditAction, req: { headers?: Record<string, unknown> }, resolution = '') {
     if (!id || id.includes('/') || id.length > 200) throw httpError(400, 'That report was not found.');
     const ref = adminDb().doc(`${collection}/${id}`);
     const snap = await ref.get();
     if (!snap.exists) throw httpError(404, 'That report was not found.');
     const data = snap.data() || {};
+    const outcome = resolution === 'dismissed' || resolution === 'fixed' ? resolution : '';
     await ref.set({
         resolved,
         resolvedAt: FieldValue.serverTimestamp(),
+        ...(outcome ? { resolution: outcome } : {}),
     }, { merge: true });
     await audit(actor, action, id, {
         resolved: data.resolved === true,
@@ -236,7 +238,10 @@ export async function performAdminAction(actor: AdminCaller, body: Record<string
     if (action === 'extend-pro') return grantOrExtend(actor, userId, true, req);
     if (action === 'revoke-pro') return revokePro(actor, userId, req);
     if (action === 'settings') return saveSettings(actor, body, req);
-    if (action === 'approve-scan') return setResolved(actor, 'scan_reports', text(body.target || body.id, 200), body.resolved !== false, 'approve-scan', req);
+    if (action === 'approve-scan') {
+        const resolution = text(body.resolution, 20);
+        return setResolved(actor, 'scan_reports', text(body.target || body.id, 200), body.resolved !== false, 'approve-scan', req, resolution);
+    }
     if (action === 'resolve-report') return setResolved(actor, 'ai_reports', text(body.target || body.id, 200), body.resolved !== false, 'resolve-report', req);
     if (action === 'edit-paper') return recordPaper(actor, body, req);
     if (action === 'create-gift') return createGift(actor, body, req);

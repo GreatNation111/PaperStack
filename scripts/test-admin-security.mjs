@@ -144,7 +144,7 @@ const adminLoginContent = readFileSync(path.join(rootDir, 'src/app/components/ad
 assert(
   adminLoginContent.includes('signInWithGoogle') &&
   adminLoginContent.includes('fetchAdminSession') &&
-  adminLoginContent.includes("You don't have access.") &&
+  adminLoginContent.includes("You're not authorized") &&
   !adminLoginContent.includes('signInWithEmailAndPassword') &&
   !adminLoginContent.includes('type="password"') &&
   !adminLoginContent.includes('sendPasswordResetEmail'),

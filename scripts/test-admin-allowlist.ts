@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { canChangeAdmin, decideAdminAccess, isOwnerEmail, normalizeAdminEmail, OWNER_ADMIN_EMAIL } from '../lib/adminAllowlist.ts';
+import { adminAccessSentence, canChangeAdmin, decideAdminAccess, isOwnerEmail, normalizeAdminEmail, OWNER_ADMIN_EMAIL } from '../lib/adminAllowlist.ts';
 import { lagosMondayKey } from '../lib/activityStats.ts';
 
 assert.equal(OWNER_ADMIN_EMAIL, 'babalolagreatnation@gmail.com');
@@ -52,6 +52,25 @@ assert.equal(canChangeAdmin('owner', OWNER_ADMIN_EMAIL, true), false);
 assert.equal(canChangeAdmin('owner', OWNER_ADMIN_EMAIL, false), false);
 assert.equal(canChangeAdmin(null, 'new.admin@school.edu', false), false);
 assert.equal(canChangeAdmin('owner', 'not-an-email', false), false);
+
+assert.equal(
+  adminAccessSentence({
+    action: 'add',
+    actorName: 'Babalola Great Nation',
+    actorEmail: OWNER_ADMIN_EMAIL,
+    targetEmail: 'tunde@school.edu',
+  }),
+  'Babalola Great Nation added tunde@school.edu as admin',
+);
+assert.equal(
+  adminAccessSentence({
+    action: 'remove',
+    actorName: 'Babalola Great Nation',
+    actorEmail: OWNER_ADMIN_EMAIL,
+    targetEmail: 'tunde@school.edu',
+  }),
+  'Babalola Great Nation removed tunde@school.edu from admins',
+);
 
 const monday = lagosMondayKey(new Date('2026-12-12T12:00:00+01:00'));
 assert.equal(monday, '2026-12-07');

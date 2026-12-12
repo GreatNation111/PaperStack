@@ -64,18 +64,39 @@ export function AdminActivityCard() {
     };
   }, [preview]);
 
-  const peak = Math.max(1, ...(stats?.trend.map((week) => week.active) || [1]));
+  const trend = stats?.trend || [];
+  const peak = Math.max(1, ...trend.map((week) => week.active));
+  const previous = trend.length > 1 ? trend[trend.length - 2].active : 0;
+  const current = trend.length ? trend[trend.length - 1].active : (stats?.weeklyActive || 0);
+  const delta = current - previous;
+  const spark = trend.map((week, index) => {
+    const x = trend.length === 1 ? 0 : (index / (trend.length - 1)) * 100;
+    const y = 28 - (week.active / peak) * 24;
+    return `${x},${y}`;
+  }).join(' ');
 
   return (
-    <section className="rounded-[2rem] border border-border bg-card p-6 md:p-8">
-      <div className="flex items-start gap-4">
-        <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">
-          <Activity className="h-6 w-6" />
+    <section className="rounded-[2rem] border border-border bg-card p-6 shadow-sm md:p-8">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex items-start gap-4">
+          <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+            <Activity className="h-6 w-6" />
+          </div>
+          <div>
+            <h2 className="text-xl font-black tracking-tight text-foreground">Students this week</h2>
+            <p className="mt-1 text-sm text-secondary">Counts only. Earlier weeks come from the daily snapshot.</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-xl font-black tracking-tight text-foreground">Students this week</h2>
-          <p className="mt-1 text-sm text-secondary">Counts, not a full user read. Earlier weeks fill in from the daily snapshot.</p>
-        </div>
+        {trend.length > 1 && (
+          <div className="flex items-center gap-3">
+            <svg viewBox="0 0 100 32" className="h-8 w-24 text-primary" aria-hidden="true">
+              <polyline fill="none" stroke="currentColor" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" points={spark} />
+            </svg>
+            <p className={`text-sm font-bold ${delta >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+              {delta >= 0 ? `+${delta}` : delta} vs last week
+            </p>
+          </div>
+        )}
       </div>
       <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
@@ -89,14 +110,14 @@ export function AdminActivityCard() {
           </div>
         ))}
       </div>
-      <div className="mt-6 flex h-28 items-end gap-2">
-        {(stats?.trend || []).map((week) => (
+      <div className="mt-6 flex h-36 items-end gap-2">
+        {trend.map((week) => (
           <div key={week.weekStart} className="flex flex-1 flex-col items-center gap-2">
+            <span className="text-[11px] font-bold text-foreground">{week.recorded ? week.active : '—'}</span>
             <div className="flex h-20 w-full items-end">
               <div
-                className={`w-full rounded-t-lg ${week.recorded ? 'bg-primary' : 'bg-muted'}`}
-                style={{ height: `${Math.max(week.recorded ? 8 : 4, (week.active / peak) * 100)}%` }}
-                title={`${week.active} active`}
+                className={`w-full rounded-t-xl ${week.recorded ? 'bg-primary' : 'bg-muted'}`}
+                style={{ height: `${Math.max(week.recorded ? 12 : 6, (week.active / peak) * 100)}%` }}
               />
             </div>
             <span className="text-[10px] text-secondary">{label(week.weekStart)}</span>

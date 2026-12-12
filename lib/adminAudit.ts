@@ -58,14 +58,22 @@ export async function writeAdminAudit(entry: {
     target?: string;
     before?: unknown;
     after?: unknown;
+    summary?: string;
+    actorName?: string;
+    targetName?: string;
+    targetEmail?: string;
     req?: { headers?: Record<string, unknown>; socket?: { remoteAddress?: string } };
 }) {
     const meta = entry.req ? requestClientMeta(entry.req) : { ip: '', userAgent: '' };
     await adminDb().collection('adminAuditLog').add({
         uid: clipText(entry.uid, 128),
         email: clipText(entry.email, 120),
+        actorName: clipText(entry.actorName || '', 80),
         action: clipText(entry.action, 40),
         target: clipText(entry.target || '', 200),
+        targetName: clipText(entry.targetName || '', 80),
+        targetEmail: clipText(entry.targetEmail || '', 120),
+        summary: clipText(entry.summary || '', 240),
         before: auditSummary(entry.before),
         after: auditSummary(entry.after),
         ip: meta.ip,
