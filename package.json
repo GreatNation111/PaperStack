@@ -44,6 +44,7 @@
   },
   "dependencies": {
     "@blobatar/react": "^2.7.0",
+    "@capacitor-community/in-app-review": "^8.0.0",
     "@capacitor-firebase/authentication": "^8.7.0",
     "@capacitor-firebase/messaging": "^8.7.0",
     "@capacitor/app": "^9.0.2",

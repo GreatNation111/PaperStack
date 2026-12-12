@@ -24,4 +24,8 @@ export function installNativeApiBase(): void {
 export function installNativeBridges(): void {
     installNativeApiBase();
     installNativeShare();
+    if (Capacitor.isNativePlatform()) {
+        // Registers the store review sheet on the Capacitor bridge before Rate us is tapped.
+        void import('@capacitor-community/in-app-review');
+    }
 }
