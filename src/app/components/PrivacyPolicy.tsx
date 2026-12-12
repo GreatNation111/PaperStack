@@ -131,7 +131,7 @@ export default function PrivacyPolicy() {
         <p>
           Sign-in, database rules, and encrypted connections (HTTPS) limit who can read your data. Staff access is limited to
           operating the service. Paystack handles card entry. No method of sending data on the internet is perfectly secure,
-          so please use a password you do not reuse and sign out on shared devices.
+          so please use a password you do not reuse and log out on shared devices.
         </p>
       </LegalSection>
 
