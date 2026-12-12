@@ -14,6 +14,7 @@ import { AppUpdateToast, ConnectivityToasts } from '@/app/components/StatusToast
 import { ToastHost, toast } from '@/lib/toast';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
 import { rememberReferralCode } from '@/lib/growth';
+import { isAdminHostname, isPublicProductionHost } from '@/lib/adminHost';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -43,6 +44,9 @@ const PremiumPlans = lazy(() => import('@/native/PremiumPlansEntry').then(m => (
 const PaymentCallback = lazy(() => import('@/app/components/PaymentCallback').then(m => ({ default: m.PaymentCallback })));
 const GiftRedeem = lazy(() => import('@/app/components/GiftRedeem').then(m => ({ default: m.GiftRedeem })));
 const AdminLogin = lazy(() => import('@/app/components/admin/AdminLogin').then(m => ({ default: m.AdminLogin })));
+const AdminPreview = import.meta.env.DEV
+  ? lazy(() => import('@/app/components/admin/AdminPreview').then(m => ({ default: m.AdminPreview })))
+  : null;
 const AdminContainer = lazy(() => import('@/app/components/admin/AdminContainer').then(m => ({ default: m.AdminContainer })));
 const PastQuestionsViewer = lazy(() => import('@/app/components/PastQuestionsViewer').then(m => ({ default: m.PastQuestionsViewer })));
 const HelpSupport = lazy(() => import('@/app/components/HelpSupport').then(m => ({ default: m.HelpSupport })));
@@ -149,11 +153,17 @@ function AppContent() {
   // If authenticated admin has persisted admin workspace preference and is not on an admin route, redirect.
   // Non-admins never redirect to admin routes and clean up any lingering local storage markers.
   useEffect(() => {
+    if (!isAdminHostname()) return;
+    if (location.pathname === '/admin' || location.pathname.startsWith('/admin/')) return;
+    navigate('/admin', { replace: true });
+  }, [location.pathname, navigate]);
+
+  useEffect(() => {
     if (!authLoading) {
       if (!isAdmin && localStorage.getItem('paperstack_admin_mode')) {
         localStorage.removeItem('paperstack_admin_mode');
       }
-      if (isAdmin && adminPersisted && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
+      if (isAdmin && adminPersisted && !isPublicProductionHost() && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
         navigate('/admin/dashboard', { replace: true });
       }
     }
@@ -207,7 +217,7 @@ function AppContent() {
       navigate(`/gift/${giftCode}`, { replace: true });
       return;
     }
-    if (isAdmin) {
+    if (isAdmin && !isPublicProductionHost()) {
       navigate('/admin/dashboard', { replace: true });
     } else {
       navigate('/home');
@@ -310,17 +320,26 @@ function AppContent() {
         <Suspense fallback={<GlobalLoader />}>
           <Routes location={location}>
             <Route path="/ai-preview" element={<AiPreviewPage />} />
-            {/* Admin Routes - NOT Gated */}
-            <Route path="/admin" element={<AdminLogin onComplete={() => navigate('/admin/dashboard')} />} />
-            <Route element={<RequireAdmin />}>
-              <Route path="/admin/dashboard/*" element={<AdminContainer onLogout={handleSignOut} isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode} />} />
-            </Route>
+            {isPublicProductionHost() ? (
+              <>
+                <Route path="/admin" element={<Navigate to="/" replace />} />
+                <Route path="/admin/*" element={<Navigate to="/" replace />} />
+              </>
+            ) : (
+              <>
+                {AdminPreview && <Route path="/admin/preview" element={<AdminPreview />} />}
+                <Route path="/admin" element={<AdminLogin onComplete={() => navigate('/admin/dashboard')} />} />
+                <Route element={<RequireAdmin />}>
+                  <Route path="/admin/dashboard/*" element={<AdminContainer onLogout={handleSignOut} isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode} />} />
+                </Route>
+              </>
+            )}
 
             {/* User Routes - Gated by MaintenanceGate */}
             <Route element={<MaintenanceGate><Outlet /></MaintenanceGate>}>
               {/* Public Routes */}
               <Route element={<PublicOnly />}>
-                <Route path="/" element={isNativeApp() ? <Navigate to="/splash" replace /> : <Landing />} />
+                <Route path="/" element={isAdminHostname() ? <Navigate to="/admin" replace /> : isNativeApp() ? <Navigate to="/splash" replace /> : <Landing />} />
                 <Route path="/welcome" element={<Welcome onSignIn={handleSignInStart} onSignUp={handleSignUpStart} />} />
                 <Route path="/signin" element={<SignIn onBack={handleBackToWelcome} onSignUp={handleSignUpStart} onComplete={handleAuthComplete} />} />
                 <Route path="/signup" element={<SignUp onBack={handleBackToWelcome} onSignIn={handleSignInStart} onComplete={handleAuthComplete} />} />

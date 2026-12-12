@@ -47,6 +47,14 @@
         { "fieldPath": "status", "mode": "ASCENDING" },
         { "fieldPath": "processedAt", "mode": "DESCENDING" }
       ]
+    },
+    {
+      "collectionGroup": "users",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "lastActiveAt", "mode": "ASCENDING" },
+        { "fieldPath": "createdAt", "mode": "ASCENDING" }
+      ]
     }
   ],
   "fieldOverrides": []

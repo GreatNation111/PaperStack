@@ -5,6 +5,7 @@ import { auth, db } from '@/lib/firebase';
 import { seedDatabase } from '@/utils/seed';
 import { CountUp } from '@/app/components/CountUp';
 import { LiftableStatCard } from './LiftableStatCard';
+import { AdminActivityCard } from './AdminActivityCard';
 import { userFacingError } from '@/utils/userFacingError';
 
 interface AdminDashboardProps {
@@ -385,6 +386,8 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <RefreshCw className={`w-5 h-5 text-secondary ${refreshing ? 'animate-spin' : ''}`} strokeWidth={2} />
         </button>
       </div>
+
+      <AdminActivityCard />
 
       {/* Stats Grid — press and hold a card to focus it */}
       <div>

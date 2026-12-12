@@ -1,6 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { applyCors } from '../lib/http.js';
-import { adminAuth, adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { adminAuth, adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 
 const DEFAULT_NOTIFICATION_SETTINGS = {
     pushEnabled: true,
@@ -14,16 +14,12 @@ export default async function handler(req: any, res: any) {
         return res.status(405).json({ error: 'Method not allowed. Use POST.' });
     }
 
-    const authorization = String(req.headers?.authorization || '');
-    const token = authorization.startsWith('Bearer ') ? authorization.slice(7) : '';
     const userId = typeof req.body?.userId === 'string' ? req.body.userId.trim() : '';
-    if (!token || !userId) return res.status(400).json({ error: 'A user account is required.' });
+    if (!userId) return res.status(400).json({ error: 'A user account is required.' });
 
     try {
-        const caller = await verifyActiveIdToken(token);
+        await assertAdminRequest(req);
         const database = adminDb();
-        const adminDoc = await database.collection('admins').doc(caller.uid).get();
-        if (!adminDoc.exists) return res.status(403).json({ error: 'Administrator access is required.' });
 
         const profileRef = database.collection('users').doc(userId);
         const account = await adminAuth().getUser(userId);
@@ -58,6 +54,8 @@ export default async function handler(req: any, res: any) {
         });
     } catch (error: any) {
         console.error('Admin profile repair failed:', error?.code || error?.message || error);
+        const status = Number(error?.status) || 0;
+        if (status === 401 || status === 403) return res.status(status).json({ error: error.message });
         if (error?.code === 'auth/user-not-found') return res.status(404).json({ error: 'The authentication account no longer exists.' });
         if (error?.code?.startsWith('auth/')) return res.status(401).json({ error: 'Your administrator session is no longer valid.' });
         return res.status(500).json({ error: 'Could not repair this profile.' });

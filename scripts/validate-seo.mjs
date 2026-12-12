@@ -95,6 +95,7 @@ for (const value of requiredUrls) {
   assert.ok(sitemapUrls.includes(value), `sitemap missing ${value}`);
 }
 assert.ok(!sitemapUrls.includes(`${origin}/ai-preview`), 'ai preview must stay out of the sitemap');
+assert.doesNotMatch(sitemap, /admin\.paperstack\.ng/, 'the admin host must stay out of the sitemap');
 assert.ok(!sitemapUrls.includes(`${origin}/tos`), 'the old terms URL redirects and stays out of the sitemap');
 assert.equal(new Set(sitemapUrls).size, sitemapUrls.length, 'sitemap URLs must be unique');
 assert.ok(!existsSync(path.join(distRoot, 'ai-preview', 'index.html')), 'ai preview must not be prerendered');
@@ -116,6 +117,7 @@ assert.equal(readFileSync(path.join(projectRoot, 'public/sitemap.xml'), 'utf8'),
 assert.match(robots, /^User-agent: \*/m);
 assert.match(robots, /^Allow: \/$/m);
 assert.match(robots, /^Disallow: \/ai-preview$/m);
+assert.doesNotMatch(robots, /admin\.paperstack\.ng/);
 assert.match(robots, new RegExp(`^Sitemap: ${origin.replaceAll('.', '\\.')}\\/sitemap\\.xml$`, 'm'));
 
 const manifest = JSON.parse(readDist('manifest.webmanifest'));
@@ -375,5 +377,16 @@ assert.ok(immutableHeader, 'hashed asset cache header must exist');
 assert.match(immutableHeader.source, /\(\?!__\)/, 'immutable cache header must not apply to /__/*');
 const reservedHeader = vercel.headers.find((rule) => rule.source === '/__/:path*');
 assert.ok(reservedHeader?.headers?.some((header) => header.key === 'Cache-Control' && header.value === 'private, no-store'));
+const adminRedirect = vercel.redirects.find((rule) => rule.source === '/admin' && rule.has?.some((item) => item.value === 'paperstack.ng'));
+assert.equal(adminRedirect?.destination, 'https://paperstack.ng/');
+assert.equal(adminRedirect?.statusCode, 302);
+assert.doesNotMatch(adminRedirect?.destination || '', /admin\.paperstack/);
+assert.ok(vercel.rewrites.some((rule) => rule.has?.some((item) => item.value === 'admin.paperstack.ng') && rule.destination === '/noindex.html'));
+assert.ok(vercel.headers.some((rule) => rule.has?.some((item) => item.value === 'admin.paperstack.ng') && rule.headers?.some((header) => header.key === 'X-Robots-Tag' && header.value === 'noindex, nofollow')));
+const csp = vercel.headers.flatMap((rule) => rule.headers || []).find((header) => header.key === 'Content-Security-Policy')?.value || '';
+assert.match(csp, /https:\/\/admin\.paperstack\.ng/);
+assert.match(csp, /https:\/\/appleid\.apple\.com/);
+assert.match(csp, /https:\/\/api\.revenuecat\.com/);
+assert.ok(authProxyIndex < noindexIndex, 'the Firebase auth proxy stays ahead of the app shell');
 
 console.log(`SEO validation passed (${isPreview ? 'preview noindex' : 'production indexable'} build).`);

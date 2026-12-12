@@ -19,6 +19,7 @@ interface User {
   createdAt?: any;
   lastSignInAt?: any;
   lastSeenAt?: any;
+  lastActiveAt?: any;
   avatar?: string;
   avatarMode?: 'photo' | 'google' | 'blob';
   photoURL?: string;
@@ -491,17 +492,18 @@ export function UsersManagement() {
                 <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Role</th>
                 <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Department</th>
                 <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Joined</th>
+                <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Last active</th>
                 <th className="px-4 py-4 text-right text-xs font-medium text-[#AAA] uppercase tracking-wider">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#2A2A2F]">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[#666]">Loading users...</td>
+                  <td colSpan={7} className="px-4 py-8 text-center text-[#666]">Loading users...</td>
                 </tr>
               ) : filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-[#666]">No users found for this filter.</td>
+                  <td colSpan={7} className="px-4 py-8 text-center text-[#666]">No users found for this filter.</td>
                 </tr>
               ) : (
                 visibleUsers.map((user, index) => (
@@ -548,6 +550,9 @@ export function UsersManagement() {
                         <span>{formatDate(user.createdAt)}</span>
                         <span className="text-[10px] text-[#666] uppercase tracking-wider">{formatRelativeTime(user.createdAt)}</span>
                       </div>
+                    </td>
+                    <td className="px-4 py-4 text-sm text-[#AAA]">
+                      {user.lastActiveAt ? formatRelativeTime(user.lastActiveAt) : 'Not yet'}
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center justify-end gap-2">
@@ -656,6 +661,7 @@ export function UsersManagement() {
                   <div className="flex flex-col items-end">
                     <span className="text-[10px] text-[#888] font-bold uppercase tracking-widest">{formatDate(user.createdAt)}</span>
                     <span className="text-[9px] text-[#555] font-bold uppercase tracking-widest">{formatRelativeTime(user.createdAt)}</span>
+                    <span className="text-[9px] text-[#777] font-bold uppercase tracking-widest">Active {user.lastActiveAt ? formatRelativeTime(user.lastActiveAt) : 'not yet'}</span>
                   </div>
                   <div className="text-[10px] text-primary/80 font-bold max-w-[100px] truncate">{(user.department || user.departmentId || 'GENERAL').toUpperCase()}</div>
                 </div>
@@ -797,9 +803,13 @@ export function UsersManagement() {
                     <span className="text-[#666] font-semibold uppercase tracking-tighter">Registered On</span>
                     <span className="text-[#AAA] font-bold">{formatDate(selectedUser.createdAt)}</span>
                   </div>
-                  <div className="flex justify-between items-center text-sm">
+                  <div className="flex justify-between items-center text-sm border-b border-white/5 pb-3">
                     <span className="text-[#666] font-semibold uppercase tracking-tighter">Last sign-in</span>
                     <span className="text-[#AAA] font-bold text-right">{selectedUser.lastSignInAt ? formatDate(selectedUser.lastSignInAt) : 'Not recorded'}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm">
+                    <span className="text-[#666] font-semibold uppercase tracking-tighter">Last active</span>
+                    <span className="text-[#AAA] font-bold text-right">{selectedUser.lastActiveAt ? formatDate(selectedUser.lastActiveAt) : 'Not yet'}</span>
                   </div>
                 </div>
               </div>

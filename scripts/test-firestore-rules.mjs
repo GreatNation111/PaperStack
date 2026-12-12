@@ -4,7 +4,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { assertFails, assertSucceeds, initializeTestEnvironment } from '@firebase/rules-unit-testing';
-import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 
 const projectId = 'paperstack-rules';
@@ -61,6 +61,10 @@ try {
         profile('alice@uni.edu', { requiresEmailVerification: false }),
     ));
     await assertSucceeds(updateDoc(doc(verified.firestore(), 'users/alice'), { name: 'Ada L.' }));
+    await assertSucceeds(updateDoc(doc(verified.firestore(), 'users/alice'), { lastActiveAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { lastActiveAt: new Date() }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { lastActiveAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(other.firestore(), 'users/alice'), { lastActiveAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { isPremium: true }));
     await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { role: 'admin' }));
     await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { premiumExpiresAt: new Date(Date.now() + 86400000) }));
@@ -138,7 +142,37 @@ try {
     });
     const admin = testEnv.authenticatedContext('admin1', student('admin@paperstack.ng', true));
     await assertSucceeds(getDoc(doc(admin.firestore(), 'users/alice')));
+    await assertSucceeds(updateDoc(doc(admin.firestore(), 'users/alice'), { name: 'Ada from admin' }));
+    await assertFails(updateDoc(doc(admin.firestore(), 'users/alice'), { lastActiveAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(admin.firestore(), 'users/alice'), { isPremium: true }));
     await assertFails(setDoc(doc(admin.firestore(), 'admins/bob'), { role: 'admin' }));
+    await assertFails(setDoc(doc(admin.firestore(), 'adminAllowlist/ada@school.edu'), { email: 'ada@school.edu', role: 'admin' }));
+    await assertFails(setDoc(doc(verified.firestore(), 'adminAllowlist/ada@school.edu'), { email: 'ada@school.edu' }));
+    await assertFails(setDoc(doc(admin.firestore(), 'adminAuditLog/e1'), { action: 'settings', email: 'admin@paperstack.ng' }));
+    await assertFails(setDoc(doc(verified.firestore(), 'adminAuditLog/e1'), { action: 'delete-user' }));
+    await assertFails(setDoc(doc(admin.firestore(), 'config/global'), { maintenanceMode: true }));
+
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), 'adminAllowlist/ada@school.edu'), { email: 'ada@school.edu', role: 'admin' });
+        await setDoc(doc(context.firestore(), 'adminAuditLog/e1'), {
+            uid: 'admin1',
+            email: 'admin@paperstack.ng',
+            action: 'settings',
+            target: 'config/global',
+            createdAt: new Date(),
+        });
+        await setDoc(doc(context.firestore(), 'admins/unverifiedAdmin'), { role: 'admin', email: 'cara@uni.edu' });
+    });
+    await assertSucceeds(getDoc(doc(admin.firestore(), 'adminAllowlist/ada@school.edu')));
+    await assertFails(getDoc(doc(verified.firestore(), 'adminAllowlist/ada@school.edu')));
+    await assertSucceeds(getDoc(doc(admin.firestore(), 'adminAuditLog/e1')));
+    await assertFails(getDoc(doc(verified.firestore(), 'adminAuditLog/e1')));
+    await assertFails(deleteDoc(doc(admin.firestore(), 'adminAuditLog/e1')));
+    await assertFails(updateDoc(doc(admin.firestore(), 'adminAuditLog/e1'), { action: 'delete-user' }));
+
+    const unverifiedAdmin = testEnv.authenticatedContext('unverifiedAdmin', student('cara@uni.edu', false));
+    await assertFails(getDoc(doc(unverifiedAdmin.firestore(), 'users/alice')));
+    await assertFails(getDoc(doc(unverifiedAdmin.firestore(), 'adminAuditLog/e1')));
 
     const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     await assertSucceeds(uploadBytes(

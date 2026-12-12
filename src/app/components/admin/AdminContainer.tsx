@@ -15,6 +15,7 @@ const ProUsersManagement = lazy(() => import('./ProUsersManagement').then(m => (
 const AuditLogViewer = lazy(() => import('./AuditLogViewer').then(m => ({ default: m.AuditLogViewer })));
 const StackyReports = lazy(() => import('./StackyReports').then(m => ({ default: m.StackyReports })));
 const ScanReports = lazy(() => import('./ScanReports').then(m => ({ default: m.ScanReports })));
+const AdminPeople = lazy(() => import('./AdminPeople').then(m => ({ default: m.AdminPeople })));
 
 const AdminPageLoader = () => (
   <div className="flex min-h-[320px] items-center justify-center text-[#AAA]">
@@ -42,7 +43,8 @@ type AdminPage =
   | 'pro-users'
   | 'activity'
   | 'stacky-reports'
-  | 'scan-reports';
+  | 'scan-reports'
+  | 'admins';
 
 export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: AdminContainerProps) {
   const [currentPage, setCurrentPage] = useState<AdminPage>('dashboard');
@@ -81,6 +83,8 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
         return <StackyReports />;
       case 'scan-reports':
         return <ScanReports />;
+      case 'admins':
+        return <AdminPeople />;
       default:
         return <AdminDashboard onNavigate={handleNavigate} />;
     }
