@@ -49,6 +49,7 @@ const PrivacyPolicy = lazy(() => import('@/app/components/PrivacyPolicy').then(m
 const TermsOfService = lazy(() => import('@/app/components/TermsOfService').then(m => ({ default: m.default })));
 const AiPreviewPage = lazy(() => import('@/features/ai/AiPreviewPage'));
 const StackyScreen = lazy(() => import('@/features/ai/StackyScreen').then(m => ({ default: m.StackyScreen })));
+const StudyCardPage = lazy(() => import('@/features/study-card/StudyCardPage').then(m => ({ default: m.StudyCardPage })));
 
 // Global loading fallback for Suspense
 const GlobalLoader = () => (
@@ -60,6 +61,7 @@ import { AuthProvider, useAuth } from '@/app/context/AuthContext';
 import { RequireAuth, PublicOnly, RequireAdmin } from '@/app/cards/RouteGuards';
 import { revealAppShell } from '@/lib/authHint';
 import { lightHaptic } from '@/lib/haptics';
+import { useStudyDay } from '@/features/study-card/trackStudy';
 
 function AppContent() {
   const navigate = useNavigate();
@@ -68,6 +70,7 @@ function AppContent() {
     return localStorage.getItem('paperstack_theme') === 'dark';
   });
   const { user, isAdmin, loading: authLoading, userProfile, logout } = useAuth();
+  useStudyDay(user?.uid);
   const { trackPageView } = useAnalytics();
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -367,6 +370,7 @@ function AppContent() {
                 <Route path="/academic" element={<AcademicCalculator />} />
                 <Route path="/calculator" element={<AcademicCalculator />} />
                 <Route path="/help" element={<HelpSupport />} />
+                <Route path="/study-card" element={<StudyCardPage />} />
               </Route>
 
               {/* Errors */}

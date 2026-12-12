@@ -153,6 +153,43 @@ try {
         { contentType: 'image/jpeg' },
     ));
 
+    await testEnv.withSecurityRulesDisabled(async (context) => {
+        await setDoc(doc(context.firestore(), 'papers/paper1'), { title: 'GSP 101' });
+    });
+    const lagosDay = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Africa/Lagos',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+    }).format(new Date());
+    await assertSucceeds(setDoc(doc(verified.firestore(), `users/alice/study_days/${lagosDay}`), {
+        day: lagosDay,
+        at: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(verified.firestore(), `users/alice/study_days/${lagosDay}`), {
+        at: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(verified.firestore(), 'users/alice/study_days/2099-01-01'), {
+        day: '2099-01-01',
+        at: serverTimestamp(),
+    }));
+    await assertFails(getDoc(doc(other.firestore(), `users/alice/study_days/${lagosDay}`)));
+    await assertSucceeds(setDoc(doc(verified.firestore(), 'users/alice/opened_papers/paper1'), {
+        paperId: 'paper1',
+        semesterKey: '2026-2027-1',
+        openedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(verified.firestore(), 'users/alice/opened_papers/missing'), {
+        paperId: 'missing',
+        semesterKey: '2026-2027-1',
+        openedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(other.firestore(), 'users/alice/opened_papers/paper1'), {
+        paperId: 'paper1',
+        semesterKey: '2026-2027-1',
+        openedAt: serverTimestamp(),
+    }));
+
     console.log('rules checks passed');
 } finally {
     await testEnv.cleanup();

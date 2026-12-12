@@ -1,6 +1,6 @@
 
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { ChevronDown, ChevronRight, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, GraduationCap } from 'lucide-react';
+import { ChevronDown, ChevronRight, Moon, Sun, Crown, LogOut, Loader2, MessageCircle, Bell, BellOff, User, Smartphone, GraduationCap, IdCard } from 'lucide-react';
 import { format } from 'date-fns';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
@@ -610,6 +610,23 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
         {/* Settings List */}
         <div className="space-y-3 mb-8">
+          <button
+            type="button"
+            onClick={() => navigate('/study-card')}
+            className="w-full bg-card border border-border rounded-xl p-4 flex items-center justify-between gap-4 text-left hover:border-primary transition-all"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-xl bg-primary/10 flex items-center justify-center flex-shrink-0">
+                <IdCard className="w-5 h-5 text-primary" strokeWidth={2} />
+              </div>
+              <div className="min-w-0">
+                <span className="font-medium text-foreground block">Your Study Card</span>
+                <span className="text-xs text-secondary">Semester wrapped, ready to share</span>
+              </div>
+            </div>
+            <ChevronRight className="w-5 h-5 text-secondary flex-shrink-0" strokeWidth={2} />
+          </button>
+
           {!isEditingDetails && (
             <button
               onClick={() => setIsEditingDetails(true)}
