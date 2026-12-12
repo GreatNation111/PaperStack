@@ -19,18 +19,21 @@ function millis(value: unknown): number {
   return 0;
 }
 
-/** Stamp the signed-in user's own profile at most once every four hours. */
-export async function touchLastActive(uid: string, current: unknown) {
-  const seen = millis(current);
-  if ((seen && Date.now() - seen < THROTTLE_MS) || (lastWriteAt && Date.now() - lastWriteAt < THROTTLE_MS)) return;
-  if (writeInFlight) return;
-  writeInFlight = true;
-  lastWriteAt = Date.now();
+/** Stamp the signed-in user's own profile at most once every four hours. Failures are ignored. */
+export function touchLastActive(uid: string, current: unknown) {
   try {
-    await updateDoc(doc(db, 'users', uid), { lastActiveAt: serverTimestamp() });
+    const seen = millis(current);
+    if ((seen && Date.now() - seen < THROTTLE_MS) || (lastWriteAt && Date.now() - lastWriteAt < THROTTLE_MS)) return;
+    if (writeInFlight) return;
+    writeInFlight = true;
+    lastWriteAt = Date.now();
+    void updateDoc(doc(db, 'users', uid), { lastActiveAt: serverTimestamp() }).catch(() => {
+      lastWriteAt = 0;
+    }).finally(() => {
+      writeInFlight = false;
+    });
   } catch {
-    lastWriteAt = 0;
-  } finally {
     writeInFlight = false;
+    lastWriteAt = 0;
   }
 }
