@@ -116,6 +116,7 @@ The auth proxy only removes `*.firebaseapp.com` from the sign-in path. The site 
 | Host | `authDomain` | Where `/__/auth/handler` loads |
 |---|---|---|
 | `paperstack.ng`, `www.paperstack.ng` | That host | Same origin, Vercel proxies to `paperstack-96201.firebaseapp.com` |
+| `admin.paperstack.ng` | That host | Same origin, the same `/__/` proxy. `paperstack.ng/admin` redirects home and does not mention this host |
 | `localhost`, `*.vercel.app`, other preview/staging hosts | `VITE_FIREBASE_AUTH_DOMAIN` if it is not a production host, otherwise `paperstack-96201.firebaseapp.com` | Directly on `*.firebaseapp.com` |
 
 `signInWithPopup` is what Sign in and Sign up call. A redirect flow would use the same handler URL. The service worker's navigation fallback denylist is `/__/`, so a full-page redirect to `/__/auth/handler` is not replaced with `index.html`.
@@ -132,3 +133,27 @@ If you add a Content-Security-Policy, allow at least:
 - Paystack, if checkout is included: `https://js.paystack.co https://api.paystack.co`
 
 Firebase Storage CORS in `cors.json` is `origin: *`, which already allows `https://paperstack.ng`.
+
+## Admin host: admin.paperstack.ng
+
+The dashboard is served only on `admin.paperstack.ng`. `https://paperstack.ng/admin` and `https://paperstack.ng/admin/...` redirect to `https://paperstack.ng/` with a 302. The redirect does not mention the admin host. The same Vercel project serves both hosts. `/__/auth` and `/__/firebase` stay proxied on every host, including the admin host, and are still excluded from the site CSP.
+
+### Vercel
+
+In the Vercel project that already serves `paperstack.ng`:
+
+1. Settings → Domains → Add `admin.paperstack.ng`.
+2. DNS is already on Vercel nameservers for `paperstack.ng`. Adding the domain in that project creates the record. If Vercel asks you to add it yourself, create a CNAME: host `admin`, target `cname.vercel-dns.com`.
+3. Wait until the domain shows Valid. Do not add a separate Vercel project.
+
+### Firebase and Google
+
+1. Firebase Console → Authentication → Settings → Authorized domains → Add `admin.paperstack.ng`.
+2. Google Cloud → APIs & Services → Credentials → the OAuth web client used by Firebase Auth. Add authorized JavaScript origin `https://admin.paperstack.ng` and redirect URI `https://admin.paperstack.ng/__/auth/handler`. Keep the existing `paperstack.ng` and `paperstack-96201.firebaseapp.com` entries.
+3. Redeploy Firestore rules and indexes (this does not happen from the PR):
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes --project paperstack-96201
+```
+
+The first admin is the verified Google account `babalolagreatnation@gmail.com`. Sign in on `https://admin.paperstack.ng` after the domain and the authorized-domain step. The server writes `admins/{uid}` and `adminAllowlist/{email}` on that first sign-in. No password is involved.

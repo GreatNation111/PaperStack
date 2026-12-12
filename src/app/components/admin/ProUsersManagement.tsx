@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { addDoc, collection, deleteField, getDoc, getDocs, query, Timestamp, updateDoc, where, doc, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
+import { postAdminAct } from '@/lib/adminApi';
 import { Crown, Loader2, RefreshCw, Bell, Plus, Ban, Search, UserPlus } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { UserAvatar } from '@/app/components/UserAvatar';
@@ -40,16 +41,6 @@ function isActive(user: ProUser): boolean {
   return expiry.getTime() > Date.now();
 }
 
-async function mirrorContributorPro(userId: string, isPremium: boolean) {
-  try {
-    const ref = doc(db, 'contributors', userId);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) return;
-    await updateDoc(ref, { isPremium });
-  } catch (error) {
-    console.warn('Could not update contributor Pro badge:', error);
-  }
-}
 
 function displayName(user: ProUser): string {
   const named = (user.name || user.displayName || '').trim();
@@ -67,6 +58,9 @@ export function ProUsersManagement() {
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
+  const [giftEmail, setGiftEmail] = useState('');
+  const [giftCode, setGiftCode] = useState('');
+  const [voidCode, setVoidCode] = useState('');
   const [search, setSearch] = useState('');
   const [searching, setSearching] = useState(false);
   const [matches, setMatches] = useState<ProUser[]>([]);
@@ -143,21 +137,8 @@ export function ProUsersManagement() {
     setWorkingId(user.id);
     setMessage('');
     try {
-      const nextExpiry = addSemester(isActive(user) ? expiryDate(user) : null);
-      const grant: Record<string, any> = {
-        isPremium: true,
-        premiumExpiresAt: Timestamp.fromDate(nextExpiry),
-        premiumPlanId: 'semester',
-        premiumPlanName: 'Semester',
-        premiumSource: 'admin',
-        autoRenew: false,
-        premiumUpdatedAt: new Date(),
-      };
-      if (!user.premiumStartedAt && !isActive(user) && !user.premiumExpiresAt) {
-        grant.premiumStartedAt = new Date();
-      }
-      await updateDoc(doc(db, 'users', user.id), grant);
-      await mirrorContributorPro(user.id, true);
+      const result = await postAdminAct('grant-pro', { userId: user.id });
+      const nextExpiry = new Date(String(result.expiresAt || ''));
       setMessage(`${displayName(user)} is on Pro until ${format(nextExpiry, 'MMM d, yyyy')}.`);
       toast.success(`${displayName(user)} is on Pro`);
       setMatches(prev => prev.map(item => item.id === user.id ? { ...item, isPremium: true, premiumExpiresAt: { toDate: () => nextExpiry } } : item));
@@ -171,24 +152,13 @@ export function ProUsersManagement() {
     }
   };
 
-  const addSemester = (from: Date | null) => {
-    const base = from && from.getTime() > Date.now() ? from : new Date();
-    return new Date(base.getTime() + semesterDays * 24 * 60 * 60 * 1000);
-  };
-
   const handleExtend = async (user: ProUser) => {
     setWorkingId(user.id);
     setMessage('');
     try {
-      const nextExpiry = addSemester(expiryDate(user));
-      await updateDoc(doc(db, 'users', user.id), {
-        isPremium: true,
-        premiumExpiresAt: Timestamp.fromDate(nextExpiry),
-        premiumPlanId: 'semester',
-        premiumPlanName: 'Semester',
-        premiumUpdatedAt: new Date(),
-      });
-      setMessage(`Added ${semesterDays} days for ${displayName(user)}.`);
+      const result = await postAdminAct('extend-pro', { userId: user.id });
+      const nextExpiry = new Date(String(result.expiresAt || ''));
+      setMessage(`Pro now runs until ${format(nextExpiry, 'MMM d, yyyy')} for ${displayName(user)}.`);
       toast.success(`Added ${semesterDays} days for ${displayName(user)}`);
       await loadUsers();
     } catch (error) {
@@ -208,13 +178,7 @@ export function ProUsersManagement() {
     setWorkingId(user.id);
     setMessage('');
     try {
-      await updateDoc(doc(db, 'users', user.id), {
-        isPremium: false,
-        autoRenew: false,
-        premiumExpiresAt: deleteField(),
-        premiumUpdatedAt: new Date(),
-      });
-      await mirrorContributorPro(user.id, false);
+      await postAdminAct('revoke-pro', { userId: user.id });
       setMessage(`${displayName(user)} is back on the free plan.`);
       toast.success(`${displayName(user)} is back on the free plan`);
       await loadUsers();
@@ -298,6 +262,20 @@ export function ProUsersManagement() {
             <div className="text-[10px] font-bold text-secondary uppercase tracking-widest mt-1">{label}</div>
           </div>
         ))}
+      </div>
+
+      <div className="bg-card border border-border rounded-[2rem] p-6 space-y-4">
+        <h2 className="text-lg font-black text-foreground">Gift code</h2>
+        <p className="text-sm text-secondary">Create a Semester code, or void one that has not been used.</p>
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input value={giftEmail} onChange={(event) => setGiftEmail(event.target.value)} placeholder="Recipient email, optional" className="flex-1 h-12 px-4 bg-muted/30 border border-border rounded-xl text-sm outline-none" />
+          <button type="button" className="pressable h-12 px-4 rounded-xl bg-primary text-primary-foreground text-sm font-bold" onClick={() => void postAdminAct('create-gift', { planId: 'semester', recipientEmail: giftEmail }).then((result) => setGiftCode(String(result.code || ''))).catch(() => toast.error('Could not create a gift code.'))}>Create code</button>
+        </div>
+        {giftCode && <p className="text-sm font-semibold text-foreground">Code: {giftCode}</p>}
+        <div className="flex flex-col sm:flex-row gap-3">
+          <input value={voidCode} onChange={(event) => setVoidCode(event.target.value)} placeholder="Code to void" className="flex-1 h-12 px-4 bg-muted/30 border border-border rounded-xl text-sm outline-none" />
+          <button type="button" className="pressable h-12 px-4 rounded-xl bg-muted text-sm font-bold" onClick={() => void postAdminAct('void-gift', { code: voidCode }).then(() => { setVoidCode(''); toast.success('Gift code voided'); }).catch(() => toast.error('Could not void that code.'))}>Void code</button>
+        </div>
       </div>
 
       <div className="bg-card border border-border rounded-[2rem] p-6 space-y-4">

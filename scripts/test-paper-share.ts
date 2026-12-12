@@ -60,6 +60,6 @@ assert.match(vercel, /\/share\/:paperId/);
 assert.match(vercel, /\/api\/send-push\?paper=:paperId/);
 const sendPush = readFileSync(join(root, 'api/send-push.ts'), 'utf8');
 assert.match(sendPush, /handlePaperShare/);
-assert.match(sendPush, /collection\('admins'\)/);
+assert.match(sendPush, /assertAdminRequest/);
 
 console.log('paper share checks passed');

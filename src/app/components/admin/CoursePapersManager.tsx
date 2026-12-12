@@ -2,6 +2,7 @@ import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Upload, FileText, Trash2, X, CheckCircle, Loader2, Link as LinkIcon, File as FileIcon, Edit3, Eye } from 'lucide-react';
 import { collection, query, where, getDocs, addDoc, updateDoc, deleteDoc, doc, serverTimestamp, or } from 'firebase/firestore';
+import { notePaperChange } from '@/lib/adminApi';
 import { ref, uploadBytesResumable, getDownloadURL, deleteObject } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
 import { clearCourseDataCaches } from '@/hooks/useData';
@@ -290,13 +291,15 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
       setStatusMsg('Saving to database...');
 
       const targetPaperId = editingPaper?.id || null;
+      let savedId = targetPaperId || '';
       if (targetPaperId) {
         await updateDoc(doc(db, 'papers', targetPaperId), payload);
       } else {
         payload.downloads = 0;
         payload.createdAt = serverTimestamp();
-        await addDoc(collection(db, 'papers'), payload);
+        savedId = (await addDoc(collection(db, 'papers'), payload)).id;
       }
+      notePaperChange(savedId, { title: editingPaper?.title || '', status: editingPaper?.status || '' }, { title: paperTitle, status: payload.status });
       if (selectedFile && editingPaper?.pdfUrl && editingPaper.pdfUrl !== pdfUrl) {
         try {
           await deleteObject(ref(storage, editingPaper.pdfUrl));
@@ -341,6 +344,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
         courseIds: [...new Set([...courseIds, existing.courseId, courseId].filter((id): id is string => typeof id === 'string' && id.length > 0))],
         lastUpdated: serverTimestamp(),
       });
+      notePaperChange(duplicateCandidate.id, { courseId: existing.courseId || '' }, { courseId });
       setDuplicateCandidate(null);
       setShowForm(false);
       resetForm();
@@ -405,6 +409,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
         status: nextStatus,
         lastUpdated: serverTimestamp(),
       });
+      notePaperChange(paper.id, { status: paper.status || '' }, { status: nextStatus });
       clearCourseDataCaches();
       setPapers(prev => prev.map(p => (p.id === paper.id ? { ...p, status: nextStatus } : p)));
     } catch (err) {
@@ -433,6 +438,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
         }
       }
       await deleteDoc(doc(db, 'papers', paper.id));
+      notePaperChange(paper.id, { title: paper.title || '', status: paper.status || '' }, { deleted: true });
       setPapers(prev => prev.filter(p => p.id !== paper.id));
     } catch (err) {
       console.error('Error deleting paper:', err);

@@ -142,9 +142,13 @@ assert(
 
 const adminLoginContent = readFileSync(path.join(rootDir, 'src/app/components/admin/AdminLogin.tsx'), 'utf8');
 assert(
-  adminLoginContent.includes('adminDoc = await getDoc(doc(db, \'admins\', cred.user.uid))') &&
-  adminLoginContent.includes('!adminDoc.exists()'),
-  'AdminLogin.tsx explicitly verifies Firestore admins collection before granting entry or persisting mode.'
+  adminLoginContent.includes('signInWithGoogle') &&
+  adminLoginContent.includes('fetchAdminSession') &&
+  adminLoginContent.includes("You don't have access.") &&
+  !adminLoginContent.includes('signInWithEmailAndPassword') &&
+  !adminLoginContent.includes('type="password"') &&
+  !adminLoginContent.includes('sendPasswordResetEmail'),
+  'AdminLogin.tsx uses Google sign-in plus the server session check, with no password form.'
 );
 
 const routeGuardsContent = readFileSync(path.join(rootDir, 'src/app/cards/RouteGuards.tsx'), 'utf8');

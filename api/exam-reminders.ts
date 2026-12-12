@@ -5,6 +5,7 @@ import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 import { sendPushToTokens } from '../lib/push.js';
 import { isPremiumActive } from '../lib/premium.js';
 import { refreshSocialProof } from '../lib/socialProof.js';
+import { getActivityStats } from '../lib/activityStats.js';
 import { markStudyPushDay, sendDueStudyPush, studyPushesAllowed } from '../lib/studyCampaigns.js';
 import { pickNextExam } from '../src/lib/nextExam.js';
 
@@ -383,6 +384,12 @@ export default async function handler(req: any, res: any) {
       await refreshSocialProof();
     } catch (proofError) {
       console.error('[Exam Reminders] Social proof refresh failed:', proofError);
+    }
+
+    try {
+      await getActivityStats(true);
+    } catch (activityError) {
+      console.error('[Exam Reminders] Activity rollup failed:', activityError);
     }
 
     return res.status(200).json({

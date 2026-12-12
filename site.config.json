@@ -11,7 +11,7 @@
   "areaServed": "Nigeria",
   "supportEmail": "babalolagreatnation@gmail.com",
   "whatsappNumber": "2349060725597",
-  "productionHosts": ["paperstack.ng", "www.paperstack.ng"],
+  "productionHosts": ["paperstack.ng", "www.paperstack.ng", "admin.paperstack.ng"],
   "firebaseAuthDomain": "paperstack-96201.firebaseapp.com",
   "indexablePages": {
     "/": {

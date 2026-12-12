@@ -159,7 +159,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText, badge: feedbackCount },
     { id: 'stacky-reports', label: 'Stacky reports', icon: AlertTriangle },
     { id: 'scan-reports', label: 'Bad scans', icon: ImageOff },
-    { id: 'activity', label: 'Activity Log', icon: ClipboardList },
+    { id: 'activity', label: 'Activity', icon: ClipboardList },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 

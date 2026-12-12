@@ -5,6 +5,7 @@ import { auth, db } from '@/lib/firebase';
 import { setSignedInHint } from '@/lib/authHint';
 import { referralCreateFields } from '@/lib/growth';
 import { usePresence } from '@/app/hooks/usePresence';
+import { touchLastActive } from '@/lib/lastActive';
 
 interface AuthContextType {
     user: User | null;
@@ -14,6 +15,7 @@ interface AuthContextType {
     emailVerificationPending: boolean;
     setEmailVerificationPending: (pending: boolean) => void;
     refreshUserProfile: () => Promise<void>;
+    recheckAdmin: () => Promise<void>;
     logout: () => Promise<void>;
 }
 
@@ -25,6 +27,7 @@ const AuthContext = createContext<AuthContextType>({
     emailVerificationPending: false,
     setEmailVerificationPending: () => {},
     refreshUserProfile: async () => {},
+    recheckAdmin: async () => {},
     logout: async () => { },
 });
 
@@ -85,6 +88,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (userDoc.exists()) {
                     const profile = userDoc.data();
                     setUserProfile(profile);
+                    void touchLastActive(currentUser.uid, profile.lastActiveAt);
                     if (profile.requiresEmailVerification === true && !currentUser.emailVerified) {
                         setEmailVerificationPending(true);
                     } else {
@@ -163,6 +167,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
     };
 
+    const recheckAdmin = async () => {
+        const currentUser = auth.currentUser;
+        if (!currentUser) {
+            setIsAdmin(false);
+            return;
+        }
+        try {
+            const adminDoc = await getDoc(doc(db, 'admins', currentUser.uid));
+            const allowed = adminDoc.exists();
+            setIsAdmin(allowed);
+            if (!allowed) localStorage.removeItem('paperstack_admin_mode');
+        } catch (error) {
+            console.error('[AuthContext] Error checking admin status:', error);
+            setIsAdmin(false);
+            localStorage.removeItem('paperstack_admin_mode');
+        }
+    };
+
     const refreshUserProfile = async () => {
         const currentUser = auth.currentUser;
         if (!currentUser) return;
@@ -185,6 +207,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             emailVerificationPending,
             setEmailVerificationPending,
             refreshUserProfile,
+            recheckAdmin,
             logout,
         }}>
             {children}

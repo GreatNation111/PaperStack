@@ -1,67 +1,77 @@
 import { useEffect, useState } from 'react';
-import { collection, doc, limit, onSnapshot, orderBy, query, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
+import { ImageOff } from 'lucide-react';
 import { db } from '@/lib/firebase';
 import { SCAN_REASONS } from '@/lib/paperShare';
-
-interface ScanReport {
-  id: string;
-  uid: string;
-  paperId: string;
-  courseCode: string;
-  year: string;
-  reason: string;
-  note: string;
-  resolved: boolean;
-  createdAt: { toDate?: () => Date } | null;
-}
+import { postAdminAct } from '@/lib/adminApi';
+import { AdminQueue, type QueueItem } from './AdminQueue';
 
 const LABELS = Object.fromEntries(SCAN_REASONS.map((reason) => [reason.id, reason.label]));
 
-function when(value: ScanReport['createdAt']): string {
+function when(value: { toDate?: () => Date } | null): string {
   const date = value?.toDate?.();
   if (!date || Number.isNaN(date.getTime())) return '';
   return date.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
+const SAMPLE: QueueItem[] = [
+  {
+    id: 'scan-1',
+    title: 'Pages are hard to read',
+    detail: 'The second page is too dark to read the questions.',
+    meta: 'Blurry · MTH 101 · 2023 · 11 Dec, 4:20',
+    status: 'open',
+    note: 'The second page is too dark to read the questions.',
+  },
+  {
+    id: 'scan-2',
+    title: 'Wrong course',
+    detail: '',
+    meta: 'Wrong course · BIO 101 · Resolved',
+    status: 'resolved',
+  },
+];
+
 export function ScanReports() {
-  const [reports, setReports] = useState<ScanReport[]>([]);
+  const preview = import.meta.env.DEV
+    && typeof window !== 'undefined'
+    && new URLSearchParams(window.location.search).get('preview') === 'scans';
+  const [reports, setReports] = useState<QueueItem[]>(preview ? SAMPLE : []);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!preview);
   const [busyId, setBusyId] = useState('');
 
   useEffect(() => {
+    if (preview) return;
     const list = query(collection(db, 'scan_reports'), orderBy('createdAt', 'desc'), limit(50));
     const unsub = onSnapshot(list, (snap) => {
       setReports(snap.docs.map((item) => {
         const data = item.data() || {};
+        const resolved = Boolean(data.resolved);
+        const reason = LABELS[String(data.reason || '')] || String(data.reason || 'Scan');
         return {
           id: item.id,
-          uid: String(data.uid || ''),
-          paperId: String(data.paperId || ''),
-          courseCode: String(data.courseCode || ''),
-          year: String(data.year || ''),
-          reason: String(data.reason || ''),
+          title: reason,
+          detail: String(data.note || ''),
+          meta: [reason, [data.courseCode, data.year].filter(Boolean).join(' '), when(data.createdAt)].filter(Boolean).join(' · '),
+          status: resolved ? 'resolved' : 'open',
           note: String(data.note || ''),
-          resolved: Boolean(data.resolved),
-          createdAt: data.createdAt || null,
         };
       }));
       setError('');
       setLoading(false);
     }, () => {
-      setError('Could not load scan reports. Deploy the Firestore rules, then refresh.');
+      setError('Could not load scan reports.');
       setLoading(false);
     });
     return () => unsub();
-  }, []);
+  }, [preview]);
 
-  const mark = async (report: ScanReport) => {
-    setBusyId(report.id);
+  const mark = async (item: QueueItem) => {
+    if (preview) return;
+    setBusyId(item.id);
     try {
-      await updateDoc(doc(db, 'scan_reports', report.id), {
-        resolved: !report.resolved,
-        resolvedAt: serverTimestamp(),
-      });
+      await postAdminAct('approve-scan', { id: item.id, resolved: item.status !== 'resolved' });
     } catch {
       setError('Could not update that report.');
     } finally {
@@ -70,35 +80,16 @@ export function ScanReports() {
   };
 
   return (
-    <div className="min-h-screen p-4 lg:p-8">
-      <div className="mb-6">
-        <h1 className="mb-2 text-3xl font-semibold text-foreground">Bad scans</h1>
-        <p className="text-sm text-secondary">Students flagged these papers. Newest first.</p>
-      </div>
-      {error && <p className="mb-4 text-sm font-medium text-destructive">{error}</p>}
-      {loading && <p className="text-sm text-secondary">Loading…</p>}
-      {!loading && !reports.length && !error && <p className="text-sm text-secondary">No reports yet.</p>}
-      <div className="space-y-3">
-        {reports.map((report) => (
-          <article key={report.id} className="rounded-2xl border border-border bg-card p-4">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-secondary">
-              <span>{LABELS[report.reason] || report.reason}</span>
-              <span>{[report.courseCode, report.year].filter(Boolean).join(' · ')}</span>
-              <span>{when(report.createdAt)}</span>
-              {report.resolved && <span className="text-emerald-600">Resolved</span>}
-            </div>
-            {report.note && <p className="mt-2 text-sm text-foreground">{report.note}</p>}
-            <button
-              type="button"
-              disabled={busyId === report.id}
-              onClick={() => void mark(report)}
-              className="mt-3 h-10 rounded-full bg-primary px-4 text-xs font-semibold text-primary-foreground disabled:opacity-40"
-            >
-              {report.resolved ? 'Mark open' : 'Mark resolved'}
-            </button>
-          </article>
-        ))}
-      </div>
-    </div>
+    <AdminQueue
+      title="Bad scans"
+      subtitle="Students flagged these papers. Newest first."
+      icon={ImageOff}
+      items={reports}
+      loading={loading}
+      error={error}
+      empty="No reports yet."
+      busyId={busyId}
+      onToggle={(item) => void mark(item)}
+    />
   );
 }

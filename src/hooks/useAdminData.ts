@@ -7,7 +7,6 @@ import {
     onSnapshot,
     doc,
     updateDoc,
-    addDoc
 } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
@@ -27,11 +26,11 @@ export interface AdminSubmission {
 
 export interface AdminLog {
     id: string;
-    adminId: string;
-    adminName?: string;
-    action: string;
-    details: string;
-    timestamp: any;
+    uid?: string;
+    email?: string;
+    action?: string;
+    target?: string;
+    createdAt?: any;
 }
 
 export function useAdminSubmissions() {
@@ -63,7 +62,7 @@ export function useAdminLogs() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const q = query(collection(db, 'admin_logs'), orderBy('timestamp', 'desc'), limit(50));
+        const q = query(collection(db, 'adminAuditLog'), orderBy('createdAt', 'desc'), limit(50));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({
                 id: doc.id,
@@ -82,15 +81,6 @@ export function useAdminLogs() {
     return { logs, loading };
 }
 
-export async function updateSubmissionStatus(submissionId: string, status: 'approved' | 'rejected', adminId: string) {
-    const ref = doc(db, 'admin_submissions', submissionId);
-    await updateDoc(ref, { status });
-
-    // Log the action
-    await addDoc(collection(db, 'admin_logs'), {
-        adminId,
-        action: `submission_${status}`,
-        details: `Submission ${submissionId} was ${status}`,
-        timestamp: new Date()
-    });
+export async function updateSubmissionStatus(submissionId: string, status: 'approved' | 'rejected') {
+    await updateDoc(doc(db, 'admin_submissions', submissionId), { status });
 }

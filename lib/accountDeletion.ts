@@ -1,5 +1,6 @@
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminAuth, adminDb } from './firebaseAdmin.js';
+import { isOwnerEmail, normalizeAdminEmail } from './adminAllowlist.js';
 
 /**
  * `/api/delete-account` is rewritten onto the admin delete function with `self=1`.
@@ -32,6 +33,16 @@ export async function deleteAccountData(targetUid: string, deletedBy: string, op
         if (error.code !== 'auth/user-not-found') throw error;
     }
 
+    let removedEmail = '';
+    if (options?.removeAdmin) {
+        try {
+            const account = await adminAuth().getUser(targetUid);
+            removedEmail = normalizeAdminEmail(account.email || '');
+        } catch (error: any) {
+            if (error.code !== 'auth/user-not-found') throw error;
+        }
+    }
+
     try {
         await adminAuth().deleteUser(targetUid);
     } catch (error: any) {
@@ -42,6 +53,9 @@ export async function deleteAccountData(targetUid: string, deletedBy: string, op
     await database.collection('contributors').doc(targetUid).delete().catch(() => undefined);
     if (options?.removeAdmin) {
         await database.collection('admins').doc(targetUid).delete().catch(() => undefined);
+        if (removedEmail && !isOwnerEmail(removedEmail)) {
+            await database.collection('adminAllowlist').doc(removedEmail).delete().catch(() => undefined);
+        }
     }
 
     const installationQuery = database.collection('pwa_installations')
