@@ -1,0 +1,16 @@
+@keyframes ps-story-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.ps-story-fill {
+  transform-origin: left center;
+  animation: ps-story-fill var(--ps-ms, 4.6s) linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-story-fill {
+    animation: none;
+    transform: scaleX(1);
+  }
+}

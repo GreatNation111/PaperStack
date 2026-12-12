@@ -49,6 +49,15 @@
       ]
     },
     {
+      "collectionGroup": "study_ranks",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "departmentId", "mode": "ASCENDING" },
+        { "fieldPath": "semesterKey", "mode": "ASCENDING" },
+        { "fieldPath": "score", "mode": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "users",
       "queryScope": "COLLECTION",
       "fields": [

@@ -217,6 +217,14 @@ service cloud.firestore {
         );
     }
 
+    // Africa/Lagos is UTC+1 all year. The day id is YYYY-MM-DD.
+    function lagosDayId() {
+      let shifted = request.time + duration.value(1, 'h');
+      return string(shifted.year())
+        + '-' + (shifted.month() < 10 ? '0' + string(shifted.month()) : string(shifted.month()))
+        + '-' + (shifted.day() < 10 ? '0' + string(shifted.day()) : string(shifted.day()));
+    }
+
     function stringListOk(field, maxItems) {
       return !(field in request.resource.data)
         || (
@@ -507,6 +515,44 @@ service cloud.firestore {
           allow create, update, delete: if false;
         }
       }
+
+      // One document per paper the student actually opens. The paper must exist.
+      match /opened_papers/{paperId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && paperId.matches('[^/]{1,200}')
+          && exists(/databases/$(database)/documents/papers/$(paperId))
+          && request.resource.data.keys().hasOnly(['paperId', 'courseId', 'departmentId', 'semesterKey', 'openedAt'])
+          && request.resource.data.paperId == paperId
+          && request.resource.data.semesterKey.matches('20[0-9]{2}-20[0-9]{2}-[12]')
+          && request.resource.data.openedAt == request.time
+          && (!('courseId' in request.resource.data) || boundedString(request.resource.data.courseId, 200))
+          && (!('departmentId' in request.resource.data) || boundedString(request.resource.data.departmentId, 80));
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOpenedAt'])
+          && request.resource.data.lastOpenedAt == request.time;
+        allow delete: if isAdmin();
+      }
+
+      // One document per Lagos day the student opens the app. Past days cannot be backfilled.
+      match /study_days/{dayId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && dayId == lagosDayId()
+          && request.resource.data.keys().hasOnly(['day', 'at'])
+          && request.resource.data.day == dayId
+          && request.resource.data.at == request.time;
+        allow update: if isOwner(userId)
+          && dayId == lagosDayId()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['at'])
+          && request.resource.data.at == request.time;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Semester scores for an honest department percentile. Admin SDK only.
+    match /study_ranks/{userId} {
+      allow read, write: if false;
     }
 
     // --- SYSTEM CONFIG ---

@@ -1,6 +1,6 @@
 
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { Bell, Crown, Gift, GraduationCap, LogOut, Loader2, Moon, Upload, User } from 'lucide-react';
+import { Bell, Crown, Gift, GraduationCap, IdCard, LogOut, Loader2, Moon, Upload, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
@@ -529,6 +529,12 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         </SettingsSection>
 
         <SettingsSection title="Study">
+          <SettingsRow
+            icon={<IdCard {...icon} />}
+            title="Your Study Card"
+            subtitle="Semester wrapped, ready to share"
+            onClick={() => navigate('/study-card')}
+          />
           <SettingsRow
             icon={<GraduationCap {...icon} />}
             title="Academic space"
