@@ -126,6 +126,7 @@ export function InviteFriends({
     code,
     pro = false,
     busy = false,
+    embedded = false,
     onWhatsApp,
     onShare,
 }: {
@@ -133,6 +134,8 @@ export function InviteFriends({
     code?: string | null;
     pro?: boolean;
     busy?: boolean;
+    /** Drop the card frame when the invite already sits in a sheet. */
+    embedded?: boolean;
     onWhatsApp: () => void;
     onShare?: (() => void) | null;
 }) {
@@ -147,7 +150,7 @@ export function InviteFriends({
     const copy = inviteCopy(pro);
 
     return (
-        <div className="rounded-xl border border-border bg-card p-3" data-testid="invite-friends">
+        <div className={embedded ? '' : 'rounded-xl border border-border bg-card p-3'} data-testid="invite-friends">
             <div className="flex items-start justify-between gap-2">
                 <p className="min-w-0 font-semibold leading-snug text-foreground">{copy.headline}</p>
                 {onShare && (

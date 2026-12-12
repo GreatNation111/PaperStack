@@ -61,7 +61,7 @@ export function HelpSupport() {
                 <div className="space-y-4">
                     <h3 className="text-lg font-bold text-foreground">Frequently Asked Questions</h3>
                     {[
-                        { q: "How do I become a contributor?", a: "Go to your Profile and click 'Become a Contributor'. You'll be directed to chat with us on WhatsApp to get started." },
+                        { q: "How do I become a contributor?", a: "Go to your Profile and tap Become a contributor. You'll be directed to chat with us on WhatsApp to get started." },
                         { q: "Is the app free?", a: "PaperStack is free to start. We offer a Premium plan for students who want unlimited access to advanced features." },
                         { q: "How can I report a wrong answer?", a: "Please take a screenshot and send it to us via WhatsApp or Email. We appreciate your help!" }
                     ].map((item, i) => (

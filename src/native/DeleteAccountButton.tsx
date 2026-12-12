@@ -1,9 +1,13 @@
 import { useRef, useState } from 'react';
+import { Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { confirmHaptic } from './haptics';
 import { deleteOwnAccount } from './deleteAccount';
 import { userFacingError } from '@/utils/userFacingError';
+import { SpringSheet } from '@/app/components/settings/SpringSheet';
+import { SettingsRow, SETTINGS_STROKE, settingsIconClass } from '@/app/components/settings/SettingsList';
+import { Pressable } from '@/app/components/ui/pressable';
 
 const HOLD_MS = 1600;
 
@@ -65,48 +69,55 @@ export function DeleteAccountButton() {
     if (!user) return null;
 
     return (
-        <div className="w-full">
-            {!open ? (
+        <>
+            <SettingsRow
+                tone="destructive"
+                icon={<Trash2 className={settingsIconClass} strokeWidth={SETTINGS_STROKE} />}
+                title="Delete account"
+                aria-haspopup="dialog"
+                aria-expanded={open}
+                onClick={() => setOpen(true)}
+            />
+            <SpringSheet
+                open={open}
+                onClose={() => {
+                    if (busy) return;
+                    setOpen(false);
+                    reset();
+                    setError('');
+                }}
+                title="Delete account"
+                description="Hold to confirm account deletion"
+            >
+                <h2 className="text-base font-semibold text-foreground">Delete this account?</h2>
+                <p className="mt-1 text-sm leading-5 text-secondary">
+                    This removes your PaperStack login and the profile stored for this account. Past questions you uploaded stay up. Hold the button to confirm.
+                </p>
+                {error ? <p className="mt-2 text-sm font-medium text-destructive" role="alert">{error}</p> : null}
                 <button
                     type="button"
-                    onClick={() => setOpen(true)}
-                    className="w-full bg-card border border-destructive/20 rounded-xl p-4 text-center font-medium text-destructive hover:bg-destructive/5 transition-all"
+                    disabled={busy}
+                    onPointerDown={startHold}
+                    className="relative mt-4 h-12 w-full overflow-hidden rounded-2xl bg-destructive text-sm font-semibold text-destructive-foreground disabled:opacity-60"
                 >
-                    Delete account
+                    <span
+                        className="absolute inset-y-0 left-0 bg-black/15"
+                        style={{ width: `${Math.round(progress * 100)}%` }}
+                    />
+                    <span className="relative">{busy ? 'Deleting…' : 'Hold to delete'}</span>
                 </button>
-            ) : (
-                <div className="bg-card border border-destructive/30 rounded-xl p-4">
-                    <p className="text-sm font-semibold text-foreground">Delete this account?</p>
-                    <p className="mt-1 text-xs leading-relaxed text-secondary">
-                        This removes your PaperStack login and the profile stored for this account. Past questions you uploaded for everyone stay up. Hold the button to confirm.
-                    </p>
-                    {error && <p className="mt-2 text-xs font-medium text-destructive" role="alert">{error}</p>}
-                    <button
-                        type="button"
-                        disabled={busy}
-                        onPointerDown={startHold}
-                        className="relative mt-3 h-12 w-full overflow-hidden rounded-xl bg-destructive/15 text-sm font-bold text-destructive disabled:opacity-60"
-                    >
-                        <span
-                            className="absolute inset-y-0 left-0 bg-destructive/30"
-                            style={{ width: `${Math.round(progress * 100)}%` }}
-                        />
-                        <span className="relative">{busy ? 'Deleting…' : 'Hold to delete'}</span>
-                    </button>
-                    <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                            setOpen(false);
-                            reset();
-                            setError('');
-                        }}
-                        className="mt-2 w-full py-2 text-xs font-semibold text-secondary"
-                    >
-                        Cancel
-                    </button>
-                </div>
-            )}
-        </div>
+                <Pressable
+                    disabled={busy}
+                    onClick={() => {
+                        setOpen(false);
+                        reset();
+                        setError('');
+                    }}
+                    className="mt-2 h-11 w-full rounded-2xl text-sm font-semibold text-secondary"
+                >
+                    Cancel
+                </Pressable>
+            </SpringSheet>
+        </>
     );
 }
