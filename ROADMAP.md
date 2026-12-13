@@ -28,4 +28,4 @@ This is a living document that outlines planned improvements and features for Pa
 
 ---
 
-Have an idea? [Open a feature request](https://github.com/yourusername/paperstack/issues/new?template=feature_request.md) and tell us about it.
+Have an idea? [Open a feature request](https://github.com/GreatNation111/PaperStack/issues/new?template=feature_request.md) and tell us about it.
