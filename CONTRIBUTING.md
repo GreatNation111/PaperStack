@@ -6,7 +6,7 @@ Thank you for your interest in contributing to PaperStack! This guide will help 
 
 ### 1. Fork the Repository
 
-Click the **Fork** button in the top-right corner of the [PaperStack repository](https://github.com/yourusername/paperstack) to create your own copy.
+Click the **Fork** button in the top-right corner of the [PaperStack repository](https://github.com/GreatNation111/PaperStack) to create your own copy.
 
 ### 2. Clone Your Fork
 

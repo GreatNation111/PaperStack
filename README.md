@@ -17,6 +17,18 @@
 
 ---
 
+## Why PaperStack exists
+
+Past questions in Nigerian universities live in blurry photocopies and WhatsApp forwards. PaperStack puts them in one fast, installable, offline-capable app, organised by department, level, course and year, with repeated-question detection across exam years, a CGPA calculator, exam reminders and Stacky, an AI study tutor that can answer in Pidgin.
+
+It is built and maintained by one developer in Lagos, Samuel Babalola (GreatNation111), who graduated in 2026. It is live at https://paperstack.ng with about 192 users as of November 2026. Every feature, security fix and release so far has been shipped by one person, including the Firestore security rules, the Paystack payment flow, Capacitor shells for Play Store and App Store, and the CI that guards the API.
+
+## Why open source, and why Codex
+
+PaperStack is MIT licensed so that any institution or student community can run its own copy: the department catalogue, the repeated-questions pipeline and the Firebase rules are all reusable. One maintainer cannot review PRs, triage issues, keep a security-sensitive rules file safe and cut releases while also doing client work. Codex would be used for: (1) first-pass review of every PR against firestore.rules and the api/ functions, (2) issue triage and good-first-issue preparation, (3) release notes and changelog automation, and (4) security review of the Firestore and Storage rules and the payment webhook.
+
+---
+
 ## The Problem
 
 In many Nigerian universities, past examination questions are scattered, unreliable, and hard to find. Students rely on informal networks, blurry photocopies, and incomplete collections passed between classmates. There is no centralized, reliable, and accessible system for academic materials.
@@ -75,7 +87,7 @@ PaperStack is a Progressive Web App (PWA) that gives students a clean, fast, and
 1. **Clone the repository:**
 
 ```bash
-git clone https://github.com/yourusername/paperstack.git
+git clone https://github.com/GreatNation111/PaperStack.git
 cd paperstack
 ```
 

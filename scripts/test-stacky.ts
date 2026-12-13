@@ -665,14 +665,14 @@ const facts = paperStackFactSheet({
   freeDaily: 3,
   proDaily: 30,
   plans: [{ name: 'Semester', amount: 2400, detail: 'Covers this semester.' }],
-  whatsappUrl: 'https://wa.me/2349060725597',
+  whatsappUrl: 'https://wa.me/2348000000000',
   supportEmail: 'help@paperstack.ng',
 });
 assert.match(facts, /Nigerian university students/);
 assert.match(facts, /not lecture notes/);
 assert.match(facts, /not for one campus/);
 assert.match(facts, /2400/);
-assert.match(facts, /wa\.me\/2349060725597/);
+assert.match(facts, /wa\.me\/2348000000000/);
 assert.doesNotMatch(facts, /Google|Gemini/);
 assert.match(scopePolicyText(), /few lines/);
 assert.match(scopePolicyText(), /one friendly line/);
@@ -696,7 +696,7 @@ const about = await ask('Tell me all you know about PaperStack', {
     freeDaily: 3,
     proDaily: 30,
     plans: [{ name: 'Semester', amount: 2400, detail: 'Covers this semester.' }],
-    whatsappUrl: 'https://wa.me/2349060725597',
+    whatsappUrl: 'https://wa.me/2348000000000',
     supportEmail: 'help@paperstack.ng',
     schools: 1,
     departments: 10,
@@ -729,7 +729,7 @@ const proQuestion = await ask('How much is PaperStack Pro?', {
     freeDaily: 3,
     proDaily: 30,
     plans: [{ name: 'Semester', amount: 2400, detail: 'Covers this semester.' }],
-    whatsappUrl: 'https://wa.me/2349060725597',
+    whatsappUrl: 'https://wa.me/2348000000000',
     supportEmail: 'help@paperstack.ng',
   },
   generate: async (request) => {

@@ -6,7 +6,7 @@ If you discover a security vulnerability in PaperStack, **please do not open a p
 
 Instead, report it privately by contacting the maintainer:
 
-- **Email:** *(to be added by maintainer)*
+- **Email:** babalolagreatnation@gmail.com
 - **Subject line:** `[SECURITY] PaperStack vulnerability report`
 
 Please include:
