@@ -22,10 +22,7 @@ interface ScreenHeaderProps {
 
 export function ScreenHeader({ title, eyebrow, onBack, trailing }: ScreenHeaderProps) {
   return (
-    <header
-      className="ai-gutter sticky top-0 z-20 flex shrink-0 items-center gap-2 bg-background/85 py-2 backdrop-blur-md"
-      style={{ paddingTop: 'max(0.5rem, env(safe-area-inset-top))' }}
-    >
+    <header className="ai-gutter sticky top-0 z-20 flex shrink-0 items-center gap-2 bg-background/85 py-2 backdrop-blur-md">
       {onBack ? (
         <button
           type="button"

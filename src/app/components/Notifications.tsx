@@ -1,13 +1,11 @@
-import { useRef, useState, useCallback } from 'react';
-import { ArrowLeft, Bell, TrendingUp, FileText, Zap, Sparkles, CheckCircle, AlertCircle, Trash2, Loader2 } from 'lucide-react';
+import { useState, useCallback } from 'react';
+import { ArrowLeft, Bell, CheckCircle, AlertCircle, Trash2, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   useNotifications,
   markNotificationRead,
   markAllNotificationsAsRead,
   deleteNotificationForUser,
-  recordFeatureInterest,
-  useFeatureInterests,
   useUserProfile,
   type Notification as AppNotification,
   type NotificationSwipeAction,
@@ -257,51 +255,16 @@ function getActionMeta(action: NotificationSwipeAction) {
 export function Notifications({ onBack }: NotificationsProps) {
   const { user } = useAuth();
   const { notifications, loading, setReading } = useNotifications(user?.uid);
-  const { interests } = useFeatureInterests(user?.uid);
   const { profile } = useUserProfile(user?.uid);
 
   // Local state for optimistic UI updates
   const [localReadIds, setLocalReadIds] = useState<Set<string>>(new Set());
   const [localDeletedIds, setLocalDeletedIds] = useState<Set<string>>(new Set());
-  const [localInterestTitles, setLocalInterestTitles] = useState<Set<string>>(new Set());
-  const [pendingInterestTitles, setPendingInterestTitles] = useState<Set<string>>(new Set());
   const [markingAll, setMarkingAll] = useState(false);
 
   const swipeRightAction = profile?.notificationSettings?.swipeRightAction || 'markRead';
   const swipeLeftAction = profile?.notificationSettings?.swipeLeftAction || 'delete';
   const visibleNotifications = notifications.filter(notification => !localDeletedIds.has(notification.id));
-  const hasRequestedFeature = (title: string) => interests.includes(title) || localInterestTitles.has(title);
-
-  const handleNotifyInterest = async (title: string) => {
-    if (!user || hasRequestedFeature(title) || pendingInterestTitles.has(title)) return;
-
-    setLocalInterestTitles(prev => new Set(prev).add(title));
-    setPendingInterestTitles(prev => new Set(prev).add(title));
-
-    try {
-      await recordFeatureInterest({
-        uid: user.uid,
-        displayName: profile?.name || user.displayName,
-        email: user.email,
-        photoURL: user.photoURL,
-        avatar: profile?.avatar,
-        avatarMode: profile?.avatarMode,
-      }, title);
-    } catch (error) {
-      console.error('Error recording feature interest:', error);
-      setLocalInterestTitles(prev => {
-        const next = new Set(prev);
-        next.delete(title);
-        return next;
-      });
-    } finally {
-      setPendingInterestTitles(prev => {
-        const next = new Set(prev);
-        next.delete(title);
-        return next;
-      });
-    }
-  };
 
   const handleMarkRead = useCallback(async (id: string, isRead: boolean) => {
     if (isRead || !user) return;
@@ -362,37 +325,6 @@ export function Notifications({ onBack }: NotificationsProps) {
     });
   };
 
-  const comingSoonFeatures = [
-    {
-      icon: TrendingUp,
-      title: 'Lecturer Repeat Insights',
-      description: 'Discover which lecturers recycle questions year after year. See patterns and focus your study.',
-      color: 'text-accent',
-      bgColor: 'bg-accent/10',
-    },
-    {
-      icon: Zap,
-      title: 'Most Repeated Questions',
-      description: 'See the questions that keep coming back every session. Focus on what matters most.',
-      color: 'text-primary',
-      bgColor: 'bg-primary/10',
-    },
-    {
-      icon: FileText,
-      title: 'Detailed Solutions',
-      description: 'Step-by-step explanations being added course by course. Learn the concepts, not just the answers.',
-      color: 'text-accent',
-      bgColor: 'bg-accent/10',
-    },
-    {
-      icon: Sparkles,
-      title: 'Exam Countdown & Reminders',
-      description: 'Never miss an exam date. Get countdown timers and push reminders based on your timetable.',
-      color: 'text-primary',
-      bgColor: 'bg-primary/10',
-    },
-  ];
-
   const rightMeta = getActionMeta(swipeRightAction);
   const leftMeta = getActionMeta(swipeLeftAction);
 
@@ -427,7 +359,7 @@ export function Notifications({ onBack }: NotificationsProps) {
             {[1, 2].map(i => <div key={i} className="h-24 bg-muted/30 rounded-xl animate-pulse" />)}
           </div>
         ) : visibleNotifications.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-12 text-center select-none bg-muted/20 rounded-2xl border border-dashed border-border mb-8">
+          <div className="flex flex-col items-center justify-center py-12 text-center select-none bg-muted/20 rounded-2xl border border-dashed border-border">
             <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mb-4">
               <Bell className="w-8 h-8 text-muted-foreground/50" />
             </div>
@@ -435,7 +367,7 @@ export function Notifications({ onBack }: NotificationsProps) {
             <p className="text-xs text-secondary/60">Admin will send important updates here</p>
           </div>
         ) : (
-          <div className="space-y-3 mb-8">
+          <div className="space-y-3">
             <AnimatePresence>
               {visibleNotifications.map((notification, index) => {
                 const isRead = isNotificationRead(notification);
@@ -458,53 +390,6 @@ export function Notifications({ onBack }: NotificationsProps) {
             </AnimatePresence>
           </div>
         )}
-
-        {/* Coming Soon Features */}
-        <div>
-          <h2 className="text-xl font-bold text-foreground mb-4">Coming Soon</h2>
-          <div className="space-y-4">
-            {comingSoonFeatures.map((feature, index) => {
-              const Icon = feature.icon;
-              return (
-                <motion.div
-                  key={feature.title}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.3 + index * 0.1 }}
-                  className="bg-card border border-border rounded-2xl p-5"
-                >
-                  <div className="flex items-start gap-4 mb-4">
-                    <div className={`w-12 h-12 rounded-xl ${feature.bgColor} flex items-center justify-center flex-shrink-0`}>
-                      <Icon className={`w-6 h-6 ${feature.color}`} strokeWidth={1.5} />
-                    </div>
-                    <div className="flex-1">
-                      <h3 className="font-semibold text-foreground mb-2">{feature.title}</h3>
-                      <p className="text-sm text-secondary leading-relaxed">{feature.description}</p>
-                    </div>
-                  </div>
-                  {(() => {
-                    const isRequested = hasRequestedFeature(feature.title);
-                    const isSending = pendingInterestTitles.has(feature.title);
-
-                    return (
-                      <button
-                        onClick={() => handleNotifyInterest(feature.title)}
-                        disabled={isRequested || isSending}
-                        className={`w-full h-11 border-2 rounded-xl font-semibold transition-all flex items-center justify-center gap-2 ${isRequested || isSending
-                          ? 'bg-primary border-primary text-primary-foreground'
-                          : 'border-primary text-primary hover:bg-primary/5'
-                          }`}
-                      >
-                        {isSending && <Loader2 className="w-4 h-4 animate-spin" />}
-                        {isSending ? 'Sending...' : isRequested ? 'Request sent' : 'Notify me when ready'}
-                      </button>
-                    );
-                  })()}
-                </motion.div>
-              );
-            })}
-          </div>
-        </div>
       </div>
     </div>
   );

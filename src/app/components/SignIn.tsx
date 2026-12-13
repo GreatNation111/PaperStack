@@ -138,7 +138,7 @@ export function SignIn({ onBack, onSignUp, onComplete }: SignInProps) {
 
   return (
     <div className="fixed inset-0 bg-[#0A2540]/[0.97] flex flex-col overflow-hidden">
-      <div className="bg-[#0A2540]/[0.97] px-6 pt-6 pb-6 flex flex-col text-white shrink-0">
+      <div className="ps-safe-top bg-[#0A2540]/[0.97] px-6 pt-6 pb-6 flex flex-col text-white shrink-0">
         <div className="flex items-center justify-between mb-4">
           <button
             onClick={onBack}

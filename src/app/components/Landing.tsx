@@ -122,10 +122,7 @@ export function Landing() {
   return (
     <div className="min-h-screen bg-white text-[#0A2540] selection:bg-[#4F46E5] selection:text-white overflow-x-clip font-[Inter,system-ui,sans-serif]">
       {/* Crisp Paper-White Top Navigation (Small-Mobile Safe — Never Cuts Off!) */}
-      <header
-        className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200/80"
-        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
-      >
+      <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200/80">
         <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-2">
           <a href="/" className="flex items-center gap-2 sm:gap-2.5 shrink-0">
             <PaperStackLogo className="w-7 h-7 sm:w-8 sm:h-8 shrink-0" />

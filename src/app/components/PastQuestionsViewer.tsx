@@ -582,7 +582,13 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   return (
     <div className={`relative h-screen flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}>
       {/* Toolbar */}
-      <div className="h-14 bg-card border-b border-border flex items-center justify-between px-4 shadow-sm z-10">
+      <div
+        className="bg-card border-b border-border flex items-center justify-between px-4 shadow-sm z-10"
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          height: 'calc(3.5rem + env(safe-area-inset-top, 0px))',
+        }}
+      >
         <div className="flex items-center gap-3">
           <button
             onClick={handleBack}

@@ -920,10 +920,7 @@ export function Timetable() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 pb-28">
       {/* Top Planner Header — Prominent Green Visual Direction */}
-      <header
-        className="sticky top-0 z-20 bg-gradient-to-br from-[#14532D] via-[#166534] to-[#15803D] text-white shadow-md px-4 pb-4 rounded-b-3xl"
-        style={{ paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))' }}
-      >
+      <header className="sticky top-0 z-20 bg-gradient-to-br from-[#14532D] via-[#166534] to-[#15803D] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
         <div className="max-w-4xl mx-auto">
           {/* Top Navigation Bar */}
           <div className="flex items-center justify-between gap-3 mb-3">

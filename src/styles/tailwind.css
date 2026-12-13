@@ -26,6 +26,27 @@
   }
 }
 
+/*
+  Installed iOS draws under the status bar (viewport-fit=cover, black-translucent).
+  Keep each bar's own padding, and paint its background through an extra top
+  border the size of the safe-area inset, so the title sits fully below the
+  status bar / Dynamic Island. The inset is 0 in Safari, Chrome, and on desktop.
+  Admin already insets its own bars.
+*/
+.ps-safe-top,
+.sticky.top-0 {
+  border-top-width: env(safe-area-inset-top, 0px);
+  border-top-style: solid;
+  border-top-color: transparent;
+  background-clip: border-box;
+  background-origin: border-box;
+}
+
+.admin-shell .ps-safe-top,
+.admin-shell .sticky.top-0 {
+  border-top-width: 0;
+}
+
 .admin-main-content {
   padding-top: calc(4rem + env(safe-area-inset-top, 0px));
   padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));

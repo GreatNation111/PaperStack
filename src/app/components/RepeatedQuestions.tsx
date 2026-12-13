@@ -232,10 +232,7 @@ export function RepeatedQuestions() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 pb-28">
-      <header
-        className="sticky top-0 z-20 bg-gradient-to-br from-[#115E59] via-[#0F766E] to-[#0D9488] text-white shadow-md px-4 pb-4 rounded-b-3xl"
-        style={{ paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))' }}
-      >
+      <header className="sticky top-0 z-20 bg-gradient-to-br from-[#115E59] via-[#0F766E] to-[#0D9488] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2.5 min-w-0">

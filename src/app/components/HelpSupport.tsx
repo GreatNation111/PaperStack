@@ -15,7 +15,7 @@ export function HelpSupport() {
     };
 
     return (
-        <div className="min-h-screen bg-background pb-12">
+        <div className="ps-safe-top min-h-screen bg-background pb-12">
             <div className="px-6 py-8">
                 <div className="flex items-center gap-4 mb-8">
                     <button
