@@ -8,7 +8,6 @@ import {
   BookOpen,
   Building2,
   Users,
-  Flag,
   Settings,
   LogOut,
   Calendar,
@@ -38,20 +37,8 @@ interface AdminLayoutProps {
 
 export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDarkMode, onToggleDarkMode }: AdminLayoutProps) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
-  const [featureRequestCount, setFeatureRequestCount] = useState(0);
   const [feedbackCount, setFeedbackCount] = useState(0);
   const [timetableCorrectionCount, setTimetableCorrectionCount] = useState(0);
-
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'feature_interest'), (snap) => {
-      const uniqueRequests = new Set(snap.docs.map(requestDoc => {
-        const data = requestDoc.data();
-        return `${data.feature || 'unknown'}:${data.userId || data.userEmail || requestDoc.id}`;
-      }));
-      setFeatureRequestCount(uniqueRequests.size);
-    });
-    return () => unsub();
-  }, []);
 
   useEffect(() => {
     const unsub = onSnapshot(collection(db, 'student_feedback'), (snap) => {
@@ -157,7 +144,6 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     { id: 'users', label: 'Users', icon: Users },
     { id: 'admins', label: 'Admins', icon: Shield },
     { id: 'pro-users', label: 'Pro students', icon: Crown },
-    { id: 'reports', label: 'Feature Requests', icon: Flag, badge: featureRequestCount },
     { id: 'feedback', label: 'Feedback', icon: MessageSquareText, badge: feedbackCount },
     { id: 'stacky-reports', label: 'Stacky reports', icon: AlertTriangle },
     { id: 'scan-reports', label: 'Bad scans', icon: ImageOff },

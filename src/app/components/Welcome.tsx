@@ -31,21 +31,18 @@ export function Welcome({ onSignIn, onSignUp }: WelcomeProps) {
       title: 'Save & Access Quickly',
       description: 'Bookmark favorites, download PDFs for offline use.',
       visual: 'bookmark',
-      badge: 'Coming Soon',
     },
     {
       icon: TrendingUp,
       title: 'Lecturer Repeat Insights',
       description: 'See which lecturers recycle questions year after year.',
       visual: 'graph',
-      badge: 'Coming Soon',
     },
     {
       icon: FileText,
       title: 'Detailed Solutions & Predictions',
       description: 'Get high-yield question packs and step-by-step explanations.',
       visual: 'checklist',
-      badge: 'Coming Soon',
     },
   ];
 
@@ -210,11 +207,6 @@ export function Welcome({ onSignIn, onSignUp }: WelcomeProps) {
                         <h3 className="text-2xl font-semibold text-white">
                           {slides[currentSlide].title}
                         </h3>
-                        {slides[currentSlide].badge && (
-                          <span className="px-3 py-1 bg-white/10 text-white/80 text-xs font-medium rounded-full">
-                            {slides[currentSlide].badge}
-                          </span>
-                        )}
                       </div>
                     </div>
                     <div className="w-full max-w-sm">
@@ -236,11 +228,6 @@ export function Welcome({ onSignIn, onSignUp }: WelcomeProps) {
                         <h3 className="text-xl font-semibold text-white">
                           {slides[currentSlide].title}
                         </h3>
-                        {slides[currentSlide].badge && (
-                          <span className="px-3 py-1 bg-white/10 text-white/80 text-xs font-medium rounded-full">
-                            {slides[currentSlide].badge}
-                          </span>
-                        )}
                       </div>
                       <p className="text-base text-white/70 leading-relaxed">
                         {slides[currentSlide].description}
