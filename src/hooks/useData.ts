@@ -845,51 +845,6 @@ export function useStudentFeedbackResponses() {
     return { feedback, loading };
 }
 
-function getFeatureInterestDocId(userId: string, featureName: string) {
-    const featureKey = featureName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '') || 'feature';
-
-    return `${userId}_${featureKey}`;
-}
-
-export async function recordFeatureInterest(user: any, featureName: string) {
-    if (!user?.uid) return;
-    await setDoc(doc(db, 'feature_interest', getFeatureInterestDocId(user.uid, featureName)), {
-        userId: user.uid,
-        userName: user.displayName || user.name || 'Anonymous',
-        userEmail: user.email || '',
-        userAvatar: resolveAvatarPhoto({ avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }) || '',
-        feature: featureName,
-        timestamp: new Date()
-    });
-}
-
-export function useFeatureInterests(userId: string | undefined) {
-    const [interests, setInterests] = useState<string[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        if (!userId) {
-            setInterests([]);
-            setLoading(false);
-            return;
-        }
-
-        const q = query(collection(db, 'feature_interest'), where('userId', '==', userId));
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const features = snapshot.docs.map(doc => doc.data().feature as string);
-            setInterests([...new Set(features)]);
-            setLoading(false);
-        });
-
-        return () => unsubscribe();
-    }, [userId]);
-
-    return { interests, loading };
-}
-
 export function useBookmarks(userId: string | undefined) {
     const [bookmarkIds, setBookmarkIds] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);

@@ -3,6 +3,15 @@
 
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PaperStack" />
+  <!--
+    Viewport stays above the boot script. iOS ignores viewport-fit=cover when
+    that tag comes later, so the status-bar inset stays 0 while the translucent
+    bar still covers the page.
+  -->
   <!--
     Before first paint: returning signed-in sessions and installed PWAs must not
     see the prerendered landing page. Logged-out visitors and crawlers have no
@@ -65,7 +74,6 @@
       display: none !important;
     }
   </style>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>PaperStack | Past Questions Nigeria</title>
   <meta name="description" content="Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared." />
   <meta name="robots" content="__ROBOTS_DIRECTIVE__" />
@@ -74,9 +82,6 @@
   <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="PaperStack" />
 
   <!-- Open Graph / Social Media Meta Tags -->
   <meta property="og:type" content="website">

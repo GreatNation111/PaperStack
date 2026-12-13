@@ -159,10 +159,7 @@ export function CoursePapers() {
   return (
     <div className="min-h-screen pb-24 bg-background text-foreground">
       {/* Sticky Header */}
-      <div
-        className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border px-6 pb-4"
-        style={{ paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))' }}
-      >
+      <div className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border px-6 pt-4 pb-4">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <button
