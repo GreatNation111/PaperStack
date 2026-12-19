@@ -1,12 +1,13 @@
+import { usesAndroidNavigation } from '@/native/platform';
 import { StudentHeader } from './StudentHeader';
-import { useMemo } from 'react';
-import { Bookmark, FileText, ExternalLink, Download, Trash2 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { useMemo, useState } from 'react';
+import { Bookmark, FileText, Search, ChevronRight, X, Download, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useBookmarkedCourses, toggleBookmark, Course, useCourseThumbnails, useDownloadedPapers, removePaperDownload } from '@/hooks/useData';
 import { removeOfflinePaper } from '@/lib/indexedDB';
 import { toast } from '@/lib/toast';
+import "./library.css";
 
 export function Library() {
   const { user } = useAuth();
@@ -42,150 +43,80 @@ export function Library() {
     }
   };
 
-  const EmptyState = () => (
-    <div className="flex flex-col items-center justify-center py-16 px-8">
-      <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mb-4">
-        <Bookmark className="w-10 h-10 text-secondary" strokeWidth={1.5} />
-      </div>
-      <h3 className="text-lg font-semibold text-foreground mb-2">No bookmarks yet</h3>
-      <p className="text-sm text-secondary text-center max-w-xs leading-relaxed">
-        Bookmark courses from the Past Questions page for quick access
-      </p>
-    </div>
-  );
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase().replace(/\s+/g, '');
+  const matches = (...fields: (string | undefined)[]) =>
+    fields.some(field => field?.toLowerCase().replace(/\s+/g, '').includes(term));
+  const papers = term ? downloadedPapers.filter(p => matches(p.code, p.title, p.year, p.semester)) : downloadedPapers;
+  const saved = term ? courses.filter(c => matches(c.code, c.title, c.semester)) : courses;
+  const noResults = term && !loading && !downloadsLoading && !papers.length && !saved.length;
 
   return (
-    <div className="min-h-screen ps-screen">
+    <div className="min-h-screen ps-screen ps-library text-foreground" data-android={usesAndroidNavigation()}>
       <StudentHeader title="Library" />
-      <div className="px-6 py-4">
-        {/* Bookmarks Section */}
-        <div className="mb-8">
-          <h2 className="text-xl font-bold text-foreground mb-4">Saved Courses</h2>
-          {loading ? (
-            <div className="space-y-4">
-              {[1, 2].map(i => <div key={i} className="h-20 bg-muted/50 rounded-xl animate-pulse" />)}
-            </div>
-          ) : courses.length === 0 ? (
-            <EmptyState />
-          ) : (
-            <div className="space-y-3">
-              {courses.map((course, index) => (
-                <motion.div
-                  key={course.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                  onClick={() => handleOpenCourse(course)}
-                  className="bg-card border border-border rounded-xl p-4 flex items-center gap-4 cursor-pointer hover:border-primary transition-colors group"
-                >
-                  <div className="w-14 h-16 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-primary/20 transition-colors overflow-hidden">
-                    {thumbnails[course.id] ? (
-                      <img src={thumbnails[course.id]} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <FileText className="w-6 h-6 text-primary" strokeWidth={1.5} />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-foreground mb-1">
-                      {course.code}
-                    </div>
-                    <div className="text-sm text-secondary mb-1 line-clamp-1">
-                      {course.title}
-                    </div>
-                    <div className="flex gap-2">
-                      <span className="text-xs text-primary bg-primary/10 px-2 py-0.5 rounded font-medium">
-                        {course.level}
-                      </span>
-                      {course.semester && (
-                        <span className="text-xs text-accent bg-accent/10 px-2 py-0.5 rounded font-medium">
-                          {course.semester === '1st Semester' ? '1st Sem' : '2nd Sem'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      onClick={() => handleRemoveBookmark(course.id)}
-                      className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary hover:bg-destructive/10 hover:text-destructive transition-all"
-                    >
-                      <Bookmark className="w-4 h-4" strokeWidth={2} fill="currentColor" />
-                    </button>
-                    {course.driveFolderUrl && (
-                      <button
-                        onClick={() => handleOpenCourse(course)}
-                        className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center hover:opacity-90 transition-all shadow-sm"
-                      >
-                        <ExternalLink className="w-4 h-4 text-primary-foreground" strokeWidth={2} />
-                      </button>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          )}
+      <div className="mx-auto max-w-2xl px-[18px] pt-3">
+        <div className="library-search flex items-center gap-3 pl-4 pr-1">
+          <Search size={20} aria-hidden />
+          <input type="search" className="flex-1 min-w-0 h-12 text-base bg-transparent outline-none"
+            aria-label="Search library" placeholder="Search courses or codes"
+            value={query} onChange={event => setQuery(event.target.value)} />
+          {query && <button aria-label="Clear search" className="grid size-12 place-items-center" onClick={() => setQuery('')}><X size={18} /></button>}
         </div>
+        {noResults && <p role="status" className="py-8 text-center">No matches in your library.</p>}
 
-        {/* Downloads Section */}
-        <div>
-          <h2 className="text-xl font-bold text-foreground mb-4">Downloads</h2>
-          {downloadsLoading ? (
-            <div className="space-y-4">
-              {[1, 2].map(i => <div key={i} className="h-20 bg-muted/50 rounded-xl animate-pulse" />)}
-            </div>
-          ) : downloadedPapers.length === 0 ? (
-            <div className="bg-card border border-border rounded-2xl p-8">
-              <div className="flex flex-col items-center text-center">
-                <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
-                  <Download className="w-8 h-8 text-secondary/50" strokeWidth={1.5} />
-                </div>
-                <p className="text-secondary text-sm font-medium mb-1">No Downloads Yet</p>
-                <p className="text-xs text-secondary/60">Downloaded papers will appear here</p>
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {downloadedPapers.map((paper, index) => (
-                <motion.div
-                  key={paper.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                  className="bg-card border border-border rounded-xl p-4 flex items-center gap-4 group"
-                >
-                  <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-primary/20 transition-colors">
-                    <FileText className="w-5 h-5 text-primary" strokeWidth={1.5} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-foreground mb-0.5 line-clamp-1">
-                      {paper.title || `${paper.code} - ${paper.year}`}
-                    </div>
-                    <div className="text-xs text-secondary mb-1">
-                      {paper.semester}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-2 flex-shrink-0">
-                    <button
-                      onClick={() => {
-                        navigate(`/view-paper/${paper.id}`, { state: { paper } });
-                      }}
-                      className="text-sm px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-all font-medium"
-                    >
-                      Open
+        {(downloadsLoading || papers.length > 0 || !term) && (
+          <section aria-label="Downloads">
+            <h2>Downloads</h2>
+            <div className="library-group">
+              {downloadsLoading ? <div role="status" className="p-5">Loading downloads…</div> :
+                !papers.length ? (
+                  <button className="library-open" onClick={() => navigate('/explore')}>
+                    <span className="library-symbol"><Download size={21} /></span>
+                    <span className="flex-1"><strong>No downloads yet</strong><small>Open a paper and tap Download.</small></span>
+                    <ChevronRight size={18} />
+                  </button>
+                ) : papers.map(paper => (
+                  <div className="library-row" key={paper.id}>
+                    <button className="library-open" onClick={() => navigate(`/view-paper/${paper.id}`, { state: { paper } })}>
+                      <span className="library-symbol"><Download size={21} /></span>
+                      <span><strong>{paper.code || paper.title}</strong>
+                        <small>{[paper.year, paper.semester, paper.code && paper.title !== paper.code && paper.title].filter(Boolean).join(' · ')}</small>
+                      </span>
                     </button>
-                    <button
-                      onClick={() => void handleDeleteDownload(paper.id)}
-                      title="Delete download"
-                      className="text-sm px-3 py-1.5 rounded-lg transition-all font-medium flex items-center justify-center gap-1.5 bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Delete
-                    </button>
+                    <button className="library-action" aria-label={`Delete download for ${paper.code} ${paper.year}`}
+                      onClick={() => void handleDeleteDownload(paper.id)}><Trash2 size={18} /></button>
                   </div>
-                </motion.div>
-              ))}
+                ))}
             </div>
-          )}
-        </div>
+          </section>
+        )}
+
+        {(loading || saved.length > 0 || !term) && (
+          <section aria-label="Saved courses">
+            <h2>Saved courses</h2>
+            <div className="library-group">
+              {loading ? <div role="status" className="p-5">Loading courses…</div> :
+                !saved.length ? (
+                  <button className="library-open" onClick={() => navigate('/explore')}>
+                    <span className="library-symbol"><Bookmark size={21} /></span>
+                    <span className="flex-1"><strong>No saved courses yet</strong><small>Explore courses and bookmark your favourites.</small></span>
+                    <ChevronRight size={18} />
+                  </button>
+                ) : saved.map(course => (
+                  <div className="library-row" key={course.id}>
+                    <button className="library-open" onClick={() => handleOpenCourse(course)}>
+                      {thumbnails[course.id] ?
+                        <img className="library-paper" src={thumbnails[course.id]} alt="" loading="lazy" /> :
+                        <span className="library-paper"><FileText size={23} /></span>}
+                      <span><strong>{course.code}</strong><small>{course.title}</small></span>
+                    </button>
+                    <button className="library-action" aria-label={`Remove bookmark for ${course.code}`}
+                      onClick={() => void handleRemoveBookmark(course.id)}><Bookmark size={18} fill="currentColor" /></button>
+                  </div>
+                ))}
+            </div>
+          </section>
+        )}
       </div>
     </div>
   );

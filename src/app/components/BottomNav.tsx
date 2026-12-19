@@ -1,3 +1,4 @@
+import { usesAndroidNavigation } from '@/native/platform';
 import { Compass, Home, BookMarked, User } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { StackyBlob } from '@/features/ai/StackyBlob';
@@ -24,7 +25,7 @@ export function BottomNav({ activeTab, onTabChange, isPro = false }: BottomNavPr
   const transition = reduced ? { duration: 0 } : { type: 'spring' as const, stiffness: 430, damping: 33 };
 
   return (
-    <nav aria-label="Main" className="ps-tabs text-foreground">
+    <nav data-android={usesAndroidNavigation()} aria-label="Main" className="ps-tabs text-foreground">
       {tabs.map(({ id, label, icon: Icon }) => {
         const active = activeTab === id;
         return (

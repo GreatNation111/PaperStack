@@ -1,3 +1,4 @@
+import { usesAndroidNavigation } from '@/native/platform';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { NairaAmount } from '@/app/components/NairaSymbol';
@@ -849,7 +850,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
       style={{ height: '100dvh', paddingBottom: 'calc(8rem + env(safe-area-inset-bottom, 0px) + ' + inset + 'px)' }}
       data-testid="stacky-screen"
     >
-      <header className="ps-safe-top flex items-center gap-2 border-b border-border bg-background px-3 py-2">
+      <header data-android={usesAndroidNavigation()} className="ps-safe-top flex items-center gap-2 border-b border-border bg-background px-3 py-2">
         {paper ? (
           <button type="button" onClick={() => navigate(-1)} className="grid size-11 shrink-0 place-items-center rounded-full text-foreground" aria-label="Back">
             <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>

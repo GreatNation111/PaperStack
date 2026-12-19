@@ -1,3 +1,4 @@
+import { usesAndroidNavigation } from '@/native/platform';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import './student-navigation.css';
 
@@ -20,7 +21,7 @@ export function StudentHeader({ title, compactTitle = title, children }: {
   return (
     <>
       <div className="ps-title-anchor" ref={anchor} aria-hidden />
-      <header className="ps-titlebar text-foreground" data-compact={compact}>
+      <header data-android={usesAndroidNavigation()} className="ps-titlebar text-foreground" data-compact={compact}>
         <h1 aria-label={title}>
           <span aria-hidden>{title}</span>
           <span aria-hidden>{compactTitle}</span>

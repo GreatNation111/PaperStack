@@ -2,7 +2,7 @@ import {
   ArrowLeft, Bookmark, CheckCircle, ChevronLeft, Download, Ellipsis, EllipsisVertical,
   Flag, Loader2, Maximize2, Minimize2, Scan, Share2, Trash2, ZoomIn, ZoomOut,
 } from 'lucide-react';
-import { nativePlatform } from '@/native/platform';
+import { usesAndroidNavigation } from '@/native/platform';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
 import { WhatsAppIcon } from './PaperViewerTools';
 
@@ -32,7 +32,7 @@ interface Props {
 }
 
 export function PaperToolbar(p: Props) {
-  const android = nativePlatform() === 'android';
+  const android = usesAndroidNavigation();
   const Back = android ? ArrowLeft : ChevronLeft;
   const More = android ? EllipsisVertical : Ellipsis;
   const Status = p.busy ? Loader2 : p.saved ? CheckCircle : Download;
