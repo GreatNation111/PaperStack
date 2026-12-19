@@ -8,6 +8,16 @@ const config: CapacitorConfig = {
   appId: 'ng.paperstack.app',
   appName: 'PaperStack',
   webDir: 'dist',
+  experimental: {
+    ios: {
+      spm: {
+        packageOptions: {
+          '@capacitor-firebase/authentication': { symlink: true },
+          '@capacitor-firebase/messaging': { symlink: true },
+        },
+      },
+    },
+  },
   android: {
     allowMixedContent: false,
   },
@@ -32,7 +42,7 @@ const config: CapacitorConfig = {
       resize: 'body',
       resizeOnFullScreen: true,
     },
-    PushNotifications: {
+    FirebaseMessaging: {
       presentationOptions: ['badge', 'sound', 'alert'],
     },
     FirebaseAuthentication: {

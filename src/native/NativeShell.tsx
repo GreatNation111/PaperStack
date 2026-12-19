@@ -86,7 +86,7 @@ export function NativeShell() {
 
     useEffect(() => {
         if (!native) return;
-        setNativePushUid(user?.uid || null);
+        setNativePushUid(userProfile?.notificationSettings?.pushEnabled === false ? null : user?.uid || null);
         if (!user) {
             void logOutStoreBilling();
             return;

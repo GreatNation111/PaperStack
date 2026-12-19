@@ -22,8 +22,8 @@ export function StudentHeader({ title, compactTitle = title, children }: {
   return (
     <>
       <div className="ps-title-anchor" ref={anchor} aria-hidden />
-      <header data-android={usesAndroidNavigation()} className="ps-titlebar text-foreground" data-compact={compact}>
-        <h1 aria-label={title}>
+      <header data-home={compactTitle === "Home"} data-android={usesAndroidNavigation()} className="ps-titlebar text-foreground" data-compact={compact}>
+        <h1 aria-label={compact ? compactTitle : title}>
           <span aria-hidden>{title}</span>
           <span aria-hidden>{compactTitle}</span>
         </h1>

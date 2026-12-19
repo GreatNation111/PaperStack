@@ -235,3 +235,13 @@
   border: 0;
 }
 .ps-back:active { background: color-mix(in srgb, currentColor 20%, transparent); }
+
+/* A wrapped greeting must not set the height of the collapsed Home bar. */
+.ps-titlebar[data-home=true][data-compact=true][data-android=false] {
+  min-height: calc(56px + env(safe-area-inset-top, 0px));
+  padding-block: calc(6px + env(safe-area-inset-top, 0px)) 6px;
+}
+.ps-titlebar[data-home=true][data-compact=true][data-android=false] h1 span:first-child { display: none; }
+.ps-titlebar[data-home=true][data-compact=true][data-android=false] h1 span:last-child {
+  top: calc(50% + env(safe-area-inset-top, 0px) / 2);
+}

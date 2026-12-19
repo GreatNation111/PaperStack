@@ -97,6 +97,9 @@ assert.equal(nativePathFromUrl('paperstack://share/CSC101'), '/view-paper/CSC101
 assert.equal(nativePathFromUrl('https://paperstack.ng/gift/abcd234567'), '/gift/abcd234567');
 assert.equal(nativePathFromUrl('https://paperstack.ng/signup?ref=abcd2345'), '/signup?ref=abcd2345');
 assert.equal(nativePathFromUrl('https://paperstack.ng/premium'), null);
+assert.equal(nativePathFromUrl('https://paperstack.ng/signup'), '/signup');
+assert.equal(nativePathFromUrl('https://example.org/share/CSC101'), null);
+assert.equal(nativePathFromUrl('http://paperstack.ng/share/CSC101'), null);
 assert.equal(nativePathFromUrl('https://paperstack.ng/share/bad id'), null);
 assert.equal(pathFromPushData({ link: '/timetable' }), '/timetable');
 assert.equal(pathFromPushData({ link: 'https://paperstack.ng/timetable' }), null);

@@ -13,8 +13,6 @@ export function setNativePushUid(uid: string | null): void {
 async function saveFcmToken(userId: string, token: string): Promise<string> {
     await updateDoc(doc(db, 'users', userId), {
         fcmTokens: arrayUnion(token),
-        'notificationSettings.pushEnabled': true,
-        'notificationSettings.remindersEnabled': true,
     });
     return token;
 }
@@ -30,8 +28,7 @@ export async function registerNativePush(userId: string): Promise<string | null>
     const permission = await FirebaseMessaging.requestPermissions();
     if (permission.receive !== 'granted') return null;
     if (nativePlatform() === 'android') {
-        const { PushNotifications } = await import('@capacitor/push-notifications');
-        await PushNotifications.createChannel({
+        await FirebaseMessaging.createChannel({
             id: CHANNEL_ID,
             name: 'PaperStack',
             description: 'Exam reminders and study alerts',
