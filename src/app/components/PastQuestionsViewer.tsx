@@ -1,4 +1,5 @@
-import { ArrowLeft, Download, Bookmark, ZoomIn, ZoomOut, Minimize2, Maximize2, Loader2, Sparkles, X, CheckCircle } from 'lucide-react';
+import { PaperToolbar } from './PaperToolbar';
+import { Sparkles, X } from 'lucide-react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Paper, usePaper, useBookmarks, useDownloadedPapers, useUserProfile, recordRecentCourse } from '@/hooks/useData';
@@ -14,7 +15,7 @@ import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { AskStackyPill } from '@/features/ai/AskStackyPill';
 import { markValueMoment } from '@/lib/growth';
 import { trackPositiveMoment } from '@/lib/ratePrompt';
-import { PaperToolButtons, QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
+import { QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
 import { paperShareText, type ScanReason } from '@/lib/paperShare';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
 import { nativeShare, openWhatsApp } from '@/lib/growthClient';
@@ -581,95 +582,42 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
 
   return (
     <div className={`relative h-screen flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}>
-      {/* Toolbar */}
-      <div
-        className="bg-card border-b border-border flex items-center justify-between px-4 shadow-sm z-10"
-        style={{
-          paddingTop: 'env(safe-area-inset-top, 0px)',
-          height: 'calc(3.5rem + env(safe-area-inset-top, 0px))',
-        }}
-      >
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleBack}
-            className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div className="text-foreground font-medium truncate max-w-[200px] md:max-w-xl">
-            {paper ? `${paper.code} - ${paper.year} (${paper.semester})` : offlineTitle || 'Saved Paper'}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button onClick={() => setScale(s => Math.max(0.5, s - 0.1))} className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full hidden sm:block">
-            <ZoomOut className="w-5 h-5" />
-          </button>
-          <span className="text-xs text-secondary font-mono w-12 text-center hidden sm:block">
-            {Math.round(scale * 100)}%
-          </span>
-          <button onClick={() => setScale(s => Math.min(2, s + 0.1))} className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full hidden sm:block">
-            <ZoomIn className="w-5 h-5" />
-          </button>
-
-          <div className="h-6 w-px bg-border mx-1 hidden sm:block" />
-
-          <PaperToolButtons
-            onWhatsApp={shareWhatsApp}
-            onShare={isNativeApp() || typeof navigator.share === 'function' ? shareNative : null}
-            onReport={() => setReportOpen((open) => !open)}
-            onCrop={pdfSource ? () => setCropPage((page) => (page ? null : 1)) : undefined}
-            cropping={cropPage !== null}
-          />
-          <button 
-            onClick={async () => {
-              if (paper?.courseId && user) {
-                try {
-                  const { toggleBookmark } = await import('@/hooks/useData');
-                  await toggleBookmark(user.uid, paper.courseId, isBookmarked);
-                } catch (e) {
-                  console.error(e);
-                  toast.error('Could not update the bookmark.');
-                }
-              }
-            }}
-            className={`p-2 rounded-full transition-colors ${isBookmarked ? 'text-[#4F46E5] bg-[#4F46E5]/10 hover:bg-[#4F46E5]/20' : 'text-secondary hover:text-foreground hover:bg-foreground/10'}`}
-            title={isBookmarked ? "Remove Bookmark" : "Bookmark Course"}
-          >
-            <Bookmark className="w-5 h-5" fill={isBookmarked ? "currentColor" : "none"} />
-          </button>
-          <button
-            onClick={handleDownload}
-            disabled={isDownloading || (!paper?.pdfUrl && !paper?.richTextContent) || isDownloaded || hasOfflineCopy}
-            className={`p-2 rounded-full transition-colors ${isDownloaded || hasOfflineCopy ? 'text-green-500 bg-green-500/10' : 'text-secondary hover:text-foreground hover:bg-foreground/10'} disabled:opacity-100`}
-            title={isDownloaded || hasOfflineCopy ? "Saved Offline" : "Save for Offline"}
-          >
-            {isDownloading ? <Loader2 className="w-5 h-5 animate-spin text-secondary" /> : isDownloaded || hasOfflineCopy ? <CheckCircle className="w-5 h-5" /> : <Download className="w-5 h-5" />}
-          </button>
-          <button onClick={toggleFullscreen} className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full hidden sm:block">
-            {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+      <PaperToolbar
+        title={paper?.code || offlineTitle || 'Saved paper'}
+        subtitle={paper ? [paper.year, paper.semester].filter(Boolean).join(' · ') : undefined}
+        onBack={handleBack}
+        onDownload={handleDownload}
+        available={Boolean(paper?.pdfUrl || paper?.richTextContent)}
+        busy={isDownloading}
+        saved={isDownloaded || hasOfflineCopy}
+        scale={scale}
+        onZoom={delta => setScale(s => Math.max(0.5, Math.min(2, s + delta)))}
+        onWhatsApp={shareUrl ? shareWhatsApp : undefined}
+        onShare={shareUrl && (isNativeApp() || typeof navigator.share === 'function') ? shareNative : undefined}
+        onReport={paper && user ? () => setReportOpen(open => !open) : undefined}
+        reportOpen={reportOpen}
+        onCrop={pdfSource ? () => setCropPage(page => page ? null : 1) : undefined}
+        cropping={cropPage !== null}
+        bookmarked={isBookmarked}
+        onBookmark={paper?.courseId && user ? async () => {
+          if (!paper.courseId) return;
+          try {
+            const { toggleBookmark } = await import('@/hooks/useData');
+            await toggleBookmark(user.uid, paper.courseId, isBookmarked);
+          } catch (error) {
+            console.error(error);
+            toast.error('Could not update the bookmark.');
+          }
+        } : undefined}
+        fullscreen={isFullscreen}
+        onFullscreen={toggleFullscreen}
+        onRemoval={paper && user ? () => void sendReport('copyright', 'Removal request from the paper viewer.') : undefined}
+        removalDisabled={reportBusy || removalSent}
+        removalSent={removalSent}
+      />
       {reportOpen && (
         <ScanReasonChips busy={reportBusy} onPick={(reason, note) => void sendReport(reason, note)} />
       )}
-      <p className="px-4 py-2 text-[11px] leading-relaxed text-secondary border-b border-border bg-card">
-        PaperStack isn&apos;t affiliated with any school. Papers are for study only.
-        {paper && user && (
-          <>
-            {' '}
-            <button
-              type="button"
-              disabled={reportBusy || removalSent}
-              onClick={() => void sendReport('copyright', 'Removal request from the paper viewer.')}
-              className="font-semibold text-primary underline disabled:opacity-60"
-            >
-              {removalSent ? 'Removal requested' : 'Request removal'}
-            </button>
-          </>
-        )}
-      </p>
 
       {/* Viewer Area */}
       <div className="flex-1 overflow-auto p-4 pb-24 flex justify-center bg-muted/30">

@@ -1,5 +1,6 @@
+import { PaperToolbar } from './PaperToolbar';
 import { useState } from 'react';
-import { PaperToolButtons, QuestionCrop, ScanReasonChips } from '@/app/components/PaperViewerTools';
+import { QuestionCrop, ScanReasonChips } from '@/app/components/PaperViewerTools';
 import type { ScanReason } from '@/lib/paperShare';
 
 /** Dev-only stand-in for the paper viewer controls. */
@@ -10,18 +11,17 @@ export function PaperViewerPreview() {
 
     return (
         <div className="min-h-screen bg-background text-foreground">
-            <div className="h-14 bg-card border-b border-border flex items-center justify-between px-3">
-                <div className="font-medium truncate">GSP 101 - 2023 (Second)</div>
-                <div className="flex items-center">
-                    <PaperToolButtons
-                        onWhatsApp={() => setSent('WhatsApp')}
-                        onShare={() => setSent('Share')}
-                        onReport={() => setReportOpen((open) => !open)}
-                        onCrop={() => setCropping((open) => !open)}
-                        cropping={cropping}
-                    />
-                </div>
-            </div>
+            <PaperToolbar
+                title="GSP 101" subtitle="2023 · Second semester"
+                onBack={() => history.back()} saved={sent === 'Downloaded'} busy={false} available
+                onDownload={() => setSent('Downloaded')}
+                onWhatsApp={() => setSent('WhatsApp')}
+                onShare={() => setSent('Share')}
+                onReport={() => setReportOpen(open => !open)}
+                reportOpen={reportOpen}
+                onCrop={() => setCropping(open => !open)}
+                cropping={cropping}
+            />
             {reportOpen && (
                 <ScanReasonChips onPick={(reason: ScanReason) => setSent(reason)} />
             )}
