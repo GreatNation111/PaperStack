@@ -1,4 +1,5 @@
-import { ArrowLeft, Filter, Bookmark, FileText, ExternalLink } from 'lucide-react';
+import { StudentBack } from '@/app/components/StudentHeader';
+import { Filter, Bookmark, FileText, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useState, useEffect, useMemo } from 'react';
 import { useCourses, useBookmarks, toggleBookmark, recordRecentCourse, Course, useGlobalConfig, useUserProfile, useCourseThumbnails } from '@/hooks/useData';
@@ -108,14 +109,12 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
     });
 
     return (
-        <div className="pb-28 min-h-screen">
-            <div className="px-6 pt-8 pb-8 border-b border-border sticky top-0 bg-background/80 backdrop-blur-md z-10">
+        <div className="ps-screen min-h-screen">
+            <div className="px-4 pt-3 pb-4 border-b border-border ps-detail-header sticky top-0 bg-background/80 backdrop-blur-md z-10">
                 <div className="flex items-center justify-between mb-4">
-                    <button onClick={onBack} className="text-foreground p-2 -ml-2 hover:bg-muted rounded-full transition-colors">
-                        <ArrowLeft className="w-6 h-6" strokeWidth={2} />
-                    </button>
+                    <StudentBack onClick={onBack} />
                     <button
-                        onClick={() => setShowFilter(!showFilter)}
+                        aria-label="Filter courses" onClick={() => setShowFilter(!showFilter)}
                         className={`p-2 rounded-full transition-colors ${showFilter ? 'bg-primary/10 text-primary' : 'text-foreground hover:bg-muted'}`}
                     >
                         <Filter className="w-6 h-6" strokeWidth={2} />

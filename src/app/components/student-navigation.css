@@ -211,3 +211,27 @@
   background: transparent;
 }
 .ps-titlebar[data-android=true] .ps-title-action:active { background: var(--highlight); }
+
+/* Leave space between the first tappable row and the status bar's lower edge.
+   The base stylesheet already reserves the device inset on sticky headers. */
+.ps-detail-header.ps-safe-top, .ps-detail-header.sticky.top-0 {
+  border-top-width: calc(env(safe-area-inset-top, 0px) + 8px);
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+}
+.ps-titlebar {
+  padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
+}
+.ps-back {
+  width: 44px;
+  height: 44px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.ps-back[data-android=true] {
+  width: 48px;
+  height: 48px;
+  background: transparent;
+  border: 0;
+}
+.ps-back:active { background: color-mix(in srgb, currentColor 20%, transparent); }

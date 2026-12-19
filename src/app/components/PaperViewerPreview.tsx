@@ -15,7 +15,6 @@ export function PaperViewerPreview() {
                 title="GSP 101" subtitle="2023 · Second semester"
                 onBack={() => history.back()} saved={sent === 'Downloaded'} busy={false} available
                 onDownload={() => setSent('Downloaded')}
-                onWhatsApp={() => setSent('WhatsApp')}
                 onShare={() => setSent('Share')}
                 onReport={() => setReportOpen(open => !open)}
                 reportOpen={reportOpen}

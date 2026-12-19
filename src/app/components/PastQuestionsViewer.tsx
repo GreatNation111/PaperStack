@@ -18,8 +18,7 @@ import { trackPositiveMoment } from '@/lib/ratePrompt';
 import { QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
 import { paperShareText, type ScanReason } from '@/lib/paperShare';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
-import { nativeShare, openWhatsApp } from '@/lib/growthClient';
-import { isNativeApp } from '@/native/platform';
+import { nativeShare } from '@/lib/growthClient';
 import { SITE_ORIGIN, SUPPORT_EMAIL } from '@/lib/siteConfig';
 
 /**
@@ -181,7 +180,9 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [shouldRender, setShouldRender] = useState(pageNumber === 1);
   const [height, setHeight] = useState(520);
+  const [ready, setReady] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const origin = useRef({ x: 0, y: 0 });
   const hold = useRef<number | null>(null);
 
   useEffect(() => {
@@ -227,6 +228,7 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
 
       renderTask = page.render({ canvasContext: ctx, viewport, canvas } as any);
       await renderTask.promise;
+      if (!cancelled) setReady(true);
     };
 
     renderPage().catch(err => {
@@ -247,6 +249,8 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
     hold.current = null;
   };
 
+  useEffect(() => () => clearHold(), []);
+
   const snapBox = (box: CropBox) => {
     const canvas = canvasRef.current;
     if (!canvas || !onSnap) return;
@@ -261,24 +265,27 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
   return (
     <div
       ref={wrapperRef}
-      className="relative w-full flex justify-center"
+      className="relative w-full shrink-0 flex justify-center"
       style={{ minHeight: shouldRender ? undefined : `${height}px` }}
       onPointerDown={(event) => {
-        if (cropping || (event.target as HTMLElement).closest('button')) return;
+        if (!ready || cropping || !event.isPrimary || (event.target as HTMLElement).closest('button')) return;
         const startX = event.clientX;
         const startY = event.clientY;
         clearHold();
-        hold.current = window.setTimeout(() => onLongPress?.(), 480);
-        const move = (moveEvent: PointerEvent) => {
-          if (Math.abs(moveEvent.clientX - startX) > 10 || Math.abs(moveEvent.clientY - startY) > 10) clearHold();
-        };
-        const up = () => {
-          clearHold();
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', up);
-        };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', up);
+        hold.current = window.setTimeout(() => {
+          hold.current = null;
+          onLongPress?.();
+        }, 480);
+        origin.current = { x: startX, y: startY };
+      }}
+      onPointerMove={event => {
+        if (Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) > 10) clearHold();
+      }}
+      onPointerCancel={clearHold}
+      onPointerLeave={clearHold}
+      onPointerUp={clearHold}
+      onContextMenu={event => {
+        if (ready) event.preventDefault();
       }}
     >
       {shouldRender ? (
@@ -289,6 +296,7 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
         ) : (
           <div className="relative w-full">
             <canvas
+              data-page={ready ? pageNumber : undefined}
               ref={canvasRef}
               className="block w-full h-auto rounded shadow-[0_2px_12px_rgba(0,0,0,0.15)] bg-white"
             />
@@ -312,6 +320,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const [reportOpen, setReportOpen] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const [removalSent, setRemovalSent] = useState(false);
+  const viewer = useRef<HTMLDivElement>(null);
   const [cropPage, setCropPage] = useState<number | null>(null);
 
   const { paper: fetchedPaper, loading } = usePaper(paperId);
@@ -492,14 +501,35 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const shareUrl = paper?.id ? `${SITE_ORIGIN}/share/${paper.id}` : '';
   const shareText = paper ? paperShareText(paper.code || '', String(paper.year || ''), shareUrl) : '';
 
-  const shareWhatsApp = () => {
+  const sharePaper = async () => {
     if (!shareUrl) return;
-    openWhatsApp(shareText);
+    if (await nativeShare(paper?.code || 'PaperStack', shareText.replace(shareUrl, '').trim(), shareUrl)) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success('Paper link copied');
+    } catch {
+      window.prompt('Copy the paper link', shareUrl);
+    }
   };
 
-  const shareNative = () => {
-    if (!shareUrl) return;
-    void nativeShare(paper?.code || 'PaperStack', shareText, shareUrl);
+  const toggleSelection = () => {
+    if (cropPage !== null) return setCropPage(null);
+    const area = viewer.current;
+    if (!area) return;
+    const bounds = area.getBoundingClientRect();
+    let page = 0;
+    let largest = 0;
+    area.querySelectorAll<HTMLCanvasElement>('canvas[data-page]').forEach(canvas => {
+      const rect = canvas.getBoundingClientRect();
+      const visible = Math.min(bounds.bottom, rect.bottom) - Math.max(bounds.top, rect.top);
+      if (visible > largest) {
+        largest = visible;
+        page = Number(canvas.dataset.page);
+      }
+    });
+    if (!page) return toast.info('Wait for the page to load, then try again.');
+    setReportOpen(false);
+    setCropPage(page);
   };
 
   const sendReport = async (reason: ScanReason, note: string) => {
@@ -581,7 +611,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   }
 
   return (
-    <div className={`relative h-screen flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}>
+    <div className={`relative h-dvh flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}>
       <PaperToolbar
         title={paper?.code || offlineTitle || 'Saved paper'}
         subtitle={paper ? [paper.year, paper.semester].filter(Boolean).join(' · ') : undefined}
@@ -592,11 +622,10 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         saved={isDownloaded || hasOfflineCopy}
         scale={scale}
         onZoom={delta => setScale(s => Math.max(0.5, Math.min(2, s + delta)))}
-        onWhatsApp={shareUrl ? shareWhatsApp : undefined}
-        onShare={shareUrl && (isNativeApp() || typeof navigator.share === 'function') ? shareNative : undefined}
-        onReport={paper && user ? () => setReportOpen(open => !open) : undefined}
+        onShare={shareUrl ? sharePaper : undefined}
+        onReport={paper && user ? () => { setCropPage(null); setReportOpen(open => !open); } : undefined}
         reportOpen={reportOpen}
-        onCrop={pdfSource ? () => setCropPage(page => page ? null : 1) : undefined}
+        onCrop={paper && pdfSource && !offlineHtml && !paper.richTextContent ? toggleSelection : undefined}
         cropping={cropPage !== null}
         bookmarked={isBookmarked}
         onBookmark={paper?.courseId && user ? async () => {
@@ -619,8 +648,14 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         <ScanReasonChips busy={reportBusy} onPick={(reason, note) => void sendReport(reason, note)} />
       )}
 
+      {cropPage !== null && (
+        <div className="flex shrink-0 items-center gap-2 bg-indigo-600 text-white px-4 py-2 text-sm">
+          <span role="status" className="flex-1">Page {cropPage} · Tap a question or drag a box around it, then tap Ask Stacky.</span>
+          <button className="min-h-11 px-2 font-semibold" onClick={() => setCropPage(null)}>Cancel</button>
+        </div>
+      )}
       {/* Viewer Area */}
-      <div className="flex-1 overflow-auto p-4 pb-24 flex justify-center bg-muted/30">
+      <div ref={viewer} className="flex-1 overflow-auto p-4 pb-24 flex justify-center bg-muted/30">
         {(offlineHtml || (paper && paper.richTextContent)) ? (
           <div
             className="bg-card shadow-xl transition-all origin-top rounded-lg mb-8 border border-border"
@@ -646,7 +681,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
             scale={scale}
             retryKey={pdfRetryKey}
             cropPage={cropPage}
-            onLongPress={(pageNumber) => setCropPage(pageNumber)}
+            onLongPress={paper ? pageNumber => { setReportOpen(false); setCropPage(pageNumber); } : undefined}
             onSnap={(_page, image) => sendSnap(image)}
             onRetry={() => {
               void loadPdfForViewing();
@@ -674,7 +709,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
           </div>
         )}
       </div>
-      {paper && (
+      {paper && cropPage === null && (
         <AskStackyPill
           pro={Boolean((liveProfile || userProfile)?.isPremium)}
           onClick={() => navigate('/stacky', {

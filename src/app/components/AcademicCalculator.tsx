@@ -1,6 +1,6 @@
+import { StudentBack } from '@/app/components/StudentHeader';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowLeft,
   Award,
   BarChart3,
   BookOpen,
@@ -1326,16 +1326,9 @@ export function AcademicCalculator() {
   return (
     <div className="min-h-screen bg-background pb-28">
       {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-xl">
+      <header className="ps-detail-header sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-xl">
         <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-          <button
-            type="button"
-            onClick={handleBack}
-            className="grid h-10 w-10 place-items-center rounded-full text-secondary hover:bg-muted"
-            aria-label="Go back"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
+          <StudentBack onClick={handleBack} />
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-black uppercase tracking-[.16em] text-primary">
               {isStandaloneCalculator ? 'CGPA Calculator' : 'Academic Space'}

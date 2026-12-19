@@ -1,6 +1,6 @@
+import { StudentBack } from '@/app/components/StudentHeader';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   Bell,
   BellOff,
   BookOpen,
@@ -920,19 +920,12 @@ export function Timetable() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 pb-28">
       {/* Top Planner Header — Prominent Green Visual Direction */}
-      <header className="sticky top-0 z-20 bg-gradient-to-br from-[#14532D] via-[#166534] to-[#15803D] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
+      <header className="ps-detail-header sticky top-0 z-20 bg-gradient-to-br from-[#14532D] via-[#166534] to-[#15803D] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
         <div className="max-w-4xl mx-auto">
           {/* Top Navigation Bar */}
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => navigate(-1)}
-                className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0"
-                aria-label="Go back"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
+              <StudentBack onClick={() => navigate(-1)} />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-200">

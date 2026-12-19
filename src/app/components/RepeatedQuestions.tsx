@@ -1,6 +1,6 @@
+import { StudentBack } from '@/app/components/StudentHeader';
 import { useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   BookOpen,
   ChevronDown,
   ChevronRight,
@@ -245,18 +245,11 @@ export function RepeatedQuestions() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 pb-28">
-      <header className="sticky top-0 z-20 bg-gradient-to-br from-[#115E59] via-[#0F766E] to-[#0D9488] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
+      <header className="ps-detail-header sticky top-0 z-20 bg-gradient-to-br from-[#115E59] via-[#0F766E] to-[#0D9488] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={handleBack}
-                className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0"
-                aria-label="Go back"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
+              <StudentBack onClick={handleBack} />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-teal-100">

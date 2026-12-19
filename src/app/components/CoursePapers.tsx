@@ -1,8 +1,8 @@
+import { StudentBack } from '@/app/components/StudentHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ArrowLeft,
   FileText,
   ExternalLink,
   Bookmark,
@@ -157,19 +157,13 @@ export function CoursePapers() {
 
   // Multi-paper course UI (papers.length > 1)
   return (
-    <div className="min-h-screen pb-24 bg-background text-foreground">
+    <div className="min-h-screen ps-screen bg-background text-foreground">
       {/* Sticky Header */}
-      <div className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border px-6 pt-4 pb-4">
+      <div className="ps-detail-header sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border px-4 pt-3 pb-3">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleBack}
-              className="p-2 -ml-2 text-foreground hover:bg-muted rounded-full transition-colors"
-              title="Go Back"
-            >
-              <ArrowLeft className="w-5 h-5" strokeWidth={2} />
-            </button>
-            <div>
+          <div className="flex min-w-0 items-center gap-3">
+            <StudentBack onClick={handleBack} />
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-lg text-foreground tracking-tight">{courseCode}</span>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">

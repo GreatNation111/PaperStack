@@ -1,10 +1,11 @@
+import { useState } from 'react';
+import { StudentBack } from '@/app/components/StudentHeader';
 import {
-  ArrowLeft, Bookmark, CheckCircle, ChevronLeft, Download, Ellipsis, EllipsisVertical,
+  Bookmark, CheckCircle, Download, Ellipsis, EllipsisVertical,
   Flag, Loader2, Maximize2, Minimize2, Scan, Share2, Trash2, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import { usesAndroidNavigation } from '@/native/platform';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
-import { WhatsAppIcon } from './PaperViewerTools';
 
 interface Props {
   title: string;
@@ -16,7 +17,6 @@ interface Props {
   onBack: () => void;
   bookmarked?: boolean;
   onBookmark?: () => void;
-  onWhatsApp?: () => void;
   onShare?: () => void;
   onReport?: () => void;
   reportOpen?: boolean;
@@ -32,15 +32,14 @@ interface Props {
 }
 
 export function PaperToolbar(p: Props) {
+  const [open, setOpen] = useState(false);
   const android = usesAndroidNavigation();
-  const Back = android ? ArrowLeft : ChevronLeft;
   const More = android ? EllipsisVertical : Ellipsis;
   const Status = p.busy ? Loader2 : p.saved ? CheckCircle : Download;
   const label = p.busy ? 'Saving…' : p.saved ? 'Saved' : 'Download';
   return (
-    <header className="flex shrink-0 items-center gap-1 border-b border-border bg-card text-foreground px-1 sm:px-3"
-      style={{ paddingTop: 'env(safe-area-inset-top, 0px)', minHeight: 'calc(60px + env(safe-area-inset-top, 0px))' }}>
-      <button type="button" className="grid size-12 shrink-0 place-items-center rounded-full hover:bg-muted" aria-label="Back" onClick={p.onBack}><Back /></button>
+    <header className="ps-detail-header ps-safe-top flex shrink-0 items-center gap-1 border-b border-border bg-card text-foreground px-1 sm:px-3 py-2">
+      <StudentBack onClick={p.onBack} label="Back" />
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-base font-semibold">{p.title}</h1>
         {p.subtitle && <p className="truncate text-xs opacity-75">{p.subtitle}</p>}
@@ -57,14 +56,13 @@ export function PaperToolbar(p: Props) {
         className={`flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-semibold ${p.saved ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-[#424ed1] text-white disabled:opacity-70'}`}>
         <Status size={17} className={p.busy ? 'animate-spin' : ''} /><span aria-live="polite">{label}</span>
       </button>
-      <DropdownMenu>
+      <DropdownMenu open={open} onOpenChange={setOpen} modal={false}>
         <DropdownMenuTrigger asChild>
           <button type="button" aria-label="More paper actions" className="grid size-12 shrink-0 place-items-center rounded-full hover:bg-muted"><More /></button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" collisionPadding={8} className="w-60 rounded-2xl bg-card text-foreground p-1.5 [&_[role=menuitem]]:min-h-11">
+        {open && <DropdownMenuContent align="end" collisionPadding={8} className="w-60 rounded-2xl bg-card text-foreground p-1.5 [&_[role=menuitem]]:min-h-11">
           {p.onBookmark && <DropdownMenuItem onSelect={p.onBookmark}><Bookmark fill={p.bookmarked ? 'currentColor' : 'none'} />{p.bookmarked ? 'Remove bookmark' : 'Bookmark course'}</DropdownMenuItem>}
-          {p.onCrop && <DropdownMenuItem onSelect={p.onCrop}><Scan />{p.cropping ? 'Cancel selection' : 'Snap a question'}</DropdownMenuItem>}
-          {p.onWhatsApp && <DropdownMenuItem onSelect={p.onWhatsApp}><WhatsAppIcon className="size-5 text-emerald-600" />Share on WhatsApp</DropdownMenuItem>}
+          {p.onCrop && <DropdownMenuItem onSelect={p.onCrop}><Scan />{p.cropping ? 'Cancel selection' : 'Select a question for Stacky'}</DropdownMenuItem>}
           {p.onShare && <DropdownMenuItem onSelect={p.onShare}><Share2 />Share</DropdownMenuItem>}
           {p.onFullscreen && <DropdownMenuItem onSelect={p.onFullscreen}>{p.fullscreen ? <Minimize2 /> : <Maximize2 />}{p.fullscreen ? 'Exit full screen' : 'Full screen'}</DropdownMenuItem>}
           {p.onReport && <>
@@ -72,7 +70,7 @@ export function PaperToolbar(p: Props) {
             <DropdownMenuItem onSelect={p.onReport}><Flag />{p.reportOpen ? 'Close report' : 'Report bad scan'}</DropdownMenuItem>
           </>}
           {p.onRemoval && <DropdownMenuItem disabled={p.removalDisabled} onSelect={p.onRemoval}><Trash2 />{p.removalSent ? 'Removal requested' : 'Request removal'}</DropdownMenuItem>}
-        </DropdownMenuContent>
+        </DropdownMenuContent>}
       </DropdownMenu>
     </header>
   );

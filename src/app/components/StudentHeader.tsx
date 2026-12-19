@@ -1,3 +1,4 @@
+import { ArrowLeft, ChevronLeft } from 'lucide-react';
 import { usesAndroidNavigation } from '@/native/platform';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import './student-navigation.css';
@@ -29,5 +30,17 @@ export function StudentHeader({ title, compactTitle = title, children }: {
         {children}
       </header>
     </>
+  );
+}
+
+export function StudentBack({ onClick, label = 'Go back' }: { onClick: () => void; label?: string }) {
+  const android = usesAndroidNavigation();
+  const Icon = android ? ArrowLeft : ChevronLeft;
+  return (
+    <button type="button" aria-label={label} onClick={onClick}
+      className="ps-back grid shrink-0 place-items-center rounded-full active:scale-95 transition-transform"
+      data-android={android}>
+      <Icon size={android ? 24 : 23} strokeWidth={2.1} />
+    </button>
   );
 }
