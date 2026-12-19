@@ -12,7 +12,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import {
   useCourses,
@@ -60,6 +60,7 @@ function classificationStyles(kind: RepeatClassification) {
 
 export function RepeatedQuestions() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const { profile, loading: profileLoading } = useUserProfile(user?.uid);
@@ -222,12 +223,24 @@ export function RepeatedQuestions() {
     setYearFilter('all');
     setSemesterFilter('all');
     setExpandedGroupId(null);
-    setSearchParams({ course: card.courseId });
+    const params = new URLSearchParams(searchParams);
+    params.set('course', card.courseId);
+    setSearchParams(params, { state: { fromRepeatList: true } });
   };
 
-  const closeCourse = () => {
-    setSearchParams({});
+  const handleBack = () => {
     setExpandedGroupId(null);
+    if (selectedCourseId && !location.state?.fromRepeatList) {
+      // Direct course links have no list entry to pop back to.
+      const params = new URLSearchParams(searchParams);
+      params.delete('course');
+      setSearchParams(params, { replace: true });
+    } else if (window.history.state?.idx > 0) {
+      // Pop the existing entry. Pushing another list would reopen this course on Back.
+      navigate(-1);
+    } else {
+      navigate('/explore', { replace: true });
+    }
   };
 
   return (
@@ -238,7 +251,7 @@ export function RepeatedQuestions() {
             <div className="flex items-center gap-2.5 min-w-0">
               <button
                 type="button"
-                onClick={() => (selectedCourseId ? closeCourse() : navigate(-1))}
+                onClick={handleBack}
                 className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0"
                 aria-label="Go back"
               >

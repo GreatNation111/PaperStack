@@ -1,6 +1,7 @@
+import { StudentHeader } from './StudentHeader';
 
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { Bell, Crown, Gift, GraduationCap, LogOut, Loader2, Moon, Upload, User } from 'lucide-react';
+import { Bell, ChevronRight, Crown, Gift, GraduationCap, LogOut, Loader2, Moon, Upload, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
@@ -24,7 +25,7 @@ import { SettingsRow, SettingsSection, SettingsToggleRow, SETTINGS_STROKE, setti
 import { LOG_OUT_LABEL } from '@/copy/logout';
 import { isPhotoUrl, portraitSource } from '@/lib/avatar';
 import { ProfilePhotoMenu } from './ProfilePhotoMenu';
-import { ProBadge } from './ProBadge';
+
 import { useProSince } from '@/app/hooks/useProSince';
 import { removeUserAvatar, uploadUserAvatar } from '@/lib/avatarUpload';
 import { toast } from '@/lib/toast';
@@ -367,7 +368,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     const previous = profile?.avatar;
     closeCrop();
     await runPhotoChange(
-      () => uploadUserAvatar(user.uid, blob, previous),
+      async () => { await uploadUserAvatar(user.uid, blob, previous); },
       { loading: 'Saving your photo…', success: 'Profile photo updated' },
     );
   };
@@ -428,9 +429,15 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const icon = { className: settingsIconClass, strokeWidth: SETTINGS_STROKE };
 
   return (
-    <div className="min-h-screen pb-28 pt-safe">
-      <div className="px-4 pb-4 pt-5">
-        <div className="mb-4 flex flex-col items-center">
+    <div className="min-h-screen ps-screen ps-profile">
+      <StudentHeader title="Profile">
+        <button type="button" className="ps-title-action px-4" aria-haspopup="dialog"
+          aria-expanded={isEditingDetails} onClick={() => setIsEditingDetails(true)}>
+          Edit
+        </button>
+      </StudentHeader>
+      <div className="px-[18px] pb-4">
+        <div className="mt-3 mb-6 flex items-center gap-4">
           <input
             ref={cameraInputRef}
             type="file"
@@ -475,58 +482,34 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             onUseGoogle={handleUseGoogle}
             onRemove={handleRemovePhoto}
           />
-          <h2 className="mb-0.5 flex items-center justify-center gap-1.5 text-xl font-semibold text-foreground">
-            <span>{displayName}</span>
-            {profile?.isPremium && <ProBadge />}
-          </h2>
-          {proSince && (
-            <p className="mb-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">{proSince}</p>
-          )}
-          <p className="text-sm text-secondary">{schoolLine}</p>
+          <div className="min-w-0">
+            <h2 className="text-[23px] font-bold tracking-tight text-foreground [overflow-wrap:anywhere]">{displayName}</h2>
+            <p className="text-sm text-[var(--muted-copy)]">{schoolLine}</p>
+          </div>
         </div>
 
-        <SettingsSection>
-          <SettingsRow
-            icon={<Crown {...icon} />}
-            title="PaperStack Pro"
-            subtitle={proCopy.subtitle}
-            subtitleClassName={proCopy.accent ? 'text-accent' : undefined}
-            aria-haspopup={proCopy.kind === 'free' ? undefined : 'dialog'}
-            aria-expanded={proCopy.kind === 'free' ? undefined : proSheetOpen}
-            onClick={() => {
-              if (proCopy.kind === 'free') {
-                navigate('/premium');
-                return;
-              }
-              setProSheetOpen(true);
-            }}
-          />
-        </SettingsSection>
-
-        <SettingsSection title="Your account">
-          <SettingsRow
-            icon={<User {...icon} />}
-            title="Edit profile"
-            subtitle="Name, department, and level"
-            aria-haspopup="dialog"
-            aria-expanded={isEditingDetails}
-            onClick={() => setIsEditingDetails(true)}
-          />
-          <SettingsToggleRow
-            icon={<Moon {...icon} />}
-            title="Dark mode"
-            checked={isDarkMode}
-            onCheckedChange={() => onToggleDarkMode()}
-          />
-          <SettingsRow
-            icon={<Bell {...icon} />}
-            title="Notifications"
-            subtitle={notificationSettings.pushEnabled ? 'Push alerts on' : 'Push alerts off'}
-            aria-haspopup="dialog"
-            aria-expanded={notificationsOpen}
-            onClick={() => setNotificationsOpen(true)}
-          />
-        </SettingsSection>
+        <button
+          className="ps-pass"
+          type="button"
+          aria-haspopup={proCopy.kind === 'free' ? undefined : 'dialog'}
+          aria-expanded={proCopy.kind === 'free' ? undefined : proSheetOpen}
+          onClick={() => {
+            if (proCopy.kind === 'free') navigate('/premium');
+            else setProSheetOpen(true);
+          }}
+        >
+          <svg viewBox="0 0 360 135" preserveAspectRatio="none" aria-hidden="true">
+            {Array.from({ length: 32 }, (_, i) => (
+              <path key={i} fill="none" stroke="#edc072" strokeOpacity=".46" strokeWidth=".8"
+                d={`M${76 + i * 5} 170 C${280 + i * 7} 88 ${165 + i * 4} ${22 + i * 3} 402 ${-36 + i * 4}`} />
+            ))}
+          </svg>
+          <span className="flex items-center gap-2 text-[19px] font-semibold tracking-tight">
+            <Crown size={21} /> PaperStack Pro <ChevronRight size={18} className="ml-auto" />
+          </span>
+          <span className="mt-6 block text-sm font-semibold text-amber-50">{proCopy.subtitle}</span>
+          {proSince && <span className="block text-xs mt-1">{proSince}</span>}
+        </button>
 
         <SettingsSection title="Study">
           <SettingsRow
@@ -565,6 +548,31 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               onClick={() => setInviteOpen(true)}
             />
           )}
+        </SettingsSection>
+
+        <SettingsSection title="Account">
+          <SettingsToggleRow
+            icon={<Moon {...icon} />}
+            title="Dark mode"
+            checked={isDarkMode}
+            onCheckedChange={() => onToggleDarkMode()}
+          />
+          <SettingsRow
+            icon={<Bell {...icon} />}
+            title="Notifications"
+            subtitle={notificationSettings.pushEnabled ? 'Push alerts on' : 'Push alerts off'}
+            aria-haspopup="dialog"
+            aria-expanded={notificationsOpen}
+            onClick={() => setNotificationsOpen(true)}
+          />
+          <SettingsRow
+            icon={<User {...icon} />}
+            title="Edit profile"
+            subtitle="Name, department, and level"
+            aria-haspopup="dialog"
+            aria-expanded={isEditingDetails}
+            onClick={() => setIsEditingDetails(true)}
+          />
         </SettingsSection>
 
         <ProfileExtras

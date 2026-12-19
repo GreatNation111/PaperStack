@@ -1,5 +1,6 @@
+import { StudentHeader } from './StudentHeader';
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { Search, Filter, FileText, ChevronDown, ChevronRight, Award, Sparkles } from 'lucide-react';
+import { Search, SlidersHorizontal, FileText, ChevronDown, ChevronRight, Award, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig, useCourseThumbnails, recordRecentCourse, Course } from '@/hooks/useData';
@@ -187,26 +188,30 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const { thumbnails } = useCourseThumbnails(exploreCourseIds);
 
   return (
-    <div className="min-h-screen pb-28 pt-safe">
-      <div className="px-6 py-8">
-        <h1 className="text-3xl font-bold text-foreground mb-6">Explore</h1>
+    <div className="min-h-screen ps-screen">
+      <StudentHeader title="Explore">
+        <button type="button" aria-label="Filter courses" aria-expanded={showFilter}
+          className="ps-title-action" onClick={() => {
+            setShowFilter(!showFilter);
+            if (!showFilter) window.scrollTo(0, 0);
+          }}>
+          <SlidersHorizontal size={21} />
+        </button>
+      </StudentHeader>
+      <div className="px-[18px] py-3">
         <div className="mb-6">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary" strokeWidth={2} />
             <input
               type="text"
-              placeholder="Search any course across all departments (e.g. PHY 101, GST 102)..."
+              aria-label="Search all courses"
+              placeholder="Search courses"
               value={localSearchInput}
               onChange={(e) => setLocalSearchInput(e.target.value)}
               data-tour="explore-search"
-              className="w-full h-14 pl-12 pr-14 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all text-base sm:text-sm"
+              className="w-full h-14 pl-12 pr-4 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all text-base sm:text-sm"
             />
-            <button
-              onClick={() => setShowFilter(!showFilter)}
-              className={`absolute right-4 top-1/2 -translate-y-1/2 bg-transparent p-1 transition-colors ${showFilter ? 'text-primary' : 'text-secondary'}`}
-            >
-              <Filter className={`${showFilter ? 'fill-current' : ''} w-5 h-5`} strokeWidth={2} />
-            </button>
+
           </div>
           <div className="flex items-center gap-1.5 px-2 mt-2 text-xs text-secondary/80">
             <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />

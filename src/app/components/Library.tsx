@@ -1,5 +1,6 @@
+import { StudentHeader } from './StudentHeader';
 import { useMemo } from 'react';
-import { Search, Bookmark, FileText, ExternalLink, Download, Trash2 } from 'lucide-react';
+import { Bookmark, FileText, ExternalLink, Download, Trash2 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
@@ -54,16 +55,9 @@ export function Library() {
   );
 
   return (
-    <div className="min-h-screen pb-28 pt-safe">
-      {/* Header */}
-      <div className="px-6 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-3xl font-bold text-foreground">Library</h1>
-          <button className="text-secondary">
-            <Search className="w-6 h-6" strokeWidth={2} />
-          </button>
-        </div>
-
+    <div className="min-h-screen ps-screen">
+      <StudentHeader title="Library" />
+      <div className="px-6 py-4">
         {/* Bookmarks Section */}
         <div className="mb-8">
           <h2 className="text-xl font-bold text-foreground mb-4">Saved Courses</h2>

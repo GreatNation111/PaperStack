@@ -1,3 +1,4 @@
+import { StudentHeader } from './StudentHeader';
 import { useState, useEffect, useMemo, useDeferredValue, useRef, useCallback } from 'react';
 import {
   Bell,
@@ -292,48 +293,44 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   };
 
   return (
-    <div className="min-h-screen pb-28 pt-safe">
-      {/* Header */}
-      <div className="px-6 py-8">
-        <div className="flex items-start justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Hello, {currentUserName}!</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={onNotifications}
-              className="w-11 h-11 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-all relative"
-            >
-              <Bell className="w-5 h-5 text-foreground" strokeWidth={2} />
-              {unreadCount > 0 && (
-                <span className="absolute top-2 right-2.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-muted" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleAvatarClick}
-              onDoubleClick={handleAvatarDoubleClick}
-              className="rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/40 transition-transform active:scale-95 select-none"
-              title="Profile"
-              aria-label="Profile"
-            >
-              <UserAvatar
-                user={{
-                  uid: user?.uid,
-                  name: currentUserName,
-                  avatar: profile?.avatar,
-                  photoURL: user?.photoURL,
-                  avatarMode: profile?.avatarMode,
-                }}
-                size={44}
-                animate="hover"
-                pro={isPremium}
-                alt=""
-              />
-            </button>
-          </div>
+    <div className="min-h-screen ps-screen">
+      <StudentHeader title={`Hello, ${currentUserName}!`} compactTitle="Home">
+        <div className="flex items-center gap-3">
+          <button
+            aria-label="Notifications"
+            onClick={onNotifications}
+            className="ps-title-action flex items-center justify-center hover:bg-muted/80 transition-all relative"
+          >
+            <Bell className="w-5 h-5 text-foreground" strokeWidth={2} />
+            {unreadCount > 0 && (
+              <span className="absolute top-2 right-2.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-muted" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleAvatarClick}
+            onDoubleClick={handleAvatarDoubleClick}
+            className="rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/40 transition-transform active:scale-95 select-none"
+            title="Profile"
+            aria-label="Profile"
+          >
+            <UserAvatar
+              user={{
+                uid: user?.uid,
+                name: currentUserName,
+                avatar: profile?.avatar,
+                photoURL: user?.photoURL,
+                avatarMode: profile?.avatarMode,
+              }}
+              size={44}
+              animate="hover"
+              pro={isPremium}
+              alt=""
+            />
+          </button>
         </div>
-
+      </StudentHeader>
+      <div className="px-6 py-4">
         {/* Search Bar */}
         <div className="mb-8">
           <div className="relative">
