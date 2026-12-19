@@ -23,6 +23,9 @@ import { getPaperAcademicYear, normalizePaperSemester } from '@/utils/academicYe
 import { isPaperPublished } from '@/utils/paperStatus';
 
 export interface Department {
+    // The department ID is the stored campus + department selection.
+    schoolName?: string;
+    options?: string[];
     id: string;
     name: string;
     code?: string;
@@ -378,6 +381,8 @@ export function useDepartments() {
                     return {
                         id: d.id,
                         name: data.name || d.id,
+                        schoolName: typeof data.schoolName === 'string' ? data.schoolName : undefined,
+                        options: Array.isArray(data.options) ? data.options.filter((s: unknown) => typeof s === 'string' && s.trim()) : undefined,
                         code: data.code,
                         icon: data.icon,
                         iconUrl: data.iconUrl,

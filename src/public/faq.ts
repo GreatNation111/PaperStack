@@ -7,7 +7,7 @@ export const STUDENT_FAQS = [
   {
     question: 'Which schools are on PaperStack?',
     answer:
-      'Live now: UNN. More schools are on the way. PaperStack is not affiliated with any school.',
+      'Live now: UNN (Epe Campus). More schools are on the way. PaperStack is not affiliated with any school.',
   },
   {
     question: 'What are repeated questions?',

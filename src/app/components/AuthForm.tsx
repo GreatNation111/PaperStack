@@ -1,0 +1,119 @@
+import { useState, type FormEventHandler } from 'react';
+import { Mail, Lock, User, EyeOff, Eye, Loader2 } from 'lucide-react';
+import { AuthProviderButtons } from '@/native/AuthProviderButtons';
+import { LegalConsent } from './legal/LegalPage';
+type Field = [string, (s: string) => void];
+interface Props {
+  name?: Field;
+  email: Field;
+  password?: Field;
+  busy: boolean;
+  error: string;
+  submit: FormEventHandler<HTMLFormElement>;
+  primary: string;
+  provider?: (id: 'google' | 'apple') => void;
+  toggle: () => void;
+  forgot?: () => void;
+}
+export function AuthForm({
+  name,
+  email,
+  password,
+  busy,
+  error,
+  submit,
+  primary,
+  provider,
+  toggle,
+  forgot,
+}: Props) {
+  const [show, set] = useState(false);
+  return (
+    <form onSubmit={submit} aria-busy={busy}>
+      {name && (
+        <label className="auth-input">
+          <User size={20} />
+          <input
+            required
+            autoComplete="name"
+            aria-label="Full name"
+            placeholder="Full name"
+            value={name[0]}
+            maxLength={120}
+            pattern=".*\S.*"
+            onChange={(e) => name[1](e.target.value)}
+          />
+        </label>
+      )}
+      <label className="auth-input">
+        <Mail size={20} />
+        <input
+          required
+          type="email"
+          autoComplete="email"
+          autoCapitalize="none"
+          aria-label="Email address"
+          placeholder="Email address"
+          value={email[0]}
+          onChange={(e) => email[1](e.target.value)}
+        />
+      </label>
+      {password && (
+        <label className="auth-input">
+          <Lock size={20} />
+          <input
+            required
+            type={show ? 'text' : 'password'}
+            autoComplete={name ? 'new-password' : 'current-password'}
+            aria-label="Password"
+            placeholder="Password"
+            value={password[0]}
+            onChange={(e) => password[1](e.target.value)}
+          />
+          <button
+            style={{ width: 44 }}
+            type="button"
+            aria-label={show ? 'Hide password' : 'Show password'}
+            onClick={() => set(!show)}
+          >
+            {show ? <EyeOff size={20} /> : <Eye size={20} />}
+          </button>
+        </label>
+      )}
+      {forgot && (
+        <button type="button" disabled={busy} className="ps-forgot" onClick={forgot}>
+          Forgot password?
+        </button>
+      )}
+      {error && (
+        <p role="alert" className="ps-error">
+          {error}
+        </p>
+      )}
+      <button disabled={busy} className="ps-primary" type="submit">
+        {busy && <Loader2 className="animate-spin" size={19} />}
+        {primary}
+      </button>
+      {provider && (
+        <>
+          <div className="ps-or">or continue with</div>
+          <div className="ps-social">
+            <AuthProviderButtons
+              busy={busy}
+              disabled={busy}
+              onGoogle={() => provider('google')}
+              onApple={() => provider('apple')}
+            />
+          </div>
+        </>
+      )}
+      <div className="ps-switch">
+        {name ? 'Already have an account?' : password ? 'New to PaperStack?' : ''}{' '}
+        <button type="button" disabled={busy} onClick={toggle}>
+          {name ? 'Sign in' : password ? 'Sign up' : 'Back to sign in'}
+        </button>
+      </div>
+      {provider && <LegalConsent />}
+    </form>
+  );
+}

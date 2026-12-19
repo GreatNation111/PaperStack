@@ -15,7 +15,7 @@ import { claimReferral, fetchInvite, inviteMessage, nativeShare, openWhatsApp, t
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
-import { getDepartmentOptions } from '@/data/curriculum';
+import { AcademicFields, schoolOf } from './AcademicFields';
 import { CommunityInviteCard } from './CommunityInviteCard';
 import { ProfileExtras } from './ProfileExtras';
 import { InstallPaperStackRow } from './InstallPaperStackSheet';
@@ -150,6 +150,14 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
   const handleSaveDetails = async () => {
     if (!user || saving) return;
+    if (formData.departmentId !== profile?.departmentId && profile?.departmentId && profile.departmentId !== 'General' && !formData.departmentId) {
+      setSaveError('Choose a department for your school.');
+      return;
+    }
+    if (formData.departmentId && formData.departmentId !== 'General' && !formData.level) {
+      setSaveError('Choose your level.');
+      return;
+    }
     setSaving(true);
     setSaveError('');
     try {
@@ -206,8 +214,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   };
 
   const currentDepartmentName = departments.find(d => d.id === profile?.departmentId)?.name || 'Select Department';
-  const selectedDepartmentName = departments.find(d => d.id === formData.departmentId)?.name;
-  const curriculumChoices = getDepartmentOptions(selectedDepartmentName, formData.programme || null);
+  const currentDept = departments.find(d => d.id === profile?.departmentId && d.id !== 'General');
   const displayName = profile?.name || user?.displayName || initialName;
   const proSince = useProSince(user?.uid, Boolean(profile?.isPremium), profile?.premiumStartedAt);
   const notificationSettings = {
@@ -485,6 +492,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           <div className="min-w-0">
             <h2 className="text-[23px] font-bold tracking-tight text-foreground [overflow-wrap:anywhere]">{displayName}</h2>
             <p className="text-sm text-[var(--muted-copy)]">{schoolLine}</p>
+            {currentDept && <p className="text-xs text-[var(--muted-copy)]">{schoolOf(currentDept)}</p>}
           </div>
         </div>
 
@@ -568,7 +576,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           <SettingsRow
             icon={<User {...icon} />}
             title="Edit profile"
-            subtitle="Name, department, and level"
+            subtitle="Name, school, department and level"
             aria-haspopup="dialog"
             aria-expanded={isEditingDetails}
             onClick={() => setIsEditingDetails(true)}
@@ -600,7 +608,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           setSaveError('');
         }}
         title="Edit profile"
-        description="Name, department, and level"
+        description="Name, school, department and level"
       >
         <h2 className="text-base font-semibold text-foreground">Edit profile</h2>
         <div className="mt-4 space-y-4">
@@ -626,59 +634,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               <p className="mt-1.5 text-[11px] font-medium text-amber-500">Your name is showing as Student. Update it here.</p>
             )}
           </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-secondary">Department</label>
-            <select
-              value={formData.departmentId}
-              onChange={(e) => setFormData({ ...formData, departmentId: e.target.value, programme: '', option: '' })}
-              className="w-full rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-            >
-              <option value="">Select department</option>
-              {departments.map(d => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </div>
-          {curriculumChoices.programmes.length > 1 && (
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-secondary">Programme</label>
-              <select
-                value={formData.programme}
-                onChange={(e) => setFormData({ ...formData, programme: e.target.value, option: '' })}
-                className="w-full rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-              >
-                <option value="">Select programme</option>
-                {curriculumChoices.programmes.map(programme => <option key={programme} value={programme}>{programme}</option>)}
-              </select>
-            </div>
-          )}
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-secondary">Level</label>
-            <select
-              value={formData.level}
-              onChange={(e) => setFormData({ ...formData, level: e.target.value })}
-              className="w-full rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-            >
-              <option value="">Select level</option>
-              {['100L', '200L', '300L', '400L'].map(l => (
-                <option key={l} value={l}>{l}</option>
-              ))}
-            </select>
-          </div>
-          {curriculumChoices.options.length > 0 && (
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-secondary">Option</label>
-              <select
-                value={formData.option}
-                onChange={(e) => setFormData({ ...formData, option: e.target.value })}
-                className="w-full rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-              >
-                <option value="">Select option</option>
-                {curriculumChoices.options.map(option => <option key={option} value={option}>{option}</option>)}
-              </select>
-              <p className="mt-1 text-[11px] text-secondary">Only choose an option if it applies to your programme.</p>
-            </div>
-          )}
+          <AcademicFields departments={departments} value={formData} change={next => setFormData({...formData, ...next})} />
           {saveError && (
             <p className="text-xs font-medium text-red-500">{saveError}</p>
           )}

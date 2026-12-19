@@ -77,7 +77,7 @@ export function BrowseCatalog({ onFindCourse }: { onFindCourse?: () => void }) {
             }`}
           >
             <span className="h-2 w-2 rounded-full bg-emerald-400" />
-            <span>UNN</span>
+            <span>UNN (Epe Campus)</span>
           </button>
           <button
             type="button"
@@ -88,7 +88,7 @@ export function BrowseCatalog({ onFindCourse }: { onFindCourse?: () => void }) {
                 : 'bg-white border border-slate-200 text-slate-600 hover:border-slate-300'
             }`}
           >
-            <span>YABATECH</span>
+            <span>YABATECH (Epe Campus)</span>
             <span className="font-['JetBrains_Mono',monospace] text-[9px] uppercase tracking-wider opacity-70">
               COMING SOON
             </span>
@@ -97,7 +97,7 @@ export function BrowseCatalog({ onFindCourse }: { onFindCourse?: () => void }) {
 
         {/* Bento Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          {/* Main UNN Card */}
+          {/* Main UNN (Epe Campus) Card */}
           <div
             className={`lg:col-span-7 rounded-[1.75rem] border bg-white p-6 sm:p-8 shadow-[0_18px_46px_-28px_rgba(10,37,64,0.16)] transition-opacity ${
               selectedSchool === 'yabatech' ? 'border-slate-200 opacity-75' : 'border-slate-200/95'
@@ -105,7 +105,7 @@ export function BrowseCatalog({ onFindCourse }: { onFindCourse?: () => void }) {
           >
             <div className="flex items-center justify-between gap-3 mb-4">
               <span className="inline-flex items-center rounded-full bg-[#0A2540] px-3 py-1 font-['JetBrains_Mono',monospace] text-[11px] font-bold text-white">
-                UNN
+                UNN (Epe Campus)
               </span>
               <a
                 href="/unn"
@@ -190,7 +190,7 @@ export function BrowseCatalog({ onFindCourse }: { onFindCourse?: () => void }) {
           {/* Right Column Stack */}
           <div className="lg:col-span-5 space-y-5">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {/* YABATECH Coming Soon Card */}
+              {/* YABATECH (Epe Campus) Coming Soon Card */}
               <div
                 className={`rounded-3xl border bg-white p-5 sm:p-6 transition-all ${
                   selectedSchool === 'yabatech'
@@ -199,7 +199,7 @@ export function BrowseCatalog({ onFindCourse }: { onFindCourse?: () => void }) {
                 }`}
               >
                 <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 font-['JetBrains_Mono',monospace] text-[10px] font-bold text-slate-500 mb-3">
-                  YABATECH · Coming soon
+                  YABATECH (Epe Campus) · Coming soon
                 </span>
                 <h3 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-base font-extrabold text-[#0A2540] leading-snug mb-1.5">
                   {yabatech?.name || 'Yaba College of Technology'}

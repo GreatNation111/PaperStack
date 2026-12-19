@@ -402,7 +402,7 @@ export function Landing() {
               href="/unn"
               className="self-start rounded-full bg-[#EEF0FF] px-3 py-0.5 font-['JetBrains_Mono',monospace] text-xs font-extrabold text-[#4F46E5] hover:bg-[#4F46E5] hover:text-white transition-colors"
             >
-              UNN
+              UNN (Epe Campus)
             </a>
             <span className="text-xs sm:text-sm text-slate-500">live schools</span>
           </div>
@@ -610,7 +610,7 @@ export function Landing() {
               </ul>
 
               <a
-                href="/welcome"
+                href="/signup"
                 className="block w-full rounded-xl border border-slate-200 hover:border-[#0A2540] hover:bg-[#0A2540] hover:text-white py-3 text-center text-sm font-bold text-[#0A2540] transition-colors"
               >
                 Create free account
@@ -809,7 +809,7 @@ export function Landing() {
                                   href="/unn"
                                   className="inline-flex items-center rounded-full bg-[#EEF0FF] px-2.5 py-0.5 font-['JetBrains_Mono',monospace] text-[11px] font-bold text-[#4F46E5] mx-0.5"
                                 >
-                                  UNN
+                                  UNN (Epe Campus)
                                 </a>
                                 . More schools are on the way. PaperStack is not affiliated with any school.
                               </>

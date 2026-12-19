@@ -211,6 +211,7 @@ export default defineConfig(({ mode, command }) => {
           /^\/welcome(?:\/.*)?$/,
           /^\/signin(?:\/.*)?$/,
           /^\/signup(?:\/.*)?$/,
+          /^\/setup(?:\/.*)?$/,
           /^\/splash(?:\/.*)?$/,
           /^\/ai-preview(?:\/.*)?$/,
           /^\/stacky(?:\/.*)?$/,

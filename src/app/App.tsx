@@ -26,7 +26,7 @@ import {
 } from '@/app/components/ui/alert-dialog';
 
 // --- Lazy Loaded Routes ---
-const Welcome = lazy(() => import('@/app/components/Welcome').then(m => ({ default: m.Welcome })));
+const AcademicSetup = lazy(() => import('@/app/components/AcademicSetup').then(m => ({ default: m.AcademicSetup })));
 const Landing = lazy(() => import('@/app/components/Landing').then(m => ({ default: m.Landing })));
 const SignIn = lazy(() => import('@/app/components/SignIn').then(m => ({ default: m.SignIn })));
 const SignUp = lazy(() => import('@/app/components/SignUp').then(m => ({ default: m.SignUp })));
@@ -190,26 +190,16 @@ function AppContent() {
     rememberReferralCode(new URLSearchParams(location.search).get('ref'));
   }, [location.search]);
 
-  const skipBootSplash = ['/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
+  const skipBootSplash = ['/signin', '/signup', '/welcome', '/setup', '/splash', '/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
     || location.pathname.startsWith('/gift/');
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
-  const [splashNavWaiting, setSplashNavWaiting] = useState(false);
   // Drop the pre-paint landing conceal once the app shell has committed.
   useLayoutEffect(() => {
     revealAppShell();
   }, []);
-  const handleSplashComplete = () => {
-    setBootSplashDone(true);
-    if (location.pathname !== '/splash') return;
-    // Firebase may still be resolving. A null user here is not a logged-out visitor.
-    if (authLoading) {
-      setSplashNavWaiting(true);
-      return;
-    }
-    navigate(user ? '/home' : '/welcome', { replace: true });
-  };
-  const handleSignInStart = () => navigate('/signin');
-  const handleSignUpStart = () => navigate('/signup');
+  const handleSplashComplete = () => setBootSplashDone(true);
+  const handleSignInStart = () => navigate('/signin', { replace: true, state: { authFrom: 'register' } });
+  const handleSignUpStart = () => navigate('/signup', { replace: true, state: { authFrom: 'login' } });
   const handleAuthComplete = () => {
     const giftCode = sessionStorage.getItem('paperstack_gift');
     if (giftCode && /^[a-hjkmnp-z2-9]{10}$/.test(giftCode)) {
@@ -224,7 +214,7 @@ function AppContent() {
     }
   };
 
-  const handleBackToWelcome = () => navigate('/welcome');
+
   const handleNotifications = () => navigate('/notifications');
   const handleBackFromNotifications = () => navigate('/home');
 
@@ -287,19 +277,24 @@ function AppContent() {
   const isLandingRoute = location.pathname === '/';
   const isFullWidthRoute = isAdminRoute || isLandingRoute;
   const needsAcademicProfile = !userProfile?.departmentId || userProfile.departmentId === 'General' || !userProfile?.level;
+  const [skippedUid, setSkippedUid] = useState<string>();
+  useEffect(() => { if (!user) setSkippedUid(undefined); }, [user]);
+  const startSetup = !!user && !!userProfile && needsAcademicProfile && !isAdmin && !isOffline && skippedUid !== user.uid;
+  const inSetup = location.pathname === '/setup' || (location.pathname === '/home' && startSetup);
   const hasAdminPreference = localStorage.getItem('paperstack_admin_mode') === 'true';
-  const showBottomNav = (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
+  const showBottomNav = !inSetup && (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
     (['/home', '/explore', '/library', '/profile', '/past-questions', '/stacky'].includes(location.pathname)
     || location.pathname.startsWith('/course/'));
 
   const isAiPreview = location.pathname === '/ai-preview';
-  const showBootSplash = !bootSplashDone || splashNavWaiting;
-
+  const showBootSplash = !bootSplashDone && !skipBootSplash;
+  // Keep the two forms ready so switching modes doesn't interrupt the waves.
   useEffect(() => {
-    if (!splashNavWaiting || authLoading || location.pathname !== '/splash') return;
-    setSplashNavWaiting(false);
-    navigate(user ? '/home' : '/welcome', { replace: true });
-  }, [splashNavWaiting, authLoading, user, location.pathname, navigate]);
+    if (['/signin', '/signup', '/welcome', '/splash'].includes(location.pathname)) {
+      void import('@/app/components/SignIn');
+      void import('@/app/components/SignUp');
+    }
+  }, [location.pathname]);
 
   if (authLoading && hasAdminPreference && !isAdminRoute && !isAiPreview) {
     return (
@@ -340,9 +335,9 @@ function AppContent() {
               {/* Public Routes */}
               <Route element={<PublicOnly />}>
                 <Route path="/" element={isAdminHostname() ? <Navigate to="/admin" replace /> : isNativeApp() ? <Navigate to="/splash" replace /> : <Landing />} />
-                <Route path="/welcome" element={<Welcome onSignIn={handleSignInStart} onSignUp={handleSignUpStart} />} />
-                <Route path="/signin" element={<SignIn onBack={handleBackToWelcome} onSignUp={handleSignUpStart} onComplete={handleAuthComplete} />} />
-                <Route path="/signup" element={<SignUp onBack={handleBackToWelcome} onSignIn={handleSignInStart} onComplete={handleAuthComplete} />} />
+                <Route path="/welcome" element={<Navigate to={'/signin' + location.search} replace />} />
+                <Route path="/signin" element={<SignIn onSignUp={handleSignUpStart} onComplete={handleAuthComplete} />} />
+                <Route path="/signup" element={<SignUp onSignIn={handleSignInStart} onComplete={handleAuthComplete} />} />
               </Route>
 
               {/* Shared Legal Pages */}
@@ -353,23 +348,7 @@ function AppContent() {
               <Route path="/refunds" element={<RefundPolicy />} />
 
               {/* Splash/Index */}
-              <Route
-                path="/splash"
-                element={
-                  bootSplashDone && !splashNavWaiting ? (
-                    <Splash
-                      ready={!authLoading}
-                      onComplete={() => {
-                        if (authLoading) {
-                          setSplashNavWaiting(true);
-                          return;
-                        }
-                        navigate(user ? '/home' : '/welcome', { replace: true });
-                      }}
-                    />
-                  ) : null
-                }
-              />
+              <Route path="/splash" element={authLoading ? <GlobalLoader /> : <Navigate to={user ? '/home' : '/signin' + location.search} replace />} />
 
               {/* Protected User Routes */}
                 <Route path="/payment/callback" element={<PaymentCallback />} />
@@ -377,7 +356,8 @@ function AppContent() {
                 <Route path="/gift/:code" element={<GiftRedeem />} />
 
                 <Route element={<RequireAuth />}>
-                <Route path="/home" element={<Home userName={userProfile?.name || user?.displayName || 'Student'} onNotifications={handleNotifications} onExplore={handleExplore} />} />
+                <Route path="/setup" element={<AcademicSetup onSkip={() => setSkippedUid(user?.uid)} />} />
+                <Route path="/home" element={startSetup ? <Navigate to="/setup" replace /> : <Home userName={userProfile?.name || user?.displayName || 'Student'} onNotifications={handleNotifications} onExplore={handleExplore} />} />
                 <Route path="/explore" element={<Explore selectedDepartment={location.state?.department} onViewPastQuestions={handleViewPastQuestions} />} />
                 <Route path="/library" element={<Library />} />
                 <Route path="/profile" element={<Profile userName={userProfile?.name || user?.displayName || 'Student'} isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode} onSignOut={handleSignOut} />} />
@@ -435,9 +415,9 @@ function AppContent() {
           </AlertDialogContent>
         </AlertDialog>
 
-        <OnboardingTour enabled={!!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile} />
+        <OnboardingTour enabled={!!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile && skippedUid !== user?.uid} />
 
-        <EngagementPrompts enabled={!!user && !isAdminRoute && !authLoading} />
+        <EngagementPrompts enabled={!inSetup && !!user && !isAdminRoute && !authLoading} />
         <RatePromptHost />
 
         <ToastHost />

@@ -113,7 +113,7 @@ export function LandingCourseSearch({
     setFeedback(null);
 
     if (school === 'yabatech') {
-      setFeedback('YABATECH past questions are on the way. Request your department on WhatsApp.');
+      setFeedback('YABATECH (Epe Campus) past questions are on the way. Request your department on WhatsApp.');
       return;
     }
 
@@ -173,8 +173,8 @@ export function LandingCourseSearch({
               className="w-full appearance-none bg-transparent pr-6 text-sm font-semibold text-[#0A2540] outline-none cursor-pointer"
             >
               <option value="all">Choose your school</option>
-              <option value="unn">UNN (Live)</option>
-              <option value="yabatech">YABATECH (Soon)</option>
+              <option value="unn">UNN (Epe Campus) · Live</option>
+              <option value="yabatech">YABATECH (Epe Campus) · Soon</option>
             </select>
             <ChevronDown className="pointer-events-none absolute right-2.5 h-4 w-4 text-slate-400" />
           </div>
@@ -218,7 +218,7 @@ export function LandingCourseSearch({
           className="absolute left-0 right-0 top-full mt-2 z-40 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-[0_24px_50px_-16px_rgba(10,37,64,0.22)] max-h-72 overflow-y-auto"
         >
           <div className="px-3 py-1.5 font-['JetBrains_Mono',monospace] text-[10px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between">
-            <span>{query.trim() ? 'Matching courses (UNN)' : 'Popular courses on file'}</span>
+            <span>{query.trim() ? 'Matching courses · UNN (Epe Campus)' : 'Popular courses on file'}</span>
             <span>{results.length} shown</span>
           </div>
           {results.map((item, idx) => (
@@ -253,13 +253,13 @@ export function LandingCourseSearch({
         </div>
       )}
 
-      {/* Inline helpful feedback if YABATECH or unmatched code */}
+      {/* Inline helpful feedback if YABATECH (Epe Campus) or unmatched code */}
       {feedback && (
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3.5 py-2 text-xs text-[#0A2540]">
           <span>{feedback}</span>
           <div className="flex items-center gap-3 font-bold">
             <a href="/unn" className="text-[#4F46E5] hover:underline">
-              Browse UNN →
+              Browse UNN (Epe Campus) →
             </a>
             <a
               href={WHATSAPP_URL}

@@ -20,7 +20,7 @@ interface StackItem {
 const STACK_CARDS: StackItem[] = [
   {
     number: '01',
-    stamp: 'UNN · PAST SCRIPT',
+    stamp: 'UNN (Epe Campus) · PAST SCRIPT',
     courseRef: 'MCB 201 · 2024/2025',
     kicker: 'Free Past Question Archive',
     title: 'Complete, legible question papers sorted by course code and session.',
