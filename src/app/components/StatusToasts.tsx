@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { stickyToastOptions, toast } from '@/lib/toast';
 import { applyAppUpdate, useAppUpdater } from '@/utils/pwaUpdater';
 
@@ -8,27 +8,32 @@ let offlineToastId: string | null = null;
 
 let lastBackOnlineAt = 0;
 
+const UPDATE_TOAST_ID = 'paperstack-update';
+
 export function AppUpdateToast() {
   const { updateAvailable, isUpdating, updateError } = useAppUpdater();
-  const [dismissed, setDismissed] = useState(false);
-  if (!updateAvailable || dismissed) return null;
 
-  return (
-    <div className="fixed inset-x-3 z-[90] mx-auto flex max-w-sm items-center gap-2 rounded-2xl bg-foreground pl-4 pr-1 py-1 text-sm font-semibold text-background shadow-lg"
-      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 12px)' }}>
-      <span className="flex-1" role="status">
-        {isUpdating ? 'Updating PaperStack…' : updateError ? 'Couldn’t refresh. Check your connection.' : 'New version available'}
-      </span>
-      {isUpdating ? <span className="grid size-11 place-items-center" aria-hidden><span className="size-5 rounded-full border-2 border-t-transparent animate-spin" /></span> : (
-        <>
-          <button className="min-h-11 rounded-xl bg-background px-3 text-foreground active:scale-95" onClick={() => void applyAppUpdate()}>
-            {updateError ? 'Retry' : 'Refresh'}
-          </button>
-          <button className="size-11 text-xl" aria-label="Dismiss update" onClick={() => setDismissed(true)}>×</button>
-        </>
-      )}
-    </div>
-  );
+  useEffect(() => {
+    if (!updateAvailable) return;
+    // Replace the same Sileo popup in place so Retry never races an exit animation.
+    if (isUpdating) {
+      toast.info({ id: UPDATE_TOAST_ID, title: 'Updating PaperStack…', duration: 11000 });
+      return;
+    }
+    toast.action({
+      id: UPDATE_TOAST_ID,
+      title: updateError ? 'Couldn’t refresh' : 'New version available',
+      description: updateError ? 'Check your connection and try again.' : 'Refresh to get the latest.',
+      ...stickyToastOptions(),
+      button: {
+        title: updateError ? 'Retry' : 'Refresh',
+        onClick: () => void applyAppUpdate(),
+      },
+    });
+  }, [updateAvailable, isUpdating, updateError]);
+
+  useEffect(() => () => { toast.dismiss(UPDATE_TOAST_ID); }, []);
+  return null;
 }
 
 export function ConnectivityToasts({

@@ -1,8 +1,7 @@
-import { StudentBack } from '@/app/components/StudentHeader';
+import { AcademicHeader } from './AcademicHeader';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
-  BarChart3,
   BookOpen,
   Calculator,
   CheckCircle2,
@@ -1316,77 +1315,21 @@ export function AcademicCalculator() {
     }
   };
 
-  const academicSpaceTabs: { id: AcademicSpaceTab; label: string; icon: typeof BarChart3 }[] = [
-    { id: 'overview', label: 'Overview', icon: BarChart3 },
-    { id: 'planner', label: 'Target Planner', icon: Target },
-  ];
-
   const isStandaloneCalculator = view === 'semester';
 
   return (
     <div className="min-h-screen bg-background pb-28">
-      {/* Header */}
-      <header className="ps-detail-header sticky top-0 z-30 border-b border-border bg-background/95 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-3">
-          <StudentBack onClick={handleBack} />
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-black uppercase tracking-[.16em] text-primary">
-              {isStandaloneCalculator ? 'CGPA Calculator' : 'Academic Space'}
-            </p>
-            <h1 className="truncate text-lg font-black text-foreground">
-              {isStandaloneCalculator ? 'Calculate your CGPA' : 'Your Academic Records'}
-            </h1>
-          </div>
-
-          {isStandaloneCalculator ? (
-            <button
-              type="button"
-              onClick={() => {
-                setEnteredCalculatorFromAcademicSpace(false);
-                navigate('/academic');
-              }}
-              className="rounded-xl border border-border bg-card px-3 py-1.5 text-xs font-bold text-foreground hover:border-primary"
-            >
-              View saved results
-            </button>
-          ) : isPremium ? (
-            <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-primary">
-              <Crown className="h-3 w-3" /> Pro
-            </span>
-          ) : (
-            <button
-              type="button"
-              onClick={() => navigate('/premium')}
-              className="inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-[10px] font-black uppercase tracking-wider text-primary-foreground shadow-sm"
-            >
-              <Crown className="h-3 w-3" /> Get Pro
-            </button>
-          )}
-        </div>
-
-        {/* Academic Space Navigation Tabs ONLY appear in Academic Space, NEVER in the standalone CGPA Calculator */}
-        {!isStandaloneCalculator && (
-          <nav className="mx-auto flex max-w-3xl gap-1 overflow-x-auto px-4 pb-3 scrollbar-hide">
-            {academicSpaceTabs.map(tab => {
-              const Icon = tab.icon;
-              const active = view === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => switchAcademicSpaceTab(tab.id)}
-                  className={`flex h-9 shrink-0 items-center gap-1.5 rounded-xl px-3 text-xs font-bold transition ${
-                    active ? 'bg-primary text-primary-foreground shadow-sm' : 'text-secondary hover:bg-muted'
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        )}
-      </header>
+      <AcademicHeader
+        view={view}
+        isPremium={Boolean(isPremium)}
+        onBack={handleBack}
+        onResults={() => {
+          setEnteredCalculatorFromAcademicSpace(false);
+          navigate('/academic');
+        }}
+        onPremium={() => navigate('/premium')}
+        onTab={switchAcademicSpaceTab}
+      />
 
       <main className="mx-auto max-w-3xl px-4 py-5">
         {draftRestoredBanner && (

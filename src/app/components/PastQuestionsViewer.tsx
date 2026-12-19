@@ -1,9 +1,9 @@
 import { PaperToolbar } from './PaperToolbar';
-import { Sparkles, X } from 'lucide-react';
+import { Minimize2, Sparkles, X } from 'lucide-react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Paper, usePaper, useBookmarks, useDownloadedPapers, useUserProfile, recordRecentCourse } from '@/hooks/useData';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -180,8 +180,11 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [shouldRender, setShouldRender] = useState(pageNumber === 1);
   const [height, setHeight] = useState(520);
+  const [pageWidth, setPageWidth] = useState<number>();
   const [ready, setReady] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [pressPoint, setPressPoint] = useState<{ x: number; y: number }>();
+  useEffect(() => { if (!cropping) setPressPoint(undefined); }, [cropping]);
   const origin = useRef({ x: 0, y: 0 });
   const hold = useRef<number | null>(null);
 
@@ -220,7 +223,7 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
 
       canvas.width = viewport.width;
       canvas.height = viewport.height;
-      canvas.style.maxWidth = `${viewport.width}px`;
+      setPageWidth(viewport.width);
       setHeight(viewport.height);
 
       const ctx = canvas.getContext('2d');
@@ -272,9 +275,12 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
         const startX = event.clientX;
         const startY = event.clientY;
         clearHold();
+        const bounds = canvasRef.current?.getBoundingClientRect();
+        if (!bounds || !onLongPress) return;
         hold.current = window.setTimeout(() => {
           hold.current = null;
-          onLongPress?.();
+          setPressPoint({ x: (startX - bounds.left) / bounds.width, y: (startY - bounds.top) / bounds.height });
+          onLongPress();
         }, 480);
         origin.current = { x: startX, y: startY };
       }}
@@ -294,13 +300,13 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
             Page {pageNumber} could not render: {renderError}
           </div>
         ) : (
-          <div className="relative w-full">
+          <div className="relative w-full" style={{ maxWidth: pageWidth }}>
             <canvas
               data-page={ready ? pageNumber : undefined}
               ref={canvasRef}
               className="block w-full h-auto rounded shadow-[0_2px_12px_rgba(0,0,0,0.15)] bg-white"
             />
-            {cropping && <QuestionCrop onConfirm={snapBox} />}
+            {cropping && <QuestionCrop initialPoint={pressPoint} onConfirm={snapBox} />}
           </div>
         )
       ) : (
@@ -322,6 +328,21 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const [removalSent, setRemovalSent] = useState(false);
   const viewer = useRef<HTMLDivElement>(null);
   const [cropPage, setCropPage] = useState<number | null>(null);
+  // Keep the pressed part of the page in place as the selection instructions appear.
+  const anchor = useRef<{ canvas: HTMLCanvasElement; top: number } | null>(null);
+  const selectPage = (page: number) => {
+    const canvas = viewer.current?.querySelector<HTMLCanvasElement>(`canvas[data-page="${page}"]`);
+    if (canvas) anchor.current = { canvas, top: canvas.getBoundingClientRect().top };
+    setReportOpen(false);
+    setCropPage(page);
+  };
+  useLayoutEffect(() => {
+    if (anchor.current && viewer.current) {
+      const { canvas, top } = anchor.current;
+      viewer.current.scrollTop += canvas.getBoundingClientRect().top - top;
+      anchor.current = null;
+    }
+  }, [cropPage]);
 
   const { paper: fetchedPaper, loading } = usePaper(paperId);
   const devSample: Paper | null = import.meta.env.DEV && paperId === 'sample'
@@ -438,7 +459,37 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
     offlinePdfData ? { data: offlinePdfData } : null
   ), [offlinePdfData]);
 
-  const toggleFullscreen = () => setIsFullscreen(!isFullscreen);
+  const reader = useRef<HTMLDivElement>(null);
+  const toggleFullscreen = () => {
+    if (isFullscreen) {
+      setIsFullscreen(false);
+      if (document.fullscreenElement === reader.current && document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      return;
+    }
+    setReportOpen(false);
+    setIsFullscreen(true);
+    // iPhone Safari may not offer element fullscreen. Keep immersive reading available there.
+    if (document.fullscreenEnabled && reader.current?.requestFullscreen) {
+      void reader.current.requestFullscreen().catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const changed = () => { if (!document.fullscreenElement) setIsFullscreen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setIsFullscreen(false); };
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('fullscreenchange', changed);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener('fullscreenchange', changed);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [isFullscreen]);
 
   const handleDownload = async () => {
     if (!paper?.pdfUrl && !paper?.richTextContent) return;
@@ -528,8 +579,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
       }
     });
     if (!page) return toast.info('Wait for the page to load, then try again.');
-    setReportOpen(false);
-    setCropPage(page);
+    selectPage(page);
   };
 
   const sendReport = async (reason: ScanReason, note: string) => {
@@ -611,8 +661,14 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   }
 
   return (
-    <div className={`relative h-dvh flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}>
-      <PaperToolbar
+    <div ref={reader} className={`h-dvh flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-[80] pt-safe' : 'relative'}`}>
+      {isFullscreen ? (
+        <button type="button" onClick={toggleFullscreen} aria-label="Exit full screen"
+          data-exit-reader className="absolute right-2 z-30 grid size-11 place-items-center rounded-full bg-black/70 text-white shadow"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', right: 'max(8px, env(safe-area-inset-right))' }}>
+          <Minimize2 size={20} />
+        </button>
+      ) : <PaperToolbar
         title={paper?.code || offlineTitle || 'Saved paper'}
         subtitle={paper ? [paper.year, paper.semester].filter(Boolean).join(' · ') : undefined}
         onBack={handleBack}
@@ -643,19 +699,19 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         onRemoval={paper && user ? () => void sendReport('copyright', 'Removal request from the paper viewer.') : undefined}
         removalDisabled={reportBusy || removalSent}
         removalSent={removalSent}
-      />
+      />}
       {reportOpen && (
         <ScanReasonChips busy={reportBusy} onPick={(reason, note) => void sendReport(reason, note)} />
       )}
 
       {cropPage !== null && (
-        <div className="flex shrink-0 items-center gap-2 bg-indigo-600 text-white px-4 py-2 text-sm">
-          <span role="status" className="flex-1">Page {cropPage} · Tap a question or drag a box around it, then tap Ask Stacky.</span>
+        <div className={`flex shrink-0 items-center gap-2 bg-indigo-600 text-white px-4 py-2 text-sm ${isFullscreen ? "pr-16" : ""}`}>
+          <span role="status" className="flex-1">Page {cropPage} · Tap or drag to select. Drag corners to resize or move the box from the middle.</span>
           <button className="min-h-11 px-2 font-semibold" onClick={() => setCropPage(null)}>Cancel</button>
         </div>
       )}
       {/* Viewer Area */}
-      <div ref={viewer} className="flex-1 overflow-auto p-4 pb-24 flex justify-center bg-muted/30">
+      <div ref={viewer} className={`flex-1 overflow-auto flex justify-center bg-muted/30 ${isFullscreen && cropPage === null ? 'pb-safe' : 'p-4 pb-24'}`}>
         {(offlineHtml || (paper && paper.richTextContent)) ? (
           <div
             className="bg-card shadow-xl transition-all origin-top rounded-lg mb-8 border border-border"
@@ -681,7 +737,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
             scale={scale}
             retryKey={pdfRetryKey}
             cropPage={cropPage}
-            onLongPress={paper ? pageNumber => { setReportOpen(false); setCropPage(pageNumber); } : undefined}
+            onLongPress={paper ? selectPage : undefined}
             onSnap={(_page, image) => sendSnap(image)}
             onRetry={() => {
               void loadPdfForViewing();
@@ -709,7 +765,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
           </div>
         )}
       </div>
-      {paper && cropPage === null && (
+      {paper && cropPage === null && !isFullscreen && (
         <AskStackyPill
           pro={Boolean((liveProfile || userProfile)?.isPremium)}
           onClick={() => navigate('/stacky', {

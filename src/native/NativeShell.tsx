@@ -59,6 +59,8 @@ export function NativeShell() {
         observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 
         const back = App.addListener('backButton', ({ canGoBack }) => {
+            const exitReader = document.querySelector<HTMLButtonElement>('[data-exit-reader]');
+            if (exitReader) { exitReader.click(); return; }
             if (canGoBack) window.history.back();
             else void App.exitApp();
         });
