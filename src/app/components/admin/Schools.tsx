@@ -16,6 +16,7 @@ export function SchoolBar({
   children: React.ReactNode;
 }) {
   const { schools, state } = useSchoolDirectory(true);
+  if (page === 'users') return <>{children}</>;
   const selected = schools.find((s) => s.id === adminSchool);
   if (selected) bindSchool(selected);
   const global = ['admins', 'settings', 'activity'].includes(page);
@@ -46,10 +47,9 @@ export function SchoolBar({
           Schools
         </button>
       </div>
-      {['dashboard', 'users'].includes(page) && (
+      {page === 'dashboard' && (
         <p className="mx-8 mt-3 text-sm text-secondary">
-          Account metrics and app activity cover all schools. The catalogue and student list follow your
-          selection.
+          Account metrics and app activity cover all schools. The catalogue follows your selection.
         </p>
       )}
       {global && <p className="mx-8 mt-3 text-sm text-secondary">These controls apply to all schools.</p>}

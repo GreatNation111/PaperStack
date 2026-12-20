@@ -1,15 +1,25 @@
-import { adminSchool } from '@/lib/currentSchool';
-import { schoolOfProfile } from '@/lib/campus';
-import { campusPath } from '@/lib/currentSchool';
+import { useSchoolDirectory } from '@/hooks/useSchoolDirectory';
+import { schoolOfProfile, schoolPath } from '@/lib/campus';
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Shield, UserCheck, MoreVertical, ChevronDown, X, Loader2, RefreshCw, Copy, Check } from 'lucide-react';
-import { doc, updateDoc, setDoc } from 'firebase/firestore';
+import { doc, writeBatch } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { userFacingError } from '@/utils/userFacingError';
 import { UserAvatar } from '@/app/components/UserAvatar';
 import { ProBadge } from '@/app/components/ProBadge';
 import { toast } from '@/lib/toast';
+
+// Skipping onboarding leaves a General profile. It isn't a UNN selection.
+function directorySchool(user: User): string | null {
+  const dept = user.departmentId?.trim();
+  if (!dept || user.hasProfile === false || dept.toLowerCase() === 'general') return null;
+  try {
+    return schoolOfProfile({ departmentId: dept });
+  } catch {
+    return null;
+  }
+}
 
 interface User {
   id: string;
@@ -48,6 +58,13 @@ interface UserAnalytics {
 }
 
 export function UsersManagement() {
+  const { schools, state: schoolState } = useSchoolDirectory(true);
+  const [schoolFilter, setSchoolFilter] = useState('');
+  const schoolNames = new Map(schools.map(school => [school.id, school.name]));
+  const schoolLabel = (user: User) => {
+    const id = directorySchool(user);
+    return id ? schoolNames.get(id) || id : 'No school selected';
+  };
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [visibleUserCount, setVisibleUserCount] = useState(PAGE_SIZE);
@@ -88,7 +105,7 @@ export function UsersManagement() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not load the user directory.');
-      setUsers((result.users as User[]).filter(u => schoolOfProfile(u as any) === adminSchool));
+      setUsers(result.users as User[]);
       setTotalUsers(result.authenticationAccounts);
       setProfileCount(result.firestoreProfiles);
       setMissingProfileCount(result.authenticationAccountsWithoutProfiles);
@@ -156,12 +173,11 @@ export function UsersManagement() {
     setIsPromoting(true);
     try {
       const userRef = doc(db, 'users', selectedUser.id);
-      await updateDoc(userRef, {
-        role: 'contributor'
-      });
+      const batch = writeBatch(db);
+      batch.update(userRef, { role: 'contributor' });
 
-      const contributorRef = doc(db, campusPath('contributors'), selectedUser.id);
-      await setDoc(contributorRef, {
+      const contributorRef = doc(db, schoolPath(schoolOfProfile(selectedUser), 'contributors'), selectedUser.id);
+      batch.set(contributorRef, {
         name: selectedUser.name,
         department: selectedUser.department || selectedUser.departmentId || 'Unassigned',
         levelOrYear: selectedUser.level || 'Unknown',
@@ -169,6 +185,8 @@ export function UsersManagement() {
         badge: contributorForm.badge,
         avatar: selectedUser.avatar || null
       }, { merge: true });
+      await batch.commit();
+      setUsers(prev => prev.map(u => u.id === selectedUser.id ? { ...u, role: 'contributor' } : u));
 
       setShowContributorModal(false);
       setSelectedUser(null);
@@ -190,11 +208,11 @@ export function UsersManagement() {
     if (!window.confirm(`Are you sure you want to demote ${user.name || 'this user'} back to Student?`)) return;
     try {
       const userRef = doc(db, 'users', user.id);
-      await updateDoc(userRef, { role: 'student' });
-
-      // Also delete from contributors collection if they exist there
-      const { deleteDoc } = await import('firebase/firestore');
-      await deleteDoc(doc(db, campusPath('contributors'), user.id));
+      const batch = writeBatch(db);
+      batch.update(userRef, { role: 'student' });
+      batch.delete(doc(db, schoolPath(schoolOfProfile(user), 'contributors'), user.id));
+      await batch.commit();
+      setUsers(prev => prev.map(u => u.id === user.id ? { ...u, role: 'student' } : u));
 
       toast.success(`${user.name || 'User'} demoted to student.`);
     } catch (error) {
@@ -263,9 +281,11 @@ export function UsersManagement() {
     }
   };
 
+  const s = searchQuery.trim().toLowerCase();
   const filteredUsers = users.filter(user => {
-    const s = searchQuery.trim().toLowerCase();
+    if (schoolFilter && (directorySchool(user) ?? ':none') !== schoolFilter) return false;
     const matchesSearch = !s ||
+      schoolLabel(user).toLowerCase().includes(s) ||
       user.name?.toLowerCase().includes(s) ||
       user.email?.toLowerCase().includes(s) ||
       user.departmentId?.toLowerCase().includes(s) ||
@@ -313,9 +333,9 @@ export function UsersManagement() {
   return (
     <div className="min-h-screen p-4 lg:p-8">
       <div className="mb-6">
-        <h1 className="text-3xl font-semibold text-[#E5E5E5] mb-2">Users Management</h1>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-[#AAA]">{totalUsers} Firebase Auth accounts · {profileCount} profiles</span>
+        <h1 className="text-3xl font-semibold text-[#E5E5E5] mb-2">Users</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-[#AAA]">All schools · {totalUsers} Firebase Auth accounts · {profileCount} profiles</span>
           {missingProfileCount > 0 && (
             <span className="text-xs text-amber-300">
               {missingProfileCount} account{missingProfileCount === 1 ? '' : 's'} missing profile data
@@ -442,12 +462,25 @@ export function UsersManagement() {
             <input
               type="text"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setVisibleUserCount(PAGE_SIZE); }}
               placeholder="Search by name, email, or department..."
               className="w-full h-11 pl-10 pr-4 bg-[#0F1115] border border-[#333] rounded-lg text-[#E5E5E5] placeholder:text-[#666] focus:outline-none focus:border-[#4F46E5] transition-colors"
             />
           </div>
 
+          <select
+            aria-label="Filter users by school"
+            value={schoolFilter}
+            onChange={event => {
+              setSchoolFilter(event.target.value);
+              setVisibleUserCount(PAGE_SIZE);
+            }}
+            className="h-11 w-full lg:w-60 min-w-0 rounded-lg border border-[#333] bg-[#0F1115] px-3 text-[#E5E5E5] focus:border-[#4F46E5]"
+          >
+            <option value="">All schools</option>
+            {schools.map(school => <option key={school.id} value={school.id}>{school.name}</option>)}
+            <option value=":none">No school selected</option>
+          </select>
           <div className="flex flex-col items-start gap-2">
             <div className="relative">
               <button
@@ -468,6 +501,7 @@ export function UsersManagement() {
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => {
                       setRoleFilter(r as any);
+                      setVisibleUserCount(PAGE_SIZE);
                       setIsRoleMenuOpen(false);
                     }}
                     className="w-full text-left px-4 py-2 text-[#AAA] hover:bg-[#333] hover:text-white first:rounded-t-lg last:rounded-b-lg"
@@ -478,11 +512,12 @@ export function UsersManagement() {
               </div>
               )}
             </div>
-            <p className="text-xs text-[#777]">
-              Search checks every account, including Google sign-ins and accounts missing a profile.
-            </p>
           </div>
         </div>
+        {schoolState === 'error' && <p role="alert" className="mt-3 text-sm text-amber-300">Some school names are unavailable. You can still search all accounts.</p>}
+        <p role="status" className="mt-3 text-xs text-[#AAA]">
+          {loading ? 'Loading directory…' : `${filteredUsers.length} of ${users.length} accounts`}
+        </p>
       </div>
 
       <div className="hidden lg:block bg-[#1A1A1F] border border-[#2A2A2F] rounded-2xl overflow-hidden">
@@ -493,7 +528,7 @@ export function UsersManagement() {
                 <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Name</th>
                 <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Email</th>
                 <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Role</th>
-                <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Department</th>
+                <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Department / School</th>
                 <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Joined</th>
                 <th className="px-4 py-4 text-left text-xs font-medium text-[#AAA] uppercase tracking-wider">Last active</th>
                 <th className="px-4 py-4 text-right text-xs font-medium text-[#AAA] uppercase tracking-wider">Actions</th>
@@ -547,7 +582,7 @@ export function UsersManagement() {
                         {(user.role || 'Student').charAt(0).toUpperCase() + (user.role || 'student').slice(1)}
                       </span>
                     </td>
-                    <td className="px-4 py-4 text-sm text-[#AAA]">{user.department || user.departmentId || 'GENERAL'}</td>
+                    <td className="px-4 py-4 text-sm text-[#AAA]">{user.department || user.departmentId || 'GENERAL'}<div className="text-xs text-[#AAA] mt-1">{schoolLabel(user)}</div></td>
                     <td className="px-4 py-4 text-sm text-[#AAA]">
                       <div className="flex flex-col">
                         <span>{formatDate(user.createdAt)}</span>
@@ -667,6 +702,7 @@ export function UsersManagement() {
                     <span className="text-[9px] text-[#777] font-bold uppercase tracking-widest">Active {user.lastActiveAt ? formatRelativeTime(user.lastActiveAt) : 'not yet'}</span>
                   </div>
                   <div className="text-[10px] text-primary/80 font-bold max-w-[100px] truncate">{(user.department || user.departmentId || 'GENERAL').toUpperCase()}</div>
+                  <div className="text-xs text-[#AAA] max-w-[130px] break-words">{schoolLabel(user)}</div>
                 </div>
               </div>
 
@@ -789,6 +825,10 @@ export function UsersManagement() {
                   <div className="flex justify-between items-center text-sm border-b border-white/5 pb-3">
                     <span className="text-[#666] font-semibold uppercase tracking-tighter">Current Role</span>
                     <span className="text-primary font-bold capitalize">{selectedUser.role || 'student'}</span>
+                  </div>
+                  <div className="flex justify-between items-center text-sm border-b border-white/5 pb-3">
+                    <span className="text-[#666] font-semibold uppercase tracking-tighter">School</span>
+                    <span className="text-[#E5E5E5] font-bold text-right">{schoolLabel(selectedUser)}</span>
                   </div>
                   <div className="flex justify-between items-center text-sm border-b border-white/5 pb-3">
                     <span className="text-[#666] font-semibold uppercase tracking-tighter">Department</span>
