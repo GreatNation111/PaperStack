@@ -20,7 +20,7 @@ async function adminFetch(path: string, method: string, body?: Record<string, un
 }
 
 export function postAdminAct(action: string, body: Record<string, unknown> = {}) {
-  return adminFetch('/api/admin-act', 'POST', { action, ...body, school: adminSchool });
+  return adminFetch('/api/admin-act', 'POST', { school: adminSchool, ...body, action });
 }
 
 export function fetchAdminSession() {

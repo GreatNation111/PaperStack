@@ -1,3 +1,4 @@
+import {currentPolicy} from '@/lib/currentSchool';
 import { CampusBoundary } from './CampusBoundary';
 import { Routes, Route, useNavigate, useLocation, Navigate, Outlet } from 'react-router-dom';
 import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
@@ -151,24 +152,26 @@ function AppContent() {
     }
   }, [isOffline, user, adminPersisted, authLoading, location.pathname, navigate]);
 
+  const reviewingPaper = isAdmin && location.pathname.startsWith('/view-paper/') &&
+    new URLSearchParams(location.search).has('reportSchool');
   // If authenticated admin has persisted admin workspace preference and is not on an admin route, redirect.
   // Non-admins never redirect to admin routes and clean up any lingering local storage markers.
   useEffect(() => {
-    if (!isAdminHostname()) return;
+    if (!isAdminHostname() || reviewingPaper) return;
     if (location.pathname === '/admin' || location.pathname.startsWith('/admin/')) return;
     navigate('/admin', { replace: true });
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, reviewingPaper]);
 
   useEffect(() => {
     if (!authLoading) {
       if (!isAdmin && localStorage.getItem('paperstack_admin_mode')) {
         localStorage.removeItem('paperstack_admin_mode');
       }
-      if (isAdmin && adminPersisted && !isPublicProductionHost() && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
+      if (isAdmin && adminPersisted && !reviewingPaper && !isPublicProductionHost() && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
         navigate('/admin/dashboard', { replace: true });
       }
     }
-  }, [authLoading, isAdmin, adminPersisted, location.pathname, navigate]);
+  }, [authLoading, isAdmin, adminPersisted, location.pathname, navigate, reviewingPaper]);
 
   // Theme management
   useEffect(() => {
@@ -375,7 +378,7 @@ function AppContent() {
                 <Route path="/view-paper/:paperId" element={<PastQuestionsViewer onBack={() => navigate(-1)} />} />
                 <Route path="/timetable" element={<Timetable onBack={() => navigate(-1)} />} />
                 <Route path="/premium" element={<PremiumPlans />} />
-                <Route path="/repeated-questions" element={<RepeatedQuestions />} />
+                <Route path="/repeated-questions" element={currentPolicy()?.repeated===false?<Navigate replace to="/explore"/>:<RepeatedQuestions />} />
                 <Route path="/academic" element={<AcademicCalculator />} />
                 <Route path="/calculator" element={<AcademicCalculator />} />
                 <Route path="/help" element={<HelpSupport />} />

@@ -1,3 +1,4 @@
+import {currentPolicy} from '@/lib/currentSchool';
 import { currentLevels } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
@@ -380,7 +381,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
             </div>
           </motion.button>
 
-          <motion.button
+          {currentPolicy()?.repeated!==false && <motion.button
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.98 }}
             onClick={() => navigate('/repeated-questions')}
@@ -394,7 +395,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
               <div className="font-semibold text-white mb-1">Repeated</div>
               <div className="text-xs text-white/70">High-yield questions</div>
             </div>
-          </motion.button>
+          </motion.button>}
 
           <motion.button
             whileHover={{ scale: 1.02 }}

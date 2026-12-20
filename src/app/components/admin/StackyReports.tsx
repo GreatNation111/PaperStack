@@ -1,4 +1,5 @@
-import { campusPath } from '@/lib/currentSchool';
+import {usePlatformFilter,PlatformFilter} from './PlatformFilter';
+import { schoolPath } from '@/lib/campus';
 import { useEffect, useMemo, useState } from 'react';
 import { collection, documentId, getDocs, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { formatDistanceToNow } from 'date-fns';
@@ -10,6 +11,8 @@ import { Pressable } from '@/app/components/ui/pressable';
 import { toast } from '@/lib/toast';
 
 interface StackyReport {
+  campusId?: string;
+  sourceId?: string;
   id: string;
   uid: string;
   paperId: string;
@@ -73,12 +76,12 @@ const SAMPLE: StackyReport[] = [
   },
 ];
 
-async function loadMap(collectionName: string, ids: string[]) {
+async function loadMap(campusId: string, collectionName: string, ids: string[]) {
   const unique = [...new Set(ids.filter(Boolean))];
   const out = new Map<string, Record<string, unknown>>();
   for (let index = 0; index < unique.length; index += 10) {
     const chunk = unique.slice(index, index + 10);
-    const snap = await getDocs(query(collection(db, campusPath(collectionName)), where(documentId(), 'in', chunk)));
+    const snap = await getDocs(query(collection(db, schoolPath(campusId,collectionName)), where(documentId(), 'in', chunk)));
     snap.forEach((item) => out.set(item.id, item.data() as Record<string, unknown>));
   }
   return out;
@@ -88,7 +91,10 @@ export function StackyReports() {
   const preview = import.meta.env.DEV
     && typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).get('preview') === 'stacky';
-  const [reports, setReports] = useState<StackyReport[]>(preview ? SAMPLE : []);
+  const directory=usePlatformFilter();
+  const schoolIds=directory.schools.map(s=>s.id).join(",");
+  const [allReports, setReports] = useState<StackyReport[]>(preview ? SAMPLE : []);
+  const reports = useMemo(()=>allReports.filter(r=>!directory.filter||r.campusId===directory.filter),[allReports,directory.filter]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(!preview);
   const [busyId, setBusyId] = useState('');
@@ -97,13 +103,24 @@ export function StackyReports() {
 
   useEffect(() => {
     if (preview) return;
-    const list = query(collection(db, campusPath('ai_reports')), orderBy('createdAt', 'desc'), limit(50));
-    const unsub = onSnapshot(list, (snap) => {
+    const groups = new Map<string,StackyReport[]>();
+    let live = true;
+    setError('');
+    const stops=schoolIds.split(',').map(campusId=>{
+    let revision=0;
+    const merge=(rows:StackyReport[])=>{
+      if (!live) return;
+      groups.set(campusId,rows);
+      setReports([...groups.values()].flat().sort((a,b)=>(b.createdAt?.getTime()||0)-(a.createdAt?.getTime()||0)));
+    };
+    const list = query(collection(db, schoolPath(campusId,'ai_reports')), orderBy('createdAt', 'desc'), limit(50));
+    return onSnapshot(list, (snap) => {
+      const version=++revision;
       const rows = snap.docs.map((item) => {
         const data = item.data() || {};
         const created = data.createdAt?.toDate?.();
         return {
-          id: item.id,
+          id: campusId+"/"+item.id, sourceId:item.id, campusId,
           uid: String(data.uid || ''),
           paperId: String(data.paperId || ''),
           question: String(data.question || ''),
@@ -117,15 +134,15 @@ export function StackyReports() {
           course: '',
         };
       });
-      setReports(rows);
+      merge(rows);
       setLoading(false);
-      setError('');
       void (async () => {
         const [users, papers] = await Promise.all([
-          loadMap('users', rows.map((row) => row.uid)),
-          loadMap('papers', rows.map((row) => row.paperId)),
+          loadMap(campusId,'users', rows.map((row) => row.uid)),
+          loadMap(campusId,'papers', rows.map((row) => row.paperId)),
         ]);
-        setReports(rows.map((row) => {
+        if(version!==revision)return;
+        merge(rows.map((row) => {
           const user = users.get(row.uid) || {};
           const paper = papers.get(row.paperId) || {};
           return {
@@ -137,13 +154,14 @@ export function StackyReports() {
             photoURL: typeof user.photoURL === 'string' ? user.photoURL : '',
           };
         }));
-      })();
+      })().catch(()=>{if(live)setError('Could not load some report details.')});
     }, () => {
       setError('Could not load reports.');
       setLoading(false);
     });
-    return () => unsub();
-  }, [preview]);
+    });
+    return () => {live=false;stops.forEach(stop=>stop());};
+  }, [preview,schoolIds]);
 
   const counts = useMemo(() => ({
     open: reports.filter((item) => !item.resolved).length,
@@ -156,7 +174,7 @@ export function StackyReports() {
     if (preview) return;
     setBusyId(report.id);
     try {
-      await postAdminAct('resolve-report', { id: report.id, resolved: !report.resolved });
+      await postAdminAct('resolve-report', { id: report.sourceId, school:report.campusId, resolved: !report.resolved });
     } catch {
       setError('Could not update that report.');
     } finally {
@@ -166,6 +184,7 @@ export function StackyReports() {
 
   return (
     <div className="space-y-5 p-4 lg:p-8">
+      {!preview && <PlatformFilter directory={directory}/>}
       <header className="rounded-[2rem] border border-border bg-card p-6 shadow-sm md:p-8">
         <div className="flex items-start gap-4">
           <div className="grid h-12 w-12 place-items-center rounded-2xl bg-amber-500/10 text-amber-600">
@@ -219,7 +238,7 @@ export function StackyReports() {
                     <p className="truncate text-xs text-secondary">{[report.school, report.course].filter(Boolean).join(' · ') || 'Course not recorded'}</p>
                   </div>
                 </div>
-                <span className="shrink-0 text-xs text-secondary">{when(report.createdAt)}</span>
+                <span className="shrink-0 text-xs text-secondary">{report.campusId && directory.label(report.campusId)+" · "}{when(report.createdAt)}</span>
               </div>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${reason.className}`}>{reason.label}</span>
@@ -246,7 +265,7 @@ export function StackyReports() {
                 </Pressable>
                 <Pressable
                   disabled={!report.paperId}
-                  onClick={() => window.open(`/view-paper/${report.paperId}`, '_blank', 'noopener')}
+                  onClick={() => window.open(`/view-paper/${encodeURIComponent(report.paperId)}?reportSchool=${report.campusId}`, '_blank', 'noopener')}
                   className="h-10 rounded-full bg-muted px-4 text-xs font-bold text-foreground disabled:opacity-40"
                 >
                   <ExternalLink className="mr-1.5 inline h-3.5 w-3.5" />

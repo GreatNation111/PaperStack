@@ -1,4 +1,4 @@
-import {schoolPath,schoolOfProfile} from '../src/lib/campus.js';
+import {schoolPath,schoolOfProfile,paymentSchool} from '../src/lib/campus.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin.js';
 import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isPremiumActive, newPaymentReference, syncContributorPremium } from './premium.js';
@@ -14,6 +14,7 @@ function daysFromNow(days: number) {
 export async function runAutoRenewals(dryRun = false) {
     const db = adminDb();
     const pricing = await getPricingConfig();
+    const bySchool = new Map<string, Awaited<ReturnType<typeof getPricingConfig>>>();
     const secret = process.env.PAYSTACK_SECRET_KEY;
     const cutoff = daysFromNow(RENEW_WINDOW_DAYS);
 
@@ -53,7 +54,23 @@ export async function runAutoRenewals(dryRun = false) {
             continue;
         }
 
-        const plan = planById(pricing, user.premiumPlanId) || defaultPlan(pricing);
+        let schoolPricing;
+        try {
+            const school = schoolOfProfile(userDoc.data());
+            schoolPricing = bySchool.get(school) ?? await getPricingConfig(school);
+            bySchool.set(school, schoolPricing);
+        } catch {
+            // A temporary lookup failure must not cause a fallback charge or block other schools.
+            failed++;
+            continue;
+        }
+        const plan = planById(schoolPricing, user.premiumPlanId) || defaultPlan(schoolPricing);
+        const agreed=userDoc.data().renewalAmount ?? planById(pricing,plan.id)?.amount;
+        if(!Number.isSafeInteger(agreed) || plan.amount>agreed){
+            if(!dryRun)await userDoc.ref.update({autoRenew:false,autoRenewLastError:'Please confirm the new price before renewing.'});
+            failed++;
+            continue;
+        }
         if (!planPriceAllowed(plan)) {
             failed += 1;
             if (!dryRun) {
@@ -73,6 +90,7 @@ export async function runAutoRenewals(dryRun = false) {
             const reference = newPaymentReference();
             await db.doc(`payments/${reference}`).set({
                 reference,
+                schoolId:paymentSchool(userDoc.data()),
                 userId: userDoc.id,
                 email: user.email,
                 amount: plan.amount,

@@ -399,6 +399,7 @@ service cloud.firestore {
           'premiumStartedAt',
           'premiumUpdatedAt',
           'premiumReference',
+          'renewalAmount',
           'autoRenew'
         ]);
       }

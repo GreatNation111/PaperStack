@@ -1,3 +1,4 @@
+import {requestSchool} from '../lib/schoolDb.js';
 import { runSchool, studentSchool } from '../lib/schoolDb.js';
 import { assertAppCheck } from '../lib/appCheck.js';
 import { applyCors } from '../lib/http.js';
@@ -181,7 +182,7 @@ async function handleStatus(uid: string, res: any) {
   const [profile, memory, pricing, used] = await Promise.all([
     loadStackyProfile(uid),
     loadStackyMemory(uid),
-    getPricingConfig(),
+    getPricingConfig(requestSchool()),
     readStackyUsed(uid, now),
   ]);
   const limit = limitForStudent(profile.isPro, pricing);
@@ -238,7 +239,7 @@ async function handleChat(uid: string, body: Record<string, unknown>, res: any) 
   const [profile, memory, pricing, used] = await Promise.all([
     loadStackyProfile(uid),
     loadStackyMemory(uid),
-    getPricingConfig(),
+    getPricingConfig(requestSchool()),
     readStackyUsed(uid, now),
   ]);
   const limit = limitForStudent(profile.isPro, pricing);

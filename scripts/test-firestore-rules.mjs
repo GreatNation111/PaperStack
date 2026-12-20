@@ -145,6 +145,9 @@ try {
     await assertSucceeds(updateDoc(doc(admin.firestore(), 'users/alice'), { name: 'Ada from admin' }));
     await assertFails(updateDoc(doc(admin.firestore(), 'users/alice'), { lastActiveAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(admin.firestore(), 'users/alice'), { isPremium: true }));
+    await assertFails(updateDoc(doc(admin.firestore(), 'users/alice'), { renewalAmount: 9999 }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { renewalAmount: 9999 }));
+    await assertFails(setDoc(doc(admin.firestore(), 'config/school_unn'), { semester: 1 }));
     await assertFails(setDoc(doc(admin.firestore(), 'admins/bob'), { role: 'admin' }));
     await assertFails(setDoc(doc(admin.firestore(), 'adminAllowlist/ada@school.edu'), { email: 'ada@school.edu', role: 'admin' }));
     await assertFails(setDoc(doc(verified.firestore(), 'adminAllowlist/ada@school.edu'), { email: 'ada@school.edu' }));

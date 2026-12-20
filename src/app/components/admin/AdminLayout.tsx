@@ -1,3 +1,5 @@
+import {useSchoolDirectory} from '@/hooks/useSchoolDirectory';
+import {schoolPath} from '@/lib/campus';
 import { adminSchool } from '@/lib/currentSchool';
 import { schoolOfProfile } from '@/lib/campus';
 import { campusPath } from '@/lib/currentSchool';
@@ -43,12 +45,16 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
   const [feedbackCount, setFeedbackCount] = useState(0);
   const [timetableCorrectionCount, setTimetableCorrectionCount] = useState(0);
 
-  useEffect(() => {
-    const unsub = onSnapshot(collection(db, campusPath('student_feedback')), (snap) => {
-      setFeedbackCount(snap.size);
-    });
-    return () => unsub();
-  }, []);
+  const {schools}=useSchoolDirectory(true)
+  const schoolIds=schools.map(s=>s.id).join(',')
+  useEffect(()=>{
+    const counts=new Map<string,number>()
+    const stops=schoolIds.split(',').filter(Boolean).map(id=>onSnapshot(collection(db,schoolPath(id,'student_feedback')),snap=>{
+      counts.set(id,snap.size)
+      setFeedbackCount([...counts.values()].reduce((sum,n)=>sum+n,0))
+    }))
+    return ()=>stops.forEach(stop=>stop())
+  },[schoolIds])
 
   useEffect(() => {
     const q = query(collection(db, campusPath('admin_submissions')), where('type', '==', 'timetable_correction'));
@@ -140,6 +146,8 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'analytics', label: 'Schools analytics', icon: LayoutDashboard },
+    { id: 'payments', label: 'Payments', icon: Crown },
     { id: 'notifications', label: 'Notifications', icon: Bell },
     { id: 'schools', label: 'Schools', icon: Building2 },
     { id: 'departments', label: 'Departments', icon: Building2 },

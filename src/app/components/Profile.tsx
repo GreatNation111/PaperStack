@@ -1,3 +1,4 @@
+import {currentPolicy} from '@/lib/currentSchool';
 import { useEnrollmentDepartments } from '@/hooks/useSchoolDirectory';
 import { campusPath } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
@@ -540,7 +541,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 </span>
               )}
             />
-          ) : (
+          ) : currentPolicy()?.contributions!==false && (
             <SettingsRow
               icon={<Upload {...icon} />}
               title="Become a contributor"

@@ -54,6 +54,7 @@ export function requestClientMeta(req: { headers?: Record<string, unknown>; sock
 export async function writeAdminAudit(entry: {
     uid: string;
     email: string;
+    schoolId?: string;
     action: AuditAction | string;
     target?: string;
     before?: unknown;
@@ -70,6 +71,7 @@ export async function writeAdminAudit(entry: {
         email: clipText(entry.email, 120),
         actorName: clipText(entry.actorName || '', 80),
         action: clipText(entry.action, 40),
+        ...(entry.schoolId ? {schoolId:entry.schoolId}:{}),
         target: clipText(entry.target || '', 200),
         targetName: clipText(entry.targetName || '', 80),
         targetEmail: clipText(entry.targetEmail || '', 120),

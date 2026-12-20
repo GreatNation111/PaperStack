@@ -23,6 +23,10 @@ export function schoolOfProfile(profile?: unknown) {
   if (!validSchool(id) || id === LEGACY) throw Error('Invalid campus department');
   return id;
 }
+export function paymentSchool(profile?:{departmentId?:unknown}){
+  const dept=profile?.departmentId;
+  return typeof dept==='string' && dept.trim() && dept.trim().toLowerCase()!=='general' ? schoolOfProfile(profile) : null;
+}
 export function scopedId(id: string, school: string) {
   return school === LEGACY ? id : 'campus:' + school + ':' + id;
 }

@@ -1,3 +1,6 @@
+import { useMemo } from 'react';
+import {currentPolicy} from '@/lib/currentSchool';
+import {effectivePricing} from '@/lib/schoolPolicy';
 import { currentSchool } from '@/lib/currentSchool';
 import { schoolOfProfile } from '@/lib/campus';
 import { campusPath, personalPath } from '@/lib/currentSchool';
@@ -1414,6 +1417,7 @@ export async function createGlobalNotification(title: string, message: string, t
 }
 
 export interface GlobalConfig {
+    repeated?:boolean; contributions?:boolean;
     maintenanceMode: boolean;
     currentSemester: string;
     currentSession: string;
@@ -1433,6 +1437,7 @@ export {
 } from '@/lib/pricingPlans';
 
 export function useGlobalConfig() {
+    const policy=currentPolicy();
     const [config, setConfig] = useState<GlobalConfig>(
         globalConfigCache || {
             maintenanceMode: false,
@@ -1471,7 +1476,8 @@ export function useGlobalConfig() {
         return () => unsubscribe();
     }, []);
 
-    return { config, loading };
+    const effectiveConfig=useMemo(()=>policy?{...config,...policy,currentSemester:policy.currentSemester==='1st'?'First':policy.currentSemester==='2nd'?'Second':config.currentSemester}:config,[config,policy]);
+    return {config:effectiveConfig, loading };
 }
 
 export function usePricingConfig() {
@@ -1496,7 +1502,9 @@ export function usePricingConfig() {
         return () => unsubscribe();
     }, []);
 
-    return { pricingConfig, loading, error, plansPersisted: Boolean(pricingConfig?.plansPersisted) };
+    const policy=currentPolicy();
+    const effective=useMemo(()=>pricingConfig&&policy?effectivePricing(pricingConfig,policy):pricingConfig,[pricingConfig,policy]);
+    return { pricingConfig:effective, loading, error, plansPersisted: Boolean(pricingConfig?.plansPersisted) };
 }
 
 // PREMIUM ARCHITECTURE HOOKS & FUNCTIONS

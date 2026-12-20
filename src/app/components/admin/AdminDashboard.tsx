@@ -1,4 +1,4 @@
-import { campusPath } from '@/lib/currentSchool';
+import { schoolPath } from '@/lib/campus';
 import { useState, useCallback, useEffect } from 'react';
 import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle, Shield, Smartphone, Calculator, Target, FileUp, Award } from 'lucide-react';
 import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
@@ -146,11 +146,16 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     try {
       const currentUser = auth.currentUser;
       if (!currentUser) throw new Error('Administrator sign-in is required to load user metrics.');
+      const ids=new Set(['unn',...(await getDocs(collection(db,'schools'))).docs.map(d=>d.id)])
+      const total=async(kind:string)=>{
+        const snaps=await Promise.all([...ids].map(id=>getCountFromServer(collection(db,schoolPath(id,kind)))))
+        return {data:()=>({count:snaps.reduce((sum,s)=>sum+s.data().count,0)})}
+      }
       const [depts, courses, contribs, notifs, academicSnap, communitySnap, metricsResponse] = await Promise.all([
-        getCountFromServer(collection(db, campusPath('departments'))),
-        getCountFromServer(collection(db, campusPath('courses'))),
-        getCountFromServer(collection(db, campusPath('contributors'))),
-        getCountFromServer(collection(db, campusPath('notifications'))),
+        total('departments'),
+        total('courses'),
+        total('contributors'),
+        total('notifications'),
         getDocs(collection(db, 'academic_feature_usage')).catch(() => null),
         getDocs(collection(db, 'community_invite_analytics')).catch(() => null),
         fetch('/api/admin-user-metrics', {
@@ -368,7 +373,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <h1 className="text-4xl font-black text-foreground tracking-tight mb-2">Admin Dashboard</h1>
           <p className="text-secondary text-xs font-bold uppercase tracking-widest opacity-60 flex items-center gap-2">
             <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-            System Live &amp; Operational
+            All schools · <button className="underline" onClick={()=>onNavigate("analytics")}>Compare schools</button>
           </p>
         </div>
         <button

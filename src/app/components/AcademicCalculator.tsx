@@ -1,3 +1,4 @@
+import {gradeMax,gradingBands} from '@/utils/academic';
 import { campusCache, currentLevels, currentSchool } from '@/lib/currentSchool';
 import { AcademicHeader } from './AcademicHeader';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -65,7 +66,6 @@ type EditableSemesterRow = {
   courses?: AcademicCourse[];
 };
 
-const grades: LetterGrade[] = ['A', 'B', 'C', 'D', 'E', 'F'];
 
 const FUTURE_SEMESTER_OPTIONS = [
   { value: '1', label: 'Next 1 semester (half session)' },
@@ -133,6 +133,7 @@ const PREVIEW_SEMESTERS = [
 ];
 
 export function AcademicCalculator() {
+  const grades = gradingBands().map(b => b.grade);
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -768,11 +769,11 @@ export function AcademicCalculator() {
         return;
       }
       const numericGpa = Number(trimmedGpa);
-      if (!Number.isFinite(numericGpa) || numericGpa < 0 || numericGpa > 5) {
+      if (!Number.isFinite(numericGpa) || numericGpa < 0 || numericGpa > gradeMax()) {
         invalidRows.push({
           id: row.id,
           label: displayLabel,
-          reason: `Enter a valid GPA between 0.00 and 5.00 for ${displayLabel}.`,
+          reason: `Enter a valid GPA between 0.00 and ${gradeMax()}.00 for ${displayLabel}.`,
         });
         return;
       }
@@ -830,7 +831,7 @@ export function AcademicCalculator() {
 
   const displaySemestersForRecord = useMemo(() => {
     if (isPremium) return records.semesters;
-    if (currentSchool()!=='unn' || cgpa.semesters.length >= 2) return cgpa.semesters;
+    if (gradeMax() !== 5 || currentSchool()!=='unn' || cgpa.semesters.length >= 2) return cgpa.semesters;
     if (cgpa.semesters.length === 1) return [PREVIEW_SEMESTERS[0], cgpa.semesters[0]];
     return PREVIEW_SEMESTERS;
   }, [isPremium, records.semesters, cgpa.semesters]);
@@ -1224,16 +1225,16 @@ export function AcademicCalculator() {
     const targetNum = Number(target);
     const futureNum = Number(futureSemesters);
 
-    if (!Number.isFinite(currentNum) || currentNum < 0 || currentNum > 5) {
-      setPlannerMessage('Enter a current CGPA between 0.00 and 5.00.');
+    if (!Number.isFinite(currentNum) || currentNum < 0 || currentNum > gradeMax()) {
+      setPlannerMessage(`Enter a current CGPA between 0.00 and ${gradeMax()}.00.`);
       return;
     }
     if (!Number.isInteger(completedNum) || completedNum < 0 || completedNum > 20) {
       setPlannerMessage('Enter the number of completed semesters (0 to 20).');
       return;
     }
-    if (!Number.isFinite(targetNum) || targetNum < 0 || targetNum > 5) {
-      setPlannerMessage('Enter a target CGPA between 0.00 and 5.00.');
+    if (!Number.isFinite(targetNum) || targetNum < 0 || targetNum > gradeMax()) {
+      setPlannerMessage(`Enter a target CGPA between 0.00 and ${gradeMax()}.00.`);
       return;
     }
     if (!Number.isInteger(futureNum) || futureNum < 1 || futureNum > 20) {
@@ -1424,12 +1425,12 @@ export function AcademicCalculator() {
                         <input
                           type="number"
                           min="0"
-                          max="5"
+                          max={gradeMax()}
                           step="0.01"
                           value={row.gpaInput}
                           onChange={event => updateSemesterRow(row.id, 'gpaInput', event.target.value)}
                           className="h-10 flex-1 min-w-0 rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground focus:outline-none focus:border-primary"
-                          placeholder="GPA (0.00–5.00)"
+                          placeholder={`GPA (0.00–${gradeMax()}.00)`}
                         />
                         <button
                           type="button"
@@ -1997,7 +1998,7 @@ export function AcademicCalculator() {
               >
                 <div className="space-y-4">
                   {/* Degree Class Standing */}
-                  <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
+                  {gradeMax()===5 && <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-1.5">
@@ -2013,7 +2014,7 @@ export function AcademicCalculator() {
                       <div className="rounded-xl bg-muted px-3 py-1.5 text-right">
                         <p className="text-[10px] font-bold uppercase text-secondary">CGPA</p>
                         <p className="text-sm font-black text-foreground">
-                          {formatAcademicNumber(isPremium ? cgpa.value : displayCgpaForRecord.value)} / 5.00
+                          {formatAcademicNumber(isPremium ? cgpa.value : displayCgpaForRecord.value)} / {gradeMax()}.00
                         </p>
                       </div>
                     </div>
@@ -2041,12 +2042,12 @@ export function AcademicCalculator() {
                         </span>
                       ) : (
                         <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                          Your CGPA is in the <b>First Class</b> range (4.50 – 5.00).
+                          Your CGPA is in the <b>First Class</b> range (4.50 – {gradeMax()}.00).
                         </span>
                       )}
                       <TrendingUp className="h-4 w-4 shrink-0 text-primary" />
                     </div>
-                  </section>
+                  </section>}
 
                   {/* Saved Semester Results */}
                   <section className="rounded-2xl border border-border bg-card p-4 shadow-sm">
@@ -2256,7 +2257,7 @@ export function AcademicCalculator() {
 
               <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-bold text-secondary">
-                  Current CGPA (0.00–5.00)
+                  Current CGPA (0.00–{gradeMax()}.00)
                   <input
                     value={plannerCurrentCgpa}
                     onChange={event => {
@@ -2265,7 +2266,7 @@ export function AcademicCalculator() {
                     }}
                     type="number"
                     min="0"
-                    max="5"
+                    max={gradeMax()}
                     step="0.01"
                     placeholder="e.g. 3.75"
                     className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
@@ -2289,13 +2290,13 @@ export function AcademicCalculator() {
                   </select>
                 </label>
                 <label className="text-xs font-bold text-secondary">
-                  Target CGPA (0.00–5.00)
+                  Target CGPA (0.00–{gradeMax()}.00)
                   <input
                     value={target}
                     onChange={event => setTarget(event.target.value)}
                     type="number"
                     min="0"
-                    max="5"
+                    max={gradeMax()}
                     step="0.01"
                     className="mt-1.5 h-10 w-full rounded-xl border border-border bg-background px-3 text-xs font-bold text-foreground"
                   />
@@ -2367,9 +2368,9 @@ export function AcademicCalculator() {
                         }.`
                       : `Reaching ${Number(target).toFixed(2)} would require an average GPA of ${plannerResult.requiredFutureGpa.toFixed(
                           2
-                        )} (maximum is 5.00). ${
+                        )} (maximum is ${gradeMax()}.00). ${
                           plannerResult.maxAchievableCgpa !== null
-                            ? `With a 5.00 GPA over the next ${futureSemesters} ${
+                            ? `With a ${gradeMax()}.00 GPA over the next ${futureSemesters} ${
                                 Number(futureSemesters) === 1 ? 'semester' : 'semesters'
                               }, the highest CGPA you can reach is ${plannerResult.maxAchievableCgpa.toFixed(2)}.`
                             : ''
@@ -2461,11 +2462,11 @@ export function AcademicCalculator() {
 
               <div className="mt-3.5 grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className="text-xs font-bold text-secondary">
-                  Target semester GPA (0.00–5.00)
+                  Target semester GPA (0.00–{gradeMax()}.00)
                   <input
                     type="number"
                     min="0"
-                    max="5"
+                    max={gradeMax()}
                     step="0.01"
                     value={targetSemesterGpaInput}
                     onChange={event => setTargetSemesterGpaInput(event.target.value)}
@@ -2578,7 +2579,7 @@ export function AcademicCalculator() {
                     </p>
                   ) : (
                     <p className="font-semibold text-amber-800 dark:text-amber-300">
-                      This target exceeds the maximum GPA possible in one semester (5.00).
+                      This target exceeds the maximum GPA possible in one semester ({gradeMax()}.00).
                     </p>
                   )}
                 </div>
@@ -2755,7 +2756,7 @@ export function AcademicCalculator() {
                     {[1, 2, 3].map(semNum => {
                       const req =
                         localTargetCgpaPreview.requiredFutureGpa !== null
-                          ? Math.min(5, Math.max(0, localTargetCgpaPreview.requiredFutureGpa))
+                          ? Math.min(gradeMax(), Math.max(0, localTargetCgpaPreview.requiredFutureGpa))
                           : 4.25;
                       return (
                         <div key={semNum} className="rounded-xl bg-muted/50 p-2.5">

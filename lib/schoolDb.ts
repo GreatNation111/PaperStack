@@ -4,6 +4,7 @@ import { schoolPath, schoolOfProfile, validSchool, LEGACY } from '../src/lib/cam
 
 // Bind the catalogue to a single request or worker tick. Billing and accounts stay global.
 const scope = new AsyncLocalStorage<string>();
+export const requestSchool=()=>scope.getStore()||LEGACY;
 export function runSchool<T>(school: string, work: () => T) {
   if (!validSchool(school)) throw Error('Invalid school');
   return scope.run(school, work);

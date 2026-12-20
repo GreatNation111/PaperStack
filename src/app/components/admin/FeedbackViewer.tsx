@@ -1,7 +1,12 @@
+import {usePlatformFilter,PlatformFilter} from './PlatformFilter';
 import { useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import { Calendar, Mail, MessageSquareText, Search, Star, UserRound } from 'lucide-react';
-import { StudentFeedback, useStudentFeedbackResponses } from '@/hooks/useData';
+import { collection,onSnapshot } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { schoolPath } from '@/lib/campus';
+import {useEffect} from 'react';
+import type { StudentFeedback } from '@/hooks/useData';
 import { UserAvatar } from '@/app/components/UserAvatar';
 
 function formatDate(timestamp: any) {
@@ -32,7 +37,21 @@ function matchesSearch(item: StudentFeedback, query: string) {
 }
 
 export function FeedbackViewer() {
-  const { feedback, loading } = useStudentFeedbackResponses();
+  const directory=usePlatformFilter();
+  const schoolIds=directory.schools.map(s=>s.id).join(',');
+  type Response=StudentFeedback & {campusId:string};
+  const [groups,setGroups]=useState<Record<string,Response[]>>({});
+  const [error,setError]=useState(false);
+  useEffect(()=>{
+    const stops=schoolIds.split(',').map(id=>onSnapshot(collection(db,schoolPath(id,'student_feedback')),snap=>{
+      const rows=snap.docs.map(d=>({...d.data(),id:id+'/'+d.id,campusId:id} as Response));
+      setGroups(prev=>({...prev,[id]:rows}));
+    },()=>setError(true)));
+    return ()=>stops.forEach(stop=>stop());
+  },[schoolIds]);
+  const loading=!error&&directory.schools.some(s=>!groups[s.id]);
+  const feedback=useMemo(()=>Object.values(groups).flat().filter(r=>!directory.filter||r.campusId===directory.filter)
+    .sort((a,b)=>(b.createdAt?.toMillis?.()||0)-(a.createdAt?.toMillis?.()||0)),[groups,directory.filter]);
   const [searchQuery, setSearchQuery] = useState('');
 
   const filteredFeedback = useMemo(() => {
@@ -55,6 +74,7 @@ export function FeedbackViewer() {
         <p className="text-sm text-[#AAA]">Ratings and messages students send from the in-app feedback prompt.</p>
       </div>
 
+      <div className="mb-4"><PlatformFilter directory={directory}/>{error&&<p role="alert">Some feedback could not be loaded.</p>}</div>
       <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
         <div className="rounded-xl border border-[#2A2A2F] bg-[#1A1A1F] p-5">
           <div className="mb-1 text-sm text-[#AAA]">Responses</div>
@@ -122,7 +142,7 @@ export function FeedbackViewer() {
                     />
                     <div className="min-w-0 flex-1">
                       <div className="mb-1 flex flex-wrap items-center gap-2">
-                        <h2 className="truncate text-base font-semibold text-[#E5E5E5]">{item.userName || 'Student'}</h2>
+                        <h2 className="truncate text-base font-semibold text-[#E5E5E5]">{item.userName || 'Student'}</h2><span className="text-xs text-secondary">{directory.label(item.campusId)}</span>
                         <div className="flex items-center gap-0.5 rounded-full bg-amber-400/10 px-2 py-1 text-xs font-bold text-amber-300">
                           {Array.from({ length: 5 }).map((_, starIndex) => (
                             <Star

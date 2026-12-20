@@ -1,3 +1,4 @@
+import type {SchoolPolicy} from './schoolPolicy';
 import { LEGACY, UNN, schoolPath, validSchool, type School } from './campus';
 const adminKey = 'paperstack.admin.school';
 const adminView = typeof window !== 'undefined' && /^\/admin(?:\/|$)/.test(location.pathname);
@@ -14,6 +15,9 @@ function adminSelection() {
 export const adminSchool = adminView ? adminSelection() : LEGACY;
 let active = adminSchool;
 let info: School = UNN;
+let policy:SchoolPolicy|undefined;
+export const currentPolicy=()=>policy;
+export function bindPolicy(value:SchoolPolicy){ policy=value; }
 export const currentSchool = () => active;
 export const currentLevels = () => (active === LEGACY ? UNN.levels : info.levels);
 export const currentName = () => (active === LEGACY ? UNN.name : info.name);

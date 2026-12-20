@@ -1,3 +1,4 @@
+import {SchoolAnalytics} from './SchoolAnalytics';
 import { SchoolBar, Schools } from './Schools';
 import { lazy, Suspense, useState } from 'react';
 import { AdminLayout } from './AdminLayout';
@@ -31,6 +32,8 @@ interface AdminContainerProps {
 
 type AdminPage =
   | 'dashboard'
+  | 'analytics'
+  | 'payments'
   | 'notifications'
   | 'courses'
   | 'schools'
@@ -56,6 +59,8 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
   const renderPage = () => {
     switch (currentPage) {
       case 'schools': return <Schools />;
+      case 'analytics': return <SchoolAnalytics key='analytics'/>;
+      case 'payments': return <SchoolAnalytics key='payments' ledger/>;
       case 'dashboard':
         return <AdminDashboard onNavigate={handleNavigate} />;
       case 'notifications':

@@ -16,10 +16,9 @@ export function SchoolBar({
   children: React.ReactNode;
 }) {
   const { schools, state } = useSchoolDirectory(true);
-  if (page === 'users') return <>{children}</>;
+  if (!['departments','courses','timetable','repeated-questions','notifications'].includes(page)) return <>{children}</>;
   const selected = schools.find((s) => s.id === adminSchool);
   if (selected) bindSchool(selected);
-  const global = ['admins', 'settings', 'activity'].includes(page);
   return (
     <>
       <div className="mx-4 mt-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 text-foreground lg:mx-8">
@@ -47,12 +46,6 @@ export function SchoolBar({
           Schools
         </button>
       </div>
-      {page === 'dashboard' && (
-        <p className="mx-8 mt-3 text-sm text-secondary">
-          Account metrics and app activity cover all schools. The catalogue follows your selection.
-        </p>
-      )}
-      {global && <p className="mx-8 mt-3 text-sm text-secondary">These controls apply to all schools.</p>}
       {state === 'error' && (
         <p role="alert" className="m-5 text-amber-600">
           School directory unavailable. Check the deployed Firestore rules.
