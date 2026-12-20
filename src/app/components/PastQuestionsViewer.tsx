@@ -665,7 +665,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
       {isFullscreen ? (
         <button type="button" onClick={toggleFullscreen} aria-label="Exit full screen"
           data-exit-reader className="absolute right-2 z-30 grid size-11 place-items-center rounded-full bg-black/70 text-white shadow"
-          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', right: 'max(8px, env(safe-area-inset-right))' }}>
+          style={{ top: 'calc(var(--ps-inset-top) + max(8px, var(--ps-top-gap)))', right: 'max(8px, env(safe-area-inset-right))' }}>
           <Minimize2 size={20} />
         </button>
       ) : <PaperToolbar

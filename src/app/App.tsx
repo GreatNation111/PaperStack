@@ -190,12 +190,13 @@ function AppContent() {
     rememberReferralCode(new URLSearchParams(location.search).get('ref'));
   }, [location.search]);
 
-  const skipBootSplash = ['/signin', '/signup', '/welcome', '/setup', '/splash', '/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
+  const skipBootSplash = ['/signin', '/signup', '/welcome', '/setup', '/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
     || location.pathname.startsWith('/gift/');
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
   // Drop the pre-paint landing conceal once the app shell has committed.
   useLayoutEffect(() => {
     revealAppShell();
+    document.documentElement.classList.remove('ps-launch-pending');
   }, []);
   const handleSplashComplete = () => setBootSplashDone(true);
   const handleSignInStart = () => navigate('/signin', { replace: true, state: { authFrom: 'register' } });
@@ -287,7 +288,10 @@ function AppContent() {
     || location.pathname.startsWith('/course/'));
 
   const isAiPreview = location.pathname === '/ai-preview';
-  const showBootSplash = !bootSplashDone && !skipBootSplash;
+  // Resolve the session before choosing a single intro. Signed-out users get
+  // the same animation directly in the form, with no second splash on redirect.
+  const showBootSplash = !bootSplashDone && !skipBootSplash &&
+    (!!user || isAdminRoute);
   // Keep the two forms ready so switching modes doesn't interrupt the waves.
   useEffect(() => {
     if (['/signin', '/signup', '/welcome', '/splash'].includes(location.pathname)) {

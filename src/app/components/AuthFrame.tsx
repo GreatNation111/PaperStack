@@ -56,6 +56,7 @@ export function AuthFrame({
   children,
   from,
   action,
+  launch = false,
 }: {
   mode: Mode;
   title: ReactNode;
@@ -63,13 +64,15 @@ export function AuthFrame({
   children: ReactNode;
   from?: Mode;
   action?: ReactNode;
+  launch?: boolean;
 }) {
   const id = useId().replace(/:/g, '');
   const reduced = useReducedMotion();
   const intro = !reduced && !from;
   const initial = modes[from || mode];
+  const Container = launch ? 'div' : 'main';
   return (
-    <main className="ps-auth" data-intro={intro} data-mode={mode}>
+    <Container className="ps-auth" data-launch={launch} data-intro={intro} data-mode={mode}>
       <div className="ps-stage">
         <svg className="ps-waves" viewBox="0 0 400 850" preserveAspectRatio="none" aria-hidden="true">
           {colors.map(([a, b], i) => (
@@ -110,13 +113,17 @@ export function AuthFrame({
           <PaperStackLogo />
           <span>PaperStack</span>
         </div>
-        <div className="ps-auth-action">{action}</div>
-        <div className="ps-greeting" key={mode}>
-          <h1>{title}</h1>
-          {subtitle && <p>{subtitle}</p>}
-        </div>
-        <div className="ps-fields">{children}</div>
+        {!launch && (
+          <>
+            <div className="ps-auth-action">{action}</div>
+            <div className="ps-greeting" key={mode}>
+              <h1>{title}</h1>
+              {subtitle && <p>{subtitle}</p>}
+            </div>
+            <div className="ps-fields">{children}</div>
+          </>
+        )}
       </div>
-    </main>
+    </Container>
   );
 }

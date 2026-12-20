@@ -3,6 +3,13 @@
 
 @import 'tw-animate-css';
 
+/* One top inset per screen. Backgrounds can extend under system chrome.
+   Keep controls below its translucent lower edge, including in installed PWAs. */
+:root {
+  --ps-inset-top: env(safe-area-inset-top, 0px);
+  --ps-top-gap: clamp(0px, var(--ps-inset-top), 10px);
+  --ps-content-top: calc(var(--ps-inset-top) + var(--ps-top-gap));
+}
 @layer utilities {
   .scrollbar-hide {
     -ms-overflow-style: none;
@@ -13,7 +20,7 @@
   }
 
   .pt-safe {
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: var(--ps-content-top);
   }
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -35,7 +42,7 @@
 */
 .ps-safe-top,
 .sticky.top-0 {
-  border-top-width: env(safe-area-inset-top, 0px);
+  border-top-width: var(--ps-content-top);
   border-top-style: solid;
   border-top-color: transparent;
   background-clip: border-box;

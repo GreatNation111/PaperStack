@@ -7,13 +7,13 @@
   overflow: auto;
   overscroll-behavior: contain;
   color-scheme: light;
-  --pad: clamp(22px, 7vw, 36px);
-  --safe: max(20px, env(safe-area-inset-top, 0px));
+  --pad: max(clamp(22px, 7vw, 36px), env(safe-area-inset-left), env(safe-area-inset-right));
+  --safe: max(20px, calc(var(--ps-content-top) + 6px));
   --height: max(calc(675px + var(--safe)), 100svh);
   --hero: clamp(300px, calc(var(--height) * 0.44), 435px);
 }
 .ps-auth[data-mode='setup'] {
-  --hero: clamp(244px, calc(var(--height) * 0.32), 338px);
+  --hero: max(calc(var(--safe) + 205px), clamp(244px, calc(var(--height) * 0.32), 338px));
 }
 .ps-auth[data-mode='setup'] .ps-greeting {
   left: auto;
@@ -56,7 +56,7 @@
   height: 44px;
 }
 .ps-brand {
-  left: var(--pad);
+  left: max(var(--pad), env(safe-area-inset-left));
   font-size: 20px;
   font-weight: 650;
   letter-spacing: -0.7px;
@@ -67,14 +67,13 @@
   overflow: visible;
   width: 36px;
   height: 38px;
-  filter: drop-shadow(0 1px 5px #bccaff44);
 }
 .ps-brand path {
   transform-box: fill-box;
   transform-origin: center;
 }
 .ps-auth-action {
-  right: var(--pad);
+  right: max(var(--pad), env(safe-area-inset-right));
 }
 .ps-auth-action button {
   min-height: 44px;
@@ -329,3 +328,29 @@
 .ps-auth[data-intro='true']:focus-within .ps-fields {
   animation: none;
 }
+
+/* The launch shares the auth artwork and timing, then reveals the active page. */
+.ps-auth[data-launch='true'] {
+  overflow: hidden;
+  pointer-events: none;
+  --height: 100dvh;
+}
+.ps-auth[data-launch='true'] .ps-stage {
+  max-width: none;
+  height: 100%;
+  padding: 0;
+  background: #111754;
+  animation: none;
+}
+.ps-auth[data-launch='true'] .ps-waves { height: 100%; }
+@media (prefers-reduced-motion: no-preference) {
+  .ps-auth[data-launch='true'] { animation: ps-reveal-page .38s 2.06s forwards; }
+}
+@keyframes ps-reveal-page { to { opacity: 0; transform: translateY(-14px); } }
+.ps-fields .ps-social button[data-unavailable='true'] {
+  color: #697184;
+  background: #f1f2f6;
+  opacity: 1;
+  gap: 7px;
+}
+.ps-social small { display: block; font-size: 11px; font-weight: 500; line-height: 1.1; }

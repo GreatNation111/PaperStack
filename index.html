@@ -24,6 +24,11 @@
         var path = location.pathname.replace(/\/+$/, "") || "/";
         if (path !== "/") return;
         if (/(?:^|[?&])preview=landing(?:&|$)/.test(location.search)) return;
+        // Cover the prerender only until the animated launch mounts. Navigation
+        // and script failure have a CSS escape hatch, and anchors skip launch.
+        if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          document.documentElement.classList.add('ps-launch-pending');
+        }
         var hinted = false;
         try {
           hinted = localStorage.getItem("paperstack_signed_in") === "1";
@@ -61,6 +66,16 @@
     })();
   </script>
   <style>
+    html.ps-launch-pending::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: #111754;
+      z-index: 101;
+      pointer-events: none;
+      animation: ps-uncover 0s 2.7s forwards;
+    }
+    @keyframes ps-uncover { to { visibility: hidden; } }
     html.ps-skip-landing,
     html.ps-skip-landing body {
       background: #FAFAFA;

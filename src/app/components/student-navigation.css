@@ -14,11 +14,20 @@
   --muted-copy: #afb3c0;
   --surface: #191a20;
 }
-.ps-tabs, .ps-title-action, .ps-titlebar[data-compact=true] {
+.ps-titlebar { isolation: isolate; }
+.ps-titlebar[data-compact=true][data-android=false]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.ps-tabs, .ps-titlebar[data-compact=true][data-android=false]::before {
   background: var(--glass);
   -webkit-backdrop-filter: blur(24px) saturate(175%);
   backdrop-filter: blur(24px) saturate(175%);
 }
+.ps-title-action { background: var(--glass); }
 .ps-tabs, .ps-title-action {
   border: 1px solid var(--edge);
   border-radius: 60px;
@@ -70,15 +79,15 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: calc(76px + env(safe-area-inset-top, 0px));
-  padding: calc(20px + env(safe-area-inset-top, 0px)) 18px 12px;
+  min-height: calc(76px + var(--ps-content-top));
+  padding: calc(20px + var(--ps-content-top)) 18px 12px;
   transition: background .2s, box-shadow .2s;
 }
 .ps-titlebar h1 { margin: 0; font-size: 32px; line-height: 1.14; font-weight: 730; letter-spacing: -.045em; overflow-wrap: anywhere; }
 .ps-titlebar h1 span { display: block; transition: opacity .2s, transform .24s; }
 .ps-titlebar h1 span:last-child {
   position: absolute;
-  top: calc(50% + env(safe-area-inset-top, 0px) / 2 + 4px);
+  top: calc(50% + var(--ps-content-top) / 2 + 4px);
   left: 50%;
   font-size: 17px;
   letter-spacing: -.02em;
@@ -177,8 +186,8 @@
 }
 .ps-tabs[data-android=true] [aria-current] .ps-tab-label { font-weight: 700; }
 .ps-titlebar[data-android=true] {
-  padding: calc(8px + env(safe-area-inset-top)) 16px 8px;
-  min-height: calc(64px + env(safe-area-inset-top));
+  padding: calc(8px + var(--ps-content-top)) 16px 8px;
+  min-height: calc(64px + var(--ps-content-top));
   background: var(--background);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
@@ -215,7 +224,7 @@
 /* Leave space between the first tappable row and the status bar's lower edge.
    The base stylesheet already reserves the device inset on sticky headers. */
 .ps-detail-header.ps-safe-top, .ps-detail-header.sticky.top-0 {
-  border-top-width: calc(env(safe-area-inset-top, 0px) + 8px);
+  border-top-width: calc(var(--ps-inset-top) + max(8px, var(--ps-top-gap)));
   padding-left: max(12px, env(safe-area-inset-left));
   padding-right: max(12px, env(safe-area-inset-right));
 }
@@ -238,10 +247,10 @@
 
 /* A wrapped greeting must not set the height of the collapsed Home bar. */
 .ps-titlebar[data-home=true][data-compact=true][data-android=false] {
-  min-height: calc(56px + env(safe-area-inset-top, 0px));
-  padding-block: calc(6px + env(safe-area-inset-top, 0px)) 6px;
+  min-height: calc(56px + var(--ps-content-top));
+  padding-block: calc(6px + var(--ps-content-top)) 6px;
 }
 .ps-titlebar[data-home=true][data-compact=true][data-android=false] h1 span:first-child { display: none; }
 .ps-titlebar[data-home=true][data-compact=true][data-android=false] h1 span:last-child {
-  top: calc(50% + env(safe-area-inset-top, 0px) / 2);
+  top: calc(50% + var(--ps-content-top) / 2);
 }

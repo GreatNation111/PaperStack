@@ -54,7 +54,7 @@ export function ToastHost() {
     <Toaster
       position={TOAST_POSITION}
       theme={theme}
-      offset={{ top: 'max(12px, env(safe-area-inset-top))' }}
+      offset={{ top: 'max(12px, var(--ps-content-top))' }}
       options={{ roundness: 18 }}
     />
   );

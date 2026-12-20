@@ -1,5 +1,8 @@
 import { Loader2 } from 'lucide-react';
 
+// Enable only after Apple Developer and Firebase are configured for this build.
+const appleEnabled = import.meta.env?.VITE_APPLE_SIGN_IN_ENABLED === 'true';
+
 function GoogleMark() {
     return (
         <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
@@ -42,11 +45,13 @@ export function AuthProviderButtons({
             </button>
             <button
                 type="button"
-                onClick={onApple}
-                disabled={disabled}
+                onClick={appleEnabled ? onApple : undefined}
+                disabled={disabled || !appleEnabled}
+                data-unavailable={!appleEnabled}
                 className="w-full h-14 bg-card border border-border text-foreground rounded-xl font-bold hover:bg-accent/5 active:scale-[0.98] transition-all flex items-center justify-center gap-3"
             >
-                {busy ? <Loader2 className="w-5 h-5 animate-spin text-primary" /> : <><AppleMark /> Apple</>}
+                {!appleEnabled ? <><AppleMark /><span>Apple<small>Coming soon</small></span></>
+                    : busy ? <Loader2 className="w-5 h-5 animate-spin text-primary" /> : <><AppleMark /> Apple</>}
             </button>
         </div>
     );

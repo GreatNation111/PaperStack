@@ -106,7 +106,7 @@ function Overlay({
     <div
       className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center"
       style={{
-        paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))',
+        paddingTop: 'max(1rem, var(--ps-content-top))',
         paddingLeft: '1rem',
         paddingRight: '1rem',
         paddingBottom: `calc(1rem + env(safe-area-inset-bottom, 0px) + ${inset}px)`,
@@ -1089,7 +1089,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
           <button type="button" className="absolute inset-0 bg-black/40" aria-label="Close chats" onClick={() => setHistoryOpen(false)} />
           <aside
             className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] flex-col border-r border-border bg-card text-card-foreground"
-            style={{ paddingTop: 'env(safe-area-inset-top, 0px)', paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
+            style={{ paddingTop: 'var(--ps-content-top)', paddingBottom: 'calc(1rem + env(safe-area-inset-bottom, 0px))' }}
           >
             <div className="flex items-center justify-between px-4 py-3">
               <h2 className="text-base font-bold">Chats</h2>

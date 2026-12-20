@@ -35,7 +35,7 @@ Release fingerprints come from the upload keystore in the next section.
 3. Keys → create a Sign in with Apple key. Download the `.p8` once.
 4. Firebase → Authentication → Sign-in method → Apple → enable. Paste the Services ID, Team ID, Key ID, and the `.p8` contents.
 5. Add an iOS app in Firebase with bundle ID `ng.paperstack.app`. Download `GoogleService-Info.plist` into `ios/App/App/GoogleService-Info.plist` (gitignored). In Xcode, or in Codemagic’s file step, the plist must be part of the App target.
-6. Apple sign-in is also on the website. The same Firebase Apple provider serves the web popup. Until the provider is enabled, the Apple button on the website shows an error and email sign-in still works.
+6. Apple sign-in is also on the website. The same Firebase Apple provider serves the web popup. Apple is disabled by default. Register paperstack.ng and the exact Firebase callback under the Services ID, configure Firebase privately and set VITE_APPLE_SIGN_IN_ENABLED=true on a test build. Verify Apple sign-in and account creation before enabling the flag for production. Redeploy the website and rebuild each native bundle.
 
 ### Cloud Messaging
 
@@ -222,7 +222,7 @@ You do not need a Mac. [Codemagic](https://codemagic.io) (or a similar cloud Mac
 7. App Store Connect products: the same three non-consumable ids and prices. Add them to RevenueCat.
 8. Review notes: tell the reviewer to create an account with email, or use the Google / Apple button. Point at Profile → Delete account. Say Pro is purchased inside the app and there is no link out to pay. Privacy policy: `https://paperstack.ng/privacy`.
 9. Guideline 4.2: the binary does not open on the marketing site and does not ask the reviewer to install a PWA. Do not put “also available at paperstack.ng” on the review login screen.
-10. Guideline 4.8: Apple sign-in is on the same screen as Google.
+10. Review Guideline 4.8 before submission. Confirm Apple sign-in works alongside Google on a signed device. A disabled button does not satisfy the requirement.
 11. Guideline 3.1.1: the native Pro screen has no Paystack button, no gift payment link, and no “pay on the website” link.
 
 Screenshots for the 6.7-inch and 6.1-inch iPhone sizes are required. Capture them from the Codemagic simulator or from TestFlight.

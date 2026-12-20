@@ -1,14 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePrefersReducedMotion } from '@/features/ai/usePrefersReducedMotion';
-import { PaperStackLogo } from '@/app/components/PaperStackLogo';
-import './paperStackMark.css';
+import { AuthFrame } from './AuthFrame';
 
 interface SplashProps {
   onComplete: () => void;
   ready?: boolean;
 }
 
-const STACK_MS = 2200;
+const STACK_MS = 2460;
 const SAFETY_MS = 2700;
 
 export function Splash({ onComplete, ready = true }: SplashProps) {
@@ -54,16 +53,11 @@ export function Splash({ onComplete, ready = true }: SplashProps) {
       onClick={finish}
       role="status"
       aria-label="PaperStack is opening. Tap to skip."
-      className="fixed inset-0 z-[100] flex cursor-pointer select-none flex-col items-center justify-center bg-background px-8 text-foreground"
+      className="fixed inset-0 z-[100] cursor-pointer select-none"
     >
-      <div className="ps-lockup" aria-hidden="true">
-        <span className="ps-sheet ps-sheet-a" />
-        <span className="ps-sheet ps-sheet-b" />
-        <span className="ps-sheet ps-sheet-c" />
-        <PaperStackLogo className="ps-logo drop-shadow-[0_10px_22px_rgba(10,22,40,0.45)]" />
-      </div>
-      <h1 className="ps-word mt-2 text-4xl font-bold tracking-tight">PaperStack</h1>
-      <p className="sr-only">PaperStack is opening.</p>
+      <AuthFrame launch mode="login" title={null}>
+        {null}
+      </AuthFrame>
     </div>
   );
 }
