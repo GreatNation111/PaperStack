@@ -1,7 +1,7 @@
 import { adminDb } from './firebaseAdmin.js';
 import { isPremiumActive } from './premium.js';
 import { paymentSchool, schoolPath, validSchool } from '../src/lib/campus.js';
-import { lagosMonth, summarizeSchools, type PaymentRow } from '../src/lib/schoolMetrics.js';
+import { paymentLedger, lagosMonth, summarizeSchools, type PaymentRow } from '../src/lib/schoolMetrics.js';
 
 function iso(value: any) {
   const date = value?.toDate?.() ?? new Date(value ?? NaN);
@@ -42,13 +42,7 @@ export async function platformMetrics(body: Record<string, unknown>) {
       plan: p.planName || p.planId || '',
     };
   });
-  if (ledger) {
-    const page = Math.max(0, Math.floor(Number(body.page) || 0));
-    const matches = payments
-      .filter((p) => !body.filter || p.school === body.filter)
-      .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
-    return { payments: matches.slice(page * 50, page * 50 + 50), total: matches.length };
-  }
+  if (ledger) return paymentLedger(payments, body);
   const ids = new Set(['unn', ...schools!.docs.map((d) => d.id)]);
   const staff = new Set(admins!.docs.map((d) => d.id));
   const profiles = users!.docs

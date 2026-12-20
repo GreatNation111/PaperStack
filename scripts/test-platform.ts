@@ -77,3 +77,16 @@ selectGradeScale(5);
 assert.equal(pointsFromGrade('A'), 5);
 assert.equal(gradeFromScore(44)?.grade, 'E');
 console.log('Passed school policy, checkout, reporting and grading checks.');
+
+import { paymentLedger } from '../src/lib/schoolMetrics';
+const ledger = Array.from({ length: 55 }, (_, i) => ({ ...p, id: 'checkout-' + i }));
+const list = paymentLedger(
+  [...ledger, { ...p, status: 'failed' }, { ...p, provider: 'revenuecat' }, { ...p, school: now }],
+  { filter: school, page: 1, status: 'success', search: 'CHECKOUT' },
+);
+assert.equal(list.total, 55);
+assert.equal(list.payments.length, 5);
+assert.equal(list.summary.count, 57);
+assert.equal(list.summary.gross, 55 * p.amount);
+assert.equal(paymentLedger(ledger, { search: 'checkout-54' }).payments[0].id, 'checkout-54');
+assert.equal(paymentLedger(ledger, { status: 'failed' }).total, 0);

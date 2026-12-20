@@ -41,3 +41,34 @@ export function summarizeSchools(
   return Array.from(totals.values());
 }
 export type SchoolRow = ReturnType<typeof summarizeSchools>[number];
+
+export function paymentLedger(payments: PaymentRow[], body: Record<string, unknown>) {
+  const page = Math.max(0, Math.floor(Number(body.page) || 0));
+  const selected = payments.filter((p) => !body.filter || p.school === body.filter);
+  const settled = selected.filter(
+    (p) => p.status === 'success' && p.provider === 'paystack' && p.currency === 'NGN' && p.amount > 0,
+  );
+  const query = String(body.search || '')
+    .trim()
+    .toLowerCase();
+  const matches = selected
+    .filter(
+      (p) =>
+        (!body.status || p.status === body.status) &&
+        (!query ||
+          [p.plan, p.id, p.provider, p.currency, String(p.amount)].some((v) =>
+            String(v).toLowerCase().includes(query),
+          )),
+    )
+    .sort((a, b) => b.date.localeCompare(a.date) || a.id.localeCompare(b.id));
+  return {
+    payments: matches.slice(page * 50, page * 50 + 50),
+    total: matches.length,
+    summary: {
+      gross: settled.reduce((n, p) => n + p.amount, 0),
+      paid: settled.length,
+      count: selected.length,
+      statuses: [...new Set(selected.map((p) => p.status))].sort(),
+    },
+  };
+}
