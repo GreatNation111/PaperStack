@@ -1,3 +1,4 @@
+import { currentLevels } from '@/lib/currentSchool';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { Filter, Bookmark, FileText, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -154,7 +155,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                 >
                                     All Levels
                                 </button>
-                                {['100L', '200L', '300L', '400L'].map(level => (
+                                {currentLevels().map(level => (
                                     <button
                                         key={level}
                                         onClick={() => setSelectedLevel(level === selectedLevel ? null : level)}

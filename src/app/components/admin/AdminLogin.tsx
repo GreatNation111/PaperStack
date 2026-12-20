@@ -81,12 +81,12 @@ export function AdminLogin({ onComplete }: AdminLoginProps) {
           {phase === 'denied' ? (
             <div className="text-center">
               <p className="text-lg font-semibold text-[#E5E5E5]">You're not authorized</p>
-              <p className="mt-2 text-sm text-[#888]">Sign out, then try a different Google account.</p>
+              <p className="mt-2 text-sm text-[#888]">Log out, then try a different Google account.</p>
               <Pressable
                 onClick={() => void leave()}
                 className="mt-8 h-12 w-full rounded-xl bg-[#333] text-sm font-semibold text-white"
               >
-                Sign out
+                Log out
               </Pressable>
             </div>
           ) : (

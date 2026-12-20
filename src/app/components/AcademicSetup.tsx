@@ -1,13 +1,14 @@
+import { useEnrollmentDepartments } from '@/hooks/useSchoolDirectory';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthFrame } from './AuthFrame';
 import { AcademicFields, emptyAcademic } from './AcademicFields';
-import { useDepartments, updateUserProfile } from '@/hooks/useData';
+import {  updateUserProfile } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
 import { claimReferral } from '@/lib/growthClient';
 export function AcademicSetup({ onSkip }: { onSkip: () => void }) {
   const { user, refreshUserProfile } = useAuth();
-  const { departments, loading } = useDepartments();
+  const { departments, loading } = useEnrollmentDepartments();
   const [value, change] = useState(emptyAcademic);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');

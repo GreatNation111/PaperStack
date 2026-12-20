@@ -1,3 +1,4 @@
+import { currentSchool } from '@/lib/currentSchool';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -279,7 +280,7 @@ export function Timetable() {
   // All relevant & unclassified events for the student's profile
   const allRelevantAndUnclassifiedEvents = useMemo(() => {
     if (!isPremium) {
-      return getSampleProTimetableEvents(now);
+      return (currentSchool()==='unn' ? getSampleProTimetableEvents(now) : []);
     }
 
     return buildUnifiedTimetableEvents({

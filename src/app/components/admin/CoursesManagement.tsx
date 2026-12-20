@@ -1,3 +1,6 @@
+import { adminSchool,currentLevels } from '@/lib/currentSchool';
+import { scopedId } from '@/lib/campus';
+import { campusPath } from '@/lib/currentSchool';
 import { lazy, Suspense, useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Search, Edit3, Trash2, X, CheckCircle, Loader2, BookOpen, ChevronDown, Check, Clock, Calendar, LayoutGrid, Upload, ChevronRight } from 'lucide-react';
@@ -137,7 +140,7 @@ export function CoursesManagement() {
 
   // Fetch Courses Real-time
   useEffect(() => {
-    const q = query(collection(db, 'courses'), orderBy('code', 'asc'));
+    const q = query(collection(db, campusPath('courses')), orderBy('code', 'asc'));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const fetched = snapshot.docs.map(docSnap => ({
         id: docSnap.id,
@@ -154,7 +157,7 @@ export function CoursesManagement() {
 
   // Fetch actual paper counts and paper academic years per course in real-time
   useEffect(() => {
-    const unsubscribe = onSnapshot(query(collection(db, 'papers')), (papersSnap) => {
+    const unsubscribe = onSnapshot(query(collection(db, campusPath('papers'))), (papersSnap) => {
       const counts: Record<string, number> = {};
       const yearsMap: Record<string, Set<string>> = {};
       papersSnap.docs.forEach(d => {
@@ -244,7 +247,7 @@ export function CoursesManagement() {
     setShowModal(true);
 
     try {
-      const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', course.id)));
+      const papersSnap = await getDocs(query(collection(db, campusPath('papers')), where('courseId', '==', course.id)));
       const papersList = papersSnap.docs.map(docSnap => ({ id: docSnap.id, ...(docSnap.data() as any) } as CoursePaper));
       
       const courseYearKey = course.academicYearKey || normalizeAcademicYear(course.academicYear)?.key;
@@ -291,7 +294,7 @@ export function CoursesManagement() {
       const codeSlug = normalizedCode.toLowerCase().replace(/[^a-z0-9]/g, '');
       const levelSlug = formData.level.toLowerCase().replace(/[^a-z0-9]/g, '');
       const semSlug = (formData.semester || 'First').toLowerCase().replace(/[^a-z0-9]/g, '');
-      const permanentOfferingId = `curr_${codeSlug}_${levelSlug}_${semSlug}`;
+      const permanentOfferingId = scopedId(`curr_${codeSlug}_${levelSlug}_${semSlug}`,adminSchool);
       const targetOfferingId = editingId || permanentOfferingId;
 
       let targetPaperIdToUpdate = attachedPaperId;
@@ -348,12 +351,12 @@ export function CoursesManagement() {
       let isOverride = false;
 
       if (isEditing && editingId) {
-        await updateDoc(doc(db, 'courses', editingId), {
+        await updateDoc(doc(db, campusPath('courses'), editingId), {
           ...payload,
           id: editingId,
           papers: Number(formData.papers) || 0
         });
-        const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', editingId)));
+        const papersSnap = await getDocs(query(collection(db, campusPath('papers')), where('courseId', '==', editingId)));
         if (!papersSnap.empty) {
           const batch = writeBatch(db);
           papersSnap.docs.forEach(paperDoc => {
@@ -399,7 +402,7 @@ export function CoursesManagement() {
           isOverride = true;
         }
 
-        const offeringRef = doc(db, 'courses', customId);
+        const offeringRef = doc(db, campusPath('courses'), customId);
         if (!isOverride) {
           const existingOfferingDoc = await getDoc(offeringRef);
           if (existingOfferingDoc.exists()) {
@@ -466,7 +469,7 @@ export function CoursesManagement() {
 
         let targetPaperId = targetPaperIdToUpdate && !createAsSeparatePaper ? targetPaperIdToUpdate : null;
         if (!targetPaperId && (isEditing || isOverride)) {
-          const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', customId)));
+          const papersSnap = await getDocs(query(collection(db, campusPath('papers')), where('courseId', '==', customId)));
           if (!papersSnap.empty) {
             targetPaperId = papersSnap.docs[0].id;
           }
@@ -483,9 +486,9 @@ export function CoursesManagement() {
         };
         let savedPaperId = targetPaperId || '';
         if (targetPaperId) {
-          await updateDoc(doc(db, 'papers', targetPaperId), nextPaperPayload);
+          await updateDoc(doc(db, campusPath('papers'), targetPaperId), nextPaperPayload);
         } else {
-          savedPaperId = (await addDoc(collection(db, 'papers'), nextPaperPayload)).id;
+          savedPaperId = (await addDoc(collection(db, campusPath('papers')), nextPaperPayload)).id;
         }
         notePaperChange(savedPaperId, { courseId: customId }, { title: paperPayload.title, courseId: customId });
       }
@@ -494,7 +497,7 @@ export function CoursesManagement() {
       if (uploadMode === 'richtext' && richText && richText !== '<p><br></p>' && customId) {
         let targetPaperId = targetPaperIdToUpdate && !createAsSeparatePaper ? targetPaperIdToUpdate : null;
         if (!targetPaperId && (isEditing || isOverride)) {
-          const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', customId)));
+          const papersSnap = await getDocs(query(collection(db, campusPath('papers')), where('courseId', '==', customId)));
           if (!papersSnap.empty) {
             targetPaperId = papersSnap.docs[0].id;
           }
@@ -508,9 +511,9 @@ export function CoursesManagement() {
         };
         let savedPaperId = targetPaperId || '';
         if (targetPaperId) {
-          await updateDoc(doc(db, 'papers', targetPaperId), nextPaperPayload);
+          await updateDoc(doc(db, campusPath('papers'), targetPaperId), nextPaperPayload);
         } else {
-          savedPaperId = (await addDoc(collection(db, 'papers'), nextPaperPayload)).id;
+          savedPaperId = (await addDoc(collection(db, campusPath('papers')), nextPaperPayload)).id;
         }
         notePaperChange(savedPaperId, { courseId: customId }, { title: paperPayload.title, courseId: customId });
       }
@@ -586,7 +589,7 @@ export function CoursesManagement() {
     if (confirm('Are you sure you want to delete this course and all its papers? This action will permanently remove it from the database and storage.')) {
       try {
         // Cascade delete all papers associated with this course from database & storage
-        const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', '==', id)));
+        const papersSnap = await getDocs(query(collection(db, campusPath('papers')), where('courseId', '==', id)));
         for (const paperDoc of papersSnap.docs) {
           const data = paperDoc.data() as any;
           if (data.pdfUrl && data.pdfUrl.includes('firebasestorage')) {
@@ -607,7 +610,7 @@ export function CoursesManagement() {
         }
 
         // Delete the course document from database
-        await deleteDoc(doc(db, 'courses', id));
+        await deleteDoc(doc(db, campusPath('courses'), id));
         notePaperChange(id, { courseId: id }, { deleted: true });
         clearCourseDataCaches();
       } catch (err) {
@@ -682,7 +685,7 @@ export function CoursesManagement() {
     setFormData(prev => ({
       ...prev,
       code: upperValue,
-      level: suggestions.level || prev.level,
+      level: currentLevels().includes(suggestions.level || "") ? suggestions.level! : prev.level,
       departmentIds: suggestions.departmentId && !prev.departmentIds.includes(suggestions.departmentId) 
         ? [...prev.departmentIds, suggestions.departmentId] 
         : prev.departmentIds,
@@ -846,7 +849,7 @@ export function CoursesManagement() {
         </div>
       </div>
 
-      <CurriculumSeedPanel />
+      {adminSchool==='unn' && <CurriculumSeedPanel />}
 
       {/* Search Bar & Filters */}
       <div className="mb-6 space-y-4">
@@ -889,10 +892,7 @@ export function CoursesManagement() {
             className="h-10 px-3 bg-[#1A1A1F] border border-[#2A2A2F] rounded-lg text-sm text-[#E5E5E5] appearance-none outline-none focus:border-[#4F46E5]"
           >
             <option value="all">All Levels</option>
-            <option value="100L">100 Level</option>
-            <option value="200L">200 Level</option>
-            <option value="300L">300 Level</option>
-            <option value="400L">400 Level</option>
+            {currentLevels().map(l=><option key={l} value={l}>{l}</option>)}
             <option value="500L">500 Level</option>
           </select>
 
@@ -1326,10 +1326,7 @@ export function CoursesManagement() {
                         className="w-full h-11 px-4 bg-[#0F1115] border border-[#333] rounded-xl text-[#E5E5E5] focus:outline-none focus:border-[#4F46E5]"
                       >
                         <option value="">Select Level</option>
-                        <option value="100L">100L</option>
-                        <option value="200L">200L</option>
-                        <option value="300L">300L</option>
-                        <option value="400L">400L</option>
+                        {currentLevels().map(l=><option key={l} value={l}>{l}</option>)}
                       </select>
                     </div>
                   </div>

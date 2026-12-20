@@ -1,3 +1,6 @@
+import { adminSchool } from '@/lib/currentSchool';
+import { scopedId } from '@/lib/campus';
+import { campusPath } from '@/lib/currentSchool';
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { toast } from '@/lib/toast';
@@ -35,7 +38,7 @@ import {
 import {
     collection,
     onSnapshot,
-    setDoc,
+    runTransaction,
     updateDoc,
     deleteDoc,
     doc,
@@ -50,6 +53,7 @@ interface Department {
     id: string;
     name: string;
     code: string;
+    options?: string[];
     icon: string;
     iconUrl?: string;
     backgroundUrl?: string;
@@ -104,7 +108,7 @@ export function DepartmentsManager() {
     const [formData, setFormData] = useState({
         name: '',
         code: '',
-        icon: 'Building2',
+        options: '', icon: 'Building2',
         iconUrl: '',
         backgroundUrl: ''
     });
@@ -113,7 +117,7 @@ export function DepartmentsManager() {
 
     // Fetch Departments Real-time
     useEffect(() => {
-        const q = query(collection(db, 'departments'), orderBy('name', 'asc'));
+        const q = query(collection(db, campusPath('departments')), orderBy('name', 'asc'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const fetched = snapshot.docs.map(doc => ({
                 id: doc.id,
@@ -134,7 +138,7 @@ export function DepartmentsManager() {
         setFormData({
             name: '',
             code: '',
-            icon: 'Building2',
+            options: '', icon: 'Building2',
             iconUrl: '',
             backgroundUrl: ''
         });
@@ -148,7 +152,7 @@ export function DepartmentsManager() {
         setFormData({
             name: dept.name,
             code: dept.code || '',
-            icon: dept.icon || 'Building2',
+            options: (dept.options || []).join(', '), icon: dept.icon || 'Building2',
             iconUrl: dept.iconUrl || '',
             backgroundUrl: dept.backgroundUrl || ''
         });
@@ -173,27 +177,32 @@ export function DepartmentsManager() {
         setIsSaving(true);
         try {
             if (isEditing && editingId) {
-                await updateDoc(doc(db, 'departments', editingId), {
+                await updateDoc(doc(db, campusPath('departments'), editingId), {
                     name: formData.name.trim(),
                     code: formData.code.trim().toUpperCase(),
                     icon: formData.icon,
+                    ...(formData.options.trim() || adminSchool !== 'unn' ? { options: formData.options.split(',').map(x=>x.trim()).filter(Boolean) } : {}),
                     iconUrl: formData.iconUrl.trim(),
                     backgroundUrl: formData.backgroundUrl.trim(),
                     updatedAt: serverTimestamp()
                 });
             } else {
-                const slug = slugify(formData.name);
+                const slug = scopedId(slugify(formData.name),adminSchool);
+                if (!slugify(formData.name) || slug.length>80) throw Error('Use a shorter department name with letters or numbers.');
                 // Check if already exists to avoid overwriting
-                const deptRef = doc(db, 'departments', slug);
-                await setDoc(deptRef, {
+                const deptRef = doc(db, campusPath('departments'), slug);
+                await runTransaction(db,async tx=>{
+                    if ((await tx.get(deptRef)).exists()) throw Error('Department already exists in this school.');
+                    tx.set(deptRef, {
                     id: slug,
                     name: formData.name.trim(),
                     code: formData.code.trim().toUpperCase(),
                     icon: formData.icon,
+                    ...(formData.options.trim() || adminSchool !== 'unn' ? { options: formData.options.split(',').map(x=>x.trim()).filter(Boolean) } : {}),
                     iconUrl: formData.iconUrl.trim(),
                     backgroundUrl: formData.backgroundUrl.trim(),
                     createdAt: serverTimestamp()
-                });
+                }); });
             }
             setShowModal(false);
         } catch (e: any) {
@@ -208,7 +217,7 @@ export function DepartmentsManager() {
         if (!window.confirm(`Are you sure you want to delete ${name}? This action cannot be undone.`)) return;
 
         try {
-            await deleteDoc(doc(db, 'departments', id));
+            await deleteDoc(doc(db, campusPath('departments'), id));
         } catch (e) {
             console.error('Error deleting department:', e);
             toast.error('Could not delete that department.');
@@ -371,6 +380,8 @@ export function DepartmentsManager() {
                                 </div>
 
                                 <div>
+                                    <label className="block mb-4">Department options
+                                    <input className="mt-2 block w-full rounded-xl bg-muted p-3" value={formData.options} placeholder="Optional, separated by commas" onChange={e=>setFormData({...formData,options:e.target.value})}/></label>
                                     <label className="block text-sm font-medium text-[#AAA] mb-2">Icon</label>
                                     <div className="grid grid-cols-5 gap-2">
                                         {ICON_PRESETS.map(preset => {
@@ -397,7 +408,7 @@ export function DepartmentsManager() {
                                 <div>
                                     <label className="block text-sm font-medium text-[#AAA] mb-2">PaperStack Art Presets</label>
                                     <div className="grid grid-cols-2 gap-2">
-                                        {ART_PRESETS.map(preset => {
+                                        {[...ART_PRESETS,...departments.filter(d=>d.iconUrl && d.backgroundUrl && !ART_PRESETS.some(a=>a.backgroundUrl===d.backgroundUrl)).map(d=>({label:d.name,iconUrl:d.iconUrl!,backgroundUrl:d.backgroundUrl!}))].map(preset => {
                                             const isSelected = formData.iconUrl === preset.iconUrl && formData.backgroundUrl === preset.backgroundUrl;
 
                                             return (

@@ -1,3 +1,4 @@
+import {schoolPath,schoolOfProfile} from '../src/lib/campus.js';
 import { adminDb } from './firebaseAdmin.js';
 import { sendPushToTokens } from './push.js';
 import { inQuietHours, lagosDateKey, pickStudyCampaign } from '../src/lib/growth.js';
@@ -58,7 +59,7 @@ export async function sendDueStudyPush(
         studyPushIds: [...sentIds, campaign.id].slice(-24),
         ...(nextTokens ? { fcmTokens: nextTokens } : {}),
     }, { merge: true });
-    await db.collection('notifications').add({
+    await db.collection(schoolPath(schoolOfProfile(user),'notifications')).add({
         title: campaign.title,
         body: campaign.body,
         message: campaign.body,

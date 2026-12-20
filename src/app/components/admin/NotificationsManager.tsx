@@ -1,3 +1,6 @@
+import { adminSchool } from '@/lib/currentSchool';
+import { schoolOfProfile } from '@/lib/campus';
+import { campusPath } from '@/lib/currentSchool';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Plus, Send, Edit3, Trash2, Eye, Calendar, X, Loader2 } from 'lucide-react';
@@ -131,7 +134,7 @@ export function NotificationsManager() {
 
   // Fetch Live Notifications
   useEffect(() => {
-    const q = query(collection(db, 'notifications'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, campusPath('notifications')), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(q, (snap) => {
       setLiveNotifications(snap.docs.map(d => ({ id: d.id, ...d.data(), status: 'sent' } as Notification)));
       setNotificationError('');
@@ -144,7 +147,7 @@ export function NotificationsManager() {
 
   // Fetch Queue (Drafts/Scheduled)
   useEffect(() => {
-    const q = query(collection(db, 'admin_notifications_queue'), orderBy('createdAt', 'desc'));
+    const q = query(collection(db, campusPath('admin_notifications_queue')), orderBy('createdAt', 'desc'));
     const unsub = onSnapshot(q, (snap) => {
       setQueueNotifications(snap.docs.map(d => ({ id: d.id, ...d.data() } as Notification)));
       setNotificationError('');
@@ -158,7 +161,7 @@ export function NotificationsManager() {
   // Fetch Courses for Dropdown (Simplified list)
   useEffect(() => {
     if (formData.target === 'course') {
-      const q = query(collection(db, 'courses'), orderBy('code', 'asc'));
+      const q = query(collection(db, campusPath('courses')), orderBy('code', 'asc'));
       const unsub = onSnapshot(q, (snap) => {
         setCourses(snap.docs.map(d => ({ id: d.id, code: d.data().code })));
       });
@@ -207,8 +210,8 @@ export function NotificationsManager() {
         where('createdAt', '<', Timestamp.fromDate(end)),
       ];
       const [paperSnapshot, departmentSnapshot] = await Promise.all([
-        getDocs(query(collection(db, 'papers'), ...timeFilters)),
-        getDocs(query(collection(db, 'departments'), ...timeFilters)),
+        getDocs(query(collection(db, campusPath('papers')), ...timeFilters)),
+        getDocs(query(collection(db, campusPath('departments')), ...timeFilters)),
       ]);
       setRecentAdditions(paperSnapshot.docs.map(docSnap => ({
         id: docSnap.id,
@@ -358,7 +361,7 @@ export function NotificationsManager() {
   const handleDelete = async (id: string, collectionName: 'notifications' | 'admin_notifications_queue') => {
     if (!confirm('Are you sure?')) return;
     try {
-      await deleteDoc(doc(db, collectionName, id));
+      await deleteDoc(doc(db, campusPath(collectionName), id));
     } catch (e) {
       console.error(e);
       toast.error('Could not delete that notification.');
@@ -434,11 +437,11 @@ export function NotificationsManager() {
 
     try {
       if (action === 'send') {
-        const liveRef = doc(collection(db, 'notifications'));
+        const liveRef = doc(collection(db, campusPath('notifications')));
         const batch = writeBatch(db);
         batch.set(liveRef, payload);
         if (editingId) {
-          batch.delete(doc(db, 'admin_notifications_queue', editingId));
+          batch.delete(doc(db, campusPath('admin_notifications_queue'), editingId));
         }
         await batch.commit();
 
@@ -453,6 +456,7 @@ export function NotificationsManager() {
           const tokens: string[] = [];
 
           snap.forEach(docSnap => {
+              if (schoolOfProfile(docSnap.data()) !== adminSchool) return;
             const data = docSnap.data() as { fcmTokens?: string[]; notificationSettings?: { pushEnabled?: boolean } };
             if (data.notificationSettings?.pushEnabled === false) return;
 
@@ -496,9 +500,9 @@ export function NotificationsManager() {
       } else {
         // Write to queue
         if (editingId) {
-          await updateDoc(doc(db, 'admin_notifications_queue', editingId), payload);
+          await updateDoc(doc(db, campusPath('admin_notifications_queue'), editingId), payload);
         } else {
-          await addDoc(collection(db, 'admin_notifications_queue'), payload);
+          await addDoc(collection(db, campusPath('admin_notifications_queue')), payload);
         }
       }
       if (action !== 'send') setDeliveryNotice('');
@@ -590,7 +594,7 @@ export function NotificationsManager() {
                     {n.type}
                   </span>
                   <span className="text-[#666] text-xs px-2 border-l border-[#333]">
-                    {n.target === 'global' ? 'All Students' : (n.targetName || (n.target === 'department' ? n.targetId : (n.target === 'user' ? 'Exam Reminder' : 'Direct')))}
+                    {n.target === 'global' ? 'All students in this school' : (n.targetName || (n.target === 'department' ? n.targetId : (n.target === 'user' ? 'Exam Reminder' : 'Direct')))}
                   </span>
                   {n.status === 'scheduled' && (
                     <span className="text-amber-500 text-xs flex items-center gap-1">
@@ -798,7 +802,7 @@ export function NotificationsManager() {
                       onChange={e => { setFormData({ ...formData, target: e.target.value as any, targetId: '' }); setPreviewConfirmed(false); }}
                       className="w-full bg-[#0F1115] border border-[#333] rounded-xl px-4 py-2.5 text-[#E5E5E5] focus:border-[#4F46E5] outline-none"
                     >
-                      <option value="global">All Students</option>
+                      <option value="global">All students in this school</option>
                       <option value="department">Specific Department</option>
                     </select>
                   </div>
@@ -828,7 +832,7 @@ export function NotificationsManager() {
                   <h3 className="text-base font-semibold text-[#E5E5E5]">{formData.title || 'Notification title preview'}</h3>
                   <p className="mt-1 whitespace-pre-wrap text-sm text-[#AAA]">{formData.body || 'Notification message preview'}</p>
                   <p className="mt-3 text-xs text-[#777]">
-                    Audience: {formData.target === 'global' ? 'All students' : departments.find(d => d.id === formData.targetId)?.name || 'Select a department'}
+                    Audience: {formData.target === 'global' ? 'All students in this school' : departments.find(d => d.id === formData.targetId)?.name || 'Select a department'}
                   </p>
                   {previewConfirmed && <p className="mt-2 text-xs font-semibold text-amber-300">Preview reviewed. Click “Confirm Send Now” to broadcast.</p>}
                 </section>

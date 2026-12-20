@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { useEffect, useState } from 'react';
 import {
   collection,
@@ -140,7 +141,7 @@ export function useRepeatedQuestionSummaries(departmentId?: string, isPremium = 
 
     let unsubFallbackDocs: undefined | (() => void);
     const unsubDocs = onSnapshot(
-      query(collection(db, 'repeated_question_course_summaries'), where('departmentIds', 'array-contains', departmentId)),
+      query(collection(db, campusPath('repeated_question_course_summaries')), where('departmentIds', 'array-contains', departmentId)),
       (snapshot) => {
         const next = snapshot.docs.map((item) => ({
           id: item.id,
@@ -151,7 +152,7 @@ export function useRepeatedQuestionSummaries(departmentId?: string, isPremium = 
           docsLoaded = true;
           mergeAndPublish();
         } else {
-          getDocs(collection(db, 'repeated_question_course_summaries'))
+          getDocs(collection(db, campusPath('repeated_question_course_summaries')))
             .then((allSnap) => {
               const allItems = allSnap.docs.map((item) => ({
                 id: item.id,
@@ -170,7 +171,7 @@ export function useRepeatedQuestionSummaries(departmentId?: string, isPremium = 
       },
       () => {
         unsubFallbackDocs = onSnapshot(
-          collection(db, 'repeated_question_course_summaries'),
+          collection(db, campusPath('repeated_question_course_summaries')),
           (snapshot) => {
             const next = snapshot.docs.map((item) => ({
               id: item.id,
@@ -192,7 +193,7 @@ export function useRepeatedQuestionSummaries(departmentId?: string, isPremium = 
     let unsubGroups: undefined | (() => void);
     if (isPremium) {
       unsubGroups = onSnapshot(
-        query(collection(db, 'repeated_question_groups'), where('status', '==', 'published')),
+        query(collection(db, campusPath('repeated_question_groups')), where('status', '==', 'published')),
         (snapshot) => {
           const allPublished = snapshot.docs.map((item) => mapGroup(item.id, item.data()));
           groupSummaries = buildSummariesFromPublishedGroups(allPublished, departmentId);
@@ -243,7 +244,7 @@ export function usePublishedRepeatedGroups(
     const loadAllPublishedFallback = () => {
       unsubFallback?.();
       unsubFallback = onSnapshot(
-        query(collection(db, 'repeated_question_groups'), where('status', '==', 'published')),
+        query(collection(db, campusPath('repeated_question_groups')), where('status', '==', 'published')),
         (snapshot) => {
           setGroups(
             filterGroupsForDepartment(
@@ -263,7 +264,7 @@ export function usePublishedRepeatedGroups(
     };
 
     const q = query(
-      collection(db, 'repeated_question_groups'),
+      collection(db, campusPath('repeated_question_groups')),
       where('courseId', '==', courseId),
       where('status', '==', 'published')
     );
@@ -309,7 +310,7 @@ export function useAdminRepeatedQuestionGroups() {
   useEffect(() => {
     setLoading(true);
     const unsub = onSnapshot(
-      collection(db, 'repeated_question_groups'),
+      collection(db, campusPath('repeated_question_groups')),
       (snapshot) => {
         const next = snapshot.docs.map((item) => mapGroup(item.id, item.data()));
         next.sort((a, b) => String(b.updatedAt?.seconds || 0).localeCompare(String(a.updatedAt?.seconds || 0)));
@@ -333,7 +334,7 @@ export function useAdminRepeatedQuestionJobs() {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'repeated_question_jobs'),
+      collection(db, campusPath('repeated_question_jobs')),
       (snapshot) => {
         const next = snapshot.docs.map((item) => ({
           id: item.id,
@@ -360,7 +361,7 @@ export function useAdminPaperExtractions(limitToFailed = false) {
 
   useEffect(() => {
     const unsub = onSnapshot(
-      collection(db, 'paper_extractions'),
+      collection(db, campusPath('paper_extractions')),
       (snapshot) => {
         const next = snapshot.docs.map((item) => ({
           id: item.id,
@@ -383,8 +384,8 @@ export function useAdminPaperExtractions(limitToFailed = false) {
 
 export async function saveRepeatedQuestionGroup(group: RepeatedQuestionGroup) {
   const ref = group.id
-    ? doc(db, 'repeated_question_groups', group.id)
-    : doc(collection(db, 'repeated_question_groups'));
+    ? doc(db, campusPath('repeated_question_groups'), group.id)
+    : doc(collection(db, campusPath('repeated_question_groups')));
   const payload = {
     courseId: group.courseId || null,
     courseCode: group.courseCode,
@@ -421,11 +422,11 @@ export async function updateRepeatedQuestionGroup(
   for (const [key, value] of Object.entries(rest)) {
     if (value !== undefined) payload[key] = value;
   }
-  await updateDoc(doc(db, 'repeated_question_groups', groupId), payload);
+  await updateDoc(doc(db, campusPath('repeated_question_groups'), groupId), payload);
 }
 
 export async function deleteRepeatedQuestionGroup(groupId: string) {
-  await deleteDoc(doc(db, 'repeated_question_groups', groupId));
+  await deleteDoc(doc(db, campusPath('repeated_question_groups'), groupId));
 }
 
 export async function refreshCourseSummary(params: {
@@ -454,7 +455,7 @@ export async function refreshCourseSummary(params: {
     },
     params.groups
   );
-  const ref = doc(db, 'repeated_question_course_summaries', summaryId);
+  const ref = doc(db, campusPath('repeated_question_course_summaries'), summaryId);
   if (summary.publishedGroupCount <= 0) {
     await deleteDoc(ref).catch(() => undefined);
     return;

@@ -1,3 +1,5 @@
+import { adminSchool,currentLevels } from '@/lib/currentSchool';
+import { campusPath } from '@/lib/currentSchool';
 import { useMemo, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -479,7 +481,7 @@ function AnalysisJobs() {
   const [message, setMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    adminFetch('/api/repeated-questions')
+    adminFetch(`/api/repeated-questions?school=${adminSchool}`)
       .then((payload) => setAi(payload.ai))
       .catch(() => setAi({ configured: false }));
   }, []);
@@ -497,7 +499,7 @@ function AnalysisJobs() {
   const startJob = async () => {
     setBusy(true);
     try {
-      const payload = await adminFetch('/api/repeated-questions', {
+      const payload = await adminFetch(`/api/repeated-questions?school=${adminSchool}`, {
         method: 'POST',
         body: JSON.stringify({
           force,
@@ -520,7 +522,7 @@ function AnalysisJobs() {
   const processNext = async (jobId?: string) => {
     setBusy(true);
     try {
-      const payload = await adminFetch('/api/repeated-questions?action=process', {
+      const payload = await adminFetch(`/api/repeated-questions?action=process&school=${adminSchool}`, {
         method: 'POST',
         body: JSON.stringify(jobId ? { jobId } : {}),
       });
@@ -571,7 +573,7 @@ function AnalysisJobs() {
         </select>
         <select value={level} onChange={(event) => setLevel(event.target.value)} className="h-12 px-4 rounded-xl bg-muted/40 text-sm font-bold">
           <option value="">All levels</option>
-          {['100L', '200L', '300L', '400L'].map((value) => (
+          {currentLevels().map((value) => (
             <option key={value} value={value}>{value}</option>
           ))}
         </select>
@@ -667,7 +669,7 @@ function ManualCurator() {
     }
 
     setLoading(true);
-    const unsub = onSnapshot(doc(db, 'repeated_questions', selectedDeptId), (snap) => {
+    const unsub = onSnapshot(doc(db, campusPath('repeated_questions'), selectedDeptId), (snap) => {
       if (snap.exists()) {
         setData(snap.data() as RepeatedQuestionsData);
       } else {
@@ -705,7 +707,7 @@ function ManualCurator() {
     if (!selectedDeptId || !data) return;
     setIsSaving(true);
     try {
-      await setDoc(doc(db, 'repeated_questions', selectedDeptId), {
+      await setDoc(doc(db, campusPath('repeated_questions'), selectedDeptId), {
         departmentId: selectedDeptId,
         items: data.items.map(serializeItem),
       });

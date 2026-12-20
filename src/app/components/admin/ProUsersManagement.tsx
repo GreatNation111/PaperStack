@@ -1,3 +1,6 @@
+import { adminSchool } from '@/lib/currentSchool';
+import { schoolOfProfile } from '@/lib/campus';
+import { campusPath } from '@/lib/currentSchool';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
 import { postAdminAct } from '@/lib/adminApi';
@@ -74,7 +77,7 @@ export function ProUsersManagement() {
     setLoading(true);
     try {
       const snap = await getDocs(query(collection(db, 'users'), where('isPremium', '==', true)));
-      setUsers(snap.docs.map(userDoc => ({ id: userDoc.id, ...userDoc.data() } as ProUser)));
+      setUsers((snap.docs.map(userDoc => ({ id: userDoc.id, ...userDoc.data() } as ProUser))).filter(u => schoolOfProfile(u as any) === adminSchool));
     } catch (error) {
       console.error('Error loading Pro users:', error);
       setMessage('Could not load Pro students.');
@@ -114,7 +117,7 @@ export function ProUsersManagement() {
     setMessage('');
     try {
       const snap = await getDocs(collection(db, 'users'));
-      const found = snap.docs
+      const found = snap.docs.filter(d=>schoolOfProfile(d.data())===adminSchool)
         .map(userDoc => ({ id: userDoc.id, ...userDoc.data() } as ProUser))
         .filter((user) => {
           const haystack = `${user.name || ''} ${user.displayName || ''} ${user.email || ''}`.toLowerCase();
@@ -195,7 +198,7 @@ export function ProUsersManagement() {
     setWorkingId(user.id);
     setMessage('');
     try {
-      await addDoc(collection(db, 'notifications'), {
+      await addDoc(collection(db, campusPath('notifications')), {
         title: 'Time to renew PaperStack Pro',
         body: 'Your exam timetable and reminders stay on if you renew. Open Profile and tap Renew Pro.',
         type: 'alert',

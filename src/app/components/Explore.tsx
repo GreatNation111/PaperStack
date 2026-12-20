@@ -1,3 +1,4 @@
+import { currentLevels } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
 import { Search, SlidersHorizontal, FileText, ChevronDown, ChevronRight, Award, Sparkles } from 'lucide-react';
@@ -234,7 +235,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 >
                   Your Level ({userLevel})
                 </button>
-                {['100L', '200L', '300L', '400L'].map(lvl => (
+                {currentLevels().map(lvl => (
                   <button
                     key={lvl}
                     onClick={() => updateExploreParam('level', lvl)}

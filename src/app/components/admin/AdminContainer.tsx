@@ -1,3 +1,4 @@
+import { SchoolBar, Schools } from './Schools';
 import { lazy, Suspense, useState } from 'react';
 import { AdminLayout } from './AdminLayout';
 
@@ -32,7 +33,8 @@ type AdminPage =
   | 'dashboard'
   | 'notifications'
   | 'courses'
-  | 'departments' // Renamed from schools
+  | 'schools'
+  | 'departments'
   | 'users'
   | 'feedback'
   | 'settings'
@@ -53,6 +55,7 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
 
   const renderPage = () => {
     switch (currentPage) {
+      case 'schools': return <Schools />;
       case 'dashboard':
         return <AdminDashboard onNavigate={handleNavigate} />;
       case 'notifications':
@@ -94,9 +97,11 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
       isDarkMode={isDarkMode}
       onToggleDarkMode={onToggleDarkMode}
     >
+      <SchoolBar page={currentPage} open={() => handleNavigate('schools')}>
       <Suspense fallback={<AdminPageLoader />}>
         {renderPage()}
       </Suspense>
+      </SchoolBar>
     </AdminLayout>
   );
 }

@@ -1,3 +1,4 @@
+import { runSchool, studentSchool } from '../lib/schoolDb.js';
 import { assertAppCheck } from '../lib/appCheck.js';
 import { applyCors } from '../lib/http.js';
 import { verifyActiveIdToken } from '../lib/firebaseAdmin.js';
@@ -454,6 +455,7 @@ export default async function handler(req: any, res: any) {
   try {
     await assertAppCheck(req);
     const user = await requireUser(req);
+    return await runSchool(await studentSchool(user.uid), async () => {
     if (req.method === 'GET') {
       await handleStatus(user.uid, res);
       return;
@@ -563,6 +565,7 @@ export default async function handler(req: any, res: any) {
     }
 
     await handleChat(user.uid, body, res);
+    });
   } catch (error) {
     sendFailure(res, error, false);
   }

@@ -1,3 +1,6 @@
+import { adminSchool } from '@/lib/currentSchool';
+import { schoolOfProfile } from '@/lib/campus';
+import { campusPath } from '@/lib/currentSchool';
 import { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Search, Shield, UserCheck, MoreVertical, ChevronDown, X, Loader2, RefreshCw, Copy, Check } from 'lucide-react';
@@ -85,7 +88,7 @@ export function UsersManagement() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not load the user directory.');
-      setUsers(result.users as User[]);
+      setUsers((result.users as User[]).filter(u => schoolOfProfile(u as any) === adminSchool));
       setTotalUsers(result.authenticationAccounts);
       setProfileCount(result.firestoreProfiles);
       setMissingProfileCount(result.authenticationAccountsWithoutProfiles);
@@ -157,7 +160,7 @@ export function UsersManagement() {
         role: 'contributor'
       });
 
-      const contributorRef = doc(db, 'contributors', selectedUser.id);
+      const contributorRef = doc(db, campusPath('contributors'), selectedUser.id);
       await setDoc(contributorRef, {
         name: selectedUser.name,
         department: selectedUser.department || selectedUser.departmentId || 'Unassigned',
@@ -191,7 +194,7 @@ export function UsersManagement() {
 
       // Also delete from contributors collection if they exist there
       const { deleteDoc } = await import('firebase/firestore');
-      await deleteDoc(doc(db, 'contributors', user.id));
+      await deleteDoc(doc(db, campusPath('contributors'), user.id));
 
       toast.success(`${user.name || 'User'} demoted to student.`);
     } catch (error) {

@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { useEffect, useMemo, useState } from 'react';
 import { collection, documentId, getDocs, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { formatDistanceToNow } from 'date-fns';
@@ -78,7 +79,7 @@ async function loadMap(collectionName: string, ids: string[]) {
   const out = new Map<string, Record<string, unknown>>();
   for (let index = 0; index < unique.length; index += 10) {
     const chunk = unique.slice(index, index + 10);
-    const snap = await getDocs(query(collection(db, collectionName), where(documentId(), 'in', chunk)));
+    const snap = await getDocs(query(collection(db, campusPath(collectionName)), where(documentId(), 'in', chunk)));
     snap.forEach((item) => out.set(item.id, item.data() as Record<string, unknown>));
   }
   return out;
@@ -111,7 +112,7 @@ export function ScanReports() {
 
   useEffect(() => {
     if (preview) return;
-    const list = query(collection(db, 'scan_reports'), orderBy('createdAt', 'desc'), limit(50));
+    const list = query(collection(db, campusPath('scan_reports')), orderBy('createdAt', 'desc'), limit(50));
     const unsub = onSnapshot(list, (snap) => {
       const rows = snap.docs.map((item) => {
         const data = item.data() || {};

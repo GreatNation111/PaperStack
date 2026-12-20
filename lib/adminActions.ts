@@ -1,3 +1,4 @@
+import {schoolPath} from '../src/lib/campus.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb, type AdminCaller } from './firebaseAdmin.js';
 import { writeAdminAudit, type AuditAction } from './adminAudit.js';
@@ -152,9 +153,9 @@ async function saveSettings(actor: AdminCaller, body: Record<string, unknown>, r
     throw httpError(400, 'Unknown settings.');
 }
 
-async function setResolved(actor: AdminCaller, collection: 'scan_reports' | 'ai_reports', id: string, resolved: boolean, action: AuditAction, req: { headers?: Record<string, unknown> }, resolution = '') {
+async function setResolved(actor: AdminCaller, collection: 'scan_reports' | 'ai_reports', id: string, resolved: boolean, action: AuditAction, req: { headers?: Record<string, unknown> }, resolution = '', school = 'unn') {
     if (!id || id.includes('/') || id.length > 200) throw httpError(400, 'That report was not found.');
-    const ref = adminDb().doc(`${collection}/${id}`);
+    const ref = adminDb().doc(schoolPath(school,`${collection}/${id}`));
     const snap = await ref.get();
     if (!snap.exists) throw httpError(404, 'That report was not found.');
     const data = snap.data() || {};
@@ -176,7 +177,7 @@ async function recordPaper(actor: AdminCaller, body: Record<string, unknown>, re
     if (!paperId || paperId.includes('/')) throw httpError(400, 'A paper ID is required.');
     const before = body.before && typeof body.before === 'object' ? body.before : null;
     let after = body.after && typeof body.after === 'object' ? body.after : null;
-    const snap = await adminDb().doc(`papers/${paperId}`).get();
+    const snap = await adminDb().doc(schoolPath(String(body.school || "unn"),`papers/${paperId}`)).get();
     if (snap.exists) {
         const data = snap.data() || {};
         after = {
@@ -240,9 +241,9 @@ export async function performAdminAction(actor: AdminCaller, body: Record<string
     if (action === 'settings') return saveSettings(actor, body, req);
     if (action === 'approve-scan') {
         const resolution = text(body.resolution, 20);
-        return setResolved(actor, 'scan_reports', text(body.target || body.id, 200), body.resolved !== false, 'approve-scan', req, resolution);
+        return setResolved(actor, 'scan_reports', text(body.target || body.id, 200), body.resolved !== false, 'approve-scan', req, resolution, String(body.school || 'unn'));
     }
-    if (action === 'resolve-report') return setResolved(actor, 'ai_reports', text(body.target || body.id, 200), body.resolved !== false, 'resolve-report', req);
+    if (action === 'resolve-report') return setResolved(actor, 'ai_reports', text(body.target || body.id, 200), body.resolved !== false, 'resolve-report', req, '', String(body.school || 'unn'));
     if (action === 'edit-paper') return recordPaper(actor, body, req);
     if (action === 'create-gift') return createGift(actor, body, req);
     if (action === 'void-gift') return voidGift(actor, body, req);

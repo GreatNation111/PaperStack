@@ -1,3 +1,4 @@
+import { campusCache, currentLevels, currentSchool } from '@/lib/currentSchool';
 import { AcademicHeader } from './AcademicHeader';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -66,29 +67,6 @@ type EditableSemesterRow = {
 
 const grades: LetterGrade[] = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-const STANDARD_SEMESTER_OPTIONS = [
-  '100L · First semester',
-  '100L · Second semester',
-  '200L · First semester',
-  '200L · Second semester',
-  '300L · First semester',
-  '300L · Second semester',
-  '400L · First semester',
-  '400L · Second semester',
-] as const;
-
-const COMPLETED_SEMESTER_OPTIONS = [
-  { value: '0', label: '0 semesters (Starting 100L)' },
-  { value: '1', label: '1 semester (100L 1st)' },
-  { value: '2', label: '2 semesters (End of 100L)' },
-  { value: '3', label: '3 semesters (200L 1st)' },
-  { value: '4', label: '4 semesters (End of 200L)' },
-  { value: '5', label: '5 semesters (300L 1st)' },
-  { value: '6', label: '6 semesters (End of 300L)' },
-  { value: '7', label: '7 semesters (400L 1st)' },
-  { value: '8', label: '8 semesters (End of 400L)' },
-] as const;
-
 const FUTURE_SEMESTER_OPTIONS = [
   { value: '1', label: 'Next 1 semester (half session)' },
   { value: '2', label: 'Next 2 semesters (1 academic session / 1 year)' },
@@ -119,6 +97,7 @@ function getDegreeStanding(cgpaValue: number | null) {
 
 function defaultExpectedSemestersForLevel(level?: string): number | undefined {
   if (!level) return undefined;
+  if (currentLevels().includes(level)) return (currentLevels().indexOf(level)+1)*2;
   if (level.startsWith('100')) return 2;
   if (level.startsWith('200')) return 4;
   if (level.startsWith('300')) return 6;
@@ -161,6 +140,15 @@ export function AcademicCalculator() {
   const { profile } = useUserProfile(user?.uid);
   const { departments } = useDepartments();
   const { config } = useGlobalConfig();
+  const levels = currentLevels();
+  const STANDARD_SEMESTER_OPTIONS = levels.flatMap(level=>[`${level} · First semester`,`${level} · Second semester`]);
+  const COMPLETED_SEMESTER_OPTIONS = [
+    {value:'0', label:`0 semesters (Starting ${levels[0]})`},
+    ...levels.flatMap((level,i)=>[
+      {value:String(i*2+1),label:`${i*2+1} ${i?'semesters':'semester'} (${level} 1st)`},
+      {value:String(i*2+2),label:`${i*2+2} semesters (End of ${level})`},
+    ]),
+  ];
   const { courses: savedDepartmentCourses } = useCourses(profile?.departmentId);
   const isPremium = isPremiumActive(profile);
   const records = useAcademicRecords(user?.uid, isPremium);
@@ -180,8 +168,8 @@ export function AcademicCalculator() {
 
   // Standalone CGPA Calculator: editable semester GPA rows
   const [semesterRows, setSemesterRows] = useState<EditableSemesterRow[]>([
-    { id: 'sem-1', label: '100L · First semester', gpaInput: '', source: 'reported' },
-    { id: 'sem-2', label: '100L · Second semester', gpaInput: '', source: 'reported' },
+    { id: 'sem-1', label: STANDARD_SEMESTER_OPTIONS[0], gpaInput: '', source: 'reported' },
+    { id: 'sem-2', label: STANDARD_SEMESTER_OPTIONS[1], gpaInput: '', source: 'reported' },
   ]);
   const [expectedSemestersInput, setExpectedSemestersInput] = useState<string>('');
   const [showCgpaBreakdown, setShowCgpaBreakdown] = useState(true);
@@ -193,7 +181,7 @@ export function AcademicCalculator() {
   );
 
   // Supporting Semester GPA Calculator state
-  const [label, setLabel] = useState('100L · First semester');
+  const [label, setLabel] = useState(STANDARD_SEMESTER_OPTIONS[0]);
   const [hasInitializedLabelFromProfile, setHasInitializedLabelFromProfile] = useState(false);
   const [courses, setCourses] = useState<AcademicCourse[]>([
     createEmptyCourse(0),
@@ -243,7 +231,7 @@ export function AcademicCalculator() {
 
   // Target Planner #2 state (Plan course grades for your target semester GPA)
   const [targetSemesterGpaInput, setTargetSemesterGpaInput] = useState('4.20');
-  const [planSemesterLabel, setPlanSemesterLabel] = useState('100L · First semester');
+  const [planSemesterLabel, setPlanSemesterLabel] = useState(STANDARD_SEMESTER_OPTIONS[0]);
   const [plannedCourses, setPlannedCourses] = useState<PlannedCourseInput[]>([
     { id: 'plan-1', code: 'Course 1', units: 3 },
     { id: 'plan-2', code: 'Course 2', units: 3 },
@@ -296,7 +284,7 @@ export function AcademicCalculator() {
     hydratedDraftOwnerRef.current = ownerId;
 
     try {
-      const storageKey = getCalculatorDraftStorageKey(user?.uid);
+      const storageKey = campusCache(getCalculatorDraftStorageKey(user?.uid));
       const raw = window.localStorage.getItem(storageKey);
       const draft = parseCalculatorDraft(raw, user?.uid);
       if (draft && hasMeaningfulCalculatorDraft(draft)) {
@@ -361,7 +349,7 @@ export function AcademicCalculator() {
 
     const timer = window.setTimeout(() => {
       try {
-        const storageKey = getCalculatorDraftStorageKey(user?.uid);
+        const storageKey = campusCache(getCalculatorDraftStorageKey(user?.uid));
         const draftPayload = {
           view,
           semesterRows,
@@ -608,7 +596,7 @@ export function AcademicCalculator() {
 
     if (hasInitializedLabelFromProfile && !isUntouchedPlaceholders) return;
 
-    const defaultLevel = profile.level && ['100L', '200L', '300L', '400L'].includes(profile.level) ? profile.level : '100L';
+    const defaultLevel = profile.level && levels.includes(profile.level) ? profile.level : levels[0];
     const defaultSem = config.currentSemester === 'Second' ? 'Second' : 'First';
     const initialLabel = restoredMeaningfulDraftRef.current ? label : `${defaultLevel} · ${defaultSem} semester`;
     setHasInitializedLabelFromProfile(true);
@@ -628,7 +616,7 @@ export function AcademicCalculator() {
   const clearCalculatorDraftAndReset = () => {
     if (typeof window !== 'undefined') {
       try {
-        window.localStorage.removeItem(getCalculatorDraftStorageKey(user?.uid));
+        window.localStorage.removeItem(campusCache(getCalculatorDraftStorageKey(user?.uid)));
       } catch {
         // Ignore storage errors
       }
@@ -649,8 +637,8 @@ export function AcademicCalculator() {
       );
     } else {
       setSemesterRows([
-        { id: 'sem-1', label: '100L · First semester', gpaInput: '', source: 'reported' },
-        { id: 'sem-2', label: '100L · Second semester', gpaInput: '', source: 'reported' },
+        { id: 'sem-1', label: STANDARD_SEMESTER_OPTIONS[0], gpaInput: '', source: 'reported' },
+        { id: 'sem-2', label: STANDARD_SEMESTER_OPTIONS[1], gpaInput: '', source: 'reported' },
       ]);
     }
     const suggestedExpected = defaultExpectedSemestersForLevel(profile?.level);
@@ -663,7 +651,7 @@ export function AcademicCalculator() {
     setPlannerResult(null);
     setPlannerMessage('');
 
-    const defaultLevel = profile?.level && ['100L', '200L', '300L', '400L'].includes(profile.level) ? profile.level : '100L';
+    const defaultLevel = profile?.level && levels.includes(profile.level) ? profile.level : levels[0];
     const defaultSem = config.currentSemester === 'Second' ? 'Second' : 'First';
     const resetLabel = `${defaultLevel} · ${defaultSem} semester`;
     if (profile?.departmentId && profile.departmentId !== 'General') {
@@ -842,7 +830,7 @@ export function AcademicCalculator() {
 
   const displaySemestersForRecord = useMemo(() => {
     if (isPremium) return records.semesters;
-    if (cgpa.semesters.length >= 2) return cgpa.semesters;
+    if (currentSchool()!=='unn' || cgpa.semesters.length >= 2) return cgpa.semesters;
     if (cgpa.semesters.length === 1) return [PREVIEW_SEMESTERS[0], cgpa.semesters[0]];
     return PREVIEW_SEMESTERS;
   }, [isPremium, records.semesters, cgpa.semesters]);
@@ -912,7 +900,7 @@ export function AcademicCalculator() {
 
   const addSemesterRow = () => {
     if (semesterRows.length >= STANDARD_SEMESTER_OPTIONS.length) {
-      toast.info('All 8 semesters (100L to 400L) are already listed.');
+      toast.info('All semesters are already listed.');
       return;
     }
     setSemesterRows(previous => {
@@ -940,7 +928,7 @@ export function AcademicCalculator() {
     setSemesterRows(previous =>
       previous.length > 1
         ? previous.filter(row => row.id !== id)
-        : [{ id: `sem-${Date.now()}`, label: '100L · First semester', gpaInput: '', source: 'reported' }]
+        : [{ id: `sem-${Date.now()}`, label: STANDARD_SEMESTER_OPTIONS[0], gpaInput: '', source: 'reported' }]
     );
   };
 
@@ -1401,14 +1389,7 @@ export function AcademicCalculator() {
                   className="h-9 w-full sm:w-auto rounded-lg border border-border bg-background px-2.5 text-xs font-bold text-foreground focus:outline-none focus:border-primary"
                 >
                   <option value="">Not specified</option>
-                  <option value="1">1 semester (100L 1st)</option>
-                  <option value="2">2 semesters (End of 100L)</option>
-                  <option value="3">3 semesters (200L 1st)</option>
-                  <option value="4">4 semesters (End of 200L)</option>
-                  <option value="5">5 semesters (300L 1st)</option>
-                  <option value="6">6 semesters (End of 300L)</option>
-                  <option value="7">7 semesters (400L 1st)</option>
-                  <option value="8">8 semesters (End of 400L)</option>
+                  {COMPLETED_SEMESTER_OPTIONS.slice(1).map(o=><option key={o.value} value={o.value}>{o.label}</option>)}
                 </select>
               </div>
 
@@ -2205,7 +2186,7 @@ export function AcademicCalculator() {
                         <div className="flex items-center justify-between rounded-xl bg-background/90 px-3 py-2 text-xs">
                           <span>
                             <b className="text-foreground">CHM 101</b>
-                            <span className="ml-2 text-secondary">3 units · 100L First semester</span>
+                            <span className="ml-2 text-secondary">3 units · {levels[0]} First semester</span>
                           </span>
                           <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-black text-rose-700 dark:text-rose-300">
                             Still outstanding
@@ -2214,7 +2195,7 @@ export function AcademicCalculator() {
                         <div className="flex items-center justify-between rounded-xl bg-background/90 px-3 py-2 text-xs">
                           <span>
                             <b className="text-foreground">GST 105</b>
-                            <span className="ml-2 text-secondary">2 units · 100L First semester</span>
+                            <span className="ml-2 text-secondary">2 units · {levels[0]} First semester</span>
                           </span>
                           <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">
                             Later attempt recorded

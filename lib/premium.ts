@@ -1,3 +1,4 @@
+import {schoolPath,schoolOfProfile} from '../src/lib/campus.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { adminDb } from './firebaseAdmin.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
@@ -285,7 +286,7 @@ export async function grantPremiumFromPayment(params: {
             currentSession = typeof globalData.currentSession === 'string' ? globalData.currentSession : null;
             const departmentId = typeof user.departmentId === 'string' ? user.departmentId.trim() : '';
             if (departmentId && !departmentId.includes('/')) {
-                const timetableSnap = await tx.get(db.doc(`timetables/${departmentId}`));
+                const timetableSnap = await tx.get(db.doc(schoolPath(schoolOfProfile(user),`timetables/${departmentId}`)));
                 const timetableExams = timetableSnap.data()?.exams;
                 if (Array.isArray(timetableExams)) exams = timetableExams as ExamDateHint[];
             }

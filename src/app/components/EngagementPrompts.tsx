@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { useEffect, useMemo, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { AnimatePresence, motion } from 'motion/react';
@@ -204,7 +205,7 @@ export function EngagementPrompts({ enabled }: { enabled: boolean }) {
       const [feedbackStateSnap, installStateSnap, feedbackSnap] = await Promise.all([
         getDoc(getPromptStatePath(user.uid, 'feedback')),
         getDoc(getPromptStatePath(user.uid, 'install')),
-        getDoc(doc(db, 'student_feedback', user.uid))
+        getDoc(doc(db, campusPath('student_feedback'), user.uid))
       ]);
 
       if (!isMounted) return;

@@ -1,10 +1,12 @@
+import { useEnrollmentDepartments } from '@/hooks/useSchoolDirectory';
+import { campusPath } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
 
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Bell, ChevronRight, Crown, Gift, GraduationCap, LogOut, Loader2, Moon, Upload, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
+import { useUserProfile, updateUserProfile,  useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
 import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { lightHaptic } from '@/lib/haptics';
@@ -85,7 +87,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const navigate = useNavigate();
   const { user } = useAuth();
   const { profile } = useUserProfile(user?.uid);
-  const { departments } = useDepartments();
+  const { departments } = useEnrollmentDepartments();
   const { contributors } = useContributors();
 
   const [isEditingDetails, setIsEditingDetails] = useState(false);
@@ -193,7 +195,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
       // 3. Concurrently sync to contributors collection if user is a contributor
       if (userContributor?.id && trimmedName && trimmedName !== userContributor.name) {
-        updateDoc(doc(db, 'contributors', userContributor.id), {
+        updateDoc(doc(db, campusPath('contributors'), userContributor.id), {
           name: trimmedName
         }).catch((err) => {
           console.warn('Could not sync contributor name:', err);
@@ -260,7 +262,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     const current = isPhotoUrl(userContributor.avatar) ? userContributor.avatar.trim() : '';
     if (next === current || (!next && !current)) return;
 
-    updateDoc(doc(db, 'contributors', userContributor.id), {
+    updateDoc(doc(db, campusPath('contributors'), userContributor.id), {
       avatar: next
     }).catch(error => {
       console.error('Error syncing contributor avatar:', error);

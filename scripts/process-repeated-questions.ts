@@ -1,3 +1,5 @@
+import { adminDb } from '../lib/firebaseAdmin.js';
+import { runSchool } from '../lib/schoolDb.js';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { processRepeatedQuestionJob } from '../lib/repeatedQuestionsPipeline.js';
@@ -68,7 +70,14 @@ async function main() {
       break;
     }
 
-    const result: any = await processRepeatedQuestionJob();
+    let result: any = await processRepeatedQuestionJob();
+    if (result.idle) {
+      const schools = await adminDb().collection('schools').get();
+      for (const school of schools.docs) {
+        result = await runSchool(school.id, () => processRepeatedQuestionJob());
+        if (!result.idle) break;
+      }
+    }
     count += 1;
     console.log(JSON.stringify({ tick: count, remaining, ...summarize(result) }));
 

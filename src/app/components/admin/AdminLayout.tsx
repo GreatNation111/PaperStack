@@ -1,3 +1,6 @@
+import { adminSchool } from '@/lib/currentSchool';
+import { schoolOfProfile } from '@/lib/campus';
+import { campusPath } from '@/lib/currentSchool';
 import { ReactNode, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
@@ -41,14 +44,14 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
   const [timetableCorrectionCount, setTimetableCorrectionCount] = useState(0);
 
   useEffect(() => {
-    const unsub = onSnapshot(collection(db, 'student_feedback'), (snap) => {
+    const unsub = onSnapshot(collection(db, campusPath('student_feedback')), (snap) => {
       setFeedbackCount(snap.size);
     });
     return () => unsub();
   }, []);
 
   useEffect(() => {
-    const q = query(collection(db, 'admin_submissions'), where('type', '==', 'timetable_correction'));
+    const q = query(collection(db, campusPath('admin_submissions')), where('type', '==', 'timetable_correction'));
     const unsub = onSnapshot(q, (snap) => {
       const pending = snap.docs.filter(d => (d.data() as any).status === 'pending');
       setTimetableCorrectionCount(pending.length);
@@ -61,7 +64,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
     const interval = setInterval(async () => {
       try {
         const q = query(
-          collection(db, 'admin_notifications_queue'),
+          collection(db, campusPath('admin_notifications_queue')),
           where('status', '==', 'scheduled')
         );
         const snap = await getDocs(q);
@@ -72,7 +75,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
           if (n.scheduledDate && n.scheduledDate.toDate() <= now) {
             console.log(`Processing scheduled notification: ${n.title}`);
             // 1. Move to live notifications
-            await addDoc(collection(db, 'notifications'), {
+            await addDoc(collection(db, campusPath('notifications')), {
               title: n.title,
               body: n.body,
               type: n.type || 'info',
@@ -84,7 +87,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
             });
 
             // 2. Delete from queue
-            await deleteDoc(doc(db, 'admin_notifications_queue', n.id));
+            await deleteDoc(doc(db, campusPath('admin_notifications_queue'), n.id));
 
             // 3. Send Push Notification
             let usersQuery: any = collection(db, 'users');
@@ -96,6 +99,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
             const tokens: string[] = [];
 
             usersSnap.forEach(docSnap => {
+              if (schoolOfProfile(docSnap.data()) !== adminSchool) return;
               const data = docSnap.data() as any;
               if (data.notificationSettings?.pushEnabled === false) return;
               if (Array.isArray(data.fcmTokens)) {
@@ -137,6 +141,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'notifications', label: 'Notifications', icon: Bell },
+    { id: 'schools', label: 'Schools', icon: Building2 },
     { id: 'departments', label: 'Departments', icon: Building2 },
     { id: 'courses', label: 'Courses', icon: BookOpen },
     { id: 'timetable', label: 'Timetable', icon: Calendar, badge: timetableCorrectionCount },

@@ -1,3 +1,4 @@
+import {levelKey} from '../lib/campus.ts';
 import type { Exam, PersonalExamOverride, PersonalTimetableEvent, UserProfile } from '../hooks/useData.ts';
 import { formatOptionDisplay, optionsMatch, parseOptionAndNotesCell } from '../data/curriculum.ts';
 
@@ -10,7 +11,7 @@ export function normalizeAcademicValue(value?: string | null) {
 
 export function normalizeLevelNumber(value?: string | number | null): number | null {
   if (value === null || value === undefined) return null;
-  const match = String(value).match(/(100|200|300|400|500)/);
+  const match = levelKey(String(value)).match(/(100|200|300|400|500)/);
   return match ? Number(match[1]) : null;
 }
 
@@ -34,7 +35,8 @@ export function getExamLevels(exam?: Partial<Exam> | null): number[] {
 }
 
 export function getExamLevelLabels(exam?: Partial<Exam> | null): string[] {
-  return getExamLevels(exam).map(n => `${n}L`);
+  const raw = [...(exam?.levels || []), ...String(exam?.level || '').split(/[,/&]/)].map(l=>String(l).trim());
+  return getExamLevels(exam).map(n => raw.find(l=>levelKey(l)===`${n}L`) || `${n}L`);
 }
 
 export function getExamOptions(exam?: Partial<Exam> | null): {
@@ -135,7 +137,7 @@ export function examMatchesStudentProfile(
 } {
   const studentLevel = normalizeLevelNumber(profile?.level);
   const examLevels = getExamLevels(exam);
-  const applicableLevels = examLevels.map(n => `${n}L`);
+  const applicableLevels = getExamLevelLabels(exam);
 
   const hasKnownLevel = examLevels.length > 0;
   const matchesLevel = !studentLevel

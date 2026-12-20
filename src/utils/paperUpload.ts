@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { collection, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
 import { db, storage } from '@/lib/firebase';
@@ -100,10 +101,10 @@ export async function uploadPastQuestionPdf(params: UploadPaperParams): Promise<
   if (thumbnailUrl) payload.thumbnailUrl = thumbnailUrl;
   if (params.pageCount) payload.pageCount = params.pageCount;
 
-  const created = await addDoc(collection(db, 'papers'), payload);
+  const created = await addDoc(collection(db, campusPath('papers')), payload);
   if (params.pageCount && params.pageCount > 0) {
     try {
-      await updateDoc(doc(db, 'courses', courseId), { papers: params.pageCount, lastUpdated: serverTimestamp() });
+      await updateDoc(doc(db, campusPath('courses'), courseId), { papers: params.pageCount, lastUpdated: serverTimestamp() });
     } catch (error) {
       console.warn('Paper saved, but the course page counter could not be updated:', error);
     }

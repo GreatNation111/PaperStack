@@ -1,3 +1,5 @@
+import { currentName, currentSchool } from '@/lib/currentSchool';
+import { campusPath } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
 import { useState, useEffect, useMemo, useDeferredValue, useRef, useCallback } from 'react';
 import {
@@ -175,7 +177,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     const fetchCounts = async () => {
       try {
         const q = query(
-          collection(db, 'courses'),
+          collection(db, campusPath('courses')),
           where('departmentId', '==', profile.departmentId)
         );
         const snap = await getDocs(q);
@@ -275,7 +277,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     [unifiedEvents, now]
   );
 
-  const samplePreviewEvents = useMemo(() => getSampleProTimetableEvents(now), [now]);
+  const samplePreviewEvents = useMemo(() => (currentSchool()==='unn' ? getSampleProTimetableEvents(now) : []), [now]);
   const currentUserName = profile?.name || user?.displayName || userName || 'Student';
 
   const formatReadableDate = (dateStr: string) => {
@@ -337,7 +339,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary" strokeWidth={2} />
             <input
               type="text"
-              placeholder="Search any course across UNN (e.g. MTH 111, COS 101, GST 102)..."
+              placeholder={`Search courses at ${currentName()}`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="w-full h-14 pl-12 pr-4 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all text-base sm:text-sm"
@@ -345,7 +347,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
           </div>
           <div className="flex items-center gap-1.5 px-2 mt-2 text-xs text-secondary/80">
             <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
-            <span>Search any course across PaperStack — even if it&apos;s not yet listed under your department.</span>
+            <span>Search across your school — even if it&apos;s not yet listed under your department.</span>
           </div>
         </div>
 

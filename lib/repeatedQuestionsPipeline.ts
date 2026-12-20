@@ -1,6 +1,7 @@
+import { campusDb } from './schoolDb.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb } from './firebaseAdmin.js';
+
 import {
   classifyRepeatCandidates,
   extractQuestionsFromPdf,
@@ -57,7 +58,7 @@ function departmentIdsOf(data: Record<string, any>) {
 }
 
 async function loadEligiblePapers(scope: RepeatedJobScope) {
-  const db = adminDb();
+  const db = campusDb();
   let papersSnap;
   if (scope.courseId) {
     papersSnap = await db.collection('papers').where('courseId', '==', scope.courseId).get();
@@ -114,7 +115,7 @@ export async function createRepeatedQuestionJob(params: {
   createdBy: string;
   force?: boolean;
 }) {
-  const db = adminDb();
+  const db = campusDb();
   const ai = getRepeatedQuestionsAiConfig();
   const scope = compactJobScope(params.scope);
   const papers = await loadEligiblePapers(scope);
@@ -167,7 +168,7 @@ async function storeExtractedQuestions(params: {
   paper: Record<string, any>;
   questions: any[];
 }) {
-  const db = adminDb();
+  const db = campusDb();
   const batch = db.batch();
   const existing = await db.collection('extracted_questions').where('paperId', '==', params.paperId).get();
   existing.docs.forEach((docSnap) => batch.delete(docSnap.ref));
@@ -205,7 +206,7 @@ async function storeExtractedQuestions(params: {
 }
 
 async function groupCourseQuestions(courseId: string, jobId: string) {
-  const db = adminDb();
+  const db = campusDb();
   const existingPending = await db.collection('repeated_question_groups').where('courseId', '==', courseId).get();
   const cleanup = db.batch();
   let cleanupCount = 0;
@@ -351,7 +352,7 @@ function reusableExtraction(existing: Record<string, any> | undefined, fingerpri
 }
 
 export async function processRepeatedQuestionJob(jobId?: string) {
-  const db = adminDb();
+  const db = campusDb();
   const ai = getRepeatedQuestionsAiConfig();
   if (!ai.configured) {
     return {

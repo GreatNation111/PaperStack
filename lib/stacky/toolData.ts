@@ -1,4 +1,5 @@
-import { adminDb } from '../firebaseAdmin.js';
+import { campusDb } from '../schoolDb.js';
+
 import { isPremiumActive } from '../premium.js';
 import { examAppliesToStudent, stackyDayKey, type ExamDateHint } from '../../src/lib/pricingPlans.js';
 import {
@@ -44,7 +45,7 @@ function dayKey(value: unknown): string {
 }
 
 async function listDepartments() {
-  const snap = await adminDb().collection('departments').limit(80).get();
+  const snap = await campusDb().collection('departments').limit(80).get();
   const departments = snap.docs
     .map((docSnap) => ({
       id: docSnap.id,
@@ -59,7 +60,7 @@ async function listDepartments() {
 }
 
 async function departmentCourses(query: string) {
-  const db = adminDb();
+  const db = campusDb();
   const snap = await db.collection('departments').limit(80).get();
   const matches = snap.docs
     .map((docSnap) => ({ id: docSnap.id, name: clip(docSnap.data()?.name, 80), code: clip(docSnap.data()?.code, 16) }))
@@ -99,7 +100,7 @@ async function departmentCourses(query: string) {
 }
 
 async function findPapers(courseCode: string, query: string) {
-  const db = adminDb();
+  const db = campusDb();
   const needle = courseCode || query;
   const variants = codeVariants(needle).slice(0, 3);
   const rows: Array<{ id: string; code: string; title: string; year: string; semester: string; courseId: string; departmentId: string }> = [];
@@ -162,7 +163,7 @@ async function findPapers(courseCode: string, query: string) {
 
 async function repeatedQuestions(courseId: string, courseCode: string, isPro: boolean) {
   if (!isPro) return { error: 'Repeated questions are part of Pro.' };
-  const db = adminDb();
+  const db = campusDb();
   const groups: Array<{ years: string[]; text: string }> = [];
   const collect = (docs: Array<{ data: () => Record<string, any> }>) => {
     for (const docSnap of docs) {
@@ -192,7 +193,7 @@ async function repeatedQuestions(courseId: string, courseCode: string, isPro: bo
 }
 
 async function myTimetable(uid: string, range: TimetableRange, isPro: boolean) {
-  const db = adminDb();
+  const db = campusDb();
   const userSnap = await db.doc(`users/${uid}`).get();
   const user = userSnap.data() || {};
   const departmentId = clip(user.departmentId, 200);
@@ -250,7 +251,7 @@ async function myTimetable(uid: string, range: TimetableRange, isPro: boolean) {
 }
 
 async function myPlan(ctx: StackyToolContext) {
-  const snap = await adminDb().doc(`users/${ctx.uid}`).get();
+  const snap = await campusDb().doc(`users/${ctx.uid}`).get();
   const data = snap.data() || {};
   const active = isPremiumActive(data);
   const expiry = data.premiumExpiresAt?.toDate?.();
@@ -268,7 +269,7 @@ async function myPlan(ctx: StackyToolContext) {
 
 /** Live department count, plus a school count only when department rows name a school. */
 export async function countStackyCatalog(): Promise<{ departments?: number; schools?: number }> {
-  const snap = await adminDb().collection('departments').limit(80).get();
+  const snap = await campusDb().collection('departments').limit(80).get();
   const schools = new Set<string>();
   let departments = 0;
   for (const docSnap of snap.docs) {

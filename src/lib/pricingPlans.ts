@@ -1,3 +1,4 @@
+import {levelKey} from './campus.js';
 /**
  * PaperStack Pro plans. Shared by the app, admin, and Paystack server code.
  * Firestore `config/pricing` can override every number. Missing `plans` keeps
@@ -411,7 +412,7 @@ export function addDays(from: Date, days: number): Date {
 
 export function normalizeLevelNumber(value?: string | number | null): number | null {
     if (value === null || value === undefined || value === '') return null;
-    const match = String(value).match(/(100|200|300|400|500)/);
+    const match = levelKey(String(value)).match(/(100|200|300|400|500)/);
     return match ? Number(match[1]) : null;
 }
 

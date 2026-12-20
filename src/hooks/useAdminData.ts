@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { useState, useEffect } from 'react';
 import {
     collection,
@@ -38,7 +39,7 @@ export function useAdminSubmissions() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const q = query(collection(db, 'admin_submissions'), orderBy('submittedAt', 'desc'));
+        const q = query(collection(db, campusPath('admin_submissions')), orderBy('submittedAt', 'desc'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             const data = snapshot.docs.map(doc => ({
                 id: doc.id,
@@ -82,5 +83,5 @@ export function useAdminLogs() {
 }
 
 export async function updateSubmissionStatus(submissionId: string, status: 'approved' | 'rejected') {
-    await updateDoc(doc(db, 'admin_submissions', submissionId), { status });
+    await updateDoc(doc(db, campusPath('admin_submissions'), submissionId), { status });
 }

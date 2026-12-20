@@ -1,3 +1,4 @@
+import { currentLevels } from '@/lib/currentSchool';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -34,7 +35,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
   const [documents, setDocuments] = useState<ImportedResultDocument[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const [level, setLevel] = useState('100L');
+  const [level, setLevel] = useState(currentLevels()[0]);
   const [semester, setSemester] = useState('First semester');
   const [matricAnchor, setMatricAnchor] = useState('');
   const [reportedGpa, setReportedGpa] = useState('');
@@ -465,10 +466,7 @@ export function AcademicResultImport({ onUse, existingLabels, isPremium = false,
                     onChange={event => setLevel(event.target.value)}
                     className="mt-1 h-10 w-full rounded-lg border border-border bg-background px-3 text-xs font-bold text-foreground"
                   >
-                    <option value="100L">100L</option>
-                    <option value="200L">200L</option>
-                    <option value="300L">300L</option>
-                    <option value="400L">400L</option>
+                    {currentLevels().map(l=><option key={l} value={l}>{l}</option>)}
                   </select>
                 </label>
                 <label className="text-xs font-bold text-secondary">

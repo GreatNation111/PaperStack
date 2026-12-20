@@ -100,7 +100,7 @@ export function AcademicFields({
             onChange={(e) => change({ ...value, level: e.target.value })}
           >
             <option value="">Select level</option>
-            {['100L', '200L', '300L', '400L'].map((s) => (
+            {(dept?.levels ?? ['100L', '200L', '300L', '400L']).map((s) => (
               <option key={s}>{s}</option>
             ))}
           </select>

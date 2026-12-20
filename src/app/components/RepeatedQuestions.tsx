@@ -1,3 +1,4 @@
+import { currentSchool } from '@/lib/currentSchool';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { useMemo, useState } from 'react';
 import {
@@ -133,7 +134,7 @@ export function RepeatedQuestions() {
     });
   }, [courses, relevantCourses, summaries, legacyData?.items, isPremium, resolvedDeptId, profile?.level, includeAllLevels]);
 
-  const usingSample = !isPremium && !summariesLoading && !coursesLoading && realCards.length === 0;
+  const usingSample = currentSchool()==='unn' && !isPremium && !summariesLoading && !coursesLoading && realCards.length === 0;
   const catalogCards = usingSample ? sampleCards : realCards;
   const visibleCards = useMemo(
     () => searchCourseRepeatCards(catalogCards, searchQuery),

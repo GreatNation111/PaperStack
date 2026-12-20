@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { PaperToolbar } from './PaperToolbar';
 import { Minimize2, Sparkles, X } from 'lucide-react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
@@ -586,7 +587,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
     if (!user || !paper || reportBusy) return;
     setReportBusy(true);
     try {
-      await addDoc(collection(db, 'scan_reports'), {
+      await addDoc(collection(db, campusPath('scan_reports')), {
         uid: user.uid,
         paperId: paper.id.slice(0, 200),
         courseCode: (paper.code || '').slice(0, 40),

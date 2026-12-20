@@ -341,6 +341,7 @@ service cloud.firestore {
           && authEmailOk()
           && optionalText('name', 120)
           && optionalText('departmentId', 80)
+          && validEnrollment(request.resource.data.get('departmentId', null))
           && optionalText('department', 160)
           && optionalText('level', 40)
           && optionalText('programme', 160)
@@ -413,6 +414,7 @@ service cloud.firestore {
           && fcmTokensOk()
           && changedTextOk('name', 120)
           && changedTextOk('departmentId', 80)
+          && (!changed.hasAny(['departmentId']) || validEnrollment(request.resource.data.get('departmentId',null)))
           && changedTextOk('department', 160)
           && changedTextOk('level', 40)
           && changedTextOk('programme', 160)
@@ -518,7 +520,7 @@ service cloud.firestore {
 
     // --- ADMIN COLLECTIONS ---
     match /admin_submissions/{submissionId} {
-      allow create: if isAuthenticated()
+      allow create: if legacyAccess() && (isAuthenticated()
         && request.resource.data.keys().hasOnly([
           'type', 'status', 'userId', 'userName', 'userEmail', 'departmentId', 'level',
           'examKey', 'courseCode', 'originalTitle', 'originalDate', 'originalTime',
@@ -545,7 +547,7 @@ service cloud.firestore {
         && boundedString(request.resource.data.reason, 1000)
         && request.resource.data.createdAt is timestamp
         && request.resource.data.createdAt > request.time - duration.value(2, 'd')
-        && request.resource.data.createdAt < request.time + duration.value(5, 'm');
+        && request.resource.data.createdAt < request.time + duration.value(5, 'm'));
       allow read, update, delete: if isAdmin();
     }
 
@@ -565,25 +567,25 @@ service cloud.firestore {
     }
     
     match /courses/{courseId} {
-      allow read: if true;
+      allow read: if legacyAccess();
       allow write: if isAdmin();
       
       match /papers/{paperId} {
-        allow read: if true;
+        allow read: if legacyAccess();
         allow write: if isAdmin();
       }
     }
     
     // --- TOP-LEVEL PAPERS (used by student views & admin uploads) ---
     match /papers/{paperId} {
-      allow read: if true;
+      allow read: if legacyAccess();
       allow write: if isAdmin();
     }
 
     match /contributors/{id} {
-      allow read: if true;
+      allow read: if legacyAccess();
       allow create, delete: if isAdmin();
-      allow update: if isAdmin()
+      allow update: if legacyAccess() && (isAdmin()
         || (
           isAuthenticated()
           && request.auth.uid == id
@@ -591,7 +593,7 @@ service cloud.firestore {
           && avatarUpdateOk()
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
             || boundedString(request.resource.data.name, 120))
-        );
+        ));
     }
     
     match /feature_interest/{id} {
@@ -622,7 +624,7 @@ service cloud.firestore {
     }
 
     match /notifications/{notificationId} {
-      allow read: if true;
+      allow read: if legacyAccess();
       allow write: if isAdmin();
     }
 
@@ -645,8 +647,8 @@ service cloud.firestore {
     }
 
     match /student_feedback/{userId} {
-      allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
-      allow create, update: if isAuthenticated()
+      allow read: if legacyAccess() && (isAuthenticated() && (request.auth.uid == userId || isAdmin()));
+      allow create, update: if legacyAccess() && (isAuthenticated()
         && request.auth.uid == userId
         && request.resource.data.keys().hasOnly([
           'userId', 'userName', 'userEmail', 'userAvatar', 'departmentId', 'departmentName',
@@ -666,24 +668,24 @@ service cloud.firestore {
         && boundedString(request.resource.data.message, 2000)
         && boundedString(request.resource.data.contextPath, 200)
         && request.resource.data.createdAt is timestamp
-        && request.resource.data.updatedAt is timestamp;
+        && request.resource.data.updatedAt is timestamp);
       allow delete: if isAdmin();
     }
 
     match /timetables/{deptId} {
-      allow read: if isAdmin() || isCallerPremium();
+      allow read: if legacyAccess() && (isAdmin() || isCallerPremium());
       allow write: if isAdmin();
     }
 
     // The academic catalogue is a separate source of truth from uploaded past-question courses.
     // Trusted server operations or admins seed/amend it; students may read it for personalization.
     match /course_catalog/{courseId} {
-      allow read: if true;
+      allow read: if legacyAccess();
       allow write: if isAdmin();
     }
 
     match /curriculum_associations/{associationId} {
-      allow read: if true;
+      allow read: if legacyAccess();
       allow write: if isAdmin();
     }
 
@@ -694,14 +696,14 @@ service cloud.firestore {
     // Academic history is private to its owner. It is never exposed through admin collections.
     match /academic_records/{userId} {
       // Records remain stored when Pro ends, but access resumes only with an active entitlement.
-      allow read, delete: if isCallerPremium() && request.auth.uid == userId;
-      allow create, update: if isCallerPremium()
+      allow read, delete: if legacyAccess() && (isCallerPremium() && request.auth.uid == userId);
+      allow create, update: if legacyAccess() && (isCallerPremium()
         && request.auth.uid == userId
         && request.resource.data.keys().size() <= 8
         && (!('semesters' in request.resource.data)
           || (request.resource.data.semesters is list && request.resource.data.semesters.size() <= 40))
         && (!('attempts' in request.resource.data)
-          || (request.resource.data.attempts is list && request.resource.data.attempts.size() <= 80));
+          || (request.resource.data.attempts is list && request.resource.data.attempts.size() <= 80)));
     }
 
     match /abuse_limits/{limitId} {
@@ -739,22 +741,22 @@ service cloud.firestore {
     }
 
     match /repeated_questions/{deptId} {
-      allow read: if isAdmin() || isCallerPremium();
+      allow read: if legacyAccess() && (isAdmin() || isCallerPremium());
       allow write: if isAdmin();
     }
 
     // Public course-level availability only. Full question text lives in repeated_question_groups.
     match /repeated_question_course_summaries/{courseId} {
-      allow read: if true;
+      allow read: if legacyAccess();
       allow write: if isAdmin();
     }
 
     match /repeated_question_groups/{groupId} {
-      allow read: if isAdmin()
+      allow read: if legacyAccess() && (isAdmin()
         || (
           isCallerPremium()
           && resource.data.status == 'published'
-        );
+        ));
       allow write: if isAdmin();
     }
 
@@ -803,7 +805,7 @@ service cloud.firestore {
     }
 
     match /ai_reports/{reportId} {
-      allow create: if isAuthenticated()
+      allow create: if legacyAccess() && (isAuthenticated()
         && request.resource.data.keys().hasOnly([
           'uid',
           'chatId',
@@ -834,14 +836,14 @@ service cloud.firestore {
         && request.resource.data.model is string
         && request.resource.data.model.size() <= 80
         && request.resource.data.resolved == false
-        && request.resource.data.createdAt == request.time;
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
-      allow update: if false;
-      allow delete: if false;
+        && request.resource.data.createdAt == request.time);
+      allow read: if legacyAccess() && (isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid));
+      allow update: if legacyAccess() && (false);
+      allow delete: if legacyAccess() && (false);
     }
 
     match /ai_feedback/{feedbackId} {
-      allow create: if isAuthenticated()
+      allow create: if legacyAccess() && (isAuthenticated()
         && request.resource.data.keys().hasOnly([
           'uid',
           'vote',
@@ -861,9 +863,9 @@ service cloud.firestore {
         && request.resource.data.questionId.size() <= 200
         && request.resource.data.paperId is string
         && request.resource.data.paperId.size() <= 200
-        && request.resource.data.createdAt == request.time;
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
-      allow update, delete: if false;
+        && request.resource.data.createdAt == request.time);
+      allow read: if legacyAccess() && (isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid));
+      allow update, delete: if legacyAccess() && (false);
     }
 
     match /exam_reminders/{reminderId} {
@@ -888,7 +890,7 @@ service cloud.firestore {
     // Bad-scan reports. Students can only create their own. Admins read them
     // and mark them resolved. Clients cannot edit or delete a report.
     match /scan_reports/{reportId} {
-      allow create: if isAuthenticated()
+      allow create: if legacyAccess() && (isAuthenticated()
         && request.resource.data.keys().hasOnly([
           'uid',
           'paperId',
@@ -911,10 +913,325 @@ service cloud.firestore {
         && request.resource.data.note is string
         && request.resource.data.note.size() <= 280
         && request.resource.data.resolved == false
-        && request.resource.data.createdAt == request.time;
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid);
-      allow update: if false;
-      allow delete: if false;
+        && request.resource.data.createdAt == request.time);
+      allow read: if legacyAccess() && (isAdmin() || (isAuthenticated() && resource.data.uid == request.auth.uid));
+      allow update: if legacyAccess() && (false);
+      allow delete: if legacyAccess() && (false);
+    }
+
+    function publishedSchool(id) {
+      return id.matches('^[a-z][a-z0-9-]{1,29}$') && id != 'unn'
+        && get(/databases/$(database)/documents/schools/$(id)).data.published == true;
+    }
+    function validEnrollment(dept) {
+      return dept == null || !dept.matches('^campus:.*') || (
+        dept.matches('^campus:[a-z][a-z0-9-]{1,29}:[a-z0-9-]+$')
+        && publishedSchool(dept.split(':')[1])
+        && exists(/databases/$(database)/documents/schools/$(dept.split(':')[1])/departments/$(dept))
+      );
+    }
+
+    match /{auditKind}/{entry} {
+      allow read, write: if auditKind in ['timetable_import_batches','admin_corrections'] && isAdmin();
+    }
+
+    match /schools/{school} {
+      match /{auditKind}/{entry} {
+        allow read, write: if auditKind in ['timetable_import_batches','admin_corrections'] && isAdmin();
+      }
+      function member() {
+        return isAuthenticated() && publishedSchool(school)
+          && callerUser().get('departmentId','').matches('^campus:' + school + ':[a-z0-9-]+$');
+      }
+      allow read: if isAdmin() || resource.data.published == true;
+      allow create: if isAdmin() && school != 'unn' && school.matches('^[a-z][a-z0-9-]{1,29}$')
+        && request.resource.data.keys().hasOnly(['name','levels','published'])
+        && boundedString(request.resource.data.name,90)
+        && request.resource.data.levels is list && request.resource.data.levels.size() > 0
+        && request.resource.data.levels.hasOnly(['100L','200L','300L','400L','ND1','ND2','HND1','HND2'])
+        && request.resource.data.published == false;
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['published'])
+        && request.resource.data.published == true;
+
+      match /departments/{deptId} {
+        allow read: if isAdmin() || publishedSchool(school);
+        allow write: if isAdmin() && deptId.matches('^campus:' + school + ':[a-z0-9-]+$') && deptId.size() <= 80;
+      }
+      match /users/{uid}/{kind}/{item} {
+        function personal() {
+          return kind in ['bookmarks','read_notifications','deleted_notifications','recent_courses',
+            'downloaded_papers','personal_timetable_events','timetable_overrides'];
+        }
+        allow read: if (personal() || kind in ['stacky_memory','stacky_chats']) && (isAdmin() || (isOwner(uid) && member()));
+        allow delete: if personal() && (isAdmin() || (isOwner(uid) && member()));
+        allow create,update: if personal() && (isAdmin() || (isOwner(uid) && member())) && request.resource.data.keys().size() <= 40;
+        match /messages/{message} {
+          allow read: if kind == 'stacky_chats' && (isAdmin() || (isOwner(uid) && member()));
+        }
+      }
+
+      match /admin_submissions/{submissionId} {
+        allow create: if member()
+          && request.resource.data.keys().hasOnly([
+            'type', 'status', 'userId', 'userName', 'userEmail', 'departmentId', 'level',
+            'examKey', 'courseCode', 'originalTitle', 'originalDate', 'originalTime',
+            'proposedTitle', 'proposedDate', 'proposedTime', 'proposedEndTime', 'proposedVenue',
+            'reason', 'createdAt'
+          ])
+          && request.resource.data.type == 'timetable_correction'
+          && request.resource.data.status == 'pending'
+          && request.resource.data.userId == request.auth.uid
+          && boundedString(request.resource.data.userName, 120)
+          && boundedString(request.resource.data.userEmail, 120)
+          && boundedString(request.resource.data.departmentId, 80)
+          && boundedString(request.resource.data.level, 40)
+          && boundedString(request.resource.data.examKey, 200)
+          && boundedString(request.resource.data.courseCode, 40)
+          && boundedString(request.resource.data.originalTitle, 200)
+          && boundedString(request.resource.data.originalDate, 40)
+          && boundedString(request.resource.data.originalTime, 40)
+          && boundedString(request.resource.data.proposedTitle, 200)
+          && boundedString(request.resource.data.proposedDate, 40)
+          && boundedString(request.resource.data.proposedTime, 40)
+          && boundedString(request.resource.data.proposedEndTime, 40)
+          && boundedString(request.resource.data.proposedVenue, 200)
+          && boundedString(request.resource.data.reason, 1000)
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.createdAt > request.time - duration.value(2, 'd')
+          && request.resource.data.createdAt < request.time + duration.value(5, 'm');
+        allow read, update, delete: if isAdmin();
+      }
+
+      match /admin_notifications_queue/{notificationId} {
+        allow read, write: if isAdmin();
+      }
+
+      match /courses/{courseId} {
+        allow read: if isAdmin() || member();
+        allow write: if isAdmin();
+
+        match /papers/{paperId} {
+          allow read: if isAdmin() || member();
+          allow write: if isAdmin();
+        }
+      }
+
+      match /papers/{paperId} {
+        allow read: if isAdmin() || member();
+        allow write: if isAdmin();
+      }
+
+      match /contributors/{id} {
+        allow read: if isAdmin() || member();
+        allow create, delete: if isAdmin();
+        allow update: if isAdmin()
+          || (
+            member()
+            && request.auth.uid == id
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['avatar', 'name'])
+            && avatarUpdateOk()
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['name'])
+              || boundedString(request.resource.data.name, 120))
+          );
+      }
+
+      match /notifications/{notificationId} {
+        allow read: if isAdmin() || member();
+        allow write: if isAdmin();
+      }
+
+      match /student_feedback/{userId} {
+        allow read: if isAdmin() || (member() && request.auth.uid == userId);
+        allow create, update: if member()
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasOnly([
+            'userId', 'userName', 'userEmail', 'userAvatar', 'departmentId', 'departmentName',
+            'level', 'rating', 'message', 'contextPath', 'createdAt', 'updatedAt'
+          ])
+          && request.resource.data.userId == request.auth.uid
+          && boundedString(request.resource.data.userName, 120)
+          && boundedString(request.resource.data.userEmail, 120)
+          && reportedEmailOk(request.resource.data.userEmail)
+          && boundedString(request.resource.data.userAvatar, 2000)
+          && boundedString(request.resource.data.departmentId, 80)
+          && boundedString(request.resource.data.departmentName, 160)
+          && boundedString(request.resource.data.level, 40)
+          && request.resource.data.rating is number
+          && request.resource.data.rating >= 0
+          && request.resource.data.rating <= 5
+          && boundedString(request.resource.data.message, 2000)
+          && boundedString(request.resource.data.contextPath, 200)
+          && request.resource.data.createdAt is timestamp
+          && request.resource.data.updatedAt is timestamp;
+        allow delete: if isAdmin();
+      }
+
+      match /timetables/{deptId} {
+        allow read: if isAdmin() || (member() && isCallerPremium());
+        allow write: if isAdmin();
+      }
+
+      match /course_catalog/{courseId} {
+        allow read: if isAdmin() || member();
+        allow write: if isAdmin();
+      }
+
+      match /curriculum_associations/{associationId} {
+        allow read: if isAdmin() || member();
+        allow write: if isAdmin();
+      }
+
+      match /curriculum_staging/{stageId} {
+        allow read, write: if isAdmin();
+      }
+
+      match /academic_records/{userId} {
+        // Records remain stored when Pro ends, but access resumes only with an active entitlement.
+        allow read, delete: if (member() && isCallerPremium()) && request.auth.uid == userId;
+        allow create, update: if (member() && isCallerPremium())
+          && request.auth.uid == userId
+          && request.resource.data.keys().size() <= 8
+          && (!('semesters' in request.resource.data)
+            || (request.resource.data.semesters is list && request.resource.data.semesters.size() <= 40))
+          && (!('attempts' in request.resource.data)
+            || (request.resource.data.attempts is list && request.resource.data.attempts.size() <= 80));
+      }
+
+      match /timetable_course_departments/{courseKey} {
+        allow read, write: if isAdmin();
+      }
+
+      match /repeated_questions/{deptId} {
+        allow read: if isAdmin() || (member() && isCallerPremium());
+        allow write: if isAdmin();
+      }
+
+      match /repeated_question_course_summaries/{courseId} {
+        allow read: if isAdmin() || member();
+        allow write: if isAdmin();
+      }
+
+      match /repeated_question_groups/{groupId} {
+        allow read: if isAdmin()
+          || (
+            (member() && isCallerPremium())
+            && resource.data.status == 'published'
+          );
+        allow write: if isAdmin();
+      }
+
+      match /repeated_question_jobs/{jobId} {
+        allow read, write: if isAdmin();
+      }
+
+      match /paper_extractions/{paperId} {
+        allow read, write: if isAdmin();
+      }
+
+      match /extracted_questions/{questionId} {
+        allow read, write: if isAdmin();
+      }
+
+      match /ai_reports/{reportId} {
+        allow create: if member()
+          && request.resource.data.keys().hasOnly([
+            'uid',
+            'chatId',
+            'paperId',
+            'question',
+            'answer',
+            'reason',
+            'note',
+            'tier',
+            'model',
+            'resolved',
+            'createdAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.chatId is string
+          && request.resource.data.chatId.size() <= 80
+          && request.resource.data.paperId is string
+          && request.resource.data.paperId.size() <= 200
+          && request.resource.data.question is string
+          && request.resource.data.question.size() <= 2000
+          && request.resource.data.answer is string
+          && request.resource.data.answer.size() <= 8000
+          && request.resource.data.reason in ['wrong_answer', 'wrong_question', 'not_helpful', 'other']
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 500
+          && request.resource.data.tier is string
+          && request.resource.data.tier.size() <= 32
+          && request.resource.data.model is string
+          && request.resource.data.model.size() <= 80
+          && request.resource.data.resolved == false
+          && request.resource.data.createdAt == request.time;
+        allow read: if isAdmin() || (member() && resource.data.uid == request.auth.uid);
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      match /ai_feedback/{feedbackId} {
+        allow create: if member()
+          && request.resource.data.keys().hasOnly([
+            'uid',
+            'vote',
+            'note',
+            'cacheKey',
+            'questionId',
+            'paperId',
+            'createdAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.vote in ['up', 'down']
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 500
+          && request.resource.data.cacheKey is string
+          && request.resource.data.cacheKey.size() <= 128
+          && request.resource.data.questionId is string
+          && request.resource.data.questionId.size() <= 200
+          && request.resource.data.paperId is string
+          && request.resource.data.paperId.size() <= 200
+          && request.resource.data.createdAt == request.time;
+        allow read: if isAdmin() || (member() && resource.data.uid == request.auth.uid);
+        allow update, delete: if false;
+      }
+
+      match /scan_reports/{reportId} {
+        allow create: if member()
+          && request.resource.data.keys().hasOnly([
+            'uid',
+            'paperId',
+            'courseCode',
+            'year',
+            'reason',
+            'note',
+            'resolved',
+            'createdAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.paperId is string
+          && request.resource.data.paperId.size() > 0
+          && request.resource.data.paperId.size() <= 200
+          && request.resource.data.courseCode is string
+          && request.resource.data.courseCode.size() <= 40
+          && request.resource.data.year is string
+          && request.resource.data.year.size() <= 20
+          && request.resource.data.reason in ['blurry', 'missing_page', 'wrong_course', 'copyright', 'other']
+          && request.resource.data.note is string
+          && request.resource.data.note.size() <= 280
+          && request.resource.data.resolved == false
+          && request.resource.data.createdAt == request.time;
+        allow read: if isAdmin() || (member() && resource.data.uid == request.auth.uid);
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    function legacyAccess() {
+      return request.auth == null || isAdminIdentity()
+        || !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        || !(callerUser().get('departmentId','') is string)
+        || !callerUser().get('departmentId','').matches('^campus:.*');
     }
   }
 }

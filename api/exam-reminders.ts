@@ -1,3 +1,5 @@
+import {levelKey} from '../src/lib/campus.js';
+import {schoolPath,schoolOfProfile} from '../src/lib/campus.js';
 import { createHash } from 'node:crypto';
 import { bearerSecretOk, applyCors } from '../lib/http.js';
 import { processDeletionRequests } from '../lib/accountDeletion.js';
@@ -40,7 +42,7 @@ function normalizeExamDateKey(rawDate: unknown) {
 
 function normalizeLevelNumber(value: unknown): number | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
-  const match = String(value).match(/(100|200|300|400|500)/);
+  const match = levelKey(String(value)).match(/(100|200|300|400|500)/);
   return match ? Number(match[1]) : null;
 }
 
@@ -171,10 +173,13 @@ export default async function handler(req: any, res: any) {
     const requestedDate = req.query?.date || req.body?.date;
     const targetDateKey = normalizeExamDateKey(requestedDate) || getDateKeyInTimeZone();
 
-    const [timetablesSnap, deptsSnap] = await Promise.all([
-      db.collection('timetables').get(),
-      db.collection('departments').get(),
-    ]);
+    const campuses = await db.collection('schools').where('published','==',true).get();
+    const schools = ['unn', ...campuses.docs.map(d=>d.id)];
+    async function load(kind:string) {
+      const snaps = await Promise.all(schools.map(id=>db.collection(schoolPath(id,kind)).get()));
+      return {docs:snaps.flatMap(snap=>snap.docs)};
+    }
+    const [timetablesSnap,deptsSnap] = await Promise.all([load('timetables'),load('departments')]);
 
     const departmentNameMap: Record<string, string> = {};
     deptsSnap.docs.forEach(docSnap => {
@@ -213,8 +218,8 @@ export default async function handler(req: any, res: any) {
 
       // Load student's personal overrides and personal exams so reminders respect personal customizations
       const [overridesSnap, personalEventsSnap] = await Promise.all([
-        db.collection('users').doc(userDoc.id).collection('timetable_overrides').get(),
-        db.collection('users').doc(userDoc.id).collection('personal_timetable_events').get(),
+        db.collection(schoolPath(schoolOfProfile(userData),`users/${userDoc.id}/timetable_overrides`)).get(),
+        db.collection(schoolPath(schoolOfProfile(userData),`users/${userDoc.id}/personal_timetable_events`)).get(),
       ]);
 
       const overridesByKey: Record<string, any> = {};
@@ -298,7 +303,7 @@ export default async function handler(req: any, res: any) {
       const userBody = `Scheduled for today (${targetDateKey}): ${userSummary}. Good luck with your paper!`;
       const deptName = departmentNameMap[deptId] || deptId;
 
-      await db.collection('notifications').add({
+      await db.collection(schoolPath(schoolOfProfile(userData),'notifications')).add({
         title: userTitle,
         body: userBody,
         message: userBody,

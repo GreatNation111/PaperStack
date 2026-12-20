@@ -1,6 +1,7 @@
+import { campusDb, runSchool } from '../lib/schoolDb.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { applyCors, bearerSecretOk, publicErrorMessage } from '../lib/http.js';
-import { adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
+import { assertAdminRequest } from '../lib/firebaseAdmin.js';
 import { getRepeatedQuestionsAiConfig } from '../lib/repeatedQuestionsAi.js';
 import { createRepeatedQuestionJob, processRepeatedQuestionJob } from '../lib/repeatedQuestionsPipeline.js';
 
@@ -59,7 +60,7 @@ async function handleJobs(req: any, res: any) {
     if (!['paused', 'queued', 'running'].includes(status)) {
       return res.status(400).json({ error: 'Unsupported job status.' });
     }
-    await adminDb().collection('repeated_question_jobs').doc(jobId).update({
+    await campusDb().collection('repeated_question_jobs').doc(jobId).update({
       status,
       updatedAt: FieldValue.serverTimestamp(),
     });
@@ -98,10 +99,12 @@ async function handleProcess(req: any, res: any) {
 export default async function handler(req: any, res: any) {
   if (applyCors(req, res)) return;
   try {
+    return await runSchool(req.query?.school || 'unn', async () => {
     if (isProcessRoute(req)) {
       return await handleProcess(req, res);
     }
     return await handleJobs(req, res);
+    });
   } catch (error: any) {
     const fallback = isProcessRoute(req)
       ? 'Could not process the analysis job.'

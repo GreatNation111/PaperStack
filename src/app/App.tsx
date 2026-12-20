@@ -1,3 +1,4 @@
+import { CampusBoundary } from './CampusBoundary';
 import { Routes, Route, useNavigate, useLocation, Navigate, Outlet } from 'react-router-dom';
 import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
@@ -439,7 +440,7 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      <CampusBoundary fallback={<GlobalLoader />}><AppContent /></CampusBoundary>
     </AuthProvider>
   );
 }

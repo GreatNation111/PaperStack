@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { useState, useCallback, useEffect } from 'react';
 import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle, Shield, Smartphone, Calculator, Target, FileUp, Award } from 'lucide-react';
 import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
@@ -146,10 +147,10 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
       const currentUser = auth.currentUser;
       if (!currentUser) throw new Error('Administrator sign-in is required to load user metrics.');
       const [depts, courses, contribs, notifs, academicSnap, communitySnap, metricsResponse] = await Promise.all([
-        getCountFromServer(collection(db, 'departments')),
-        getCountFromServer(collection(db, 'courses')),
-        getCountFromServer(collection(db, 'contributors')),
-        getCountFromServer(collection(db, 'notifications')),
+        getCountFromServer(collection(db, campusPath('departments'))),
+        getCountFromServer(collection(db, campusPath('courses'))),
+        getCountFromServer(collection(db, campusPath('contributors'))),
+        getCountFromServer(collection(db, campusPath('notifications'))),
         getDocs(collection(db, 'academic_feature_usage')).catch(() => null),
         getDocs(collection(db, 'community_invite_analytics')).catch(() => null),
         fetch('/api/admin-user-metrics', {

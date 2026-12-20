@@ -1,3 +1,4 @@
+import {schoolPath,schoolOfProfile} from '../src/lib/campus.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin.js';
 import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isPremiumActive, newPaymentReference, syncContributorPremium } from './premium.js';
@@ -139,7 +140,7 @@ export async function runAutoRenewals(dryRun = false) {
             });
             if (!stillActive) await syncContributorPremium(userDoc.id, false);
 
-            await db.collection('notifications').add({
+            await db.collection(schoolPath(schoolOfProfile(userDoc.data()),'notifications')).add({
                 title: 'Your Pro plan needs a quick renew',
                 body: 'We could not renew PaperStack Pro automatically. Open Pro in your profile to keep your timetable and reminders.',
                 type: 'alert',

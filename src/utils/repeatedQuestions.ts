@@ -160,6 +160,7 @@ export interface CourseRepeatCard {
 }
 
 export function normalizeLevelLabel(value?: string | number | null): string {
+  if (/^H?ND[12]$/.test(String(value))) return String(value);
   const match = String(value || '').match(/(100|200|300|400|500)/);
   return match ? `${match[1]}L` : '';
 }
