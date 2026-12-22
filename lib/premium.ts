@@ -259,6 +259,7 @@ export async function grantPremiumFromPayment(params: {
     fixedDays?: number;
     gift?: boolean;
     provider?: 'paystack' | 'revenuecat';
+    sandbox?:boolean;
     store?: string | null;
 }) {
     const db = adminDb();
@@ -270,6 +271,7 @@ export async function grantPremiumFromPayment(params: {
         if (existing.exists && (existingStatus === 'success' || existingStatus === 'refunded')) {
             return {
                 alreadyProcessed: true,
+                refunded: existingStatus === 'refunded',
                 expiresAt: existing.data()?.expiresAt,
             };
         }
@@ -357,13 +359,14 @@ export async function grantPremiumFromPayment(params: {
             autoRenew: Boolean(params.autoRenew && reusable && !gift),
             gift,
             provider: params.provider || 'paystack',
+            ...(params.sandbox ? { sandbox: true } : {}),
             ...(params.store ? { store: params.store } : {}),
             updatedAt: now,
         }, { merge: true });
 
         tx.update(userRef, userUpdate);
 
-        return { alreadyProcessed: false, expiresAt, reusable };
+        return { alreadyProcessed: false, expiresAt, reusable, refunded:false };
     });
 
     await syncContributorPremium(params.userId, true);

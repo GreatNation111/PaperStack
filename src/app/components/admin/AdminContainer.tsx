@@ -1,3 +1,4 @@
+import {ReferralDesk} from './ReferralDesk';
 import {SchoolAnalytics} from './SchoolAnalytics';
 import { SchoolBar, Schools } from './Schools';
 import { lazy, Suspense, useState } from 'react';
@@ -34,6 +35,7 @@ type AdminPage =
   | 'dashboard'
   | 'analytics'
   | 'payments'
+  | 'referrals'
   | 'notifications'
   | 'courses'
   | 'schools'
@@ -61,6 +63,7 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
       case 'schools': return <Schools />;
       case 'analytics': return <SchoolAnalytics key='analytics'/>;
       case 'payments': return <SchoolAnalytics key='payments' ledger/>;
+      case 'referrals': return <ReferralDesk/>;
       case 'dashboard':
         return <AdminDashboard onNavigate={handleNavigate} />;
       case 'notifications':

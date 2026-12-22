@@ -96,7 +96,7 @@
 }
 .ps-titlebar[data-compact=true] { box-shadow: 0 1px var(--edge); }
 .ps-titlebar[data-compact=true] h1 span:first-child { opacity: 0; transform: translateY(-10px); }
-.ps-titlebar[data-compact=true] h1 span:last-child { opacity: 1; transform: translate(-50%, -50%); }
+.ps-titlebar[data-compact=true][data-android=false] h1 span:last-child { opacity: 1; transform: translate(-50%, -50%); }
 .ps-title-action { min-width: 44px; height: 44px; display: grid; place-items: center; font-weight: 600; font-size: 15px; }
 .ps-screen { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
 .ps-profile { background: #f4f4f9; }

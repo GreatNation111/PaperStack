@@ -113,7 +113,7 @@ export default async function handler(req: any, res: any) {
         }
 
         const gift = isGiftCharge(data?.metadata, stored?.gift);
-        await grantPremiumFromPayment({
+        const grant = await grantPremiumFromPayment({
             userId,
             reference,
             amount: payment.amount,
@@ -125,9 +125,10 @@ export default async function handler(req: any, res: any) {
             gift,
         });
         try {
-            await applyReferralReward(userId, 'paid');
+            if (!grant.refunded) await applyReferralReward(userId, 'paid', reference);
         } catch (referralError) {
             console.error('Referral reward error:', referralError);
+            return res.status(500).json({error:'Retry referral processing.'});
         }
 
         return res.status(200).json({ received: true });

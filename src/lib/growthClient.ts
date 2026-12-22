@@ -25,12 +25,20 @@ export async function fetchInvite(token: string): Promise<InviteLink | null> {
     };
 }
 
-export async function claimReferral(token: string): Promise<void> {
-    await fetch('/api/growth', {
+export async function attachInvite(token:string,code:string){
+    const response=await fetch('/api/growth',{method:'POST',headers:await apiHeaders(token,true),body:JSON.stringify({action:'attach-invite',code})})
+    if(!response.ok)throw Error('Unable to check the invite')
+    return (await response.json()).linked===true
+}
+export async function claimReferral(token: string) {
+    const response=await fetch('/api/growth', {
         method: 'POST',
         headers: await apiHeaders(token, true),
         body: JSON.stringify({ action: 'claim' }),
     });
+    if(!response.ok)throw Error('Unable to check the reward')
+    const result=await response.json()
+    return result.granted===true||result.reason==='already'||result.reason==='self'
 }
 
 export async function loadSocialProof(): Promise<{ value: number; label: string }[]> {

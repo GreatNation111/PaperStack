@@ -14,7 +14,7 @@ import { lightHaptic } from '@/lib/haptics';
 import { isNativeApp } from '@/native/platform';
 import { DeleteAccountButton } from '@/native/DeleteAccountButton';
 import { InviteFriends } from '@/app/components/InviteFriends';
-import { claimReferral, fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
+import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
@@ -180,12 +180,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
       // 1. Immediately write to Firestore so local onSnapshot listeners fire instantly
       await updateUserProfile(user.uid, updates);
-      try {
-        const idToken = await user.getIdToken();
-        void claimReferral(idToken);
-      } catch {
-        // The profile is saved. The invite reward can be claimed next time.
-      }
+
 
       // 2. Concurrently sync to Firebase Auth user in background without blocking UI
       if (trimmedName && trimmedName !== user.displayName) {

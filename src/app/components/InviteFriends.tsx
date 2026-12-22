@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Info, Share2, X } from 'lucide-react';
-import { REFERRAL_ONBOARDING_DAYS, REFERRAL_PAID_DAYS } from '@/lib/growth';
+import { REFERRAL_ONBOARDING_DAILY_CAP, REFERRAL_ONBOARDING_DAYS, REFERRAL_PAID_DAYS } from '@/lib/growth';
 
 function WhatsAppIcon({ className = 'w-4 h-4' }: { className?: string }) {
     return (
@@ -14,15 +14,15 @@ function WhatsAppIcon({ className = 'w-4 h-4' }: { className?: string }) {
 function inviteCopy(pro: boolean) {
     const joinedDays = REFERRAL_ONBOARDING_DAYS;
     const upgradeDays = REFERRAL_PAID_DAYS;
-    const reward = `${joinedDays} days when they join, and ${upgradeDays} more when they upgrade.`;
+    const reward = `${joinedDays} days when they finish setup, and ${upgradeDays} more when they upgrade. Up to ${REFERRAL_ONBOARDING_DAILY_CAP} setup rewards per day (Lagos time).`;
     return {
         headline: pro ? 'Invite friends, add free days to your Pro' : 'Invite friends, get free Pro',
         detail: pro
-            ? `Get ${joinedDays} more days on your Pro when a friend joins, and ${upgradeDays} more when they upgrade.`
-            : `Get ${joinedDays} Pro days when a friend joins, and ${upgradeDays} more when they upgrade.`,
+            ? `Get ${joinedDays} more days on your Pro when a friend finishes setup, and ${upgradeDays} more when they upgrade.`
+            : `Get ${joinedDays} Pro days when a friend finishes setup, and ${upgradeDays} more when they upgrade.`,
         steps: [
             { title: 'Share your link', body: 'Send your invite to a friend.' },
-            { title: 'Your friend joins with it', body: 'They sign up using your code.' },
+            { title: 'Your friend joins with it', body: 'They use your link or code at signup, verify their email and save their department and level.' },
             pro
                 ? { title: 'Days are added to your Pro', body: reward }
                 : { title: 'You get Pro days', body: reward },

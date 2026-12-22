@@ -3,7 +3,7 @@ import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { setSignedInHint } from '@/lib/authHint';
-import { referralCreateFields } from '@/lib/growth';
+import { clearReferralCode, referralCreateFields } from '@/lib/growth';
 import { usePresence } from '@/app/hooks/usePresence';
 import { touchLastActive } from '@/lib/lastActive';
 
@@ -140,6 +140,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                             ...referralCreateFields(),
                         });
                     }
+                    clearReferralCode();
                 }
             } catch (error: any) {
                 console.error("[AuthContext] Error checking admin status:", error);

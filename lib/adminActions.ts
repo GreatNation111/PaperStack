@@ -1,3 +1,4 @@
+import {referralSupport} from './referralSupport.js';
 import {platformMetrics} from './platformMetrics.js'
 import {validatePolicy} from '../src/lib/schoolPolicy.js';
 import {schoolPath,validSchool} from '../src/lib/campus.js';
@@ -249,6 +250,7 @@ async function voidGift(actor: AdminCaller, body: Record<string, unknown>, req: 
 export async function performAdminAction(actor: AdminCaller, body: Record<string, unknown>, req: { headers?: Record<string, unknown> }) {
     const action = text(body.action, 40);
     if(action==='platform-metrics')return platformMetrics(body);
+    if(action==='referrals'||action==='retry-referral')return referralSupport(actor,body);
     const userId = text(body.userId, 128);
     if (action === 'grant-pro') return grantOrExtend(actor, userId, false, req);
     if (action === 'extend-pro') return grantOrExtend(actor, userId, true, req);

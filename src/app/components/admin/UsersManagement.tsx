@@ -60,6 +60,7 @@ interface UserAnalytics {
 export function UsersManagement() {
   const { schools, state: schoolState } = useSchoolDirectory(true);
   const [schoolFilter, setSchoolFilter] = useState('');
+  const [departmentFilter, setDepartmentFilter] = useState('');
   const schoolNames = new Map(schools.map(school => [school.id, school.name]));
   const schoolLabel = (user: User) => {
     const id = directorySchool(user);
@@ -282,7 +283,7 @@ export function UsersManagement() {
   };
 
   const s = searchQuery.trim().toLowerCase();
-  const filteredUsers = users.filter(user => {
+  const matchingUsers = users.filter(user => {
     if (schoolFilter && (directorySchool(user) ?? ':none') !== schoolFilter) return false;
     const matchesSearch = !s ||
       schoolLabel(user).toLowerCase().includes(s) ||
@@ -297,6 +298,18 @@ export function UsersManagement() {
 
     return matchesSearch && matchesRole;
   });
+  const departmentKey = (u: User) => directorySchool(u) ? u.departmentId!.trim() : ':none';
+  const groups = new Map<string, { label: string; count: number }>();
+  for (const user of matchingUsers) {
+    const id = departmentKey(user);
+    const group = groups.get(id) || {
+      label: id === ':none' ? 'No department' : (user.department || id) + ' · ' + schoolLabel(user),
+      count: 0,
+    };
+    group.count++;
+    groups.set(id, group);
+  }
+  const filteredUsers = matchingUsers.filter(u => !departmentFilter || departmentKey(u) === departmentFilter);
   const visibleUsers = filteredUsers.slice(0, visibleUserCount);
 
   const formatDate = (timestamp: any) => {
@@ -473,6 +486,7 @@ export function UsersManagement() {
             value={schoolFilter}
             onChange={event => {
               setSchoolFilter(event.target.value);
+              setDepartmentFilter('');
               setVisibleUserCount(PAGE_SIZE);
             }}
             className="h-11 w-full lg:w-60 min-w-0 rounded-lg border border-[#333] bg-[#0F1115] px-3 text-[#E5E5E5] focus:border-[#4F46E5]"
@@ -480,6 +494,16 @@ export function UsersManagement() {
             <option value="">All schools</option>
             {schools.map(school => <option key={school.id} value={school.id}>{school.name}</option>)}
             <option value=":none">No school selected</option>
+          </select>
+          <select aria-label="Filter users by department" value={departmentFilter}
+            onChange={event => { setDepartmentFilter(event.target.value); setVisibleUserCount(PAGE_SIZE); }}
+            className="h-11 w-full lg:w-56 min-w-0 rounded-lg border border-[#333] bg-[#0F1115] px-3 text-[#E5E5E5]">
+            <option value="">All departments ({groups.size - Number(groups.has(':none'))})</option>
+            <option value=":none">No department · {groups.get(':none')?.count || 0}</option>
+            {departmentFilter && departmentFilter !== ':none' && !groups.has(departmentFilter) &&
+              <option value={departmentFilter}>{departmentFilter} · 0</option>}
+            {[...groups].filter(([key]) => key !== ':none').sort((a,b) => a[1].label.localeCompare(b[1].label))
+              .map(([key, group]) => <option key={key} value={key}>{group.label} · {group.count}</option>)}
           </select>
           <div className="flex flex-col items-start gap-2">
             <div className="relative">

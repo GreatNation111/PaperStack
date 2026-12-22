@@ -15,7 +15,8 @@ import { SEO } from '@/app/components/SEO';
 import { AppUpdateToast, ConnectivityToasts } from '@/app/components/StatusToasts';
 import { ToastHost, toast } from '@/lib/toast';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
-import { rememberReferralCode } from '@/lib/growth';
+import { claimReferral } from '@/lib/growthClient';
+import { onboardingComplete, rememberReferralCode } from '@/lib/growth';
 import { isAdminHostname, isPublicProductionHost } from '@/lib/adminHost';
 import {
   AlertDialog,
@@ -281,11 +282,32 @@ function AppContent() {
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isLandingRoute = location.pathname === '/';
   const isFullWidthRoute = isAdminRoute || isLandingRoute;
-  const needsAcademicProfile = !userProfile?.departmentId || userProfile.departmentId === 'General' || !userProfile?.level;
+  const needsAcademicProfile = !userProfile?.departmentId?.trim() || userProfile.departmentId.trim().toLowerCase()==='general' || !userProfile?.level;
+  const existingAccount=!!user && Date.now()-Date.parse(user.metadata.creationTime||'')>86400000;
+  const eligible=!!user?.emailVerified && !!userProfile?.referredByCode && onboardingComplete(userProfile);
+  useEffect(()=>{
+    if(!eligible||!user||isAdmin||isOffline||authLoading)return
+    const key='paperstack.claim.'+user.uid
+    if(sessionStorage.getItem(key))return
+    let active=true
+    let timer:ReturnType<typeof setTimeout>
+    async function check(attempt:number){
+      try{
+        if(await claimReferral(await user!.getIdToken())){
+          sessionStorage.setItem(key,'done')
+          return
+        }
+      }catch{ /* Retry transient errors after setup or when the connection recovers. */ }
+      if(active&&attempt<2)timer=setTimeout(()=>check(attempt+1),attempt===0?5000:30000)
+    }
+    void check(0)
+    return ()=>{active=false;clearTimeout(timer)}
+  },[eligible,user,isAdmin,isOffline,authLoading,userProfile?.departmentId,userProfile?.level]);
   const [skippedUid, setSkippedUid] = useState<string>();
   useEffect(() => { if (!user) setSkippedUid(undefined); }, [user]);
   const startSetup = !!user && !!userProfile && needsAcademicProfile && !isAdmin && !isOffline && skippedUid !== user.uid;
-  const inSetup = location.pathname === '/setup' || (location.pathname === '/home' && startSetup);
+  const promptProfile=startSetup && existingAccount && (!userProfile?.requiresEmailVerification || user?.emailVerified) && ['/home','/library','/explore','/profile'].includes(location.pathname)
+  const inSetup = location.pathname === '/setup' || (location.pathname === '/home' && startSetup && !existingAccount);
   const hasAdminPreference = localStorage.getItem('paperstack_admin_mode') === 'true';
   const showBottomNav = !inSetup && (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
     (['/home', '/explore', '/library', '/profile', '/past-questions', '/stacky'].includes(location.pathname)
@@ -365,7 +387,7 @@ function AppContent() {
 
                 <Route element={<RequireAuth />}>
                 <Route path="/setup" element={<AcademicSetup onSkip={() => setSkippedUid(user?.uid)} />} />
-                <Route path="/home" element={startSetup ? <Navigate to="/setup" replace /> : <Home userName={userProfile?.name || user?.displayName || 'Student'} onNotifications={handleNotifications} onExplore={handleExplore} />} />
+                <Route path="/home" element={startSetup && !existingAccount ? <Navigate to="/setup" replace /> : <Home userName={userProfile?.name || user?.displayName || 'Student'} onNotifications={handleNotifications} onExplore={handleExplore} />} />
                 <Route path="/explore" element={<Explore selectedDepartment={location.state?.department} onViewPastQuestions={handleViewPastQuestions} />} />
                 <Route path="/library" element={<Library />} />
                 <Route path="/profile" element={<Profile userName={userProfile?.name || user?.displayName || 'Student'} isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode} onSignOut={handleSignOut} />} />
@@ -423,7 +445,8 @@ function AppContent() {
           </AlertDialogContent>
         </AlertDialog>
 
-        <OnboardingTour enabled={!!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile && skippedUid !== user?.uid} />
+        {promptProfile && !showBootSplash && <Suspense fallback={null}><AcademicSetup prompt onSkip={()=>setSkippedUid(user?.uid)}/></Suspense>}
+        <OnboardingTour enabled={!promptProfile && !!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile && skippedUid !== user?.uid} />
 
         <EngagementPrompts enabled={!inSetup && !!user && !isAdminRoute && !authLoading} />
         <RatePromptHost />

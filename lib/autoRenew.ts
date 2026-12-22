@@ -1,3 +1,4 @@
+import {applyReferralReward} from './referralGrant.js';
 import {schoolPath,schoolOfProfile,paymentSchool} from '../src/lib/campus.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin.js';
@@ -147,6 +148,7 @@ export async function runAutoRenewals(dryRun = false) {
                 plan: paid.plan,
                 fixedDays: paid.fixedDays,
             });
+            await applyReferralReward(userDoc.id, 'paid', reference).catch(error=>console.error('Referral retry needed',error));
             renewed += 1;
         } catch (error: any) {
             failed += 1;

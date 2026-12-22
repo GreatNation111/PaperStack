@@ -16,7 +16,8 @@ import { authContinueUrl } from '@/lib/firebaseAuthDomain';
 import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
 import { toast } from '@/lib/toast';
-import { referralCreateFields, rememberReferralCode } from '@/lib/growth';
+import { apiHeaders } from '@/lib/apiHeaders';
+import { clearReferralCode, referralCodeOk, storedReferralCode, rememberReferralCode } from '@/lib/growth';
 
 interface SignUpProps {
   onSignIn: () => void;
@@ -29,6 +30,51 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
   }, []);
   const { user, userProfile, setEmailVerificationPending, refreshUserProfile } = useAuth();
   const from = useLocation().state?.authFrom;
+  const [invite, setInvite] = useState(() => {
+    const link = new URLSearchParams(window.location.search).get('ref');
+    return link?.trim().toLowerCase() || storedReferralCode() || '';
+  });
+  // Validate before a provider tap so the popup keeps its browser user gesture.
+  const [checked, setChecked] = useState('');
+  const [inviteError, setInviteError] = useState('');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    if (!referralCodeOk(invite)) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch('/api/growth', {
+          method: 'POST', headers: await apiHeaders(undefined, true),
+          signal: controller.signal, body: JSON.stringify({ action: 'validate-invite', code: invite }),
+        });
+        if (!response.ok) throw Error();
+        const { valid } = await response.json();
+        if (controller.signal.aborted) return;
+        if (valid) {
+          setChecked(invite);
+          setError('');
+        } else setInviteError('Unknown referral code. Check it or clear the field.');
+      } catch {
+        if (!controller.signal.aborted) setInviteError('Couldn’t check your code. Tap again to retry.');
+      }
+    }, 300);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [invite, retry]);
+  function checkInvite() {
+    clearReferralCode();
+    if (!invite) return true;
+    if (!referralCodeOk(invite)) {
+      setError('Check the 8-character referral code, or clear it to continue.');
+      return false;
+    }
+    if (checked !== invite) {
+      if (inviteError) { setInviteError(''); setRetry(n => n + 1); }
+      setError('Checking referral code…');
+      return false;
+    }
+    rememberReferralCode(invite);
+    return true;
+  }
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -85,6 +131,7 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
     if (loading) return;
     setLoading(true);
     setError('');
+    if (!(checkInvite())) { setLoading(false); return; }
     setEmailVerificationPending(true);
     let profileCreated = false;
 
@@ -117,8 +164,9 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
         recentCourses: [],
         createdAt: serverTimestamp(),
         requiresEmailVerification: true,
-        ...referralCreateFields(),
+        ...(invite ? { referredByCode: invite } : {}),
       });
+      clearReferralCode();
       profileCreated = true;
       await refreshUserProfile();
 
@@ -237,6 +285,7 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
     setError('');
     setLoading(true);
     try {
+      if (!(checkInvite())) { setLoading(false); return; }
       const user = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
       if (!user) {
         setLoading(false);
@@ -295,11 +344,12 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
         </div>
       ) : (
         <AuthForm
+          referral={[invite, value => { clearReferralCode(); setChecked(''); setInviteError(''); setInvite(value); setError(''); }]}
           name={[fullName, setFullName]}
           email={[email, setEmail]}
           password={[password, setPassword]}
           busy={loading}
-          error={error}
+          error={inviteError || error}
           submit={handleSignUp}
           primary="Create account"
           provider={handleProviderSignIn}

@@ -6,6 +6,8 @@ import { redeemGift, giftRedeemMessage } from './giftGrant.js';
 import { applyReferralReward, ensureReferralCode } from './referralGrant.js';
 import { readSocialProof } from './socialProof.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
+import { requestClientMeta } from './adminAudit.js';
+import { bindSignupInvite, validInvite } from './referralGrant.js';
 import { giftCodeOk, normalizeNgPhone } from '../src/lib/growth.js';
 
 function actionOf(req: { query?: Record<string, unknown>; body?: { action?: unknown } }): string {
@@ -41,8 +43,13 @@ export async function handleGrowth(req: any, res: any) {
         }
 
         await assertAppCheck(req);
+        if (action === 'validate-invite') {
+            if (!await allowAbuseWindow('invitecheck', requestClientMeta(req).ip || 'unknown', 60, 60000))
+                return res.status(429).json({ error: 'Try again shortly.' });
+            return res.status(200).json({ valid: await validInvite(req.body?.code) });
+        }
         const decoded = await caller(req);
-        if (action === 'redeem' || action === 'claim') {
+        if (action === 'redeem' || action === 'claim' || action === 'attach-invite') {
             const allowed = await allowAbuseWindow(
                 action === 'redeem' ? 'giftredeem' : 'referralclaim',
                 decoded.uid,
@@ -58,10 +65,16 @@ export async function handleGrowth(req: any, res: any) {
             const url = `${getPublicAppUrl()}/signup?ref=${invite.code}`;
             return res.status(200).json({ code: invite.code, url, joined: invite.joined });
         }
+        if (action === 'attach-invite') {
+            if (!decoded.email_verified) return res.status(403).json({error:'Verify your email first.'});
+            return res.status(200).json({linked:await bindSignupInvite(decoded.uid,req.body?.code)});
+        }
         if (action === 'claim') {
+            if (!decoded.email_verified) return res.status(403).json({error:'Verify your email first.'});
             const result = await applyReferralReward(decoded.uid, 'onboarding');
             return res.status(200).json({
                 granted: result.ok,
+                reason: 'reason' in result ? result.reason : 'granted',
                 days: result.ok ? result.days : 0,
             });
         }

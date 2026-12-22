@@ -1,10 +1,11 @@
 import { useState, type FormEventHandler } from 'react';
-import { Mail, Lock, User, EyeOff, Eye, Loader2 } from 'lucide-react';
+import { Ticket, Mail, Lock, User, EyeOff, Eye, Loader2 } from 'lucide-react';
 import { AuthProviderButtons } from '@/native/AuthProviderButtons';
 import { LegalConsent } from './legal/LegalPage';
 type Field = [string, (s: string) => void];
 interface Props {
   name?: Field;
+  referral?: Field;
   email: Field;
   password?: Field;
   busy: boolean;
@@ -17,6 +18,7 @@ interface Props {
 }
 export function AuthForm({
   name,
+  referral,
   email,
   password,
   busy,
@@ -78,6 +80,14 @@ export function AuthForm({
           >
             {show ? <EyeOff size={20} /> : <Eye size={20} />}
           </button>
+        </label>
+      )}
+      {referral && (
+        <label className="auth-input">
+          <Ticket size={20} />
+          <input aria-label="Referral code (optional)" placeholder="Referral code (optional)"
+            autoCapitalize="none" autoComplete="off" spellCheck={false} disabled={busy}
+            value={referral[0]} onChange={e => referral[1](e.target.value.trim().toLowerCase())} />
         </label>
       )}
       {forgot && (
