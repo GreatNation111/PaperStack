@@ -8,6 +8,22 @@ export function StudentHeader({ title, compactTitle = title, children }: {
   compactTitle?: string;
   children?: ReactNode;
 }) {
+  if (usesAndroidNavigation()) {
+    return (
+      <header className="ps-titlebar text-foreground" data-android="true">
+        <h1>{title}</h1>
+        {children}
+      </header>
+    );
+  }
+  return <CollapsingHeader title={title} compactTitle={compactTitle}>{children}</CollapsingHeader>;
+}
+
+function CollapsingHeader({ title, compactTitle, children }: {
+  title: string;
+  compactTitle: string;
+  children?: ReactNode;
+}) {
   const anchor = useRef<HTMLDivElement>(null);
   const [compact, setCompact] = useState(false);
 
@@ -22,7 +38,7 @@ export function StudentHeader({ title, compactTitle = title, children }: {
   return (
     <>
       <div className="ps-title-anchor" ref={anchor} aria-hidden />
-      <header data-home={compactTitle === "Home"} data-android={usesAndroidNavigation()} className="ps-titlebar text-foreground" data-compact={compact}>
+      <header data-home={compactTitle === "Home"} data-android="false" className="ps-titlebar text-foreground" data-compact={compact}>
         <h1 aria-label={compact ? compactTitle : title}>
           <span aria-hidden>{title}</span>
           <span aria-hidden>{compactTitle}</span>

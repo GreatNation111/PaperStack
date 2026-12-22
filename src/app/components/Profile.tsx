@@ -14,7 +14,8 @@ import { lightHaptic } from '@/lib/haptics';
 import { isNativeApp } from '@/native/platform';
 import { DeleteAccountButton } from '@/native/DeleteAccountButton';
 import { InviteFriends } from '@/app/components/InviteFriends';
-import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
+import { useInvite } from '@/app/hooks/useInvite';
+import { inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
@@ -86,7 +87,7 @@ function GestureControl({
 
 export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, onSignOut }: ProfileProps) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const { profile } = useUserProfile(user?.uid);
   const { departments } = useEnrollmentDepartments();
   const { contributors } = useContributors();
@@ -211,7 +212,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     }
   };
 
-  const currentDepartmentName = departments.find(d => d.id === profile?.departmentId)?.name || 'Select Department';
+  const currentDepartmentName = departments.find(d => d.id === profile?.departmentId)?.name || userProfile?.department || 'Select Department';
   const currentDept = departments.find(d => d.id === profile?.departmentId && d.id !== 'General');
   const displayName = profile?.name || user?.displayName || initialName;
   const proSince = useProSince(user?.uid, Boolean(profile?.isPremium), profile?.premiumStartedAt);
@@ -221,18 +222,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     swipeRightAction: profile?.notificationSettings?.swipeRightAction || 'markRead',
     swipeLeftAction: profile?.notificationSettings?.swipeLeftAction || 'delete',
   };
-  const [invite, setInvite] = useState<InviteLink | null>(null);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    void user.getIdToken().then((token) => fetchInvite(token)).then((next) => {
-      if (!cancelled && next) setInvite(next);
-    }).catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+  const { invite, failed, retry } = useInvite(inviteOpen);
 
   const shareInvite = (kind: 'whatsapp' | 'native') => {
     if (!invite?.url) return;
@@ -544,16 +534,14 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               onClick={handleBecomeContributor}
             />
           )}
-          {invite && (
-            <SettingsRow
-              icon={<Gift {...icon} />}
-              title="Invite friends"
-              subtitle={invite.joined > 0 ? `${invite.joined} joined` : 'Share your link, earn Pro days'}
-              aria-haspopup="dialog"
-              aria-expanded={inviteOpen}
-              onClick={() => setInviteOpen(true)}
-            />
-          )}
+          <SettingsRow
+            icon={<Gift {...icon} />}
+            title="Invite friends"
+            subtitle={invite?.joined ? `${invite.joined} joined` : 'Share your link, earn Pro days'}
+            aria-haspopup="dialog"
+            aria-expanded={inviteOpen}
+            onClick={() => setInviteOpen(true)}
+          />
         </SettingsSection>
 
         <SettingsSection title="Account">
@@ -583,6 +571,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
         <ProfileExtras
           inviteUrl={invite?.url ?? null}
+          onPrepareInvite={() => setInviteOpen(true)}
           afterWeb={isNativeApp() ? null : <InstallPaperStackRow />}
           afterStores={<CommunityInviteCard userId={user?.uid} />}
         />
@@ -708,13 +697,13 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
       </SpringSheet>
 
       <SpringSheet
-        open={inviteOpen && Boolean(invite)}
+        open={inviteOpen}
         onClose={() => setInviteOpen(false)}
         title="Invite friends"
         description="Share your link and earn Pro days"
       >
         <h2 className="mb-3 text-base font-semibold text-foreground">Invite friends</h2>
-        {invite && (
+        {invite ? (
           <InviteFriends
             embedded
             joined={invite.joined}
@@ -723,6 +712,15 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             onWhatsApp={() => shareInvite('whatsapp')}
             onShare={typeof navigator.share === 'function' ? () => shareInvite('native') : null}
           />
+        ) : failed ? (
+          <div role="alert">
+            <p>Couldn’t load your invite link. Check your connection.</p>
+            <button type="button" className="min-h-12 font-semibold text-primary" onClick={retry}>Try again</button>
+          </div>
+        ) : (
+          <p role="status" className="flex items-center gap-2 py-4">
+            <Loader2 className="animate-spin" size={18} aria-hidden /> Preparing your invite link…
+          </p>
         )}
       </SpringSheet>
 

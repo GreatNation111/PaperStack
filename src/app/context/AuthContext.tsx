@@ -77,6 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 return;
             }
 
+            setUserProfile(null);
             // Clean up previous profile listener if any
             if (unsubscribeProfile) {
                 unsubscribeProfile();
@@ -191,7 +192,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!currentUser) return;
         try {
             const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
-            if (userDoc.exists()) {
+            if (activeUidRef.current === currentUser.uid && userDoc.exists()) {
                 setUserProfile(userDoc.data());
             }
         } catch (error) {

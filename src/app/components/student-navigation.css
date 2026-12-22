@@ -186,32 +186,20 @@
 }
 .ps-tabs[data-android=true] [aria-current] .ps-tab-label { font-weight: 700; }
 .ps-titlebar[data-android=true] {
+  position: static;
+  z-index: auto;
   padding: calc(8px + var(--ps-content-top)) 16px 8px;
   min-height: calc(64px + var(--ps-content-top));
   background: var(--background);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-.ps-titlebar[data-android=true][data-compact=true] {
-  background: color-mix(in srgb, var(--card) 94%, var(--selected));
-}
 .ps-titlebar[data-android=true] h1, [data-testid=stacky-screen] header[data-android=true] h1 {
   font: 400 22px/28px Roboto, system-ui, sans-serif;
   letter-spacing: normal;
   min-width: 0;
 }
-.ps-titlebar[data-android=true] h1 span {
-  position: static;
-  transform: none;
-  opacity: 1;
-  font: inherit;
-  letter-spacing: inherit;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.ps-titlebar[data-android=true][data-compact=false] h1 span:last-child,
-.ps-titlebar[data-android=true][data-compact=true] h1 span:first-child { display: none; }
+.ps-titlebar[data-android=true] > :not(h1) { flex-shrink: 0; }
 .ps-titlebar[data-android=true] .ps-title-action {
   min-width: 48px;
   height: 48px;
