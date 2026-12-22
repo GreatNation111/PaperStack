@@ -1,3 +1,4 @@
+import { StackyArt } from './StackyArt';
 import { useEffect } from 'react';
 import { stickyToastOptions, toast } from '@/lib/toast';
 import { applyAppUpdate, useAppUpdater } from '@/utils/pwaUpdater';
@@ -57,7 +58,7 @@ export function ConnectivityToasts({
     offlineToastId = toast.warning({
       id: OFFLINE_TOAST_ID,
       title: "You're offline",
-      description: 'Saved papers still open.',
+      description: <span className="flex items-center gap-3"><StackyArt scene="offline" size={56}/>Saved papers still open.</span>,
       ...stickyToastOptions(),
     });
   }, [enabled, isOffline]);

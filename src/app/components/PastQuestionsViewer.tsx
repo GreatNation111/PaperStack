@@ -1,3 +1,4 @@
+import { StackyArt } from './StackyArt';
 import { campusPath } from '@/lib/currentSchool';
 import { PaperToolbar } from './PaperToolbar';
 import { Minimize2, Sparkles, X } from 'lucide-react';
@@ -541,7 +542,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         }
       }
       
-      toast.success({ title: 'Saved offline', description: 'You can open it in the Library.' });
+      toast.success({ title: 'Saved offline', description: <span className="flex items-center gap-3"><StackyArt scene="saved" pro={!!profile?.isPremium} size={56}/>You can open it in the Library.</span> });
     } catch (error) {
       console.error('Download failed:', error);
       toast.error({ title: 'Could not save offline', description: 'Check your connection and try again.' });

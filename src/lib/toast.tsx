@@ -8,7 +8,7 @@ export const TOAST_POSITION = 'top-center' as const;
 
 type ToastPayload = {
   title: string;
-  description?: string;
+  description?: SileoOptions["description"];
   button?: { title: string; onClick: () => void };
   /** Milliseconds, or `null` to leave the toast up until it is dismissed. */
   duration?: number | null;

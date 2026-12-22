@@ -54,17 +54,13 @@
   isolation: isolate;
   box-shadow: inset 0 1px 1px #ffffff55;
 }
-.folio-rings {
+.folio-waves {
   position: absolute;
-  right: -84px;
-  top: -85px;
-  height: 330px;
-  width: 245px;
-  transform: rotate(-31deg);
-  border-radius: 50%;
-  background: repeating-radial-gradient(ellipse, #fff0 2px 7px, #d1d2ff75 8px 8.8px);
-  mask-image: linear-gradient(90deg, transparent 0%, black 65%);
+  inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: -1;
+  pointer-events: none;
 }
 .folio-exam > button:first-of-type {
   display: grid;
@@ -132,12 +128,12 @@
   min-width: 22%;
   letter-spacing: -0.02em;
 }
-.folio-tools img {
+.folio-tools svg {
   width: 49px;
   height: 49px;
   transition: transform 0.18s;
 }
-.folio-tools button:active img {
+.folio-tools button:active svg {
   transform: scale(0.89);
 }
 .folio-heading {
@@ -258,7 +254,6 @@
 .folio-start button { background:#4d43df; color:white; font-size:14px; font-weight:600; padding: 10px 17px; min-height:44px; border-radius:24px; }
 .dark .folio-start button { background:#dfdeff; color:#191644; }
 .folio-start button:active { transform:scale(.96); }
-.folio-reader { width:100%; }
 @media (prefers-reduced-motion:no-preference) {
   .folio-eyes { transform-origin: center; transform-box:fill-box; animation: folio-blink 5s infinite; }
   @keyframes folio-blink { 0%,43%,47%,100% {transform:scaleY(1)} 45% {transform:scaleY(.08)} }

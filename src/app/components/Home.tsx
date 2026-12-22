@@ -1,6 +1,8 @@
-import { StackyReading } from './StackyReading';
+import { ToolArt, type ToolName } from './ToolArt';
+import { StackyArt } from './StackyArt';
 import { PaperThumbnail } from './PaperThumbnail';
 import './folio.css';
+import { PlannerWaves } from './PlannerWaves';
 import { currentName, currentPolicy } from '@/lib/currentSchool';
 import { campusPath } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
@@ -342,7 +344,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
         {!hasSearchQuery && (
           <>
             <section className="folio-exam" aria-label="Exam planner">
-              <div className="folio-rings" aria-hidden />
+              <PlannerWaves />
               <button
                 type="button"
                 onClick={() => navigate(isPremium && !profile?.departmentId ? '/profile' : '/timetable')}
@@ -414,7 +416,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                     )
                   }
                 >
-                  <img alt="" src={`/feature-art/${art}-icon.svg`} />
+                  <ToolArt name={art as ToolName} compact />
                   {label}
                 </button>
               ))}
@@ -430,7 +432,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                 state: { selectedLevel: profile?.level, departmentId: profile?.departmentId },
               })}>Browse papers</button>
             </div>
-            <StackyReading pro={!!isPremium} />
+            <StackyArt pro={!!isPremium} />
           </section>
         ) : (
           <section>
@@ -447,7 +449,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
             {(hasSearchQuery ? loadingAllCourses : loadingCourses) ? (
               <p role="status">Loading courses…</p>
             ) : !filteredCourses.length ? (
-              <p>No matches. Try a course code or keyword.</p>
+              <div role="status" className="text-center"><StackyArt scene="search" pro={isPremium} size={108}/><p>No matches. Try a course code or keyword.</p></div>
             ) : (
               <div className="folio-list">
                 {filteredCourses.map((course, index) => (

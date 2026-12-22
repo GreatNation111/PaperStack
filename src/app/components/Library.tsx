@@ -1,3 +1,4 @@
+import { StackyArt } from './StackyArt';
 import { PaperThumbnail } from './PaperThumbnail';
 import { usesAndroidNavigation } from '@/native/platform';
 import { StudentHeader } from './StudentHeader';
@@ -5,13 +6,14 @@ import { useMemo, useState } from 'react';
 import { Bookmark, FileText, Search, ChevronRight, X, Download, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { useBookmarkedCourses, toggleBookmark, Course, useCourseThumbnails, useDownloadedPapers, removePaperDownload } from '@/hooks/useData';
+import { useUserProfile, useBookmarkedCourses, toggleBookmark, Course, useCourseThumbnails, useDownloadedPapers, removePaperDownload } from '@/hooks/useData';
 import { removeOfflinePaper } from '@/lib/indexedDB';
 import { toast } from '@/lib/toast';
 import "./library.css";
 
 export function Library() {
   const { user } = useAuth();
+  const { profile } = useUserProfile(user?.uid);
   const { courses, loading } = useBookmarkedCourses(user?.uid);
   const { papers: downloadedPapers, loading: downloadsLoading } = useDownloadedPapers(user?.uid);
 
@@ -63,7 +65,7 @@ export function Library() {
             value={query} onChange={event => setQuery(event.target.value)} />
           {query && <button aria-label="Clear search" className="grid size-12 place-items-center" onClick={() => setQuery('')}><X size={18} /></button>}
         </div>
-        {noResults && <p role="status" className="py-8 text-center">No matches in your library.</p>}
+        {noResults && <p role="status" className="py-8 text-center"><StackyArt scene="search" pro={!!profile?.isPremium} size={112}/>No matches in your library.</p>}
 
         {(downloadsLoading || papers.length > 0 || !term) && (
           <section aria-label="Downloads">
@@ -72,7 +74,7 @@ export function Library() {
               {downloadsLoading ? <div role="status" className="p-5">Loading downloads…</div> :
                 !papers.length ? (
                   <button className="library-open" onClick={() => navigate('/explore')}>
-                    <span className="library-symbol"><Download size={21} /></span>
+                    <StackyArt scene="read" size={78} pro={!!profile?.isPremium} />
                     <span className="flex-1"><strong>No downloads yet</strong><small>Open a paper and tap Download.</small></span>
                     <ChevronRight size={18} />
                   </button>
@@ -100,7 +102,7 @@ export function Library() {
               {loading ? <div role="status" className="p-5">Loading courses…</div> :
                 !saved.length ? (
                   <button className="library-open" onClick={() => navigate('/explore')}>
-                    <span className="library-symbol"><Bookmark size={21} /></span>
+                    <StackyArt scene="books" size={78} pro={!!profile?.isPremium} />
                     <span className="flex-1"><strong>No saved courses yet</strong><small>Explore courses and bookmark your favourites.</small></span>
                     <ChevronRight size={18} />
                   </button>

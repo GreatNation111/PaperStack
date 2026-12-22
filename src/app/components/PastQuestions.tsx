@@ -1,3 +1,4 @@
+import { StackyArt } from './StackyArt';
 import { currentLevels } from '@/lib/currentSchool';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { Filter, Bookmark, FileText, ExternalLink } from 'lucide-react';
@@ -231,9 +232,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                     </div>
                 ) : filteredCourses.length === 0 ? (
                     <div className="text-center py-12">
-                        <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
-                            <FileText className="w-8 h-8 text-secondary/40" />
-                        </div>
+                        <StackyArt scene="search" pro={!!profile?.isPremium} size={112} />
                         <h3 className="text-lg font-medium text-foreground">No courses found</h3>
                         <p className="text-secondary text-sm max-w-sm mx-auto">
                             {selectedAcademicYear !== 'all'

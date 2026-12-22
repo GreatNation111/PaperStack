@@ -1,3 +1,4 @@
+import { StackyArt } from './StackyArt';
 import { currentSchool } from '@/lib/currentSchool';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { useEffect, useMemo, useState } from 'react';
@@ -6,7 +7,6 @@ import {
   BellOff,
   BookOpen,
   Calendar,
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -1262,9 +1262,7 @@ export function Timetable() {
               </div>
             ) : (
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-[#1E3A8A] dark:text-blue-300 flex items-center justify-center mx-auto">
-                  <CalendarDays className="w-6 h-6" />
-                </div>
+                <StackyArt scene="calendar" pro={isPremium} size={120} />
                 <div className="space-y-1 max-w-md mx-auto">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     No events scheduled on {weekdayAndDay}

@@ -1,3 +1,4 @@
+import { StackyArt } from './StackyArt';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -278,7 +279,7 @@ export function CoursePapers() {
         {/* Papers Grid */}
         {filteredPapers.length === 0 ? (
           <div className="py-16 text-center border border-dashed border-border rounded-2xl bg-card/40">
-            <FileText className="w-8 h-8 text-secondary/40 mx-auto mb-2" />
+            <StackyArt scene="search" size={112} />
             <p className="text-foreground font-medium text-sm">No papers match your search</p>
             <p className="text-secondary text-xs mt-1">Try clearing your search or filter pills.</p>
           </div>

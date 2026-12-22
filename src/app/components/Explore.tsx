@@ -1,3 +1,5 @@
+import { ToolArt } from './ToolArt';
+import { StackyArt } from './StackyArt';
 import {currentPolicy} from '@/lib/currentSchool';
 import { currentLevels } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
@@ -365,64 +367,25 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
         </div>
 
         <div className="grid grid-cols-2 gap-4 mb-8">
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => navigate('/timetable')}
-            className="relative rounded-3xl p-6 flex flex-col items-center justify-center overflow-hidden min-h-[180px] bg-[#0A2540]"
-            style={{ backgroundImage: 'linear-gradient(135deg, rgba(15, 23, 42, 0.18), rgba(15, 23, 42, 0.68)), url(/feature-art/timetable-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
-          >
-            <div className="w-14 h-14 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10">
-              <img src="/feature-art/timetable-icon.svg" alt="" className="w-10 h-10 object-contain" />
-            </div>
-            <div className="text-center z-10">
-              <div className="font-semibold text-white mb-1">Timetable</div>
-              <div className="text-xs text-white/70">Exam schedule</div>
-            </div>
-          </motion.button>
-
-          {currentPolicy()?.repeated!==false && <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => navigate('/repeated-questions')}
-            className="relative rounded-3xl p-6 flex flex-col items-center justify-center overflow-hidden min-h-[180px] bg-teal-600"
-            style={{ backgroundImage: 'linear-gradient(135deg, rgba(6, 78, 59, 0.16), rgba(6, 78, 59, 0.64)), url(/feature-art/repeated-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
-          >
-            <div className="w-14 h-14 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10">
-              <img src="/feature-art/repeated-icon.svg" alt="" className="w-10 h-10 object-contain" />
-            </div>
-            <div className="text-center z-10">
-              <div className="font-semibold text-white mb-1">Repeated</div>
-              <div className="text-xs text-white/70">High-yield questions</div>
-            </div>
-          </motion.button>}
-
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onViewPastQuestions(undefined, selectedLevel || userLevel, departmentId)}
-            className="relative rounded-3xl p-5 flex flex-col items-center justify-center overflow-hidden min-h-[180px] bg-indigo-600"
-            style={{ backgroundImage: 'linear-gradient(135deg, rgba(49, 46, 129, 0.12), rgba(49, 46, 129, 0.62)), url(/feature-art/pastquestions-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
-          >
-            <div className="w-14 h-14 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10">
-              <img src="/feature-art/pastquestions-icon.svg" alt="" className="w-12 h-12 object-contain" />
-            </div>
-            <div className="text-center z-10">
-              <div className="font-semibold text-white mb-1">Past Questions</div>
-              <div className="text-xs text-white/70">Find papers by course</div>
-            </div>
-          </motion.button>
-
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => navigate('/academic?view=semester')}
-            className="relative rounded-3xl p-5 flex flex-col items-center justify-center overflow-hidden min-h-[180px] bg-[#126B62]"
-            style={{ backgroundImage: 'linear-gradient(135deg, rgba(18, 107, 98, 0.12), rgba(18, 107, 98, 0.68)), url(/feature-art/calculator-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
-          >
-            <div className="w-16 h-16 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10"><img src="/feature-art/calculator-icon.svg" alt="" className="w-12 h-12 object-contain" /></div>
-            <div className="text-center z-10"><div className="font-semibold text-white mb-1">CGPA Calculator</div><div className="text-xs text-white/70">Calculate your CGPA &amp; GPA</div></div>
-          </motion.button>
+          {([
+            ['timetable','Timetable','Exam schedule', () => navigate('/timetable')],
+            ['repeated','Repeated','High-yield questions', () => navigate('/repeated-questions')],
+            ['pastquestions','Past Questions','Browse by course', () => onViewPastQuestions(undefined, selectedLevel || userLevel, departmentId)],
+            ['calculator','CGPA Calculator','GPA and CGPA', () => navigate('/academic?view=semester')],
+          ] as const).map(([name,title,description,open]) =>
+            name === 'repeated' && currentPolicy()?.repeated === false ? null : (
+              <motion.button key={name} whileTap={{scale:0.97}} onClick={open}
+                className="relative overflow-hidden rounded-3xl text-white text-left flex flex-col justify-end" style={{background:"#191949"}}>
+                <div className="absolute inset-0">
+                  <ToolArt name={name} />
+                </div>
+                <div className="relative w-full px-3 pb-3 leading-tight" style={{paddingTop:"63%",background:"linear-gradient(transparent 55%,#0a0b2966)"}}>
+                  <div className="text-[15px] font-bold tracking-tight">{title}</div>
+                  <div className="text-xs mt-1">{description}</div>
+                </div>
+              </motion.button>
+            )
+          )}
         </div>
 
         <div className="mb-8">
@@ -437,7 +400,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
             ) : coursesForYou.length === 0 ? (
               <div className="w-full flex flex-col items-center justify-center py-8 text-center bg-card/50 rounded-2xl border border-dashed border-border">
                 <FileText className="w-8 h-8 text-secondary/30 mb-2" />
-                <div className="text-secondary text-sm">{hasSearchQuery ? 'No courses match that search.' : 'No courses found matching criteria.'}</div>
+                <div className="text-secondary text-sm"><StackyArt scene="search" size={108} pro={!!profile?.isPremium}/>{hasSearchQuery ? 'No courses match that search.'  : 'No courses found matching criteria.'}</div>
               </div>
             ) : (
               coursesForYou.map((course, index) => (
