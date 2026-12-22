@@ -1,3 +1,4 @@
+import { PaperThumbnail } from './PaperThumbnail';
 import { usesAndroidNavigation } from '@/native/platform';
 import { StudentHeader } from './StudentHeader';
 import { useMemo, useState } from 'react';
@@ -78,7 +79,8 @@ export function Library() {
                 ) : papers.map(paper => (
                   <div className="library-row" key={paper.id}>
                     <button className="library-open" onClick={() => navigate(`/view-paper/${paper.id}`, { state: { paper } })}>
-                      <span className="library-symbol"><Download size={21} /></span>
+                      <PaperThumbnail src={paper.thumbnailUrl} className="library-paper"
+                        fallback={<span className="library-symbol"><Download size={21} /></span>} />
                       <span><strong>{paper.code || paper.title}</strong>
                         <small>{[paper.year, paper.semester, paper.code && paper.title !== paper.code && paper.title].filter(Boolean).join(' · ')}</small>
                       </span>
@@ -105,9 +107,8 @@ export function Library() {
                 ) : saved.map(course => (
                   <div className="library-row" key={course.id}>
                     <button className="library-open" onClick={() => handleOpenCourse(course)}>
-                      {thumbnails[course.id] ?
-                        <img className="library-paper" src={thumbnails[course.id]} alt="" loading="lazy" /> :
-                        <span className="library-paper"><FileText size={23} /></span>}
+                      <PaperThumbnail src={thumbnails[course.id]} className="library-paper"
+                        fallback={<span className="library-paper"><FileText size={23} /></span>} />
                       <span><strong>{course.code}</strong><small>{course.title}</small></span>
                     </button>
                     <button className="library-action" aria-label={`Remove bookmark for ${course.code}`}

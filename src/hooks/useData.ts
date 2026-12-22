@@ -1981,33 +1981,31 @@ export function useCourseThumbnails(courseIds: string[]) {
                 batches.push(courseIds.slice(i, i + 30));
             }
 
+            // A single high-volume course must not crowd out another course's preview.
+            // Query shared paper associations only for courses still missing an image.
             for (const batch of batches) {
-                try {
-                    const q = query(
-                        collection(db, campusPath('papers')),
-                        where('courseId', 'in', batch),
-                        limit(batch.length * 4)
-                    );
-                    const snapshot = await getDocs(q);
-                    snapshot.docs.forEach(d => {
-                        const data = d.data();
-                        if (!isPaperPublished(data)) return;
-                        const thumb = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
-                        if (!thumb) return;
-
-                        if (data.courseId && !thumbMap[data.courseId]) {
-                            thumbMap[data.courseId] = thumb;
-                        }
-                        if (Array.isArray(data.courseIds)) {
-                            for (const cId of data.courseIds) {
-                                if (typeof cId === 'string' && !thumbMap[cId]) {
-                                    thumbMap[cId] = thumb;
-                                }
+                for (const shared of [false, true]) {
+                    if (!isMounted) return;
+                    const ids = batch.filter(id => !thumbMap[id]);
+                    if (!ids.length) break;
+                    try {
+                        const snapshot = await getDocs(query(
+                            collection(db, campusPath('papers')),
+                            shared ? where('courseIds', 'array-contains-any', ids) : where('courseId', 'in', ids)
+                        ));
+                        for (const paper of snapshot.docs) {
+                            const data = paper.data();
+                            if (!isPaperPublished(data)) continue;
+                            const url = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
+                            if (!url) continue;
+                            const linked = Array.isArray(data.courseIds) ? data.courseIds : [];
+                            for (const id of [data.courseId, ...linked]) {
+                                if (typeof id === 'string' && ids.includes(id) && !thumbMap[id]) thumbMap[id] = url;
                             }
                         }
-                    });
-                } catch (err) {
-                    console.warn('[useCourseThumbnails] Error fetching batch:', err);
+                    } catch (err) {
+                        console.warn('[useCourseThumbnails] Error fetching batch:', err);
+                    }
                 }
             }
 
