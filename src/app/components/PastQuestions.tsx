@@ -1,4 +1,5 @@
 import { StackyArt } from './StackyArt';
+import { CourseRowSkeletonList, SkeletonReveal } from './LoadingSkeleton';
 import { currentLevels } from '@/lib/currentSchool';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { Filter, Bookmark, FileText, ExternalLink } from 'lucide-react';
@@ -226,11 +227,12 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
             </AnimatePresence>
 
             <div className="px-6 py-6">
-                {loadingCourses ? (
-                    <div className="space-y-4">
-                        {[1, 2, 3].map(i => <div key={i} className="h-24 bg-muted/50 rounded-xl animate-pulse" />)}
-                    </div>
-                ) : filteredCourses.length === 0 ? (
+                <SkeletonReveal
+                    loading={loadingCourses}
+                    skeleton={<CourseRowSkeletonList count={4} />}
+                    label="Loading courses"
+                >
+                {filteredCourses.length === 0 ? (
                     <div className="text-center py-12">
                         <StackyArt scene="search" pro={!!profile?.isPremium} size={112} />
                         <h3 className="text-lg font-medium text-foreground">No courses found</h3>
@@ -316,6 +318,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                         })}
                     </div>
                 )}
+                </SkeletonReveal>
             </div>
 
             {/* Premium Upsell Modal */}

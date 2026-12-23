@@ -2,6 +2,7 @@ import { useEnrollmentDepartments } from '@/hooks/useSchoolDirectory';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AuthFrame } from './AuthFrame';
+import { FormFieldsSkeleton } from './LoadingSkeleton';
 import { AcademicFields, emptyAcademic } from './AcademicFields';
 import { updateUserProfile } from '@/hooks/useData';
 import { useAuth } from '@/app/context/AuthContext';
@@ -29,7 +30,10 @@ export function AcademicSetup({ onSkip, prompt = false }: { onSkip: () => void; 
   const fields = (
     <div className={prompt ? '' : 'contents'}>
       {loading ? (
-        <p role="status">Loading schools…</p>
+        <div role="status" aria-busy="true">
+          <span className="sr-only">Loading schools</span>
+          <FormFieldsSkeleton />
+        </div>
       ) : !departments.some((d) => d.id !== 'General') ? (
         <>
           <p role="alert">Schools are unavailable. Try again or set up your details later in Profile.</p>

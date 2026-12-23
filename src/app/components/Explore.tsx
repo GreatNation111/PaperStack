@@ -1,5 +1,6 @@
 import { ToolArt } from './ToolArt';
 import { StackyArt } from './StackyArt';
+import { ExploreCourseSkeletonRail, ContributorSkeletonRail } from './LoadingSkeleton';
 import {currentPolicy} from '@/lib/currentSchool';
 import { currentLevels } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
@@ -316,7 +317,13 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 >
                   {currentArtwork && <img src={currentArtwork.iconUrl} alt="" className="w-6 h-6 object-contain" />}
                 </div>
-                <span className="font-semibold text-foreground">{loadingDepts ? 'Loading...' : currentDeptName}</span>
+                <span className="font-semibold text-foreground">
+                  {loadingDepts ? (
+                    <span className="ps-skel inline-block h-4 w-36 rounded-md align-middle" aria-label="Loading department" />
+                  ) : (
+                    currentDeptName
+                  )}
+                </span>
               </div>
               <motion.div animate={{ rotate: isDropdownOpen ? 180 : 0 }} transition={{ duration: 0.2 }}>
                 <ChevronDown className="w-5 h-5 text-secondary" strokeWidth={2} />
@@ -396,7 +403,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
           </h2>
           <div className="flex gap-4 overflow-x-auto pb-4 -mx-6 px-6 scrollbar-hide">
             {isLoadingCourseList ? (
-              [1, 2].map((i) => <div key={i} className="flex-shrink-0 w-72 h-48 bg-muted/50 animate-pulse rounded-2xl" />)
+              <ExploreCourseSkeletonRail count={3} />
             ) : coursesForYou.length === 0 ? (
               <div className="w-full flex flex-col items-center justify-center py-8 text-center bg-card/50 rounded-2xl border border-dashed border-border">
                 <FileText className="w-8 h-8 text-secondary/30 mb-2" />
@@ -460,7 +467,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
           <h2 className="text-xl font-bold text-foreground mb-4">Top Contributors</h2>
           <div className="flex gap-4 overflow-x-auto pb-4 -mx-6 px-6 scrollbar-hide">
             {loadingContribs ? (
-              [1, 2].map((i) => <div key={i} className="flex-shrink-0 w-64 h-32 bg-muted/50 animate-pulse rounded-2xl" />)
+              <ContributorSkeletonRail count={3} />
             ) : contributors.length === 0 ? (
               <div className="w-full flex flex-col items-center justify-center py-6 text-center">
                 <div className="text-secondary text-sm">No contributors yet.</div>

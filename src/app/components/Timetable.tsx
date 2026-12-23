@@ -1,4 +1,5 @@
 import { StackyArt } from './StackyArt';
+import { TimetableAgendaSkeleton } from './LoadingSkeleton';
 import { currentSchool } from '@/lib/currentSchool';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { useEffect, useMemo, useState } from 'react';
@@ -1246,14 +1247,12 @@ export function Timetable() {
         {isPremium &&
         (timetableLoading || personalLoading) &&
         unifiedEvents.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center space-y-2">
-            <div className="w-8 h-8 rounded-full border-2 border-[#1E3A8A] border-t-transparent animate-spin mx-auto" />
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Syncing your exam schedule and personal events...
-            </p>
+          <div role="status" aria-busy="true">
+            <span className="sr-only">Loading timetable events</span>
+            <TimetableAgendaSkeleton count={3} />
           </div>
         ) : viewMode === 'day' ? (
-          <div className="space-y-4">
+          <div className="space-y-4 ps-reveal">
             {selectedDayEvents.length > 0 ? (
               <div className="space-y-3">
                 {selectedDayEvents.map((event) =>

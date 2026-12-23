@@ -1,6 +1,12 @@
 import { ToolArt, type ToolName } from './ToolArt';
 import { StackyArt } from './StackyArt';
 import { PaperThumbnail } from './PaperThumbnail';
+import {
+  SkeletonReveal,
+  CourseRowSkeletonList,
+  ExamPlannerSkeleton,
+  DepartmentRailSkeleton,
+} from './LoadingSkeleton';
 import './folio.css';
 import { PlannerWaves } from './PlannerWaves';
 import { currentName, currentPolicy } from '@/lib/currentSchool';
@@ -359,14 +365,17 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                   <ChevronRight size={19} />
                 </span>
                 {profileLoading || (isPremium && timetableLoading) ? (
-                  <strong role="status">Checking dates…</strong>
+                  <div role="status" aria-busy="true">
+                    <span className="sr-only">Checking dates</span>
+                    <ExamPlannerSkeleton />
+                  </div>
                 ) : !isPremium ? (
-                  <>
+                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
                     <strong>Plan your semester</strong>
                     <span>Explore a sample exam schedule</span>
-                  </>
+                  </div>
                 ) : exam ? (
-                  <>
+                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
                     <strong>
                       {exam.courseCode}
                       {exam.source === 'personal' && formatCategoryLabel(exam.category) && (
@@ -381,14 +390,16 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                       {exam.venue && ` · ${exam.venue}`}
                     </span>
                     {exam.notes && <span className="folio-notes">{exam.notes}</span>}
-                  </>
+                  </div>
                 ) : !profile?.departmentId ? (
-                  <strong>Set your department</strong>
+                  <div className="ps-reveal">
+                    <strong>Set your department</strong>
+                  </div>
                 ) : (
-                  <>
+                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
                     <strong>No upcoming exams</strong>
                     <span>Add a class or study session to your planner</span>
-                  </>
+                  </div>
                 )}
               </button>
               {!isPremium && !profileLoading && (
@@ -460,55 +471,59 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                 </button>
               )}
             </div>
-            {(hasSearchQuery ? loadingAllCourses : loadingCourses) ? (
-              <p role="status">Loading courses…</p>
-            ) : !filteredCourses.length ? (
-              <div role="status" className="text-center"><StackyArt scene="search" pro={isPremium} size={108}/><p>No matches. Try a course code or keyword.</p></div>
-            ) : (
-              <div className={`folio-list${!hasSearchQuery ? ' folio-list-scroll' : ''}`}>
-                {filteredCourses.map((course, index) => {
-                  const thumbUrl = thumbnails[course.id]?.trim();
-                  const countVal = course.paperCount ?? course.papers;
-                  const metaLine = [course.level, formatShortPaperCount(countVal)].filter(Boolean).join(' · ');
-                  const secondaryCaption = hasSearchQuery
-                    ? getCourseDeptLabel(course)
-                    : course.lecturer?.trim() || null;
+            <SkeletonReveal
+              loading={hasSearchQuery ? loadingAllCourses : loadingCourses}
+              skeleton={<CourseRowSkeletonList count={3} />}
+              label="Loading courses"
+            >
+              {!filteredCourses.length ? (
+                <div role="status" className="text-center"><StackyArt scene="search" pro={isPremium} size={108}/><p>No matches. Try a course code or keyword.</p></div>
+              ) : (
+                <div className={`folio-list${!hasSearchQuery ? ' folio-list-scroll' : ''}`}>
+                  {filteredCourses.map((course, index) => {
+                    const thumbUrl = thumbnails[course.id]?.trim();
+                    const countVal = course.paperCount ?? course.papers;
+                    const metaLine = [course.level, formatShortPaperCount(countVal)].filter(Boolean).join(' · ');
+                    const secondaryCaption = hasSearchQuery
+                      ? getCourseDeptLabel(course)
+                      : course.lecturer?.trim() || null;
 
-                  return (
-                    <button
-                      key={course.id}
-                      onClick={() =>
-                        navigate(`/course/${course.id}/papers`, {
-                          state: { courseCode: course.code, courseTitle: course.title },
-                        })
-                      }
-                    >
-                      <span
-                        className={`folio-doc${thumbUrl ? ' folio-doc-photo' : ''}`}
-                        data-color={index % 4}
+                    return (
+                      <button
+                        key={course.id}
+                        onClick={() =>
+                          navigate(`/course/${course.id}/papers`, {
+                            state: { courseCode: course.code, courseTitle: course.title },
+                          })
+                        }
                       >
-                        <PaperThumbnail
-                          src={thumbUrl}
-                          className="folio-thumb-img"
-                          fallback={<i />}
-                        />
-                      </span>
-                      <span className="folio-row-body">
-                        <span className="folio-row-top">
-                          <b>{course.code}</b>
-                          {metaLine && <span className="folio-row-pill">{metaLine}</span>}
+                        <span
+                          className={`folio-doc${thumbUrl ? ' folio-doc-photo' : ''}`}
+                          data-color={index % 4}
+                        >
+                          <PaperThumbnail
+                            src={thumbUrl}
+                            className="folio-thumb-img"
+                            fallback={<i />}
+                          />
                         </span>
-                        <span className="folio-row-title">{course.title}</span>
-                        {secondaryCaption && (
-                          <small className="folio-row-sub">{secondaryCaption}</small>
-                        )}
-                      </span>
-                      <ChevronRight size={17} className="folio-row-arrow" />
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                        <span className="folio-row-body">
+                          <span className="folio-row-top">
+                            <b>{course.code}</b>
+                            {metaLine && <span className="folio-row-pill">{metaLine}</span>}
+                          </span>
+                          <span className="folio-row-title">{course.title}</span>
+                          {secondaryCaption && (
+                            <small className="folio-row-sub">{secondaryCaption}</small>
+                          )}
+                        </span>
+                        <ChevronRight size={17} className="folio-row-arrow" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </SkeletonReveal>
           </section>
         )}
         {!hasSearchQuery && (
@@ -519,30 +534,34 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                 Explore <ChevronRight size={15} />
               </button>
             </div>
-            <div className="folio-depts">
-              {loadingDepts
-                ? 'Loading departments…'
-                : departments.map((dept, index) => {
-                    const { Icon, gradient } = getDeptConfig(dept, index);
-                    const artwork = getDepartmentArtwork(dept);
-                    return (
-                      <motion.button
-                        key={dept.id}
-                        onClick={() => onExplore(dept.id)}
-                        whileTap={{ scale: 0.97 }}
-                        className={`bg-gradient-to-br ${gradient.bg}`}
-                        style={{
-                          backgroundImage: artwork
-                            ? `linear-gradient(165deg,#12142830,#101129da),url(${artwork.backgroundUrl})`
-                            : undefined,
-                        }}
-                      >
-                        {artwork ? <img src={artwork.iconUrl} width={38} height={38} alt="" /> : <Icon />}
-                        {dept.name}
-                      </motion.button>
-                    );
-                  })}
-            </div>
+            <SkeletonReveal
+              loading={loadingDepts}
+              skeleton={<DepartmentRailSkeleton count={4} />}
+              label="Loading departments"
+            >
+              <div className="folio-depts">
+                {departments.map((dept, index) => {
+                  const { Icon, gradient } = getDeptConfig(dept, index);
+                  const artwork = getDepartmentArtwork(dept);
+                  return (
+                    <motion.button
+                      key={dept.id}
+                      onClick={() => onExplore(dept.id)}
+                      whileTap={{ scale: 0.97 }}
+                      className={`bg-gradient-to-br ${gradient.bg}`}
+                      style={{
+                        backgroundImage: artwork
+                          ? `linear-gradient(165deg,#12142830,#101129da),url(${artwork.backgroundUrl})`
+                          : undefined,
+                      }}
+                    >
+                      {artwork ? <img src={artwork.iconUrl} width={38} height={38} alt="" /> : <Icon />}
+                      {dept.name}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </SkeletonReveal>
           </section>
         )}
       </main>

@@ -1,5 +1,6 @@
 import { currentSchool } from '@/lib/currentSchool';
 import { StudentBack } from '@/app/components/StudentHeader';
+import { RepeatedCardSkeletonList, RepeatedGroupSkeletonList, SkeletonReveal } from './LoadingSkeleton';
 import { useMemo, useState } from 'react';
 import {
   BookOpen,
@@ -376,13 +377,12 @@ export function RepeatedQuestions() {
               </div>
             )}
 
-            {loading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((item) => (
-                  <div key={item} className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800 animate-pulse" />
-                ))}
-              </div>
-            ) : visibleCards.length === 0 ? (
+            <SkeletonReveal
+              loading={loading}
+              skeleton={<RepeatedCardSkeletonList count={3} />}
+              label="Loading repeated questions"
+            >
+            {visibleCards.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/40 px-6 py-16 text-center">
                 <BookOpen className="w-10 h-10 mx-auto text-secondary/40 mb-3" />
                 <h3 className="text-sm font-extrabold text-foreground">No verified repeats for this view yet</h3>
@@ -446,6 +446,7 @@ export function RepeatedQuestions() {
                 ))}
               </div>
             )}
+            </SkeletonReveal>
           </>
         )}
 
@@ -593,11 +594,12 @@ function CourseRepeatView({
         ))}
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-16 text-secondary">
-          <Loader2 className="w-6 h-6 animate-spin" />
-        </div>
-      ) : visibleGroups.length === 0 ? (
+      <SkeletonReveal
+        loading={loading}
+        skeleton={<RepeatedGroupSkeletonList count={3} />}
+        label="Loading repeated question groups"
+      >
+      {visibleGroups.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 px-6 py-14 text-center">
           <Layers className="w-10 h-10 mx-auto text-secondary/40 mb-3" />
           <h3 className="text-sm font-extrabold">No groups match these filters</h3>
@@ -684,6 +686,7 @@ function CourseRepeatView({
           })}
         </div>
       )}
+      </SkeletonReveal>
 
       {previewOnly && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 p-4">

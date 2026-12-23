@@ -1,9 +1,10 @@
 import { StackyArt } from './StackyArt';
 import { PaperThumbnail } from './PaperThumbnail';
+import { CourseRowSkeletonList, SkeletonReveal } from './LoadingSkeleton';
 import { usesAndroidNavigation } from '@/native/platform';
 import { StudentHeader } from './StudentHeader';
 import { useMemo, useState } from 'react';
-import { Bookmark, FileText, Search, ChevronRight, X, Download, Trash2 } from 'lucide-react';
+import { Bookmark, Search, ChevronRight, X, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import { useUserProfile, useBookmarkedCourses, toggleBookmark, Course, useCourseThumbnails, useDownloadedPapers, removePaperDownload } from '@/hooks/useData';
@@ -46,6 +47,20 @@ export function Library() {
     }
   };
 
+  const formatShortPaperCount = (count?: number) => {
+    const safeCount = count || 0;
+    if (safeCount <= 0) return 'Open';
+    return `${safeCount} ${safeCount === 1 ? 'paper' : 'papers'}`;
+  };
+
+  const formatShortSemester = (semester?: string) => {
+    if (!semester) return null;
+    const clean = semester.trim().toLowerCase();
+    if (clean === 'first' || clean === '1st') return '1st Sem';
+    if (clean === 'second' || clean === '2nd') return '2nd Sem';
+    return semester;
+  };
+
   const [query, setQuery] = useState('');
   const term = query.trim().toLowerCase().replace(/\s+/g, '');
   const matches = (...fields: (string | undefined)[]) =>
@@ -57,7 +72,7 @@ export function Library() {
   return (
     <div className="min-h-screen ps-screen ps-library text-foreground" data-android={usesAndroidNavigation()}>
       <StudentHeader title="Library" />
-      <div className="mx-auto max-w-2xl px-[18px] pt-3">
+      <div className="mx-auto max-w-2xl px-[18px] pt-3 pb-10">
         <div className="library-search flex items-center gap-3 pl-4 pr-1">
           <Search size={20} aria-hidden />
           <input type="search" className="flex-1 min-w-0 h-12 text-base bg-transparent outline-none"
@@ -65,59 +80,125 @@ export function Library() {
             value={query} onChange={event => setQuery(event.target.value)} />
           {query && <button aria-label="Clear search" className="grid size-12 place-items-center" onClick={() => setQuery('')}><X size={18} /></button>}
         </div>
-        {noResults && <p role="status" className="py-8 text-center"><StackyArt scene="search" pro={!!profile?.isPremium} size={112}/>No matches in your library.</p>}
+        {noResults && <p role="status" className="py-8 text-center ps-reveal"><StackyArt scene="search" pro={!!profile?.isPremium} size={112}/>No matches in your library.</p>}
 
         {(downloadsLoading || papers.length > 0 || !term) && (
           <section aria-label="Downloads">
-            <h2>Downloads</h2>
-            <div className="library-group">
-              {downloadsLoading ? <div role="status" className="p-5">Loading downloads…</div> :
-                !papers.length ? (
-                  <button className="library-open" onClick={() => navigate('/explore')}>
+            <div className="library-heading">
+              <h2>Downloads</h2>
+              {!downloadsLoading && papers.length > 0 && (
+                <span className="library-count">{papers.length}</span>
+              )}
+            </div>
+            <SkeletonReveal
+              loading={downloadsLoading}
+              skeleton={<CourseRowSkeletonList count={3} showAction className="library-skel-card" />}
+              label="Loading downloads"
+            >
+              <div className={`library-group${!term && papers.length > 0 ? ' library-group-scroll' : ''}`}>
+                {!papers.length ? (
+                  <button className="library-empty" onClick={() => navigate('/explore')}>
                     <StackyArt scene="read" size={78} pro={!!profile?.isPremium} />
                     <span className="flex-1"><strong>No downloads yet</strong><small>Open a paper and tap Download.</small></span>
-                    <ChevronRight size={18} />
+                    <ChevronRight size={18} className="library-empty-arrow" />
                   </button>
-                ) : papers.map(paper => (
-                  <div className="library-row" key={paper.id}>
-                    <button className="library-open" onClick={() => navigate(`/view-paper/${paper.id}`, { state: { paper } })}>
-                      <PaperThumbnail src={paper.thumbnailUrl} className="library-paper"
-                        fallback={<span className="library-symbol"><Download size={21} /></span>} />
-                      <span><strong>{paper.code || paper.title}</strong>
-                        <small>{[paper.year, paper.semester, paper.code && paper.title !== paper.code && paper.title].filter(Boolean).join(' · ')}</small>
-                      </span>
-                    </button>
-                    <button className="library-action" aria-label={`Delete download for ${paper.code} ${paper.year}`}
-                      onClick={() => void handleDeleteDownload(paper.id)}><Trash2 size={18} /></button>
-                  </div>
-                ))}
-            </div>
+                ) : papers.map((paper, index) => {
+                  const pillText = [paper.year, formatShortSemester(paper.semester)].filter(Boolean).join(' · ') || 'Offline';
+                  const displayTitle = paper.code && paper.title && paper.title.trim().toUpperCase() !== paper.code.trim().toUpperCase()
+                    ? paper.title
+                    : paper.title || 'Past question paper';
+                  const subCaption = [paper.type, 'Saved offline'].filter(Boolean).join(' · ');
+
+                  return (
+                    <div className="library-row" key={paper.id}>
+                      <button className="library-open" onClick={() => navigate(`/view-paper/${paper.id}`, { state: { paper } })}>
+                        <span className="library-doc" data-color={index % 4}>
+                          <PaperThumbnail
+                            src={paper.thumbnailUrl}
+                            className="library-thumb-img"
+                            fallback={<i />}
+                          />
+                        </span>
+                        <span className="library-row-body">
+                          <span className="library-row-top">
+                            <b>{paper.code || paper.title}</b>
+                            <span className="library-row-pill">{pillText}</span>
+                          </span>
+                          <span className="library-row-title">{displayTitle}</span>
+                          <small className="library-row-sub">{subCaption}</small>
+                        </span>
+                      </button>
+                      <button
+                        className="library-action library-action-danger"
+                        aria-label={`Delete download for ${paper.code} ${paper.year}`}
+                        onClick={() => void handleDeleteDownload(paper.id)}
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </SkeletonReveal>
           </section>
         )}
 
         {(loading || saved.length > 0 || !term) && (
           <section aria-label="Saved courses">
-            <h2>Saved courses</h2>
-            <div className="library-group">
-              {loading ? <div role="status" className="p-5">Loading courses…</div> :
-                !saved.length ? (
-                  <button className="library-open" onClick={() => navigate('/explore')}>
+            <div className="library-heading">
+              <h2>Saved courses</h2>
+              {!loading && saved.length > 0 && (
+                <span className="library-count">{saved.length}</span>
+              )}
+            </div>
+            <SkeletonReveal
+              loading={loading}
+              skeleton={<CourseRowSkeletonList count={3} showAction className="library-skel-card" />}
+              label="Loading saved courses"
+            >
+              <div className={`library-group${!term && saved.length > 0 ? ' library-group-scroll' : ''}`}>
+                {!saved.length ? (
+                  <button className="library-empty" onClick={() => navigate('/explore')}>
                     <StackyArt scene="books" size={78} pro={!!profile?.isPremium} />
                     <span className="flex-1"><strong>No saved courses yet</strong><small>Explore courses and bookmark your favourites.</small></span>
-                    <ChevronRight size={18} />
+                    <ChevronRight size={18} className="library-empty-arrow" />
                   </button>
-                ) : saved.map(course => (
-                  <div className="library-row" key={course.id}>
-                    <button className="library-open" onClick={() => handleOpenCourse(course)}>
-                      <PaperThumbnail src={thumbnails[course.id]} className="library-paper"
-                        fallback={<span className="library-paper"><FileText size={23} /></span>} />
-                      <span><strong>{course.code}</strong><small>{course.title}</small></span>
-                    </button>
-                    <button className="library-action" aria-label={`Remove bookmark for ${course.code}`}
-                      onClick={() => void handleRemoveBookmark(course.id)}><Bookmark size={18} fill="currentColor" /></button>
-                  </div>
-                ))}
-            </div>
+                ) : saved.map((course, index) => {
+                  const countVal = course.paperCount ?? course.papers;
+                  const metaLine = [course.level, formatShortPaperCount(countVal)].filter(Boolean).join(' · ');
+                  const subCaption = [formatShortSemester(course.semester), course.lecturer?.trim()].filter(Boolean).join(' · ') || null;
+
+                  return (
+                    <div className="library-row" key={course.id}>
+                      <button className="library-open" onClick={() => handleOpenCourse(course)}>
+                        <span className="library-doc" data-color={index % 4}>
+                          <PaperThumbnail
+                            src={thumbnails[course.id]}
+                            className="library-thumb-img"
+                            fallback={<i />}
+                          />
+                        </span>
+                        <span className="library-row-body">
+                          <span className="library-row-top">
+                            <b>{course.code}</b>
+                            {metaLine && <span className="library-row-pill">{metaLine}</span>}
+                          </span>
+                          <span className="library-row-title">{course.title}</span>
+                          {subCaption && <small className="library-row-sub">{subCaption}</small>}
+                        </span>
+                      </button>
+                      <button
+                        className="library-action"
+                        aria-label={`Remove bookmark for ${course.code}`}
+                        onClick={() => void handleRemoveBookmark(course.id)}
+                      >
+                        <Bookmark size={17} fill="currentColor" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </SkeletonReveal>
           </section>
         )}
       </div>

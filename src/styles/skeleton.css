@@ -1,0 +1,118 @@
+/* Global shimmer skeleton & smooth content reveal system */
+
+:root {
+  --ps-skel-base: #e7eaf3;
+  --ps-skel-shine: #f4f6fc;
+  --ps-skel-brand-base: rgba(255, 255, 255, 0.16);
+  --ps-skel-brand-shine: rgba(255, 255, 255, 0.34);
+}
+
+.dark {
+  --ps-skel-base: rgba(255, 255, 255, 0.065);
+  --ps-skel-shine: rgba(255, 255, 255, 0.135);
+}
+
+@keyframes ps-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes ps-reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ps-skel {
+  display: block;
+  border-radius: 8px;
+  background-color: var(--ps-skel-base);
+  background-image: linear-gradient(
+    90deg,
+    var(--ps-skel-base) 0%,
+    var(--ps-skel-shine) 45%,
+    var(--ps-skel-base) 90%
+  );
+  background-size: 220% 100%;
+  animation: ps-shimmer 1.45s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.ps-skel-on-brand {
+  background-color: var(--ps-skel-brand-base);
+  background-image: linear-gradient(
+    90deg,
+    var(--ps-skel-brand-base) 0%,
+    var(--ps-skel-brand-shine) 45%,
+    var(--ps-skel-brand-base) 90%
+  );
+}
+
+.ps-reveal {
+  animation: ps-reveal-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ps-skel {
+    animation: none;
+  }
+  .ps-reveal {
+    animation: none;
+  }
+}
+
+/* Shared course / paper row skeleton matching Home Recently Viewed & Library cards */
+.ps-skel-row-list {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 4px 14px;
+}
+
+.ps-skel-row {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-block: 12px;
+}
+
+.ps-skel-row + .ps-skel-row {
+  border-top: 1px solid var(--border);
+}
+
+.ps-skel-thumb {
+  width: 48px;
+  height: 60px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.ps-skel-row-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.ps-skel-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ps-skel-row-action {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}

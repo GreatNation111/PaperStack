@@ -1,4 +1,5 @@
 import { StackyArt } from './StackyArt';
+import { CoursePapersPageSkeleton } from './LoadingSkeleton';
 import { StudentBack } from '@/app/components/StudentHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
@@ -116,17 +117,11 @@ export function CoursePapers() {
   // Loading state (or while preparing 1-paper auto-redirect)
   if (papersLoading || (papers.length === 1 && !papersLoading)) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background gap-4 px-6 text-center">
-        <div className="relative flex items-center justify-center">
-          <div className="w-16 h-16 rounded-full border-2 border-primary/20 border-t-primary animate-spin" />
-          <FileText className="w-6 h-6 text-primary absolute" strokeWidth={1.5} />
-        </div>
-        <p className="text-foreground font-semibold text-base mt-2">
-          {papers.length === 1 ? `Opening ${courseCode || 'course'} paper...` : `Loading ${courseCode || 'course'} papers...`}
-        </p>
-        <p className="text-secondary text-xs max-w-xs">
-          Preparing your past question papers and study resources
-        </p>
+      <div role="status" aria-busy="true">
+        <span className="sr-only">
+          {papers.length === 1 ? `Opening ${courseCode || 'course'} paper` : `Loading ${courseCode || 'course'} papers`}
+        </span>
+        <CoursePapersPageSkeleton />
       </div>
     );
   }

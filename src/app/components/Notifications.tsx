@@ -1,5 +1,6 @@
 import { useState, useCallback } from 'react';
 import { ArrowLeft, Bell, CheckCircle, AlertCircle, Trash2, Loader2 } from 'lucide-react';
+import { NotificationSkeletonList, SkeletonReveal } from './LoadingSkeleton';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   useNotifications,
@@ -354,11 +355,12 @@ export function Notifications({ onBack }: NotificationsProps) {
       <div className="px-6 py-6">
         <h2 className="text-xl font-bold text-foreground mb-4">Recent</h2>
 
-        {loading ? (
-          <div className="space-y-3">
-            {[1, 2].map(i => <div key={i} className="h-24 bg-muted/30 rounded-xl animate-pulse" />)}
-          </div>
-        ) : visibleNotifications.length === 0 ? (
+        <SkeletonReveal
+          loading={loading}
+          skeleton={<NotificationSkeletonList count={3} />}
+          label="Loading notifications"
+        >
+        {visibleNotifications.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center select-none bg-muted/20 rounded-2xl border border-dashed border-border">
             <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mb-4">
               <Bell className="w-8 h-8 text-muted-foreground/50" />
@@ -390,6 +392,7 @@ export function Notifications({ onBack }: NotificationsProps) {
             </AnimatePresence>
           </div>
         )}
+        </SkeletonReveal>
       </div>
     </div>
   );

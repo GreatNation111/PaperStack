@@ -14,6 +14,7 @@ import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
+import { PdfDocumentSkeleton } from './LoadingSkeleton';
 import { AskStackyPill } from '@/features/ai/AskStackyPill';
 import { markValueMoment } from '@/lib/growth';
 import { trackPositiveMoment } from '@/lib/ratePrompt';
@@ -133,8 +134,9 @@ function PdfCanvasViewer({ source, scale, retryKey, onRetry, cropPage, onLongPre
 
   if (pdfLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 gap-3">
-        <PaperStackLoader label="Loading PDF..." />
+      <div role="status" aria-busy="true" className="w-full py-4">
+        <span className="sr-only">Loading PDF</span>
+        <PdfDocumentSkeleton />
       </div>
     );
   }
@@ -642,10 +644,9 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
 
   if (loading && !paper && !hasRenderableOfflinePaper) {
     return (
-      <div className="h-screen flex items-center justify-center bg-background text-foreground">
-        <div className="flex flex-col items-center gap-4">
-        <PaperStackLoader label="Loading paper..." />
-        </div>
+      <div role="status" aria-busy="true" className="min-h-screen bg-background text-foreground pt-16">
+        <span className="sr-only">Loading paper</span>
+        <PdfDocumentSkeleton />
       </div>
     );
   }
@@ -730,8 +731,9 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
             />
           </div>
         ) : pdfLoadingBytes ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <PaperStackLoader label="Loading PDF..." />
+          <div role="status" aria-busy="true" className="w-full py-4">
+            <span className="sr-only">Loading PDF</span>
+            <PdfDocumentSkeleton />
           </div>
         ) : pdfSource ? (
           <PdfCanvasViewer
