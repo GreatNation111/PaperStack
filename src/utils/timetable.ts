@@ -648,10 +648,11 @@ export function buildUnifiedTimetableEvents({
 }
 
 /**
- * Computes the Home screen Upcoming Exam summary so that:
- * 1. Multiple exams on the same day are NEVER hidden (`todayExams` contains all of them).
- * 2. When an earlier exam on the same day finishes (`IT 112` at 8:00 AM), the next exam on the same day (`IT 434` at 9:00 AM or 12:00 PM) automatically becomes `featuredExam`.
- * 3. Future exams (`date > todayKey`) are always included in `upcomingExams`.
+ * Computes the Home screen Upcoming Exam & Planner summary so that:
+ * 1. Both official exams AND personal timetable events (exam, class, lab, study, assignment, personal) appear on Home.
+ * 2. Multiple events on the same day are NEVER hidden (`todayExams` contains all of them).
+ * 3. When an earlier event finishes, the next active/upcoming event automatically becomes `featuredExam`.
+ * 4. Future exams and personal events (`date > todayKey`) are always included in `upcomingExams`.
  */
 export function getHomeUpcomingExamSummary(
   items: UnifiedTimetableItem[],
@@ -664,15 +665,16 @@ export function getHomeUpcomingExamSummary(
   totalUpcomingCount: number;
 } {
   const todayKey = getLagosDateKey(now);
-  const officialOrExamItems = items.filter(item => !item.isHidden && (item.source === 'official' || item.category === 'exam'));
-  const sorted = sortTimetableItemsChronologically(officialOrExamItems);
+  const visibleItems = items.filter(item => !item.isHidden);
+  const sorted = sortTimetableItemsChronologically(visibleItems);
 
   const todayExams = sorted.filter(item => item.date === todayKey);
   const activeOrFutureExams = sorted.filter(
     item => item.status === 'in_progress' || item.status === 'upcoming'
   );
 
-  // Pick the earliest in_progress or upcoming exam; if all of today's exams are completed_today and no future exam exists, show today's last exam
+  // Pick the earliest in_progress or upcoming event (official exam or personal timetable event);
+  // if all of today's events are completed_today and no future event exists, show today's last event.
   const featuredExam =
     activeOrFutureExams[0] ||
     (todayExams.length > 0 ? todayExams[todayExams.length - 1] : null);

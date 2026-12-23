@@ -160,11 +160,15 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     [hasSearchQuery, searchResults, recentCourses],
   );
   const { thumbnails } = useCourseThumbnails(activeCourseIds);
-  const formatPaperCount = (count?: number) => {
+  const formatShortPaperCount = (count?: number) => {
     const safeCount = count || 0;
-    return `${safeCount} PDF ${safeCount === 1 ? 'page' : 'pages'}`;
+    if (safeCount <= 0) return 'Open';
+    return `${safeCount} ${safeCount === 1 ? 'paper' : 'papers'}`;
   };
-  const formatViewPaperLabel = (count?: number) => `${count} ${count === 1 ? 'paper' : 'papers'}`;
+  const formatCategoryLabel = (category?: string) => {
+    if (!category || category === 'exam') return null;
+    return category.charAt(0).toUpperCase() + category.slice(1);
+  };
 
   // Fetch course paper counts for exam widget enrichment.
   useEffect(() => {
@@ -361,20 +365,25 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
                     <strong>Plan your semester</strong>
                     <span>Explore a sample exam schedule</span>
                   </>
-                ) : !profile?.departmentId ? (
-                  <strong>Set your department</strong>
                 ) : exam ? (
                   <>
                     <strong>
-                      {exam.courseCode} <small>{exam.countdownLabel}</small>
+                      {exam.courseCode}
+                      {exam.source === 'personal' && formatCategoryLabel(exam.category) && (
+                        <em className="folio-cat">{formatCategoryLabel(exam.category)}</em>
+                      )}
+                      <small>{exam.countdownLabel}</small>
                     </strong>
                     <span>{exam.title}</span>
                     <span className="folio-meta">
                       {formatReadableDate(exam.date)} ·{' '}
                       {formatExamTimeRange({ time: exam.startTime, endTime: exam.endTime })}
-                      {exam.venue && ' · ' + exam.venue}
+                      {exam.venue && ` · ${exam.venue}`}
                     </span>
+                    {exam.notes && <span className="folio-notes">{exam.notes}</span>}
                   </>
+                ) : !profile?.departmentId ? (
+                  <strong>Set your department</strong>
                 ) : (
                   <>
                     <strong>No upcoming exams</strong>
@@ -437,7 +446,12 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
         ) : (
           <section>
             <div className="folio-heading">
-              <h2>{hasSearchQuery ? `Results (${filteredCourses.length})` : 'Recently viewed'}</h2>
+              <div className="folio-heading-title">
+                <h2>{hasSearchQuery ? `Results (${filteredCourses.length})` : 'Recently viewed'}</h2>
+                {!hasSearchQuery && filteredCourses.length > 0 && (
+                  <span className="folio-count">{filteredCourses.length}</span>
+                )}
+              </div>
               {hasSearchQuery ? (
                 <button onClick={() => setSearchQuery('')}>Clear</button>
               ) : (
@@ -451,40 +465,48 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
             ) : !filteredCourses.length ? (
               <div role="status" className="text-center"><StackyArt scene="search" pro={isPremium} size={108}/><p>No matches. Try a course code or keyword.</p></div>
             ) : (
-              <div className="folio-list">
-                {filteredCourses.map((course, index) => (
-                  <button
-                    key={course.id}
-                    onClick={() =>
-                      navigate(`/course/${course.id}/papers`, {
-                        state: { courseCode: course.code, courseTitle: course.title },
-                      })
-                    }
-                  >
-                    <span className="folio-doc" data-color={index % 4}>
-                      <PaperThumbnail src={thumbnails[course.id]} fallback={<i />} />
-                    </span>
-                    <span>
-                      <b>{course.code}</b>
-                      <span>{course.title}</span>
-                      <small>
-                        {[
-                          hasSearchQuery && getCourseDeptLabel(course),
-                          course.level,
-                          course.lecturer,
-                          course.paperCount != null
-                            ? formatViewPaperLabel(course.paperCount)
-                            : course.papers
-                              ? formatPaperCount(course.papers)
-                              : 'View papers',
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </small>
-                    </span>
-                    <ChevronRight size={19} />
-                  </button>
-                ))}
+              <div className={`folio-list${!hasSearchQuery ? ' folio-list-scroll' : ''}`}>
+                {filteredCourses.map((course, index) => {
+                  const thumbUrl = thumbnails[course.id]?.trim();
+                  const countVal = course.paperCount ?? course.papers;
+                  const metaLine = [course.level, formatShortPaperCount(countVal)].filter(Boolean).join(' · ');
+                  const secondaryCaption = hasSearchQuery
+                    ? getCourseDeptLabel(course)
+                    : course.lecturer?.trim() || null;
+
+                  return (
+                    <button
+                      key={course.id}
+                      onClick={() =>
+                        navigate(`/course/${course.id}/papers`, {
+                          state: { courseCode: course.code, courseTitle: course.title },
+                        })
+                      }
+                    >
+                      <span
+                        className={`folio-doc${thumbUrl ? ' folio-doc-photo' : ''}`}
+                        data-color={index % 4}
+                      >
+                        <PaperThumbnail
+                          src={thumbUrl}
+                          className="folio-thumb-img"
+                          fallback={<i />}
+                        />
+                      </span>
+                      <span className="folio-row-body">
+                        <span className="folio-row-top">
+                          <b>{course.code}</b>
+                          {metaLine && <span className="folio-row-pill">{metaLine}</span>}
+                        </span>
+                        <span className="folio-row-title">{course.title}</span>
+                        {secondaryCaption && (
+                          <small className="folio-row-sub">{secondaryCaption}</small>
+                        )}
+                      </span>
+                      <ChevronRight size={17} className="folio-row-arrow" />
+                    </button>
+                  );
+                })}
               </div>
             )}
           </section>

@@ -98,10 +98,35 @@
   padding: 5px 7px;
   text-transform: uppercase;
 }
+.folio-exam .folio-cat {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  padding: 4px 7px;
+}
 .folio-meta {
   font-size: 12px;
   font-weight: 600;
-  margin-top: 10px;
+  margin-top: 8px;
+  opacity: 0.92;
+}
+.folio-notes {
+  font-size: 12px;
+  line-height: 1.45;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.92);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .folio-exam .folio-pro,
 .folio-next:not(:empty) {
@@ -138,7 +163,22 @@
 }
 .folio-heading {
   justify-content: space-between;
-  margin-bottom: 7px;
+  margin-bottom: 8px;
+}
+.folio-heading-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.folio-count {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--muted);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
 }
 .folio-heading h2 {
   font-size: 21px;
@@ -154,33 +194,80 @@
 }
 .folio-list {
   background: var(--card);
-  border-radius: 21px;
-  padding-inline: 15px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  padding: 4px 14px;
+}
+.folio-list-scroll {
+  max-height: 332px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
 }
 .folio-list button {
-  gap: 14px;
+  gap: 13px;
   text-align: left;
   width: 100%;
-  padding-block: 15px;
+  padding-block: 12px;
 }
 .folio-list button + button {
   border-top: 1px solid var(--border);
 }
-.folio-list button > span:nth-child(2) {
-  display: grid;
+.folio-row-body {
+  display: flex;
+  flex-direction: column;
   flex: 1;
   min-width: 0;
   gap: 3px;
-  font-size: 14px;
-  line-height: 1.35;
+}
+.folio-row-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
 }
 .folio-list b {
-  font-size: 16px;
-  letter-spacing: -0.03em;
+  font-size: 14.5px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  color: var(--foreground);
+  white-space: nowrap;
 }
-.folio-list small,
-.folio-list svg {
-  opacity: 0.68;
+.folio-row-pill {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--secondary);
+  background: var(--muted);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+.folio-row-title {
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--foreground);
+  opacity: 0.86;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folio-row-sub {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--secondary);
+  opacity: 0.78;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folio-row-arrow {
+  flex-shrink: 0;
+  color: var(--secondary);
+  opacity: 0.45;
 }
 .folio-list button:active,
 .folio-depts button:active,
@@ -191,10 +278,17 @@
   display: grid;
   place-items: center;
   background: #5752d8;
-  border-radius: 11px;
-  width: 46px;
-  height: 56px;
+  border-radius: 10px;
+  width: 48px;
+  height: 60px;
   flex-shrink: 0;
+  overflow: hidden;
+  position: relative;
+}
+.folio-doc:has(img.folio-thumb-img) {
+  background: var(--muted);
+  border: 1px solid var(--border);
+  box-shadow: 0 2px 6px rgba(10, 22, 40, 0.08);
 }
 .folio-doc[data-color='1'] {
   background: #077969;
@@ -205,18 +299,27 @@
 .folio-doc[data-color='3'] {
   background: #335cb0;
 }
-.folio-doc i,
-.folio-doc img {
+.folio-doc i {
   display: block;
-  width: 25px;
-  height: 34px;
+  width: 26px;
+  height: 36px;
   transform: rotate(7deg);
   border-radius: 3px;
   box-shadow: -3px 3px #ffffff78;
-  object-fit: cover;
   background:
     linear-gradient(#23224c, #23224c) 5px 6px/11px 2px no-repeat,
     repeating-linear-gradient(#858599 0 1px, transparent 1px 4px) 5px 13px/15px 14px no-repeat white;
+}
+.folio-doc img.folio-thumb-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  transform: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: #ffffff;
 }
 .folio-depts {
   overflow: auto;
