@@ -46,7 +46,12 @@ assert.equal(existsSync(path.join(distRoot, 'tos/index.html')), false, 'old /tos
 assert.ok(existsSync(path.join(distRoot, 'noindex.html')), 'noindex shell must exist');
 assert.ok(existsSync(path.join(distRoot, 'sw.js')), 'PWA service worker must exist');
 
-const homeHtml = assertPublicPage('index.html', '/', 'PaperStack | Past Questions Nigeria');
+const homeHtml = assertPublicPage('index.html', '/', siteConfig.indexablePages['/'].title);
+const schoolsHtml = assertPublicPage('schools/index.html', '/schools', 'Nigerian Past Questions by School | PaperStack Nigeria');
+assert.match(schoolsHtml, /<h1[^>]*>Past questions by school in Nigeria<\/h1>/);
+assert.match(schoolsHtml, /YABATECH ND and HND papers are not available yet/);
+assert.match(schoolsHtml, /href="\/unn"/);
+assert.match(schoolsHtml, /"@type"\s*:\s*"CollectionPage"/);
 
 const privacyHtml = assertPublicPage('privacy/index.html', '/privacy', 'Privacy Policy | PaperStack');
 const termsHtml = assertPublicPage('terms/index.html', '/terms', 'Terms of Use | PaperStack');
@@ -150,7 +155,9 @@ assert.equal(organization.logo.url, `${origin}/pwa-512x512.png`);
 assert.equal(organization.logo.width, 512);
 assert.equal(organization.logo.height, 512);
 assert.equal(organization.areaServed.name, 'Nigeria');
-assert.deepEqual(organization.sameAs, siteConfig.sameAs);
+assert.equal(organization.sameAs, undefined, 'founder profile is not an equivalent company identity');
+const application = structuredData['@graph'].find((item) => item['@type'] === 'SoftwareApplication');
+assert.equal(application.publisher['@id'], organization['@id']);
 assert.equal(organization.contactPoint.email, siteConfig.supportEmail);
 assert.equal(organization.contactPoint.telephone, `+${siteConfig.whatsappNumber}`);
 assert.equal(organization.contactPoint.url, `https://wa.me/${siteConfig.whatsappNumber}`);
@@ -164,6 +171,9 @@ assert.equal(homeHtml.match(/<script type="application\/ld\+json">/g).length, 1,
 assert.match(homeHtml, /<h1[\s\S]*See which exam questions your school/);
 assert.match(homeHtml, /keeps bringing back/);
 assert.match(homeHtml, /Type your course code/);
+assert.match(homeHtml, /built for Nigerian university and polytechnic students/);
+assert.match(homeHtml, /Built for students in Nigeria/);
+assert.doesNotMatch(homeHtml, /students signed up/, 'do not prerender a guessed or zero signup count');
 assert.match(homeHtml, /Find your/);
 assert.match(homeHtml, /More schools are on the way/);
 assert.match(homeHtml, /href="\/terms"/);
@@ -201,7 +211,6 @@ function assertCatalogPage(file, { code, school, indexable = true, canonicalPath
     const org = data['@graph'].find((item) => item['@type'] === 'Organization');
     assert.equal(org.name, 'PaperStack Nigeria');
     assert.equal(org.alternateName, 'PaperStack');
-    assert.deepEqual(org.sameAs, siteConfig.sameAs);
     assert.equal(org.contactPoint.telephone, `+${siteConfig.whatsappNumber}`);
     assert.equal(org.contactPoint.email, siteConfig.supportEmail);
     if (canonicalPath) {
@@ -304,7 +313,6 @@ assert.ok(vercel.headers.some((rule) => rule.headers?.some((header) => header.ke
 
 assert.equal(siteConfig.name, 'PaperStack Nigeria');
 assert.equal(siteConfig.alternateName, 'PaperStack');
-assert.deepEqual(siteConfig.sameAs, ['https://x.com/obaibiolorun']);
 assert.equal(siteConfig.areaServed, 'Nigeria');
 assert.equal(siteConfig.supportEmail, 'babalolagreatnation@gmail.com');
 assert.equal(siteConfig.whatsappNumber, '2349060725597');
@@ -313,7 +321,6 @@ assert.equal(siteConfig.logo.height, 512);
 const siteConfigTs = readFileSync(path.join(projectRoot, 'src/lib/siteConfig.ts'), 'utf8');
 assert.match(siteConfigTs, new RegExp(`export const SITE_ORIGIN = '${origin}';`));
 assert.match(siteConfigTs, /PaperStack Nigeria/);
-assert.match(siteConfigTs, /https:\/\/x\.com\/obaibiolorun/);
 assert.match(siteConfigTs, new RegExp(`export const SUPPORT_EMAIL = '${siteConfig.supportEmail}';`));
 assert.match(siteConfigTs, new RegExp(`export const WHATSAPP_NUMBER = '${siteConfig.whatsappNumber}';`));
 assert.doesNotMatch(siteConfigTs, /2349151782993/);

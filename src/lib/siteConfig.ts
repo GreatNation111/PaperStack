@@ -1,6 +1,5 @@
 export const SITE_NAME = 'PaperStack Nigeria';
 export const SITE_ALTERNATE_NAME = 'PaperStack';
-export const SITE_SAME_AS = ['https://x.com/obaibiolorun'] as const;
 export const SITE_AREA_SERVED = 'Nigeria';
 // Keep these strings equal to site.config.json. Do not import that JSON
 // here: api/ and lib/push.ts import this module, and Vercel serverless ESM
@@ -23,9 +22,9 @@ export const SITE_SOCIAL_IMAGE_ALT =
   'PaperStack Nigeria: Read it before you write it. Past questions for students across Nigeria.';
 export const SITE_INDEXABLE_PAGES: Record<string, { title: string; description: string }> = {
   '/': {
-    title: 'PaperStack | Past Questions Nigeria',
+    title: 'PaperStack Nigeria | University Past Questions and CGPA',
     description:
-      'Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared.',
+      'PaperStack is built for Nigerian university and polytechnic students. Browse past papers by course code, starting with UNN. More schools are on the way.',
   },
   '/privacy': {
     title: 'Privacy Policy | PaperStack',
