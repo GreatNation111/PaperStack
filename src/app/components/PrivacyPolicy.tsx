@@ -38,6 +38,7 @@ export default function PrivacyPolicy() {
           <li>
             <span className="text-foreground font-medium">Study activity.</span> Bookmarks, papers you save or download, recent courses,
             semester results you choose to save, calculator drafts on your device, and personal timetable events.
+            To help calculate your annual Wrapped study recap, we record the papers you open each day, your school, and the time each daily record is created.
           </li>
           <li>
             <span className="text-foreground font-medium">Exam dates.</span> The timetable for your department and level, and the
