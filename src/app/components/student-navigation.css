@@ -1,0 +1,245 @@
+.ps-tabs, .ps-titlebar, .ps-profile {
+  --glass: rgba(249,250,255,.85);
+  --edge: #18254d20;
+  --selected: #294ac2;
+  --highlight: #4867ef1c;
+  --muted-copy: #5b6072;
+  --surface: white;
+}
+.dark :is(.ps-tabs, .ps-titlebar, .ps-profile) {
+  --glass: rgba(35,36,46,.84);
+  --edge: #ffffff1c;
+  --selected: #bbceff;
+  --highlight: #839dff28;
+  --muted-copy: #afb3c0;
+  --surface: #191a20;
+}
+.ps-titlebar { isolation: isolate; }
+.ps-titlebar[data-compact=true][data-android=false]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+.ps-tabs, .ps-titlebar[data-compact=true][data-android=false]::before {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(24px) saturate(175%);
+  backdrop-filter: blur(24px) saturate(175%);
+}
+.ps-title-action { background: var(--glass); }
+.ps-tabs, .ps-title-action {
+  border: 1px solid var(--edge);
+  border-radius: 60px;
+  box-shadow: inset 0 1px 1px #ffffff40, inset 0 -1px 1px #ffffff15, 0 6px 24px #0002;
+}
+.ps-tabs {
+  position: fixed;
+  bottom: max(14px, env(safe-area-inset-bottom, 0px));
+  inset-inline: max(12px, env(safe-area-inset-left), env(safe-area-inset-right));
+  z-index: 50;
+  display: flex;
+  margin-inline: auto;
+  max-width: 32rem;
+  padding: 6px;
+}
+.ps-tabs button {
+  position: relative;
+  flex: 1;
+  min-width: 44px;
+  height: 54px;
+  border-radius: inherit;
+}
+.ps-tabs button[aria-current] { flex: 2; color: var(--selected); }
+.ps-tab-pill {
+  position: absolute;
+  inset: 0;
+  background: var(--highlight);
+  border-radius: inherit;
+  border: 1px solid #9aaeff30;
+  box-shadow: inset 0 1px 3px #ffffff18;
+}
+.ps-tab-content { position: relative; display: flex; align-items: center; justify-content: center; }
+.ps-tab-label {
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 600;
+  max-width: 0;
+  opacity: 0;
+  transition: max-width .28s, padding .28s, opacity .18s;
+}
+.ps-tabs [aria-current] .ps-tab-label { max-width: 68px; padding-left: 6px; opacity: 1; }
+.ps-title-anchor { height: 1px; margin-bottom: -1px; }
+.ps-titlebar {
+  position: sticky;
+  top: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: calc(76px + var(--ps-content-top));
+  padding: calc(20px + var(--ps-content-top)) 18px 12px;
+  transition: background .2s, box-shadow .2s;
+}
+.ps-titlebar h1 { margin: 0; font-size: 32px; line-height: 1.14; font-weight: 730; letter-spacing: -.045em; overflow-wrap: anywhere; }
+.ps-titlebar h1 span { display: block; transition: opacity .2s, transform .24s; }
+.ps-titlebar h1 span:last-child {
+  position: absolute;
+  top: calc(50% + var(--ps-content-top) / 2 + 4px);
+  left: 50%;
+  font-size: 17px;
+  letter-spacing: -.02em;
+  transform: translate(-50%, 0);
+  opacity: 0;
+}
+.ps-titlebar[data-compact=true] { box-shadow: 0 1px var(--edge); }
+.ps-titlebar[data-compact=true] h1 span:first-child { opacity: 0; transform: translateY(-10px); }
+.ps-titlebar[data-compact=true][data-android=false] h1 span:last-child { opacity: 1; transform: translate(-50%, -50%); }
+.ps-title-action { min-width: 44px; height: 44px; display: grid; place-items: center; font-weight: 600; font-size: 15px; }
+.ps-screen { padding-bottom: calc(7rem + env(safe-area-inset-bottom, 0px)); }
+.ps-profile { background: #f4f4f9; }
+.dark .ps-profile { background: #090a0e; }
+.ps-profile section { margin-bottom: 22px; }
+.ps-profile section > h2 { text-transform: none; letter-spacing: 0; margin: 0 0 9px 12px; color: var(--muted-copy); }
+.ps-profile section > div { background: var(--surface); border: none; border-radius: 21px; overflow: hidden; }
+.ps-profile section .text-secondary { color: var(--muted-copy); font-size: 13px; }
+.ps-profile section .truncate { white-space: normal; overflow-wrap: anywhere; }
+.ps-profile section .bg-border { background: var(--edge); }
+.ps-profile section .text-accent { color: var(--selected); background: var(--highlight); border-radius: 11px; }
+.ps-profile section .lucide-upload, .ps-profile section .lucide-gift,
+.ps-profile section .lucide-moon, .ps-profile section .lucide-bell { color: inherit; }
+.ps-profile section span:has(> .lucide-upload) { color: #10987c; background: #38cca922; }
+.ps-profile section span:has(> .lucide-gift) { color: #c79034; background: #e9b46b22; }
+.ps-profile section span:has(> .lucide-moon) { color: #a077ee; background: #bb99fc22; }
+.ps-profile section span:has(> .lucide-bell) { color: #e76d79; background: #ef898e22; }
+.ps-pass {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow: hidden;
+  padding: 19px 18px;
+  margin-bottom: 23px;
+  border-radius: 23px;
+  color: #ffedc9;
+  border: 1px solid #856637;
+  background: radial-gradient(ellipse at 105% 90%, #875d2a, #32281e 46%, #211d1d 87%);
+}
+.ps-pass > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
+@media (max-width: 365px) {
+  .ps-tabs { inset-inline: 6px; padding: 4px; }
+  .ps-tab-label { font-size: 12px; }
+  .ps-tabs button[aria-current] { flex: 2.3; }
+  .ps-titlebar h1 { font-size: 27px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ps-tab-label, .ps-titlebar, .ps-titlebar h1 span { transition: none; }
+}
+
+/* Material navigation keeps destinations stationary while Motion moves the indicator. */
+.ps-tabs[data-android=true] {
+  inset: auto 0 0;
+  max-width: none;
+  border: none;
+  border-radius: 0;
+  box-shadow: 0 -1px var(--edge);
+  padding: 10px env(safe-area-inset-right) calc(10px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  background: color-mix(in srgb, var(--card) 94%, var(--selected));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.ps-tabs[data-android=true] button {
+  flex: 1;
+  min-width: 48px;
+  height: auto;
+  min-height: 60px;
+  color: var(--muted-copy);
+}
+.ps-tabs[data-android=true] button[aria-current] { color: var(--selected); }
+.ps-tabs[data-android=true] .ps-tab-content {
+  flex-direction: column;
+  justify-content: start;
+  gap: 4px;
+  padding-top: 2px;
+  height: 100%;
+}
+.ps-tabs[data-android=true] .ps-tab-content > svg { margin-block: 5px; }
+.ps-tabs[data-android=true] .ps-tab-pill {
+  inset: 2px 0 auto;
+  margin-inline: auto;
+  width: min(64px, 92%);
+  height: 32px;
+  background: color-mix(in srgb, var(--selected) 18%, var(--card));
+  border-radius: 32px;
+  box-shadow: none;
+  border: none;
+}
+.ps-tabs[data-android=true] .ps-tab-label {
+  max-width: 100%;
+  opacity: 1;
+  font: 500 .75rem/1.4 Roboto, system-ui, sans-serif;
+  padding: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ps-tabs[data-android=true] [aria-current] .ps-tab-label { font-weight: 700; }
+.ps-titlebar[data-android=true] {
+  position: static;
+  z-index: auto;
+  padding: calc(8px + var(--ps-content-top)) 16px 8px;
+  min-height: calc(64px + var(--ps-content-top));
+  background: var(--background);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.ps-titlebar[data-android=true] h1, [data-testid=stacky-screen] header[data-android=true] h1 {
+  font: 400 22px/28px Roboto, system-ui, sans-serif;
+  letter-spacing: normal;
+  min-width: 0;
+}
+.ps-titlebar[data-android=true] > :not(h1) { flex-shrink: 0; }
+.ps-titlebar[data-android=true] .ps-title-action {
+  min-width: 48px;
+  height: 48px;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+}
+.ps-titlebar[data-android=true] .ps-title-action:active { background: var(--highlight); }
+
+/* Leave space between the first tappable row and the status bar's lower edge.
+   The base stylesheet already reserves the device inset on sticky headers. */
+.ps-detail-header.ps-safe-top, .ps-detail-header.sticky.top-0 {
+  border-top-width: calc(var(--ps-inset-top) + max(8px, var(--ps-top-gap)));
+  padding-left: max(12px, env(safe-area-inset-left));
+  padding-right: max(12px, env(safe-area-inset-right));
+}
+.ps-titlebar {
+  padding-inline: max(18px, env(safe-area-inset-left)) max(18px, env(safe-area-inset-right));
+}
+.ps-back {
+  width: 44px;
+  height: 44px;
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+}
+.ps-back[data-android=true] {
+  width: 48px;
+  height: 48px;
+  background: transparent;
+  border: 0;
+}
+.ps-back:active { background: color-mix(in srgb, currentColor 20%, transparent); }
+
+/* A wrapped greeting must not set the height of the collapsed Home bar. */
+.ps-titlebar[data-home=true][data-compact=true][data-android=false] {
+  min-height: calc(56px + var(--ps-content-top));
+  padding-block: calc(6px + var(--ps-content-top)) 6px;
+}
+.ps-titlebar[data-home=true][data-compact=true][data-android=false] h1 span:first-child { display: none; }
+.ps-titlebar[data-home=true][data-compact=true][data-android=false] h1 span:last-child {
+  top: calc(50% + var(--ps-content-top) / 2);
+}

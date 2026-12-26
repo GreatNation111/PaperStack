@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { db } from '@/lib/firebase';
 import { doc, getDoc, writeBatch } from 'firebase/firestore';
 
@@ -7,7 +8,7 @@ export async function seedDatabase() {
     let skipped = 0;
 
     const queueIfMissing = async (collectionName: string, item: { id: string; [key: string]: any }) => {
-        const ref = doc(db, collectionName, item.id);
+        const ref = doc(db, campusPath(collectionName), item.id);
         const existing = await getDoc(ref);
 
         if (existing.exists()) {

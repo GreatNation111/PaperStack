@@ -1,11 +1,13 @@
+import { StackyArt } from './StackyArt';
+import { TimetableAgendaSkeleton } from './LoadingSkeleton';
+import { currentSchool } from '@/lib/currentSchool';
+import { StudentBack } from '@/app/components/StudentHeader';
 import { useEffect, useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   Bell,
   BellOff,
   BookOpen,
   Calendar,
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -51,7 +53,7 @@ import { resolveDepartmentSpec } from '@/data/curriculum';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { ExamReminderPrompt } from '@/app/components/ExamReminderPrompt';
 import { lightHaptic } from '@/lib/haptics';
-import { notificationPermission } from '@/lib/notificationPrompt';
+import { notificationPermission, useNotificationPermission } from '@/lib/notificationPrompt';
 
 type ViewMode = 'day' | 'all';
 type ScheduleScope = 'my_schedule' | 'unclassified';
@@ -205,10 +207,11 @@ export function Timetable() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showHiddenOverrides, setShowHiddenOverrides] = useState(false);
 
-  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return false;
-    return Notification.permission === 'granted';
-  });
+  const deviceNotificationPermission = useNotificationPermission();
+  const [notificationsEnabled, setNotificationsEnabled] = useState(deviceNotificationPermission === 'granted');
+  useEffect(() => {
+    setNotificationsEnabled(deviceNotificationPermission === 'granted');
+  }, [deviceNotificationPermission]);
   const [reminderOpen, setReminderOpen] = useState(false);
 
   // Modals for personal events, official overrides, and admin correction reports
@@ -279,7 +282,7 @@ export function Timetable() {
   // All relevant & unclassified events for the student's profile
   const allRelevantAndUnclassifiedEvents = useMemo(() => {
     if (!isPremium) {
-      return getSampleProTimetableEvents(now);
+      return (currentSchool()==='unn' ? getSampleProTimetableEvents(now) : []);
     }
 
     return buildUnifiedTimetableEvents({
@@ -920,22 +923,12 @@ export function Timetable() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 pb-28">
       {/* Top Planner Header — Prominent Green Visual Direction */}
-      <header
-        className="sticky top-0 z-20 bg-gradient-to-br from-[#14532D] via-[#166534] to-[#15803D] text-white shadow-md px-4 pb-4 rounded-b-3xl"
-        style={{ paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))' }}
-      >
+      <header className="ps-detail-header sticky top-0 z-20 bg-gradient-to-br from-[#14532D] via-[#166534] to-[#15803D] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
         <div className="max-w-4xl mx-auto">
           {/* Top Navigation Bar */}
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => navigate(-1)}
-                className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0"
-                aria-label="Go back"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
+              <StudentBack onClick={() => navigate(-1)} />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-emerald-200">
@@ -1255,14 +1248,12 @@ export function Timetable() {
         {isPremium &&
         (timetableLoading || personalLoading) &&
         unifiedEvents.length === 0 ? (
-          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center space-y-2">
-            <div className="w-8 h-8 rounded-full border-2 border-[#1E3A8A] border-t-transparent animate-spin mx-auto" />
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Syncing your exam schedule and personal events...
-            </p>
+          <div role="status" aria-busy="true">
+            <span className="sr-only">Loading timetable events</span>
+            <TimetableAgendaSkeleton count={3} />
           </div>
         ) : viewMode === 'day' ? (
-          <div className="space-y-4">
+          <div className="space-y-4 ps-reveal">
             {selectedDayEvents.length > 0 ? (
               <div className="space-y-3">
                 {selectedDayEvents.map((event) =>
@@ -1271,9 +1262,7 @@ export function Timetable() {
               </div>
             ) : (
               <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-blue-50 dark:bg-blue-950/50 text-[#1E3A8A] dark:text-blue-300 flex items-center justify-center mx-auto">
-                  <CalendarDays className="w-6 h-6" />
-                </div>
+                <StackyArt scene="calendar" pro={isPremium} size={120} />
                 <div className="space-y-1 max-w-md mx-auto">
                   <h3 className="text-sm font-bold text-slate-900 dark:text-white">
                     No events scheduled on {weekdayAndDay}

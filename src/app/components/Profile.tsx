@@ -1,20 +1,26 @@
+import {currentPolicy} from '@/lib/currentSchool';
+import { useEnrollmentDepartments } from '@/hooks/useSchoolDirectory';
+import { campusPath } from '@/lib/currentSchool';
+import { StudentHeader } from './StudentHeader';
 
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
-import { Bell, Crown, Gift, GraduationCap, IdCard, LogOut, Loader2, Moon, Upload, User } from 'lucide-react';
+import { Bell, ChevronRight, Crown, Gift, GraduationCap, IdCard, LogOut, Loader2, Moon, Upload, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { useUserProfile, updateUserProfile, useDepartments, useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
+import { useUserProfile, updateUserProfile,  useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
 import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { lightHaptic } from '@/lib/haptics';
 import { isNativeApp } from '@/native/platform';
+import { useNotificationPermission } from '@/lib/notificationPrompt';
 import { DeleteAccountButton } from '@/native/DeleteAccountButton';
 import { InviteFriends } from '@/app/components/InviteFriends';
-import { claimReferral, fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
+import { useInvite } from '@/app/hooks/useInvite';
+import { inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
-import { getDepartmentOptions } from '@/data/curriculum';
+import { AcademicFields, schoolOf } from './AcademicFields';
 import { CommunityInviteCard } from './CommunityInviteCard';
 import { ProfileExtras } from './ProfileExtras';
 import { InstallPaperStackRow } from './InstallPaperStackSheet';
@@ -24,7 +30,7 @@ import { SettingsRow, SettingsSection, SettingsToggleRow, SETTINGS_STROKE, setti
 import { LOG_OUT_LABEL } from '@/copy/logout';
 import { isPhotoUrl, portraitSource } from '@/lib/avatar';
 import { ProfilePhotoMenu } from './ProfilePhotoMenu';
-import { ProBadge } from './ProBadge';
+
 import { useProSince } from '@/app/hooks/useProSince';
 import { removeUserAvatar, uploadUserAvatar } from '@/lib/avatarUpload';
 import { toast } from '@/lib/toast';
@@ -82,9 +88,9 @@ function GestureControl({
 
 export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, onSignOut }: ProfileProps) {
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, userProfile } = useAuth();
   const { profile } = useUserProfile(user?.uid);
-  const { departments } = useDepartments();
+  const { departments } = useEnrollmentDepartments();
   const { contributors } = useContributors();
 
   const [isEditingDetails, setIsEditingDetails] = useState(false);
@@ -149,6 +155,14 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
   const handleSaveDetails = async () => {
     if (!user || saving) return;
+    if (formData.departmentId !== profile?.departmentId && profile?.departmentId && profile.departmentId !== 'General' && !formData.departmentId) {
+      setSaveError('Choose a department for your school.');
+      return;
+    }
+    if (formData.departmentId && formData.departmentId !== 'General' && !formData.level) {
+      setSaveError('Choose your level.');
+      return;
+    }
     setSaving(true);
     setSaveError('');
     try {
@@ -168,12 +182,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
       // 1. Immediately write to Firestore so local onSnapshot listeners fire instantly
       await updateUserProfile(user.uid, updates);
-      try {
-        const idToken = await user.getIdToken();
-        void claimReferral(idToken);
-      } catch {
-        // The profile is saved. The invite reward can be claimed next time.
-      }
+
 
       // 2. Concurrently sync to Firebase Auth user in background without blocking UI
       if (trimmedName && trimmedName !== user.displayName) {
@@ -184,7 +193,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
 
       // 3. Concurrently sync to contributors collection if user is a contributor
       if (userContributor?.id && trimmedName && trimmedName !== userContributor.name) {
-        updateDoc(doc(db, 'contributors', userContributor.id), {
+        updateDoc(doc(db, campusPath('contributors'), userContributor.id), {
           name: trimmedName
         }).catch((err) => {
           console.warn('Could not sync contributor name:', err);
@@ -204,29 +213,19 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     }
   };
 
-  const currentDepartmentName = departments.find(d => d.id === profile?.departmentId)?.name || 'Select Department';
-  const selectedDepartmentName = departments.find(d => d.id === formData.departmentId)?.name;
-  const curriculumChoices = getDepartmentOptions(selectedDepartmentName, formData.programme || null);
+  const currentDepartmentName = departments.find(d => d.id === profile?.departmentId)?.name || userProfile?.department || 'Select Department';
+  const currentDept = departments.find(d => d.id === profile?.departmentId && d.id !== 'General');
   const displayName = profile?.name || user?.displayName || initialName;
   const proSince = useProSince(user?.uid, Boolean(profile?.isPremium), profile?.premiumStartedAt);
+  const devicePermission = useNotificationPermission();
   const notificationSettings = {
     pushEnabled: profile?.notificationSettings?.pushEnabled !== false,
     remindersEnabled: profile?.notificationSettings?.remindersEnabled !== false,
     swipeRightAction: profile?.notificationSettings?.swipeRightAction || 'markRead',
     swipeLeftAction: profile?.notificationSettings?.swipeLeftAction || 'delete',
   };
-  const [invite, setInvite] = useState<InviteLink | null>(null);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    void user.getIdToken().then((token) => fetchInvite(token)).then((next) => {
-      if (!cancelled && next) setInvite(next);
-    }).catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
+  const pushNotificationsOn = notificationSettings.pushEnabled && (!isNativeApp() || devicePermission === 'granted');
+  const { invite, failed, retry } = useInvite(inviteOpen);
 
   const shareInvite = (kind: 'whatsapp' | 'native') => {
     if (!invite?.url) return;
@@ -252,7 +251,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     const current = isPhotoUrl(userContributor.avatar) ? userContributor.avatar.trim() : '';
     if (next === current || (!next && !current)) return;
 
-    updateDoc(doc(db, 'contributors', userContributor.id), {
+    updateDoc(doc(db, campusPath('contributors'), userContributor.id), {
       avatar: next
     }).catch(error => {
       console.error('Error syncing contributor avatar:', error);
@@ -277,7 +276,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const handleTogglePushNotifications = async () => {
     if (!user || savingNotificationSettings) return;
 
-    const nextPushEnabled = !notificationSettings.pushEnabled;
+    const nextPushEnabled = !pushNotificationsOn;
     lightHaptic();
     setSavingNotificationSettings(true);
 
@@ -367,7 +366,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     const previous = profile?.avatar;
     closeCrop();
     await runPhotoChange(
-      () => uploadUserAvatar(user.uid, blob, previous),
+      async () => { await uploadUserAvatar(user.uid, blob, previous); },
       { loading: 'Saving your photo…', success: 'Profile photo updated' },
     );
   };
@@ -428,9 +427,15 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const icon = { className: settingsIconClass, strokeWidth: SETTINGS_STROKE };
 
   return (
-    <div className="min-h-screen pb-28 pt-safe">
-      <div className="px-4 pb-4 pt-5">
-        <div className="mb-4 flex flex-col items-center">
+    <div className="min-h-screen ps-screen ps-profile">
+      <StudentHeader title="Profile">
+        <button type="button" className="ps-title-action px-4" aria-haspopup="dialog"
+          aria-expanded={isEditingDetails} onClick={() => setIsEditingDetails(true)}>
+          Edit
+        </button>
+      </StudentHeader>
+      <div className="px-[18px] pb-4">
+        <div className="mt-3 mb-6 flex items-center gap-4">
           <input
             ref={cameraInputRef}
             type="file"
@@ -475,58 +480,35 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             onUseGoogle={handleUseGoogle}
             onRemove={handleRemovePhoto}
           />
-          <h2 className="mb-0.5 flex items-center justify-center gap-1.5 text-xl font-semibold text-foreground">
-            <span>{displayName}</span>
-            {profile?.isPremium && <ProBadge />}
-          </h2>
-          {proSince && (
-            <p className="mb-0.5 text-xs font-medium text-amber-800 dark:text-amber-200">{proSince}</p>
-          )}
-          <p className="text-sm text-secondary">{schoolLine}</p>
+          <div className="min-w-0">
+            <h2 className="text-[23px] font-bold tracking-tight text-foreground [overflow-wrap:anywhere]">{displayName}</h2>
+            <p className="text-sm text-[var(--muted-copy)]">{schoolLine}</p>
+            {currentDept && <p className="text-xs text-[var(--muted-copy)]">{schoolOf(currentDept)}</p>}
+          </div>
         </div>
 
-        <SettingsSection>
-          <SettingsRow
-            icon={<Crown {...icon} />}
-            title="PaperStack Pro"
-            subtitle={proCopy.subtitle}
-            subtitleClassName={proCopy.accent ? 'text-accent' : undefined}
-            aria-haspopup={proCopy.kind === 'free' ? undefined : 'dialog'}
-            aria-expanded={proCopy.kind === 'free' ? undefined : proSheetOpen}
-            onClick={() => {
-              if (proCopy.kind === 'free') {
-                navigate('/premium');
-                return;
-              }
-              setProSheetOpen(true);
-            }}
-          />
-        </SettingsSection>
-
-        <SettingsSection title="Your account">
-          <SettingsRow
-            icon={<User {...icon} />}
-            title="Edit profile"
-            subtitle="Name, department, and level"
-            aria-haspopup="dialog"
-            aria-expanded={isEditingDetails}
-            onClick={() => setIsEditingDetails(true)}
-          />
-          <SettingsToggleRow
-            icon={<Moon {...icon} />}
-            title="Dark mode"
-            checked={isDarkMode}
-            onCheckedChange={() => onToggleDarkMode()}
-          />
-          <SettingsRow
-            icon={<Bell {...icon} />}
-            title="Notifications"
-            subtitle={notificationSettings.pushEnabled ? 'Push alerts on' : 'Push alerts off'}
-            aria-haspopup="dialog"
-            aria-expanded={notificationsOpen}
-            onClick={() => setNotificationsOpen(true)}
-          />
-        </SettingsSection>
+        <button
+          className="ps-pass"
+          type="button"
+          aria-haspopup={proCopy.kind === 'free' ? undefined : 'dialog'}
+          aria-expanded={proCopy.kind === 'free' ? undefined : proSheetOpen}
+          onClick={() => {
+            if (proCopy.kind === 'free') navigate('/premium');
+            else setProSheetOpen(true);
+          }}
+        >
+          <svg viewBox="0 0 360 135" preserveAspectRatio="none" aria-hidden="true">
+            {Array.from({ length: 32 }, (_, i) => (
+              <path key={i} fill="none" stroke="#edc072" strokeOpacity=".46" strokeWidth=".8"
+                d={`M${76 + i * 5} 170 C${280 + i * 7} 88 ${165 + i * 4} ${22 + i * 3} 402 ${-36 + i * 4}`} />
+            ))}
+          </svg>
+          <span className="flex items-center gap-2 text-[19px] font-semibold tracking-tight">
+            <Crown size={21} /> PaperStack Pro <ChevronRight size={18} className="ml-auto" />
+          </span>
+          <span className="mt-6 block text-sm font-semibold text-amber-50">{proCopy.subtitle}</span>
+          {proSince && <span className="block text-xs mt-1">{proSince}</span>}
+        </button>
 
         <SettingsSection title="Study">
           <SettingsRow
@@ -553,7 +535,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
                 </span>
               )}
             />
-          ) : (
+          ) : currentPolicy()?.contributions!==false && (
             <SettingsRow
               icon={<Upload {...icon} />}
               title="Become a contributor"
@@ -561,20 +543,44 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               onClick={handleBecomeContributor}
             />
           )}
-          {invite && (
-            <SettingsRow
-              icon={<Gift {...icon} />}
-              title="Invite friends"
-              subtitle={invite.joined > 0 ? `${invite.joined} joined` : 'Share your link, earn Pro days'}
-              aria-haspopup="dialog"
-              aria-expanded={inviteOpen}
-              onClick={() => setInviteOpen(true)}
-            />
-          )}
+          <SettingsRow
+            icon={<Gift {...icon} />}
+            title="Invite friends"
+            subtitle={invite?.joined ? `${invite.joined} joined` : 'Share your link, earn Pro days'}
+            aria-haspopup="dialog"
+            aria-expanded={inviteOpen}
+            onClick={() => setInviteOpen(true)}
+          />
+        </SettingsSection>
+
+        <SettingsSection title="Account">
+          <SettingsToggleRow
+            icon={<Moon {...icon} />}
+            title="Dark mode"
+            checked={isDarkMode}
+            onCheckedChange={() => onToggleDarkMode()}
+          />
+          <SettingsRow
+            icon={<Bell {...icon} />}
+            title="Notifications"
+            subtitle={pushNotificationsOn ? 'Push alerts on' : 'Push alerts off'}
+            aria-haspopup="dialog"
+            aria-expanded={notificationsOpen}
+            onClick={() => setNotificationsOpen(true)}
+          />
+          <SettingsRow
+            icon={<User {...icon} />}
+            title="Edit profile"
+            subtitle="Name, school, department and level"
+            aria-haspopup="dialog"
+            aria-expanded={isEditingDetails}
+            onClick={() => setIsEditingDetails(true)}
+          />
         </SettingsSection>
 
         <ProfileExtras
           inviteUrl={invite?.url ?? null}
+          onPrepareInvite={() => setInviteOpen(true)}
           afterWeb={isNativeApp() ? null : <InstallPaperStackRow />}
           afterStores={<CommunityInviteCard userId={user?.uid} />}
         />
@@ -598,7 +604,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           setSaveError('');
         }}
         title="Edit profile"
-        description="Name, department, and level"
+        description="Name, school, department and level"
       >
         <h2 className="text-base font-semibold text-foreground">Edit profile</h2>
         <div className="mt-4 space-y-4">
@@ -624,59 +630,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
               <p className="mt-1.5 text-[11px] font-medium text-amber-500">Your name is showing as Student. Update it here.</p>
             )}
           </div>
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-secondary">Department</label>
-            <select
-              value={formData.departmentId}
-              onChange={(e) => setFormData({ ...formData, departmentId: e.target.value, programme: '', option: '' })}
-              className="w-full rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-            >
-              <option value="">Select department</option>
-              {departments.map(d => (
-                <option key={d.id} value={d.id}>{d.name}</option>
-              ))}
-            </select>
-          </div>
-          {curriculumChoices.programmes.length > 1 && (
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-secondary">Programme</label>
-              <select
-                value={formData.programme}
-                onChange={(e) => setFormData({ ...formData, programme: e.target.value, option: '' })}
-                className="w-full rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-              >
-                <option value="">Select programme</option>
-                {curriculumChoices.programmes.map(programme => <option key={programme} value={programme}>{programme}</option>)}
-              </select>
-            </div>
-          )}
-          <div>
-            <label className="mb-1.5 block text-xs font-semibold text-secondary">Level</label>
-            <select
-              value={formData.level}
-              onChange={(e) => setFormData({ ...formData, level: e.target.value })}
-              className="w-full rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-            >
-              <option value="">Select level</option>
-              {['100L', '200L', '300L', '400L'].map(l => (
-                <option key={l} value={l}>{l}</option>
-              ))}
-            </select>
-          </div>
-          {curriculumChoices.options.length > 0 && (
-            <div>
-              <label className="mb-1.5 block text-xs font-semibold text-secondary">Option</label>
-              <select
-                value={formData.option}
-                onChange={(e) => setFormData({ ...formData, option: e.target.value })}
-                className="w-full rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-foreground focus:border-primary focus:outline-none"
-              >
-                <option value="">Select option</option>
-                {curriculumChoices.options.map(option => <option key={option} value={option}>{option}</option>)}
-              </select>
-              <p className="mt-1 text-[11px] text-secondary">Only choose an option if it applies to your programme.</p>
-            </div>
-          )}
+          <AcademicFields departments={departments} value={formData} change={next => setFormData({...formData, ...next})} />
           {saveError && (
             <p className="text-xs font-medium text-red-500">{saveError}</p>
           )}
@@ -715,8 +669,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           <SettingsToggleRow
             icon={<Bell {...icon} />}
             title="Push alerts"
-            subtitle={notificationSettings.pushEnabled ? 'On' : 'Off'}
-            checked={notificationSettings.pushEnabled}
+            subtitle={pushNotificationsOn ? 'On' : 'Off'}
+            checked={pushNotificationsOn}
             disabled={savingNotificationSettings}
             onCheckedChange={() => { void handleTogglePushNotifications(); }}
           />
@@ -752,13 +706,13 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
       </SpringSheet>
 
       <SpringSheet
-        open={inviteOpen && Boolean(invite)}
+        open={inviteOpen}
         onClose={() => setInviteOpen(false)}
         title="Invite friends"
         description="Share your link and earn Pro days"
       >
         <h2 className="mb-3 text-base font-semibold text-foreground">Invite friends</h2>
-        {invite && (
+        {invite ? (
           <InviteFriends
             embedded
             joined={invite.joined}
@@ -767,6 +721,15 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             onWhatsApp={() => shareInvite('whatsapp')}
             onShare={typeof navigator.share === 'function' ? () => shareInvite('native') : null}
           />
+        ) : failed ? (
+          <div role="alert">
+            <p>Couldn’t load your invite link. Check your connection.</p>
+            <button type="button" className="min-h-12 font-semibold text-primary" onClick={retry}>Try again</button>
+          </div>
+        ) : (
+          <p role="status" className="flex items-center gap-2 py-4">
+            <Loader2 className="animate-spin" size={18} aria-hidden /> Preparing your invite link…
+          </p>
         )}
       </SpringSheet>
 

@@ -57,7 +57,7 @@ async function modelReply(testCase: StackyEvalCase, model: string): Promise<stri
         { name: 'Semester', amount: 2400, detail: 'Covers this semester.' },
         { name: 'Full Session', amount: 4000, detail: 'Both semesters.' },
       ],
-      whatsappUrl: 'https://wa.me/2349060725597',
+      whatsappUrl: 'https://wa.me/2348000000000',
       supportEmail: 'help@paperstack.ng',
     },
     paperLabel: testCase.paper === 'none' ? '' : 'GSP 101 · 2021',

@@ -1,5 +1,7 @@
+import {currentPolicy} from '@/lib/currentSchool';
+import { CampusBoundary } from './CampusBoundary';
 import { Routes, Route, useNavigate, useLocation, Navigate, Outlet } from 'react-router-dom';
-import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { Splash } from '@/app/components/Splash';
 import { BottomNav } from '@/app/components/BottomNav';
@@ -13,7 +15,8 @@ import { SEO } from '@/app/components/SEO';
 import { AppUpdateToast, ConnectivityToasts } from '@/app/components/StatusToasts';
 import { ToastHost, toast } from '@/lib/toast';
 import { useAnalytics } from '@/app/hooks/useAnalytics';
-import { rememberReferralCode } from '@/lib/growth';
+import { claimReferral } from '@/lib/growthClient';
+import { onboardingComplete, rememberReferralCode } from '@/lib/growth';
 import { isAdminHostname, isPublicProductionHost } from '@/lib/adminHost';
 import {
   AlertDialog,
@@ -26,7 +29,7 @@ import {
 } from '@/app/components/ui/alert-dialog';
 
 // --- Lazy Loaded Routes ---
-const Welcome = lazy(() => import('@/app/components/Welcome').then(m => ({ default: m.Welcome })));
+const AcademicSetup = lazy(() => import('@/app/components/AcademicSetup').then(m => ({ default: m.AcademicSetup })));
 const Landing = lazy(() => import('@/app/components/Landing').then(m => ({ default: m.Landing })));
 const SignIn = lazy(() => import('@/app/components/SignIn').then(m => ({ default: m.SignIn })));
 const SignUp = lazy(() => import('@/app/components/SignUp').then(m => ({ default: m.SignUp })));
@@ -71,12 +74,15 @@ import { lightHaptic } from '@/lib/haptics';
 import { useStudyDay } from '@/features/study-card/trackStudy';
 import { isNativeApp } from '@/native/platform';
 import { NativeHost } from '@/native/NativeHost';
+import { useNativeScrollRestoration } from '@/native/useNativeScrollRestoration';
 
 function AppContent() {
   const navigate = useNavigate();
   const location = useLocation();
+  useNativeScrollRestoration();
   const [isDarkMode, setIsDarkMode] = useState(() => {
-    return localStorage.getItem('paperstack_theme') === 'dark';
+    const stored = localStorage.getItem('paperstack_theme');
+    return stored ? stored === 'dark' : isNativeApp() && window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
   const { user, isAdmin, loading: authLoading, userProfile, logout } = useAuth();
   useStudyDay(user?.uid);
@@ -115,36 +121,43 @@ function AppContent() {
     return () => cancelPrefetch(handle as any);
   }, [user, adminPersisted]);
 
-  // Offline detection and auto-redirect
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  // Prefer the native reachability bridge when already initialized.
+  const [isOffline, setIsOffline] = useState(() => {
+    const network = document.documentElement.dataset.psNetwork;
+    return network ? network === 'offline' : !navigator.onLine;
+  });
   const [showBackOnline, setShowBackOnline] = useState(false);
-  const [hasBeenOffline, setHasBeenOffline] = useState(false);
+  const hasBeenOffline = useRef(isOffline);
 
   useEffect(() => {
+    let timer: ReturnType<typeof window.setTimeout> | undefined;
     const handleOnline = () => {
       setIsOffline(false);
-      if (hasBeenOffline) {
+      if (hasBeenOffline.current) {
+        hasBeenOffline.current = false;
         setShowBackOnline(true);
-        window.setTimeout(() => setShowBackOnline(false), 3000);
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => setShowBackOnline(false), 3000);
       }
     };
     const handleOffline = () => {
-      setHasBeenOffline(true);
+      hasBeenOffline.current = true;
+      window.clearTimeout(timer);
       setShowBackOnline(false);
       setIsOffline(true);
     };
-
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-
     return () => {
+      window.clearTimeout(timer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [hasBeenOffline]);
+  }, []);
 
   useEffect(() => {
-    if (isOffline && user && !adminPersisted && !authLoading) {
+    // In the store shell, temporary signal loss must not tear down an unsaved form or chat.
+    if (!isNativeApp() && isOffline && user && !adminPersisted && !authLoading) {
        const allowedOfflineRoutes = ['/library', '/view-paper', '/profile', '/ai-preview', '/stacky'];
        const isAllowed = allowedOfflineRoutes.some(route => location.pathname.startsWith(route));
        if (!isAllowed) {
@@ -153,24 +166,26 @@ function AppContent() {
     }
   }, [isOffline, user, adminPersisted, authLoading, location.pathname, navigate]);
 
+  const reviewingPaper = isAdmin && location.pathname.startsWith('/view-paper/') &&
+    new URLSearchParams(location.search).has('reportSchool');
   // If authenticated admin has persisted admin workspace preference and is not on an admin route, redirect.
   // Non-admins never redirect to admin routes and clean up any lingering local storage markers.
   useEffect(() => {
-    if (!isAdminHostname()) return;
+    if (!isAdminHostname() || reviewingPaper) return;
     if (location.pathname === '/admin' || location.pathname.startsWith('/admin/')) return;
     navigate('/admin', { replace: true });
-  }, [location.pathname, navigate]);
+  }, [location.pathname, navigate, reviewingPaper]);
 
   useEffect(() => {
     if (!authLoading) {
       if (!isAdmin && localStorage.getItem('paperstack_admin_mode')) {
         localStorage.removeItem('paperstack_admin_mode');
       }
-      if (isAdmin && adminPersisted && !isPublicProductionHost() && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
+      if (isAdmin && adminPersisted && !reviewingPaper && !isPublicProductionHost() && !location.pathname.startsWith('/admin') && location.pathname !== '/ai-preview') {
         navigate('/admin/dashboard', { replace: true });
       }
     }
-  }, [authLoading, isAdmin, adminPersisted, location.pathname, navigate]);
+  }, [authLoading, isAdmin, adminPersisted, location.pathname, navigate, reviewingPaper]);
 
   // Theme management
   useEffect(() => {
@@ -180,6 +195,16 @@ function AppContent() {
       document.documentElement.classList.remove('dark');
     }
   }, [isDarkMode]);
+
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const followSystem = () => {
+      if (!localStorage.getItem('paperstack_theme')) setIsDarkMode(scheme.matches);
+    };
+    scheme.addEventListener('change', followSystem);
+    return () => scheme.removeEventListener('change', followSystem);
+  }, []);
 
   const handleToggleDarkMode = () => {
     const next = !isDarkMode;
@@ -193,26 +218,17 @@ function AppContent() {
     rememberReferralCode(new URLSearchParams(location.search).get('ref'));
   }, [location.search]);
 
-  const skipBootSplash = ['/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
+  const skipBootSplash = ['/signin', '/signup', '/welcome', '/setup', '/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
     || location.pathname.startsWith('/gift/');
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
-  const [splashNavWaiting, setSplashNavWaiting] = useState(false);
   // Drop the pre-paint landing conceal once the app shell has committed.
   useLayoutEffect(() => {
     revealAppShell();
+    document.documentElement.classList.remove('ps-launch-pending');
   }, []);
-  const handleSplashComplete = () => {
-    setBootSplashDone(true);
-    if (location.pathname !== '/splash') return;
-    // Firebase may still be resolving. A null user here is not a logged-out visitor.
-    if (authLoading) {
-      setSplashNavWaiting(true);
-      return;
-    }
-    navigate(user ? '/home' : '/welcome', { replace: true });
-  };
-  const handleSignInStart = () => navigate('/signin');
-  const handleSignUpStart = () => navigate('/signup');
+  const handleSplashComplete = () => setBootSplashDone(true);
+  const handleSignInStart = () => navigate('/signin', { replace: true, state: { authFrom: 'register' } });
+  const handleSignUpStart = () => navigate('/signup', { replace: true, state: { authFrom: 'login' } });
   const handleAuthComplete = () => {
     const giftCode = sessionStorage.getItem('paperstack_gift');
     if (giftCode && /^[a-hjkmnp-z2-9]{10}$/.test(giftCode)) {
@@ -227,7 +243,7 @@ function AppContent() {
     }
   };
 
-  const handleBackToWelcome = () => navigate('/welcome');
+
   const handleNotifications = () => navigate('/notifications');
   const handleBackFromNotifications = () => navigate('/home');
 
@@ -245,8 +261,10 @@ function AppContent() {
   };
 
   const handleTabChange = (tab: string) => {
-    if (tab === 'home') navigate('/home');
-    else navigate(`/${tab}`);
+    const target = `/${tab}`;
+    if (location.pathname === target) return;
+    lightHaptic();
+    navigate(target);
   };
 
   const handleSignOut = () => {
@@ -289,20 +307,49 @@ function AppContent() {
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isLandingRoute = location.pathname === '/';
   const isFullWidthRoute = isAdminRoute || isLandingRoute;
-  const needsAcademicProfile = !userProfile?.departmentId || userProfile.departmentId === 'General' || !userProfile?.level;
+  const needsAcademicProfile = !userProfile?.departmentId?.trim() || userProfile.departmentId.trim().toLowerCase()==='general' || !userProfile?.level;
+  const existingAccount=!!user && Date.now()-Date.parse(user.metadata.creationTime||'')>86400000;
+  const eligible=!!user?.emailVerified && !!userProfile?.referredByCode && onboardingComplete(userProfile);
+  useEffect(()=>{
+    if(!eligible||!user||isAdmin||isOffline||authLoading)return
+    const key='paperstack.claim.'+user.uid
+    if(sessionStorage.getItem(key))return
+    let active=true
+    let timer:ReturnType<typeof setTimeout>
+    async function check(attempt:number){
+      try{
+        if(await claimReferral(await user!.getIdToken())){
+          sessionStorage.setItem(key,'done')
+          return
+        }
+      }catch{ /* Retry transient errors after setup or when the connection recovers. */ }
+      if(active&&attempt<2)timer=setTimeout(()=>check(attempt+1),attempt===0?5000:30000)
+    }
+    void check(0)
+    return ()=>{active=false;clearTimeout(timer)}
+  },[eligible,user,isAdmin,isOffline,authLoading,userProfile?.departmentId,userProfile?.level]);
+  const [skippedUid, setSkippedUid] = useState<string>();
+  useEffect(() => { if (!user) setSkippedUid(undefined); }, [user]);
+  const startSetup = !!user && !!userProfile && needsAcademicProfile && !isAdmin && !isOffline && skippedUid !== user.uid;
+  const promptProfile=startSetup && existingAccount && (!userProfile?.requiresEmailVerification || user?.emailVerified) && ['/home','/library','/explore','/profile'].includes(location.pathname)
+  const inSetup = location.pathname === '/setup' || (location.pathname === '/home' && startSetup && !existingAccount);
   const hasAdminPreference = localStorage.getItem('paperstack_admin_mode') === 'true';
-  const showBottomNav = (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
+  const showBottomNav = !inSetup && (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
     (['/home', '/explore', '/library', '/profile', '/past-questions', '/stacky'].includes(location.pathname)
     || location.pathname.startsWith('/course/'));
 
   const isAiPreview = location.pathname === '/ai-preview';
-  const showBootSplash = !bootSplashDone || splashNavWaiting;
-
+  // Resolve the session before choosing a single intro. Signed-out users get
+  // the same animation directly in the form, with no second splash on redirect.
+  const showBootSplash = !bootSplashDone && !skipBootSplash &&
+    (!!user || isAdminRoute);
+  // Keep the two forms ready so switching modes doesn't interrupt the waves.
   useEffect(() => {
-    if (!splashNavWaiting || authLoading || location.pathname !== '/splash') return;
-    setSplashNavWaiting(false);
-    navigate(user ? '/home' : '/welcome', { replace: true });
-  }, [splashNavWaiting, authLoading, user, location.pathname, navigate]);
+    if (['/signin', '/signup', '/welcome', '/splash'].includes(location.pathname)) {
+      void import('@/app/components/SignIn');
+      void import('@/app/components/SignUp');
+    }
+  }, [location.pathname]);
 
   if (authLoading && hasAdminPreference && !isAdminRoute && !isAiPreview) {
     return (
@@ -315,7 +362,6 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-background font-[Inter,system-ui,sans-serif]">
       <SEO />
-      <NativeHost />
       {showBootSplash && (
         <Splash ready={!authLoading} onComplete={handleSplashComplete} />
       )}
@@ -343,9 +389,9 @@ function AppContent() {
               {/* Public Routes */}
               <Route element={<PublicOnly />}>
                 <Route path="/" element={isAdminHostname() ? <Navigate to="/admin" replace /> : isNativeApp() ? <Navigate to="/splash" replace /> : <Landing />} />
-                <Route path="/welcome" element={<Welcome onSignIn={handleSignInStart} onSignUp={handleSignUpStart} />} />
-                <Route path="/signin" element={<SignIn onBack={handleBackToWelcome} onSignUp={handleSignUpStart} onComplete={handleAuthComplete} />} />
-                <Route path="/signup" element={<SignUp onBack={handleBackToWelcome} onSignIn={handleSignInStart} onComplete={handleAuthComplete} />} />
+                <Route path="/welcome" element={<Navigate to={'/signin' + location.search} replace />} />
+                <Route path="/signin" element={<SignIn onSignUp={handleSignUpStart} onComplete={handleAuthComplete} />} />
+                <Route path="/signup" element={<SignUp onSignIn={handleSignInStart} onComplete={handleAuthComplete} />} />
               </Route>
 
               {/* Shared Legal Pages */}
@@ -356,23 +402,7 @@ function AppContent() {
               <Route path="/refunds" element={<RefundPolicy />} />
 
               {/* Splash/Index */}
-              <Route
-                path="/splash"
-                element={
-                  bootSplashDone && !splashNavWaiting ? (
-                    <Splash
-                      ready={!authLoading}
-                      onComplete={() => {
-                        if (authLoading) {
-                          setSplashNavWaiting(true);
-                          return;
-                        }
-                        navigate(user ? '/home' : '/welcome', { replace: true });
-                      }}
-                    />
-                  ) : null
-                }
-              />
+              <Route path="/splash" element={authLoading ? <GlobalLoader /> : <Navigate to={user ? '/home' : '/signin' + location.search} replace />} />
 
               {/* Protected User Routes */}
                 <Route path="/payment/callback" element={<PaymentCallback />} />
@@ -380,7 +410,8 @@ function AppContent() {
                 <Route path="/gift/:code" element={<GiftRedeem />} />
 
                 <Route element={<RequireAuth />}>
-                <Route path="/home" element={<Home userName={userProfile?.name || user?.displayName || 'Student'} onNotifications={handleNotifications} onExplore={handleExplore} />} />
+                <Route path="/setup" element={<AcademicSetup onSkip={() => setSkippedUid(user?.uid)} />} />
+                <Route path="/home" element={startSetup && !existingAccount ? <Navigate to="/setup" replace /> : <Home userName={userProfile?.name || user?.displayName || 'Student'} onNotifications={handleNotifications} onExplore={handleExplore} />} />
                 <Route path="/explore" element={<Explore selectedDepartment={location.state?.department} onViewPastQuestions={handleViewPastQuestions} />} />
                 <Route path="/library" element={<Library />} />
                 <Route path="/profile" element={<Profile userName={userProfile?.name || user?.displayName || 'Student'} isDarkMode={isDarkMode} onToggleDarkMode={handleToggleDarkMode} onSignOut={handleSignOut} />} />
@@ -393,7 +424,7 @@ function AppContent() {
                 <Route path="/view-paper/:paperId" element={<PastQuestionsViewer onBack={() => navigate(-1)} />} />
                 <Route path="/timetable" element={<Timetable onBack={() => navigate(-1)} />} />
                 <Route path="/premium" element={<PremiumPlans />} />
-                <Route path="/repeated-questions" element={<RepeatedQuestions />} />
+                <Route path="/repeated-questions" element={currentPolicy()?.repeated===false?<Navigate replace to="/explore"/>:<RepeatedQuestions />} />
                 <Route path="/academic" element={<AcademicCalculator />} />
                 <Route path="/calculator" element={<AcademicCalculator />} />
                 <Route path="/help" element={<HelpSupport />} />
@@ -439,9 +470,10 @@ function AppContent() {
           </AlertDialogContent>
         </AlertDialog>
 
-        <OnboardingTour enabled={!!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile} />
+        {promptProfile && !showBootSplash && <Suspense fallback={null}><AcademicSetup prompt onSkip={()=>setSkippedUid(user?.uid)}/></Suspense>}
+        <OnboardingTour enabled={!promptProfile && !!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile && skippedUid !== user?.uid} />
 
-        <EngagementPrompts enabled={!!user && !isAdminRoute && !authLoading} />
+        <EngagementPrompts enabled={!inSetup && !!user && !isAdminRoute && !authLoading} />
         <RatePromptHost />
 
         <ToastHost />
@@ -450,6 +482,7 @@ function AppContent() {
           isOffline={isOffline}
           showBackOnline={showBackOnline}
           enabled={!isAdminRoute}
+          onOpenLibrary={isNativeApp() && user ? () => navigate('/library') : undefined}
         />
       </div>
     </div>
@@ -459,7 +492,9 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
-      <AppContent />
+      {/* Hide the native launch splash even if auth or school loading fails. */}
+      <NativeHost />
+      <CampusBoundary fallback={<GlobalLoader />}><AppContent /></CampusBoundary>
     </AuthProvider>
   );
 }

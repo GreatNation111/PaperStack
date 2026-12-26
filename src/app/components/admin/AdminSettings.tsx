@@ -1,3 +1,4 @@
+import {SchoolOverrides} from './SchoolOverrides';
 import { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { Settings, Loader2, Save, Calendar, Crown } from 'lucide-react';
@@ -136,6 +137,7 @@ export function AdminSettings() {
 
       <AdminAccessPanel />
 
+      <SchoolOverrides pricing={pricingConfig || DEFAULT_PRICING_CONFIG} global={config}/>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-10">
         <div className="lg:col-span-1 space-y-8">
           <div className="flex items-center gap-2 text-secondary opacity-60">

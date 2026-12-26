@@ -145,6 +145,9 @@ try {
     await assertSucceeds(updateDoc(doc(admin.firestore(), 'users/alice'), { name: 'Ada from admin' }));
     await assertFails(updateDoc(doc(admin.firestore(), 'users/alice'), { lastActiveAt: serverTimestamp() }));
     await assertFails(updateDoc(doc(admin.firestore(), 'users/alice'), { isPremium: true }));
+    await assertFails(updateDoc(doc(admin.firestore(), 'users/alice'), { renewalAmount: 9999 }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice'), { renewalAmount: 9999 }));
+    await assertFails(setDoc(doc(admin.firestore(), 'config/school_unn'), { semester: 1 }));
     await assertFails(setDoc(doc(admin.firestore(), 'admins/bob'), { role: 'admin' }));
     await assertFails(setDoc(doc(admin.firestore(), 'adminAllowlist/ada@school.edu'), { email: 'ada@school.edu', role: 'admin' }));
     await assertFails(setDoc(doc(verified.firestore(), 'adminAllowlist/ada@school.edu'), { email: 'ada@school.edu' }));
@@ -218,19 +221,29 @@ try {
         at: serverTimestamp(),
     }));
     await assertFails(getDoc(doc(other.firestore(), `users/alice/study_days/${lagosDay}`)));
+    const [lagosYear, lagosMonth] = lagosDay.split('-').map(Number);
+    const semesterKey = lagosMonth >= 9
+        ? `${lagosYear}-${lagosYear + 1}-1`
+        : `${lagosYear - 1}-${lagosYear}-${lagosMonth === 1 ? 1 : 2}`;
     await assertSucceeds(setDoc(doc(verified.firestore(), 'users/alice/opened_papers/paper1'), {
         paperId: 'paper1',
-        semesterKey: '2026-2027-1',
+        semesterKey,
         openedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(updateDoc(doc(verified.firestore(), 'users/alice/opened_papers/paper1'), {
+        semesterKey, lastOpenedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(verified.firestore(), 'users/alice/opened_papers/paper1'), {
+        semesterKey: '2099-2100-1', lastOpenedAt: serverTimestamp(),
     }));
     await assertFails(setDoc(doc(verified.firestore(), 'users/alice/opened_papers/missing'), {
         paperId: 'missing',
-        semesterKey: '2026-2027-1',
+        semesterKey,
         openedAt: serverTimestamp(),
     }));
     await assertFails(setDoc(doc(other.firestore(), 'users/alice/opened_papers/paper1'), {
         paperId: 'paper1',
-        semesterKey: '2026-2027-1',
+        semesterKey,
         openedAt: serverTimestamp(),
     }));
 

@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
-import { useAuth } from '@/app/context/AuthContext';
 import { RatePromptSheet } from '@/app/components/RatePromptSheet';
-import { fetchInvite } from '@/lib/growthClient';
+import { useInvite } from '@/app/hooks/useInvite';
 import { rateTarget, runRateTarget, shareMessageFor, type RateTarget } from '@/lib/platform';
 import {
   acknowledgeAutoPrompt,
@@ -14,27 +13,15 @@ import { openReportIssue } from '@/lib/reportIssue';
 import { toast } from '@/lib/toast';
 
 export function RatePromptHost() {
-  const { user } = useAuth();
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState<'enjoy' | 'rate'>('enjoy');
   const [target, setTarget] = useState<RateTarget>('share');
   const [busy, setBusy] = useState(false);
-  const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const { invite } = useInvite(open);
 
   useEffect(() => {
     bootRatePrompt();
   }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    let cancelled = false;
-    void user.getIdToken().then((token) => fetchInvite(token)).then((invite) => {
-      if (!cancelled && invite?.url) setInviteUrl(invite.url);
-    }).catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [user]);
 
   useEffect(() => {
     const onOpen = (event: Event) => {
@@ -60,7 +47,7 @@ export function RatePromptHost() {
   const confirm = async () => {
     if (busy) return;
     setBusy(true);
-    const message = shareMessageFor(inviteUrl);
+    const message = shareMessageFor(invite?.url);
     try {
       const result = await runRateTarget(target, message.text, message.url);
       if (result === 'cancelled') return;

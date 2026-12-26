@@ -1,3 +1,4 @@
+import { levelKey } from '../lib/campus.ts';
 import rawCurriculum from '../../YABATECH UNN courses.json' with { type: 'json' };
 
 export type VerificationStatus = 'verified' | 'derived' | 'unverified_units' | 'review';
@@ -826,7 +827,7 @@ export function normalizeProgramme(raw?: string | null): '3-year' | '4-year' | n
 }
 
 export function parseLevelAndSemesterLabel(label: string): { level: string; semester: 'First' | 'Second' } | null {
-  const match = String(label || '').match(/(100|200|300|400|500)\s*L?\s*[·•\-–]?\s*(First|Second|1st|2nd)/i);
+  const match = String(label || '').replace(/^H?ND[12]/,levelKey).match(/(100|200|300|400|500)\s*L?\s*[·•\-–]?\s*(First|Second|1st|2nd)/i);
   if (!match) return null;
   const levelNum = Number(match[1]);
   const semRaw = match[2].toLowerCase();
@@ -835,6 +836,23 @@ export function parseLevelAndSemesterLabel(label: string): { level: string; seme
 }
 
 export function getCurriculumCoursesForSelection(query: CurriculumSelectionQuery): CurriculumCourseMatch[] {
+  const department = query.departmentId || query.departmentIdOrName;
+  if (department?.startsWith('campus:')) {
+    const level = levelKey(String(query.level || ''));
+    const semester = /^sec|^2/i.test(String(query.semester)) ? 'Second' : 'First';
+    return (query.savedCourses || []).flatMap((course): CurriculumCourseMatch[] => {
+      const levels = course.levels?.length ? course.levels : [course.level || ''];
+      const semesters = course.semesters?.length ? course.semesters : [course.semester || ''];
+      const options = course.options?.length ? course.options : course.option ? [course.option] : [];
+      if (!(course.departmentIds || []).includes(department) && course.departmentId !== department) return [];
+      if (!levels.map(levelKey).includes(level) || !semesters.some(s=>s.toLowerCase().startsWith(semester.toLowerCase()))) return [];
+      if (options.length && !options.some(o=>optionsMatch(query.option || '',o))) return [];
+      const id = course.id || course.code;
+      const units = course.unitsVerified !== false && course.units ? course.units : null;
+      return [{id,key:id,code:course.code,title:course.title,units,unitsVerified:!!units,
+        option:course.option || null,programme:course.programme || null,level,semester}];
+    });
+  }
   const deptSpec = resolveDepartmentSpec(
     query.departmentId || query.departmentName || query.departmentIdOrName
   );

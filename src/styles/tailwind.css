@@ -3,6 +3,13 @@
 
 @import 'tw-animate-css';
 
+/* One top inset per screen. Backgrounds can extend under system chrome.
+   Keep controls below its translucent lower edge, including in installed PWAs. */
+:root {
+  --ps-inset-top: env(safe-area-inset-top, 0px);
+  --ps-top-gap: clamp(0px, var(--ps-inset-top), 10px);
+  --ps-content-top: calc(var(--ps-inset-top) + var(--ps-top-gap));
+}
 @layer utilities {
   .scrollbar-hide {
     -ms-overflow-style: none;
@@ -13,7 +20,7 @@
   }
 
   .pt-safe {
-    padding-top: env(safe-area-inset-top, 0px);
+    padding-top: var(--ps-content-top);
   }
   .pb-safe {
     padding-bottom: env(safe-area-inset-bottom, 0px);
@@ -24,6 +31,27 @@
   .pr-safe {
     padding-right: env(safe-area-inset-right, 0px);
   }
+}
+
+/*
+  Installed iOS draws under the status bar (viewport-fit=cover, black-translucent).
+  Keep each bar's own padding, and paint its background through an extra top
+  border the size of the safe-area inset, so the title sits fully below the
+  status bar / Dynamic Island. The inset is 0 in Safari, Chrome, and on desktop.
+  Admin already insets its own bars.
+*/
+.ps-safe-top,
+.sticky.top-0 {
+  border-top-width: var(--ps-content-top);
+  border-top-style: solid;
+  border-top-color: transparent;
+  background-clip: border-box;
+  background-origin: border-box;
+}
+
+.admin-shell .ps-safe-top,
+.admin-shell .sticky.top-0 {
+  border-top-width: 0;
 }
 
 .admin-main-content {
@@ -42,7 +70,9 @@
 @media screen and (max-width: 767px) {
   input,
   select,
-  textarea {
+  textarea,
+  [contenteditable="true"],
+  [contenteditable="plaintext-only"] {
     font-size: 16px !important;
   }
 }

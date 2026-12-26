@@ -1,9 +1,11 @@
+import {usePlatformFilter,PlatformFilter} from './PlatformFilter';
 import { useEffect, useMemo, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { collection, limit, onSnapshot, orderBy, query } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 
 type AuditEntry = {
+  schoolId?:string;
   id: string;
   action?: string;
   email?: string;
@@ -101,6 +103,7 @@ export function AuditLogViewer() {
   const [entries, setEntries] = useState<AuditEntry[]>(preview ? SAMPLE : []);
   const [loading, setLoading] = useState(!preview);
   const [adminFilter, setAdminFilter] = useState('all');
+  const directory=usePlatformFilter();
   const [actionFilter, setActionFilter] = useState('all');
 
   useEffect(() => {
@@ -125,6 +128,7 @@ export function AuditLogViewer() {
     [entries],
   );
   const filtered = entries.filter((entry) => {
+    if(directory.filter && directory.filter!==(entry.schoolId||':none'))return false;
     if (adminFilter !== 'all' && entry.email !== adminFilter) return false;
     if (actionFilter !== 'all' && entry.action !== actionFilter) return false;
     return true;
@@ -143,6 +147,7 @@ export function AuditLogViewer() {
           </div>
         </div>
         <div className="mt-6 grid gap-3 md:grid-cols-2">
+          <PlatformFilter directory={directory} unknown="Platform or unrecorded"/>
           <select value={adminFilter} onChange={(event) => setAdminFilter(event.target.value)} className="h-11 rounded-xl border border-border bg-background px-3 text-sm text-foreground outline-none">
             <option value="all">All admins</option>
             {admins.map((email) => <option key={email} value={email}>{email}</option>)}

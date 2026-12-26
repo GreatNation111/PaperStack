@@ -3,6 +3,15 @@
 
 <head>
   <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="PaperStack" />
+  <!--
+    Viewport stays above the boot script. iOS ignores viewport-fit=cover when
+    that tag comes later, so the status-bar inset stays 0 while the translucent
+    bar still covers the page.
+  -->
   <!--
     Before first paint: returning signed-in sessions and installed PWAs must not
     see the prerendered landing page. Logged-out visitors and crawlers have no
@@ -15,6 +24,11 @@
         var path = location.pathname.replace(/\/+$/, "") || "/";
         if (path !== "/") return;
         if (/(?:^|[?&])preview=landing(?:&|$)/.test(location.search)) return;
+        // Cover the prerender only until the animated launch mounts. Navigation
+        // and script failure have a CSS escape hatch, and anchors skip launch.
+        if (!location.hash && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          document.documentElement.classList.add('ps-launch-pending');
+        }
         var hinted = false;
         try {
           hinted = localStorage.getItem("paperstack_signed_in") === "1";
@@ -52,6 +66,16 @@
     })();
   </script>
   <style>
+    html.ps-launch-pending::after {
+      content: "";
+      position: fixed;
+      inset: 0;
+      background: #111754;
+      z-index: 101;
+      pointer-events: none;
+      animation: ps-uncover 0s 2.7s forwards;
+    }
+    @keyframes ps-uncover { to { visibility: hidden; } }
     html.ps-skip-landing,
     html.ps-skip-landing body {
       background: #FAFAFA;
@@ -65,26 +89,22 @@
       display: none !important;
     }
   </style>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>PaperStack | Past Questions Nigeria</title>
-  <meta name="description" content="Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared." />
+  <title>PaperStack Nigeria | University Past Questions and CGPA</title>
+  <meta name="description" content="PaperStack is built for Nigerian university and polytechnic students. Browse past papers by course code, starting with UNN. More schools are on the way." />
   <meta name="robots" content="__ROBOTS_DIRECTIVE__" />
   <meta name="theme-color" content="#0A2540" />
   <!-- SITE_CANONICAL -->
   <link rel="icon" type="image/svg+xml" href="/logo.svg" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="PaperStack" />
 
   <!-- Open Graph / Social Media Meta Tags -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="PaperStack Nigeria">
   <meta property="og:url" content="__SITE_ORIGIN__/">
   <meta property="og:locale" content="en_NG">
-  <meta property="og:title" content="PaperStack | Past Questions Nigeria">
-  <meta property="og:description" content="Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared.">
+  <meta property="og:title" content="PaperStack Nigeria | University Past Questions and CGPA">
+  <meta property="og:description" content="PaperStack is built for Nigerian university and polytechnic students. Browse past papers by course code, starting with UNN. More schools are on the way.">
   <meta property="og:image" content="__SITE_ORIGIN__/og-image.jpg">
   <meta property="og:image:secure_url" content="__SITE_ORIGIN__/og-image.jpg">
   <meta property="og:image:type" content="image/jpeg">
@@ -95,17 +115,17 @@
   <!-- Twitter Meta Tags -->
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:url" content="__SITE_ORIGIN__/">
-  <meta name="twitter:title" content="PaperStack | Past Questions Nigeria">
-  <meta name="twitter:description" content="Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared.">
+  <meta name="twitter:title" content="PaperStack Nigeria | University Past Questions and CGPA">
+  <meta name="twitter:description" content="PaperStack is built for Nigerian university and polytechnic students. Browse past papers by course code, starting with UNN. More schools are on the way.">
   <meta name="twitter:image" content="__SITE_ORIGIN__/og-image.jpg">
   <meta name="twitter:image:alt" content="PaperStack Nigeria: Read it before you write it. Past questions for students across Nigeria.">
   <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@graph": [
-        { "@type": "Organization", "@id": "__SITE_ORIGIN__/#organization", "name": "PaperStack Nigeria", "alternateName": "PaperStack", "url": "__SITE_ORIGIN__", "logo": { "@type": "ImageObject", "url": "__SITE_ORIGIN__/pwa-512x512.png", "width": 512, "height": 512 }, "areaServed": { "@type": "Country", "name": "Nigeria" }, "sameAs": ["https://x.com/obaibiolorun"], "contactPoint": { "@type": "ContactPoint", "contactType": "customer support", "email": "babalolagreatnation@gmail.com", "telephone": "+2349060725597", "url": "https://wa.me/2349060725597", "areaServed": "NG", "availableLanguage": "English" } },
+        { "@type": "Organization", "@id": "__SITE_ORIGIN__/#organization", "name": "PaperStack Nigeria", "alternateName": "PaperStack", "url": "__SITE_ORIGIN__", "logo": { "@type": "ImageObject", "url": "__SITE_ORIGIN__/pwa-512x512.png", "width": 512, "height": 512 }, "areaServed": { "@type": "Country", "name": "Nigeria" }, "contactPoint": { "@type": "ContactPoint", "contactType": "customer support", "email": "babalolagreatnation@gmail.com", "telephone": "+2349060725597", "url": "https://wa.me/2349060725597", "areaServed": "NG", "availableLanguage": "English" } },
         { "@type": "WebSite", "@id": "__SITE_ORIGIN__/#website", "name": "PaperStack Nigeria", "alternateName": "PaperStack", "url": "__SITE_ORIGIN__", "publisher": { "@id": "__SITE_ORIGIN__/#organization" } },
-        { "@type": "SoftwareApplication", "@id": "__SITE_ORIGIN__/#application", "name": "PaperStack Nigeria", "alternateName": "PaperStack", "applicationCategory": "EducationalApplication", "operatingSystem": "Web", "url": "__SITE_ORIGIN__/", "description": "Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared.", "areaServed": { "@type": "Country", "name": "Nigeria" } }
+        { "@type": "SoftwareApplication", "@id": "__SITE_ORIGIN__/#application", "name": "PaperStack Nigeria", "alternateName": "PaperStack", "applicationCategory": "EducationalApplication", "publisher": { "@id": "__SITE_ORIGIN__/#organization" }, "operatingSystem": "Web", "url": "__SITE_ORIGIN__/", "description": "PaperStack is built for Nigerian university and polytechnic students. Browse past papers by course code, starting with UNN. More schools are on the way.", "areaServed": { "@type": "Country", "name": "Nigeria" } }
       ]
     }
   </script>

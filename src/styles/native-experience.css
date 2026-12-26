@@ -1,0 +1,57 @@
+/* Store-shell behaviour only: the public site and PWA retain their own chrome. */
+html[data-ps-native] {
+  --ps-viewport-height: 100dvh;
+  --ps-tab-space: calc(8rem + env(safe-area-inset-bottom, 0px));
+  color-scheme: light;
+  scrollbar-width: none;
+}
+html[data-ps-native].dark { color-scheme: dark; }
+html[data-ps-native]::-webkit-scrollbar,
+html[data-ps-native] > body::-webkit-scrollbar { display: none; }
+html[data-ps-native] > body { scrollbar-width: none; }
+
+/* iOS focuses smaller fields by zooming the page. Keep all editable fields
+   legible on phones AND landscape/tablets; preserve intentional pinch and selection. */
+html[data-ps-native="ios"] :is(input:not([type=file]), textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]) {
+  font-size: max(16px, 1rem) !important;
+}
+/* The WebView and keyboard may resize independently. NativeShell provides
+   the unobscured viewport in CSS pixels, without subtracting the keyboard twice. */
+html[data-ps-native] .min-h-screen { min-height: var(--ps-viewport-height); }
+html[data-ps-native] :is(.h-screen, .h-dvh) { height: var(--ps-viewport-height); }
+html[data-ps-native][data-ps-keyboard-open] {
+  --ps-tab-space: 0px;
+}
+html[data-ps-native][data-ps-keyboard-open] .ps-tabs { display: none; }
+html[data-ps-native][data-ps-keyboard-open] .ps-screen { padding-bottom: 1rem; }
+html[data-ps-native][data-ps-keyboard-open] .ps-auth {
+  bottom: auto;
+  height: var(--ps-viewport-height);
+}
+html[data-ps-native][data-ps-keyboard-open] :is([data-slot="dialog-content"], [data-slot="alert-dialog-content"]) {
+  top: calc(var(--ps-viewport-height) / 2);
+  max-height: calc(var(--ps-viewport-height) - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+html[data-ps-native][data-ps-keyboard-open] .ps-stacky-overlay {
+  bottom: auto;
+  height: var(--ps-viewport-height);
+}
+html[data-ps-native] :is(button, a, [role="button"], [role="switch"], input, textarea, select):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+/* Only the shell's scroll chrome is hidden. Keep inner reader/scroll-area
+   indicators, text selection, image crop gestures, and accessible zoom intact. */
+@media (prefers-reduced-motion: reduce) {
+  html[data-ps-native] :is(.native-doc-canvas, .ps-screen) { scroll-behavior: auto; }
+}
+
+/* The paper reader's own explicit zoom changes logical paper width/font size.
+   Canvas/HTML readers stay independently scrollable at >100%. */
+.ps-paper-document .native-doc-readonly { font-size: 1em; }
+.ps-paper-document .native-doc-readonly h1 { font-size: 1.8em; }
+.ps-paper-document .native-doc-readonly h2 { font-size: 1.35em; }
+.ps-paper-document .native-doc-readonly h3 { font-size: 1.1em; }
+html[data-ps-native] [data-paper-reader].touch-pan-x.touch-pan-y { touch-action: pan-x pan-y; }

@@ -6,7 +6,14 @@ import { isNativeApp } from '@/native/platform';
 export const requestNotificationPermissionAndSaveToken = async (userId: string) => {
     if (isNativeApp()) {
         const { registerNativePush } = await import('@/native/push');
-        return registerNativePush(userId);
+        const token = await registerNativePush(userId, { requestPermission: true });
+        if (token) {
+            await updateDoc(doc(db, 'users', userId), {
+                'notificationSettings.pushEnabled': true,
+                'notificationSettings.remindersEnabled': true,
+            });
+        }
+        return token;
     }
     try {
         const permission = await Notification.requestPermission();

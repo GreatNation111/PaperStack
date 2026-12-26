@@ -1,4 +1,5 @@
 import { FieldValue, Timestamp, type Query } from 'firebase-admin/firestore';
+import { schoolOfProfile, schoolPath } from '../src/lib/campus.js';
 import { adminDb } from './firebaseAdmin.js';
 import { ensureReferralCode } from './referralGrant.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
@@ -80,10 +81,12 @@ export async function buildStudyCardPayload(uid: string, refresh: boolean) {
   const today = lagosDayKey();
   const start = Timestamp.fromDate(new Date(`${semester.startKey}T00:00:00+01:00`));
   const end = Timestamp.fromDate(new Date(`${semester.endKey}T23:59:59+01:00`));
-  const opened = db.collection(`users/${uid}/opened_papers`);
-  const downloads = db.collection(`users/${uid}/downloaded_papers`);
-  const bookmarks = db.collection(`users/${uid}/bookmarks`);
-  const courses = db.collection(`users/${uid}/recent_courses`);
+  const school = schoolOfProfile(userSnap.data());
+  const personal = (kind: string) => db.collection(schoolPath(school,`users/${uid}/${kind}`));
+  const opened = personal('opened_papers');
+  const downloads = personal('downloaded_papers');
+  const bookmarks = personal('bookmarks');
+  const courses = personal('recent_courses');
 
   const safe = async (run: () => Promise<number>) => {
     try {

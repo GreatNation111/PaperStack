@@ -1,3 +1,6 @@
+import { levelKey } from '@/lib/campus';
+import { adminSchool,currentLevels } from '@/lib/currentSchool';
+import { campusPath } from '@/lib/currentSchool';
 import { useState, useEffect, useRef, useMemo, useDeferredValue } from 'react';
 import {
   Calendar,
@@ -119,8 +122,8 @@ export function TimetableManagement() {
   const [time, setTime] = useState('09:00');
   const [endTime, setEndTime] = useState('');
   const [venue, setVenue] = useState('');
-  const [level, setLevel] = useState('100L');
-  const [selectedLevels, setSelectedLevels] = useState<string[]>(['100L']);
+  const [level, setLevel] = useState(currentLevels()[0]);
+  const [selectedLevels, setSelectedLevels] = useState<string[]>([currentLevels()[0]]);
   const [programme, setProgramme] = useState<string | null>(null);
   const [option, setOption] = useState<string | null>(null);
   const [selectedOptions, setSelectedOptions] = useState<string[]>([]);
@@ -143,7 +146,7 @@ export function TimetableManagement() {
   }, [selectedDept]);
 
   const selectedDepartmentName = departments.find(dept => dept.id === selectedDept)?.name || '';
-  const availableDepartmentOptions = getDepartmentOptions(selectedDept || selectedDepartmentName);
+  const availableDepartmentOptions = adminSchool==='unn' ? departments.find(d=>d.id===selectedDept)?.options ?? getDepartmentOptions(selectedDept || selectedDepartmentName).options : departments.find(d=>d.id===selectedDept)?.options || [];
 
   // Merge catalog courses + permanent Firestore courses (including admin corrections)
   const departmentCatalogCourses = (() => {
@@ -182,7 +185,7 @@ export function TimetableManagement() {
             courseId: c.id,
             departmentName: selectedDepartmentName,
             programme: c.programme || null,
-            level: Number(String(c.level || '100').replace(/\D/g, '')) || 100,
+            level: parseInt(levelKey(c.level || '100'),10) || 100,
             semester: c.semester || 'First',
             option: c.option || null,
             units: c.units ?? null,
@@ -209,9 +212,9 @@ export function TimetableManagement() {
       setLoading(true);
       try {
         const [timetablesSnap, memorySnap, submissionsSnap] = await Promise.all([
-          getDocs(collection(db, 'timetables')),
-          getDocs(collection(db, 'timetable_course_departments')),
-          getDocs(query(collection(db, 'admin_submissions'), where('type', '==', 'timetable_correction'))),
+          getDocs(collection(db, campusPath('timetables'))),
+          getDocs(collection(db, campusPath('timetable_course_departments'))),
+          getDocs(query(collection(db, campusPath('admin_submissions')), where('type', '==', 'timetable_correction'))),
         ]);
 
         const nextTimetables: Record<string, Exam[]> = {};
@@ -295,7 +298,7 @@ export function TimetableManagement() {
     const fromCourses = matchedCourses.flatMap(course =>
       course.departmentIds?.length ? course.departmentIds : course.departmentId ? [course.departmentId] : []
     );
-    const fromMemory = rememberedDepartmentsByCourse[codeKey] || [];
+    const fromMemory = fromCourses.length ? [] : (rememberedDepartmentsByCourse[codeKey] || []).filter(id => departments.some(d=>d.id===id));
     const combined = Array.from(new Set([...(selectedDept ? [selectedDept] : []), ...fromCourses, ...fromMemory]));
     return combined.length > 0 ? combined : selectedDept ? [selectedDept] : [];
   };
@@ -304,14 +307,14 @@ export function TimetableManagement() {
     const match = departmentCatalogCourses.find(item => item.course.id === catalogCourseId);
     if (!match) return;
     const association = match.associations[0];
-    const firestoreCourse = allCourses.find(
+    const firestoreCourse = allCourses.find(c=>c.id===match.course.id) || allCourses.find(
       course => normalizeCodeKey(course.code || '') === normalizeCodeKey(match.course.code)
     );
     setSelectedCatalogCourseId(match.course.id);
     setSelectedCourseId(firestoreCourse?.id || '');
     setCourseCode(match.course.code);
     setTitle(firestoreCourse?.title || match.course.title);
-    const assocLevels = Array.from(
+    const assocLevels = adminSchool!=='unn' && firestoreCourse?.level ? [firestoreCourse.level] : Array.from(
       new Set(
         match.associations
           .map(a => (a.level ? `${a.level}L` : null))
@@ -348,8 +351,8 @@ export function TimetableManagement() {
     setTime('09:00');
     setEndTime('');
     setVenue('');
-    setLevel('100L');
-    setSelectedLevels(['100L']);
+    setLevel(currentLevels()[0]);
+    setSelectedLevels([currentLevels()[0]]);
     setProgramme(null);
     setOption(null);
     setSelectedOptions([]);
@@ -374,7 +377,7 @@ export function TimetableManagement() {
       allCourses.find(course => course.id === selectedCourseId) ||
       allCourses.find(course => normalizeCodeKey(course.code || '') === normalizedCode);
 
-    const normalizedLevels = selectedLevels.length > 0 ? selectedLevels : [level || '100L'];
+    const normalizedLevels = selectedLevels.length > 0 ? selectedLevels : [level || currentLevels()[0]];
     const normalizedOptions = selectedOptions.filter(o => o && o.trim());
     const trimmedOption =
       normalizedOptions.length === 1
@@ -476,8 +479,8 @@ export function TimetableManagement() {
     setTime(target.time || '09:00');
     setEndTime(target.endTime || '');
     setVenue(target.venue || '');
-    setLevel(targetLevels[0] || target.level || '100L');
-    setSelectedLevels(targetLevels.length > 0 ? targetLevels : [target.level || '100L']);
+    setLevel(targetLevels[0] || target.level || currentLevels()[0]);
+    setSelectedLevels(targetLevels.length > 0 ? targetLevels : [target.level || currentLevels()[0]]);
     setProgramme(target.programme || null);
     setOption(targetOptions.length === 1 ? targetOptions[0] : target.option || null);
     setSelectedOptions(targetOptions);
@@ -534,7 +537,7 @@ export function TimetableManagement() {
 
       if (publishLive) {
         batch.set(
-          doc(db, 'timetables', deptId),
+          doc(db, campusPath('timetables'), deptId),
           {
             departmentId: deptId,
             exams: deptExams,
@@ -546,7 +549,7 @@ export function TimetableManagement() {
         );
       } else {
         batch.set(
-          doc(db, 'timetables', deptId),
+          doc(db, campusPath('timetables'), deptId),
           {
             departmentId: deptId,
             draftExams: deptExams,
@@ -561,7 +564,7 @@ export function TimetableManagement() {
       if (!courseKey || deptIds.length === 0) continue;
       const safeDocId = courseKey.replace(/[^A-Z0-9_-]/gi, '_');
       batch.set(
-        doc(db, 'timetable_course_departments', safeDocId),
+        doc(db, campusPath('timetable_course_departments'), safeDocId),
         {
           courseKey,
           departmentIds: deptIds,
@@ -647,7 +650,7 @@ export function TimetableManagement() {
       setHasUnpublishedDraft(true);
     }
     try {
-      await updateDoc(doc(db, 'admin_submissions', report.id), {
+      await updateDoc(doc(db, campusPath('admin_submissions'), report.id), {
         status: 'resolved',
         resolvedAt: new Date(),
       });
@@ -663,7 +666,7 @@ export function TimetableManagement() {
 
   const handleDismissStudentCorrection = async (reportId: string) => {
     try {
-      await updateDoc(doc(db, 'admin_submissions', reportId), {
+      await updateDoc(doc(db, campusPath('admin_submissions'), reportId), {
         status: 'dismissed',
         resolvedAt: new Date(),
       });
@@ -680,6 +683,7 @@ export function TimetableManagement() {
     );
     if (direct) return { id: direct.id, name: direct.name };
 
+    if(adminSchool!=='unn')return undefined;
     const spec = resolveDepartmentSpec(rawIdOrName);
     if (spec) {
       const bySpec = departments.find(
@@ -711,7 +715,13 @@ export function TimetableManagement() {
         });
       } else {
         const report = reconcileTimetableImport({
-          incomingEntries: valid,
+          incomingEntries: adminSchool==='unn' ? valid : valid.map(entry=>{
+            const matches=allCourses.filter(c=>normalizeCodeKey(c.code)===normalizeCodeKey(entry.courseCode)
+              && (c.departmentId===selectedDept || c.departmentIds?.includes(selectedDept)));
+            if(matches.length!==1)return entry;
+            const course=matches[0];
+            return {...entry,courseId:course.id,title:course.title,level:course.level,levels:[course.level]};
+          }),
           existingExamsByDept: timetablesByDepartment,
           defaultDepartmentId: selectedDept,
           resolveDepartmentDocId: resolveActualDepartmentDoc,
@@ -802,7 +812,7 @@ export function TimetableManagement() {
     // Persist audit log of the import batch and any manual department assignments
     try {
       const auditBatch = writeBatch(db);
-      auditBatch.set(doc(db, 'timetable_import_batches', importBatchId), {
+      auditBatch.set(doc(db, campusPath('timetable_import_batches'), importBatchId), {
         id: importBatchId,
         fileName: importSourceFileName || 'Timetable Import',
         totalRows: reconciledItems.length,
@@ -815,7 +825,7 @@ export function TimetableManagement() {
 
       for (const assigned of manualDeptAssignments) {
         const corrId = `corr_${importBatchId}_${assigned.incoming.courseCode.replace(/\s+/g, '_')}`;
-        auditBatch.set(doc(db, 'admin_corrections', corrId), {
+        auditBatch.set(doc(db, campusPath('admin_corrections'), corrId), {
           id: corrId,
           type: 'unassigned_timetable_department_assignment',
           courseCode: assigned.incoming.courseCode,
@@ -1094,7 +1104,7 @@ export function TimetableManagement() {
                       {associations
                         .map(item =>
                           [
-                            item.level ? `${item.level}L` : null,
+                            item.level ? currentLevels().find(l=>levelKey(l)===`${item.level}L`) : null,
                             item.option ? formatOptionDisplay(item.option) : null,
                           ]
                             .filter(Boolean)
@@ -1126,6 +1136,11 @@ export function TimetableManagement() {
                       applyCatalogCourse(exact.course.id);
                       return;
                     }
+                    if(selectedCatalogCourseId || selectedCourseId) {
+                      setSelectedCourseId(''); setSelectedCatalogCourseId(''); setTitle('');
+                      setSelectedOptions([]); setProgramme(null); setOption(null); setSemester(null);
+                    }
+                    setSharedDepartmentIds([]);
                     const suggested = resolveSuggestedDepartmentsForCode(nextCode);
                     if (suggested.length > 0) {
                       setSharedDepartmentIds(suggested);
@@ -1146,7 +1161,7 @@ export function TimetableManagement() {
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-black text-foreground">{course.code}</span>
                           <span className="text-[10px] font-bold text-primary">
-                            {associations[0]?.level ? `${associations[0].level}L` : ''}
+                            {associations[0]?.level ? currentLevels().find(l=>levelKey(l)===`${associations[0].level}L`) : ''}
                           </span>
                         </div>
                         <p className="text-[11px] text-secondary truncate">{course.title}</p>
@@ -1175,7 +1190,7 @@ export function TimetableManagement() {
                   Applicable Level(s) ({selectedLevels.join(', ')})
                 </label>
                 <div className="flex flex-wrap gap-2">
-                  {['100L', '200L', '300L', '400L'].map(lvl => {
+                  {currentLevels().map(lvl => {
                     const active = selectedLevels.includes(lvl);
                     return (
                       <button
@@ -1388,7 +1403,7 @@ export function TimetableManagement() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
                   {/* Level Filter Pills */}
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {(['ALL', '100L', '200L', '300L', '400L'] as const).map(lvl => {
+                    {['ALL', ...currentLevels()].map(lvl => {
                       const active = scheduleLevelFilter === lvl;
                       return (
                         <button

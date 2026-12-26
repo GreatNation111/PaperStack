@@ -1,3 +1,5 @@
+import {effectivePricing} from '../src/lib/schoolPolicy.js';
+import {schoolPath,schoolOfProfile,paymentSchool} from '../src/lib/campus.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { adminDb } from './firebaseAdmin.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
@@ -27,13 +29,16 @@ export function isPremiumActive(data: { isPremium?: boolean; premiumExpiresAt?: 
     return expiry.getTime() > Date.now();
 }
 
-export async function getPricingConfig(): Promise<ResolvedPricing> {
+export async function getPricingConfig(school?:string | null): Promise<ResolvedPricing> {
     const snap = await adminDb().doc('config/pricing').get();
-    return resolvePricingConfig(snap.exists ? snap.data() as Record<string, unknown> : null);
+    const base=resolvePricingConfig(snap.exists ? snap.data() as Record<string, unknown> : null);
+    if(!school)return base;
+    const policy=await adminDb().doc('config/school_'+school).get();
+    return effectivePricing(base,policy.data());
 }
 
-export async function getQuotedPlan(requestedPlanId: unknown): Promise<{ pricing: ResolvedPricing; plan: ProPlan }> {
-    const pricing = await getPricingConfig();
+export async function getQuotedPlan(requestedPlanId: unknown,school?:string|null): Promise<{ pricing: ResolvedPricing; plan: ProPlan }> {
+    const pricing = await getPricingConfig(school);
     const plan = requestedPlanId
         ? planById(pricing, requestedPlanId)
         : defaultPlan(pricing);
@@ -53,7 +58,8 @@ export async function getProPriceAmount(): Promise<number> {
 
 export async function syncContributorPremium(userId: string, isPremium: boolean) {
     try {
-        const ref = adminDb().doc(`contributors/${userId}`);
+        const profile=await adminDb().doc('users/'+userId).get();
+        const ref = adminDb().doc(schoolPath(schoolOfProfile(profile.data()),`contributors/${userId}`));
         const snap = await ref.get();
         if (!snap.exists || snap.data()?.isPremium === isPremium) return;
         await ref.set({ isPremium }, { merge: true });
@@ -89,6 +95,7 @@ export function storedGiftCode(
 }
 
 export async function createProCheckout(input: {
+    schoolId:string|null;
     userId: string;
     email: string;
     plan: ProPlan;
@@ -113,6 +120,7 @@ export async function createProCheckout(input: {
     await paymentRef.set({
         reference,
         userId: input.userId,
+        schoolId:input.schoolId,
         email: input.email,
         amount,
         currency: 'NGN',
@@ -251,6 +259,7 @@ export async function grantPremiumFromPayment(params: {
     fixedDays?: number;
     gift?: boolean;
     provider?: 'paystack' | 'revenuecat';
+    sandbox?:boolean;
     store?: string | null;
 }) {
     const db = adminDb();
@@ -262,6 +271,7 @@ export async function grantPremiumFromPayment(params: {
         if (existing.exists && (existingStatus === 'success' || existingStatus === 'refunded')) {
             return {
                 alreadyProcessed: true,
+                refunded: existingStatus === 'refunded',
                 expiresAt: existing.data()?.expiresAt,
             };
         }
@@ -280,12 +290,13 @@ export async function grantPremiumFromPayment(params: {
         let exams: ExamDateHint[] = [];
         if (needsExams) {
             const globalSnap = await tx.get(db.doc('config/global'));
-            const globalData = globalSnap.data() || {};
+            const policy=await tx.get(db.doc('config/school_'+schoolOfProfile(user)));
+            const globalData = {...globalSnap.data(),...policy.data()};
             currentSemester = typeof globalData.currentSemester === 'string' ? globalData.currentSemester : null;
             currentSession = typeof globalData.currentSession === 'string' ? globalData.currentSession : null;
             const departmentId = typeof user.departmentId === 'string' ? user.departmentId.trim() : '';
             if (departmentId && !departmentId.includes('/')) {
-                const timetableSnap = await tx.get(db.doc(`timetables/${departmentId}`));
+                const timetableSnap = await tx.get(db.doc(schoolPath(schoolOfProfile(user),`timetables/${departmentId}`)));
                 const timetableExams = timetableSnap.data()?.exams;
                 if (Array.isArray(timetableExams)) exams = timetableExams as ExamDateHint[];
             }
@@ -327,6 +338,7 @@ export async function grantPremiumFromPayment(params: {
             userUpdate.paystackCardLast4 = authorization?.last4 || '';
             userUpdate.paystackCardBank = authorization?.bank || '';
             userUpdate.paystackAuthReusable = true;
+            userUpdate.renewalAmount = params.amount;
             if (params.autoRenew) {
                 userUpdate.autoRenew = true;
             }
@@ -335,6 +347,7 @@ export async function grantPremiumFromPayment(params: {
         tx.set(paymentRef, {
             reference: params.reference,
             userId: params.userId,
+            schoolId:existing.exists ? existing.data()?.schoolId ?? null : paymentSchool(user),
             amount: params.amount,
             currency: 'NGN',
             status: 'success',
@@ -346,13 +359,14 @@ export async function grantPremiumFromPayment(params: {
             autoRenew: Boolean(params.autoRenew && reusable && !gift),
             gift,
             provider: params.provider || 'paystack',
+            ...(params.sandbox ? { sandbox: true } : {}),
             ...(params.store ? { store: params.store } : {}),
             updatedAt: now,
         }, { merge: true });
 
         tx.update(userRef, userUpdate);
 
-        return { alreadyProcessed: false, expiresAt, reusable };
+        return { alreadyProcessed: false, expiresAt, reusable, refunded:false };
     });
 
     await syncContributorPremium(params.userId, true);

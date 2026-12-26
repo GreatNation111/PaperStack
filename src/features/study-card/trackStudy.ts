@@ -2,6 +2,7 @@ import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firest
 import { useEffect } from 'react';
 import { auth, db } from '@/lib/firebase';
 import { currentSemester, lagosDayKey } from '@/lib/studyCard';
+import { personalPath } from '@/lib/currentSchool';
 import { apiHeaders } from '@/lib/apiHeaders';
 
 export async function recordStudyDay(uid: string): Promise<void> {
@@ -21,10 +22,10 @@ export async function recordPaperOpen(
 ): Promise<void> {
   const paperId = paper.paperId.trim();
   if (!uid || !paperId || paperId.includes('/') || paperId.length > 200) return;
-  const ref = doc(db, 'users', uid, 'opened_papers', paperId);
+  const ref = doc(db, personalPath(uid, 'opened_papers') + '/' + paperId);
   const snap = await getDoc(ref);
   if (snap.exists()) {
-    await updateDoc(ref, { lastOpenedAt: serverTimestamp() });
+    await updateDoc(ref, { lastOpenedAt: serverTimestamp(), semesterKey: currentSemester().key });
     return;
   }
   const payload: Record<string, unknown> = {

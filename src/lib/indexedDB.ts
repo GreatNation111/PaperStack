@@ -1,3 +1,4 @@
+import { campusCache } from '@/lib/currentSchool';
 const DB_NAME = 'paperstack_offline_db';
 const STORE_NAME = 'papers';
 const DB_VERSION = 1;
@@ -14,7 +15,7 @@ export interface OfflinePaperData {
 
 export function initDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    const request = indexedDB.open(campusCache(DB_NAME), DB_VERSION);
 
     request.onerror = () => reject(request.error);
 

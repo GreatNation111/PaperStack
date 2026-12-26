@@ -73,13 +73,13 @@ export function StudyCardPage() {
   if (model) return <WrappedFlow model={model} onBack={() => navigate('/profile')} />;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#08111D] px-8 text-center text-[#F6F1E6]">
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#15194B] px-8 text-center text-[#F9F4E8]">
       <CardAtmosphere theme={CARD_THEMES[0]} tilt={REST_TILT} />
       <div className="relative z-10 max-w-xs">
         {failed ? (
           <>
             <p className="text-lg font-semibold">We could not load your semester.</p>
-            <button type="button" className="pressable mt-5 h-12 rounded-full bg-[#F6F1E6] px-6 text-sm font-extrabold tracking-wide text-[#0A2540]" onClick={() => setAttempt((n) => n + 1)}>
+            <button type="button" className="pressable mt-5 h-12 rounded-full bg-[#D6F96A] px-6 text-sm font-extrabold tracking-wide text-[#15194B]" onClick={() => setAttempt((n) => n + 1)}>
               Try again
             </button>
           </>

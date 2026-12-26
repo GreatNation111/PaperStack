@@ -1,4 +1,8 @@
-import { ArrowLeft, Filter, Bookmark, FileText, ExternalLink } from 'lucide-react';
+import { StackyArt } from './StackyArt';
+import { CourseRowSkeletonList, SkeletonReveal } from './LoadingSkeleton';
+import { currentLevels } from '@/lib/currentSchool';
+import { StudentBack } from '@/app/components/StudentHeader';
+import { Filter, Bookmark, FileText, ExternalLink } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useState, useEffect, useMemo } from 'react';
 import { useCourses, useBookmarks, toggleBookmark, recordRecentCourse, Course, useGlobalConfig, useUserProfile, useCourseThumbnails } from '@/hooks/useData';
@@ -108,17 +112,12 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
     });
 
     return (
-        <div className="pb-28 min-h-screen">
-            <div
-                className="px-6 pb-8 border-b border-border sticky top-0 bg-background/80 backdrop-blur-md z-10"
-                style={{ paddingTop: 'max(2rem, env(safe-area-inset-top, 0px))' }}
-            >
+        <div className="ps-screen min-h-screen">
+            <div className="px-4 pt-3 pb-4 border-b border-border ps-detail-header sticky top-0 bg-background/80 backdrop-blur-md z-10">
                 <div className="flex items-center justify-between mb-4">
-                    <button onClick={onBack} className="text-foreground p-2 -ml-2 hover:bg-muted rounded-full transition-colors">
-                        <ArrowLeft className="w-6 h-6" strokeWidth={2} />
-                    </button>
+                    <StudentBack onClick={onBack} />
                     <button
-                        onClick={() => setShowFilter(!showFilter)}
+                        aria-label="Filter courses" onClick={() => setShowFilter(!showFilter)}
                         className={`p-2 rounded-full transition-colors ${showFilter ? 'bg-primary/10 text-primary' : 'text-foreground hover:bg-muted'}`}
                     >
                         <Filter className="w-6 h-6" strokeWidth={2} />
@@ -158,7 +157,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                 >
                                     All Levels
                                 </button>
-                                {['100L', '200L', '300L', '400L'].map(level => (
+                                {currentLevels().map(level => (
                                     <button
                                         key={level}
                                         onClick={() => setSelectedLevel(level === selectedLevel ? null : level)}
@@ -228,15 +227,14 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
             </AnimatePresence>
 
             <div className="px-6 py-6">
-                {loadingCourses ? (
-                    <div className="space-y-4">
-                        {[1, 2, 3].map(i => <div key={i} className="h-24 bg-muted/50 rounded-xl animate-pulse" />)}
-                    </div>
-                ) : filteredCourses.length === 0 ? (
+                <SkeletonReveal
+                    loading={loadingCourses}
+                    skeleton={<CourseRowSkeletonList count={4} />}
+                    label="Loading courses"
+                >
+                {filteredCourses.length === 0 ? (
                     <div className="text-center py-12">
-                        <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mx-auto mb-4">
-                            <FileText className="w-8 h-8 text-secondary/40" />
-                        </div>
+                        <StackyArt scene="search" pro={!!profile?.isPremium} size={112} />
                         <h3 className="text-lg font-medium text-foreground">No courses found</h3>
                         <p className="text-secondary text-sm max-w-sm mx-auto">
                             {selectedAcademicYear !== 'all'
@@ -320,6 +318,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                         })}
                     </div>
                 )}
+                </SkeletonReveal>
             </div>
 
             {/* Premium Upsell Modal */}

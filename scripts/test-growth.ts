@@ -172,6 +172,8 @@ assert.deepEqual(planReferralReward({
 }), { ok: false, reason: 'missing' });
 
 assert.equal(onboardingComplete(invitee), true);
+for (const level of ['ND1','HND 2','400L']) assert.equal(onboardingComplete({...invitee,level}),true);
+assert.equal(onboardingComplete({...invitee,level:'ND3'}),false);
 assert.equal(onboardingComplete({ ...invitee, profileIncomplete: true }), false);
 
 const openGift = planGiftRedeem({
@@ -322,10 +324,10 @@ assert.match(premium, /channels: \[\.\.\.PAYSTACK_CHANNELS\]/);
 const webhook = readFileSync(join(project, 'api/paystack-webhook.ts'), 'utf8');
 assert.match(webhook, /isGiftSend\(/);
 assert.match(webhook, /fulfillGiftPurchase\(/);
-assert.match(webhook, /applyReferralReward\(userId, 'paid'\)/);
+assert.match(webhook, /applyReferralReward\(userId, 'paid', reference\)/);
 const verify = readFileSync(join(project, 'api/paystack-verify.ts'), 'utf8');
 assert.match(verify, /giftSent: true/);
-assert.match(verify, /applyReferralReward\(userId, 'paid'\)/);
+assert.match(verify, /applyReferralReward\(userId, 'paid', reference\)/);
 const referralServer = readFileSync(join(project, 'lib/referralGrant.ts'), 'utf8');
 assert.match(referralServer, /planReferralReward\(/);
 const giftServer = readFileSync(join(project, 'lib/giftGrant.ts'), 'utf8');

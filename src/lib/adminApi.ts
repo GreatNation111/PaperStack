@@ -1,3 +1,4 @@
+import { adminSchool } from './currentSchool';
 import { auth } from '@/lib/firebase';
 
 async function adminFetch(path: string, method: string, body?: Record<string, unknown>) {
@@ -19,7 +20,7 @@ async function adminFetch(path: string, method: string, body?: Record<string, un
 }
 
 export function postAdminAct(action: string, body: Record<string, unknown> = {}) {
-  return adminFetch('/api/admin-act', 'POST', { action, ...body });
+  return adminFetch('/api/admin-act', 'POST', { school: adminSchool, ...body, action });
 }
 
 export function fetchAdminSession() {

@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'crypto';
+import {applyReferralReward} from './referralGrant.js';
 import { adminDb } from './firebaseAdmin.js';
 import { getPricingConfig, grantPremiumFromPayment, syncContributorPremium } from './premium.js';
 import { planById } from '../src/lib/pricingPlans.js';
@@ -152,7 +153,9 @@ export async function applyRevenueCatEvent(event: RevenueCatEvent) {
         paidAt: decision.paidAt,
         plan,
         provider: 'revenuecat',
+        sandbox: event.environment === 'SANDBOX',
         store: decision.store || null,
     });
+    if(event.environment!=='SANDBOX' && !granted.refunded) await applyReferralReward(decision.userId, 'paid', decision.reference);
     return { ...decision, alreadyProcessed: granted.alreadyProcessed, expiresAt: granted.expiresAt };
 }

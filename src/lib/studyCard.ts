@@ -426,7 +426,7 @@ function pickFlex(facts: StudyFacts, heroId: string): FlexLine | null {
     && percentile.topPercent <= 25
     && department
   ) {
-    const text = `Top ${percentile.topPercent}% in ${department} this semester.`;
+    const text = `Top ${percentile.topPercent}% of ${percentile.cohort} ranked ${department} members this semester.`;
     return { text, value: percentile.topPercent, suffix: '%', caption: text };
   }
 

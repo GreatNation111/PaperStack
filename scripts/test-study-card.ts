@@ -82,7 +82,7 @@ assert.equal(heavy.hero.id, 'papers');
 assert.equal(heavy.hero.value, 48);
 assert.equal(heavy.hero.kicker, 'THIS SEMESTER');
 assert.equal(heavy.memberText, 'No. 0142');
-assert.equal(heavy.flex?.text, 'Top 8% in Computer Science this semester.');
+assert.equal(heavy.flex?.text, 'Top 8% of 64 ranked Computer Science members this semester.');
 assert.equal(heavy.flex?.text.includes('University of Lagos'), false);
 assert.ok(heavy.support.length <= 3);
 assert.ok(heavy.support.every((item) => item.id !== 'papers' && item.value > 0));

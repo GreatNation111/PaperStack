@@ -304,7 +304,7 @@ function ExploreScreenMock({ onSelectScreen }: { onSelectScreen?: (id: ShowcaseS
         <div className="flex items-center justify-between mb-3">
           <h4 className="text-xl font-extrabold tracking-tight">Explore</h4>
           <span className="rounded-full bg-white/8 px-2.5 py-0.5 text-[10px] font-semibold text-white/70 font-['JetBrains_Mono',monospace]">
-            UNN · 400L
+            UNN (Epe Campus) · 400L
           </span>
         </div>
 

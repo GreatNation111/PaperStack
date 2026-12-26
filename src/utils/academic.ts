@@ -156,7 +156,7 @@ export function calculateRequiredExamScores(
   }
 
   const caContribution = mode === 'marks30' ? caValue : caValue * (safeCaWeight / 100);
-  const targets: ExamScoreTargetRow[] = INITIAL_GRADING_SCALE.filter(band => band.grade !== 'F').map(band => {
+  const targets: ExamScoreTargetRow[] = gradingBands().filter(band => band.grade !== 'F').map(band => {
     const rawNeededFromExam = Math.max(0, band.min - caContribution);
     // Round upward to whole number so the student meets or exceeds the grade threshold
     const requiredExamOutOfMax = Math.ceil(rawNeededFromExam);
@@ -188,11 +188,11 @@ export function calculateTargetGpa(
   target: number,
   futureSemesters: number
 ): TargetGpaCalculation {
-  const validGpas = currentGpas.filter(gpa => Number.isFinite(gpa) && gpa >= 0 && gpa <= 5);
+  const validGpas = currentGpas.filter(gpa => Number.isFinite(gpa) && gpa >= 0 && gpa <= gradeMax());
   const completedSemesters = validGpas.length;
   const sumCompleted = validGpas.reduce((sum, gpa) => sum + gpa, 0);
   const currentAverage = completedSemesters ? sumCompleted / completedSemesters : null;
-  const validTarget = Number.isFinite(target) && target >= 0 && target <= 5;
+  const validTarget = Number.isFinite(target) && target >= 0 && target <= gradeMax();
   const validFuture = Number.isFinite(futureSemesters) && futureSemesters > 0;
 
   const requiredFutureGpa =
@@ -202,14 +202,14 @@ export function calculateTargetGpa(
 
   const maxAchievableCgpa =
     validFuture && completedSemesters + futureSemesters > 0
-      ? (sumCompleted + 5 * futureSemesters) / (completedSemesters + futureSemesters)
+      ? (sumCompleted + gradeMax() * futureSemesters) / (completedSemesters + futureSemesters)
       : null;
 
   return {
     currentAverage,
     completedSemesters,
     requiredFutureGpa,
-    achievable: requiredFutureGpa !== null && requiredFutureGpa >= 0 && requiredFutureGpa <= 5,
+    achievable: requiredFutureGpa !== null && requiredFutureGpa >= 0 && requiredFutureGpa <= gradeMax(),
     maxAchievableCgpa,
   };
 }
@@ -224,9 +224,9 @@ export function calculateTargetCgpaFromSummary(
   targetCgpa: number,
   futureSemesters: number
 ): TargetGpaCalculation {
-  const validCurrent = Number.isFinite(currentCgpa) && currentCgpa >= 0 && currentCgpa <= 5;
+  const validCurrent = Number.isFinite(currentCgpa) && currentCgpa >= 0 && currentCgpa <= gradeMax();
   const validCompleted = Number.isInteger(completedSemesters) && completedSemesters >= 0;
-  const validTarget = Number.isFinite(targetCgpa) && targetCgpa >= 0 && targetCgpa <= 5;
+  const validTarget = Number.isFinite(targetCgpa) && targetCgpa >= 0 && targetCgpa <= gradeMax();
   const validFuture = Number.isInteger(futureSemesters) && futureSemesters > 0;
 
   if (!validCurrent || !validCompleted || !validTarget || !validFuture) {
@@ -242,13 +242,13 @@ export function calculateTargetCgpaFromSummary(
   const totalSemesters = completedSemesters + futureSemesters;
   const completedSum = currentCgpa * completedSemesters;
   const requiredFutureGpa = (targetCgpa * totalSemesters - completedSum) / futureSemesters;
-  const maxAchievableCgpa = (completedSum + 5 * futureSemesters) / totalSemesters;
+  const maxAchievableCgpa = (completedSum + gradeMax() * futureSemesters) / totalSemesters;
 
   return {
     currentAverage: completedSemesters > 0 ? currentCgpa : null,
     completedSemesters,
     requiredFutureGpa,
-    achievable: requiredFutureGpa >= 0 && requiredFutureGpa <= 5,
+    achievable: requiredFutureGpa >= 0 && requiredFutureGpa <= gradeMax(),
     maxAchievableCgpa,
   };
 }
@@ -260,7 +260,7 @@ export function calculateTargetSemesterPlan(
   courses: PlannedCourseInput[],
   targetGpa: number
 ): TargetSemesterPlanResult {
-  const validTarget = Number.isFinite(targetGpa) && targetGpa >= 0 && targetGpa <= 5 ? targetGpa : null;
+  const validTarget = Number.isFinite(targetGpa) && targetGpa >= 0 && targetGpa <= gradeMax() ? targetGpa : null;
   const hasIncompleteUnits = courses.some(c => {
     const u = typeof c.units === 'number' ? c.units : Number(c.units);
     return !Number.isFinite(u) || u <= 0;
@@ -289,21 +289,13 @@ export function calculateTargetSemesterPlan(
   }
 
   const requiredWeightedPoints = validTarget * totalUnits;
-  const achievable = validTarget <= 5 && validTarget >= 0;
+  const achievable = validTarget <= gradeMax() && validTarget >= 0;
 
   // Start all courses at the highest grade ('A' = 5 pts) if achievable, then step down courses
   // while keeping total weighted points >= requiredWeightedPoints so the combination is realistic.
-  const ladder: { grade: LetterGrade; points: number; minScore: number }[] = [
-    { grade: 'A', points: 5, minScore: 70 },
-    { grade: 'B', points: 4, minScore: 60 },
-    { grade: 'C', points: 3, minScore: 50 },
-    { grade: 'D', points: 2, minScore: 45 },
-    { grade: 'E', points: 1, minScore: 40 },
-    { grade: 'F', points: 0, minScore: 0 },
-  ];
-
-  const assignedIndices = validCourses.map(() => 0); // start at 'A' (index 0)
-  let currentPoints = validCourses.reduce((sum, c) => sum + c.units * 5, 0);
+  const ladder=gradingBands().map(b=>({grade:b.grade,points:b.points,minScore:b.min}));
+  const assignedIndices = validCourses.map(() => 0);
+  let currentPoints = validCourses.reduce((sum, c) => sum + c.units * gradeMax(), 0);
 
   if (achievable) {
     // Greedily lower grades one step at a time in round-robin order as long as we still meet requiredWeightedPoints
@@ -353,11 +345,11 @@ export function calculateTargetSemesterPlan(
 
 export function gradeFromScore(score: number): GradeBand | null {
   if (!Number.isFinite(score) || score < 0 || score > 100) return null;
-  return INITIAL_GRADING_SCALE.find(band => score >= band.min && score <= band.max) || null;
+  return gradingBands().find(band => score >= band.min && score <= band.max) || null;
 }
 
 export function pointsFromGrade(grade: string): number | null {
-  const band = INITIAL_GRADING_SCALE.find(item => item.grade === grade.toUpperCase());
+  const band = gradingBands().find(item => item.grade === grade.toUpperCase());
   return band ? band.points : null;
 }
 
@@ -420,7 +412,7 @@ export function calculateSemester(courses: AcademicCourse[]): SemesterCalculatio
 export function calculateCgpa(semesters: SemesterGpaRecord[], expectedSemesters?: number) {
   const unique = new Map(
     semesters
-      .filter(item => Number.isFinite(item.gpa) && item.gpa >= 0 && item.gpa <= 5)
+      .filter(item => Number.isFinite(item.gpa) && item.gpa >= 0 && item.gpa <= gradeMax())
       .map(item => [item.id, item])
   );
   const values = [...unique.values()];
@@ -500,7 +492,7 @@ export function normalizeDraftOwnerId(userId?: string | null): string {
 }
 
 export function getCalculatorDraftStorageKey(userId?: string | null): string {
-  return `paperstack_gpa_draft_v2_${normalizeDraftOwnerId(userId)}`;
+  return `paperstack_gpa_draft_v2_${gradeMax()===4?"four_":""}${normalizeDraftOwnerId(userId)}`;
 }
 
 export function buildSemesterSelectionKey(
@@ -718,3 +710,11 @@ export function hasMeaningfulCalculatorDraft(draft: CalculatorDraftState | null 
   }
   return false;
 }
+
+const fourPointBands = INITIAL_GRADING_SCALE.filter(b => b.grade !== 'E').map(b => ({
+  ...b, points: Math.max(0, b.points - 1), max: b.grade === 'F' ? 44 : b.max,
+}));
+let scale: 4 | 5 = 5;
+export function selectGradeScale(value: 4 | 5) { scale = value; }
+export function gradeMax() { return scale; }
+export function gradingBands() { return scale === 4 ? fourPointBands : INITIAL_GRADING_SCALE; }

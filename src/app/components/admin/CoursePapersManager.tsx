@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Upload, FileText, Trash2, X, CheckCircle, Loader2, Link as LinkIcon, File as FileIcon, Edit3, Eye } from 'lucide-react';
@@ -87,7 +88,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
     setLoading(true);
     try {
       const q = query(
-        collection(db, 'papers'),
+        collection(db, campusPath('papers')),
         or(
           where('courseId', '==', courseId),
           where('courseIds', 'array-contains', courseId)
@@ -293,11 +294,11 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
       const targetPaperId = editingPaper?.id || null;
       let savedId = targetPaperId || '';
       if (targetPaperId) {
-        await updateDoc(doc(db, 'papers', targetPaperId), payload);
+        await updateDoc(doc(db, campusPath('papers'), targetPaperId), payload);
       } else {
         payload.downloads = 0;
         payload.createdAt = serverTimestamp();
-        savedId = (await addDoc(collection(db, 'papers'), payload)).id;
+        savedId = (await addDoc(collection(db, campusPath('papers')), payload)).id;
       }
       notePaperChange(savedId, { title: editingPaper?.title || '', status: editingPaper?.status || '' }, { title: paperTitle, status: payload.status });
       if (selectedFile && editingPaper?.pdfUrl && editingPaper.pdfUrl !== pdfUrl) {
@@ -315,7 +316,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
         }
       }
       if (typeof pageCount === 'number' && pageCount > 0) {
-        await updateDoc(doc(db, 'courses', courseId), { papers: pageCount, lastUpdated: serverTimestamp() });
+        await updateDoc(doc(db, campusPath('courses'), courseId), { papers: pageCount, lastUpdated: serverTimestamp() });
       }
 
       clearCourseDataCaches();
@@ -339,7 +340,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
       const existing = duplicateCandidate.data;
       const departmentIds = Array.isArray(existing.departmentIds) ? existing.departmentIds : [];
       const courseIds = Array.isArray(existing.courseIds) ? existing.courseIds : [];
-      await updateDoc(doc(db, 'papers', duplicateCandidate.id), {
+      await updateDoc(doc(db, campusPath('papers'), duplicateCandidate.id), {
         departmentIds: [...new Set([...departmentIds, existing.departmentId, departmentId].filter((id): id is string => typeof id === 'string' && id.length > 0))],
         courseIds: [...new Set([...courseIds, existing.courseId, courseId].filter((id): id is string => typeof id === 'string' && id.length > 0))],
         lastUpdated: serverTimestamp(),
@@ -405,7 +406,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
   const handleTogglePublishStatus = async (paper: Paper) => {
     const nextStatus = paper.status === 'draft' ? 'published' : 'draft';
     try {
-      await updateDoc(doc(db, 'papers', paper.id), {
+      await updateDoc(doc(db, campusPath('papers'), paper.id), {
         status: nextStatus,
         lastUpdated: serverTimestamp(),
       });
@@ -437,7 +438,7 @@ export function CoursePapersManager({ courseId, courseCode, departmentId, onClos
           console.warn('Could not delete thumbnail from storage:', e);
         }
       }
-      await deleteDoc(doc(db, 'papers', paper.id));
+      await deleteDoc(doc(db, campusPath('papers'), paper.id));
       notePaperChange(paper.id, { title: paper.title || '', status: paper.status || '' }, { deleted: true });
       setPapers(prev => prev.filter(p => p.id !== paper.id));
     } catch (err) {

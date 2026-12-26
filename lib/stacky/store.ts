@@ -1,5 +1,6 @@
+import { campusDb } from '../schoolDb.js';
 import { FieldValue } from 'firebase-admin/firestore';
-import { adminDb, adminStorageBucket } from '../firebaseAdmin.js';
+import { adminStorageBucket } from '../firebaseAdmin.js';
 import { isPremiumActive } from '../premium.js';
 import { noteQuestionAnswered } from '../socialProof.js';
 import { stackyDayKey } from '../../src/lib/pricingPlans.js';
@@ -64,7 +65,7 @@ export function publicMemory(notes: MemoryNote[]): Array<{ id: string; text: str
 }
 
 export async function loadStackyProfile(uid: string): Promise<StackyProfile> {
-  const db = adminDb();
+  const db = campusDb();
   const snap = await db.doc(`users/${uid}`).get();
   const profile = snap.data() || {};
   const departmentId = text(profile.departmentId, 200);
@@ -108,7 +109,7 @@ export async function loadStackyProfile(uid: string): Promise<StackyProfile> {
 }
 
 export async function writeStackyConsent(uid: string): Promise<void> {
-  await adminDb().doc(`users/${uid}`).set({
+  await campusDb().doc(`users/${uid}`).set({
     stackyConsentAt: FieldValue.serverTimestamp(),
   }, { merge: true });
 }
@@ -118,7 +119,7 @@ function noteIdOk(id: string): boolean {
 }
 
 export async function loadStackyMemory(uid: string): Promise<MemoryNote[]> {
-  const snap = await adminDb().collection(`users/${uid}/stacky_memory`).get();
+  const snap = await campusDb().collection(`users/${uid}/stacky_memory`).get();
   const notes: MemoryNote[] = [];
   snap.docs.forEach((docSnap) => {
     const data = docSnap.data() || {};
@@ -137,7 +138,7 @@ export async function loadStackyMemory(uid: string): Promise<MemoryNote[]> {
 }
 
 export async function saveStackyMemory(uid: string, notes: MemoryNote[]): Promise<void> {
-  const db = adminDb();
+  const db = campusDb();
   const col = db.collection(`users/${uid}/stacky_memory`);
   const existing = await col.get();
   const keep = new Set(notes.map((note) => note.id));
@@ -166,16 +167,16 @@ export async function deleteStackyMemory(uid: string, noteId: string): Promise<v
   if (!noteIdOk(noteId)) {
     throw Object.assign(new Error('That note could not be found.'), { status: 400 });
   }
-  await adminDb().doc(`users/${uid}/stacky_memory/${noteId}`).delete();
+  await campusDb().doc(`users/${uid}/stacky_memory/${noteId}`).delete();
 }
 
 export async function readStackyUsed(uid: string, now: Date): Promise<number> {
-  const snap = await adminDb().doc(`ai_usage/${stackyUsageDocId(uid, now)}`).get();
+  const snap = await campusDb().doc(`ai_usage/${stackyUsageDocId(uid, now)}`).get();
   return Math.max(0, Number(snap.data()?.used || 0));
 }
 
 export async function reserveStackyQuota(uid: string, limit: number, now: Date): Promise<QuotaDecision> {
-  const db = adminDb();
+  const db = campusDb();
   const ref = db.doc(`ai_usage/${stackyUsageDocId(uid, now)}`);
   const day = stackyDayKey(now);
   const decision = await db.runTransaction(async (tx) => {
@@ -205,7 +206,7 @@ export async function reserveStackyQuota(uid: string, limit: number, now: Date):
 
 export async function reserveStackyRate(uid: string, now = new Date()): Promise<RateDecision> {
   const limits = stackyRateLimits();
-  const db = adminDb();
+  const db = campusDb();
   const ref = db.doc(`ai_rate/${stackyRateDocId(uid)}`);
   return db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -234,7 +235,7 @@ export async function reserveStackyRate(uid: string, now = new Date()): Promise<
 }
 
 export async function refundStackyQuota(uid: string, now: Date): Promise<void> {
-  const db = adminDb();
+  const db = campusDb();
   const ref = db.doc(`ai_usage/${stackyUsageDocId(uid, now)}`);
   const existed = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -257,7 +258,7 @@ export async function refundStackyQuota(uid: string, now: Date): Promise<void> {
 
 export async function readExplanationCache(id: string): Promise<CachedExplanation | null> {
   if (!/^[a-f0-9]{32,64}$/.test(id)) return null;
-  const snap = await adminDb().doc(`ai_explanations/${id}`).get();
+  const snap = await campusDb().doc(`ai_explanations/${id}`).get();
   if (!snap.exists) return null;
   const data = snap.data() || {};
   const body = String(data.text || '');
@@ -275,7 +276,7 @@ export async function writeExplanationCache(id: string, value: CachedExplanation
   language: string;
 }): Promise<void> {
   if (!/^[a-f0-9]{32,64}$/.test(id)) return;
-  await adminDb().doc(`ai_explanations/${id}`).set({
+  await campusDb().doc(`ai_explanations/${id}`).set({
     questionId: value.questionId.slice(0, 200),
     mode: value.mode.slice(0, 32),
     language: value.language.slice(0, 16),
@@ -294,7 +295,7 @@ export async function writeStackyFeedback(input: {
   questionId: string;
   paperId: string;
 }): Promise<void> {
-  await adminDb().collection('ai_feedback').add({
+  await campusDb().collection('ai_feedback').add({
     uid: input.uid,
     vote: input.vote,
     note: input.note.slice(0, 500),
@@ -354,7 +355,7 @@ export async function loadStackyGrounding(
   query: GroundingQuery,
   options?: { includePremiumNotes?: boolean },
 ): Promise<ReturnType<typeof assembleGrounding>> {
-  const db = adminDb();
+  const db = campusDb();
   let paperId = text(query.paperId, 200);
   let courseId = text(query.courseId, 200);
   let courseCode = text(query.courseCode, 40);
@@ -446,7 +447,7 @@ export async function loadStackyGrounding(
 
 export async function readStackyPaperText(paperId: string): Promise<PaperTextRecord | null> {
   if (!paperId || paperId.includes('/')) return null;
-  const snap = await adminDb().doc(`stacky_paper_text/${paperId}`).get();
+  const snap = await campusDb().doc(`stacky_paper_text/${paperId}`).get();
   if (!snap.exists) return null;
   const data = snap.data() || {};
   const questions = Array.isArray(data.questions)
@@ -469,7 +470,7 @@ export async function readStackyPaperText(paperId: string): Promise<PaperTextRec
 
 export async function writeStackyPaperText(paperId: string, value: PaperTextRecord): Promise<void> {
   if (!paperId || paperId.includes('/')) return;
-  await adminDb().doc(`stacky_paper_text/${paperId}`).set({
+  await campusDb().doc(`stacky_paper_text/${paperId}`).set({
     status: value.status,
     source: value.source,
     questions: value.questions.slice(0, 40).map((question) => ({
@@ -516,7 +517,7 @@ async function downloadPaperBytes(url: string): Promise<{ bytes: Buffer; content
 
 export async function loadStackyPaperSource(paperId: string): Promise<{ file: StackyPaperFile | null; richText: string }> {
   if (!paperId || paperId.includes('/')) return { file: null, richText: '' };
-  const snap = await adminDb().doc(`papers/${paperId}`).get();
+  const snap = await campusDb().doc(`papers/${paperId}`).get();
   if (!snap.exists) return { file: null, richText: '' };
   const data = snap.data() || {};
   const richText = paperRichText(data);
@@ -547,7 +548,7 @@ export async function ensureStackyChat(input: {
   paper: StackyPaperContext | null;
 }): Promise<void> {
   if (!stackyChatIdOk(input.chatId)) return;
-  const db = adminDb();
+  const db = campusDb();
   const ref = db.doc(`users/${input.uid}/stacky_chats/${input.chatId}`);
   const snap = await ref.get();
   const chip = paperChip(input.paper);
@@ -586,7 +587,7 @@ export async function appendStackyChatReply(input: {
   model?: string;
 }): Promise<void> {
   if (!stackyChatIdOk(input.chatId)) return;
-  const ref = adminDb().doc(`users/${input.uid}/stacky_chats/${input.chatId}`);
+  const ref = campusDb().doc(`users/${input.uid}/stacky_chats/${input.chatId}`);
   await ref.collection('messages').add({
     role: 'stacky',
     text: input.text.slice(0, 8000),
@@ -619,13 +620,13 @@ function chatSummary(id: string, data: Record<string, any>) {
 }
 
 export async function listStackyChats(uid: string) {
-  const snap = await adminDb().collection(`users/${uid}/stacky_chats`).orderBy('updatedAt', 'desc').limit(40).get();
+  const snap = await campusDb().collection(`users/${uid}/stacky_chats`).orderBy('updatedAt', 'desc').limit(40).get();
   return snap.docs.map((docSnap) => chatSummary(docSnap.id, docSnap.data() || {}));
 }
 
 export async function openStackyChat(uid: string, chatId: string) {
   if (!stackyChatIdOk(chatId)) return null;
-  const ref = adminDb().doc(`users/${uid}/stacky_chats/${chatId}`);
+  const ref = campusDb().doc(`users/${uid}/stacky_chats/${chatId}`);
   const snap = await ref.get();
   if (!snap.exists) return null;
   const messagesSnap = await ref.collection('messages').orderBy('createdAt', 'desc').limit(80).get();
@@ -650,7 +651,7 @@ export async function renameStackyChat(uid: string, chatId: string, title: strin
   if (!stackyChatIdOk(chatId)) return;
   const clean = text(title, 80);
   if (!clean) return;
-  await adminDb().doc(`users/${uid}/stacky_chats/${chatId}`).set({
+  await campusDb().doc(`users/${uid}/stacky_chats/${chatId}`).set({
     title: clean,
     updatedAt: FieldValue.serverTimestamp(),
   }, { merge: true });
@@ -658,7 +659,7 @@ export async function renameStackyChat(uid: string, chatId: string, title: strin
 
 export async function deleteStackyChat(uid: string, chatId: string): Promise<void> {
   if (!stackyChatIdOk(chatId)) return;
-  const db = adminDb();
+  const db = campusDb();
   const ref = db.doc(`users/${uid}/stacky_chats/${chatId}`);
   const messages = ref.collection('messages');
   for (let round = 0; round < 10; round += 1) {
@@ -684,7 +685,7 @@ export async function writeStackyReport(input: {
   model: string;
 }): Promise<void> {
   if (!isReportReason(input.reason)) return;
-  await adminDb().collection('ai_reports').add({
+  await campusDb().collection('ai_reports').add({
     uid: input.uid,
     chatId: text(input.chatId, 80),
     paperId: text(input.paperId, 200),
@@ -705,7 +706,7 @@ export async function writeStackySafetyFlag(input: {
   chatId: string;
   flag: SafetyFlag;
 }): Promise<void> {
-  await adminDb().collection('ai_reports').add({
+  await campusDb().collection('ai_reports').add({
     uid: input.uid,
     chatId: text(input.chatId, 80),
     paperId: '',

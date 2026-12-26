@@ -115,6 +115,10 @@ export function rememberReferralCode(raw: string | null | undefined): void {
     sessionStorage.setItem(REF_STORAGE_KEY, code);
 }
 
+export function clearReferralCode() {
+    if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(REF_STORAGE_KEY);
+}
+
 export function storedReferralCode(): string | null {
     if (typeof sessionStorage === 'undefined') return null;
     const code = sessionStorage.getItem(REF_STORAGE_KEY) || '';
@@ -187,8 +191,8 @@ export function onboardingComplete(user: {
     const name = String(user.name || '').trim();
     const departmentId = String(user.departmentId || '').trim();
     const level = String(user.level || '');
-    if (!name || !departmentId || departmentId === 'General') return false;
-    return /(100|200|300|400|500)/.test(level);
+    if (!name || !departmentId || departmentId.toLowerCase() === 'general') return false;
+    return /^(?:[1-9]00L?|H?ND[12])$/i.test(level.trim().replace(/\s+/g, ''));
 }
 
 export function extendExpiry(current: Date | null | undefined, now: Date, days: number): Date {
@@ -473,7 +477,10 @@ export function pickStudyCampaign(input: {
 }
 
 export function inviteShareText(url: string): string {
-    return `I'm using PaperStack for past questions. It's free to join: ${url}`;
+    const code = /[?&]ref=([a-z2-9]{8})(?:&|$)/.exec(url)?.[1];
+    return `I'm using PaperStack for past questions. It's free to join: ${url}` +
+        (referralCodeOk(code) ? `\nIf the link doesn't fill it in, enter invite code ${code} at signup.` : '');
+
 }
 
 export function giftSendText(planName: string, url: string): string {

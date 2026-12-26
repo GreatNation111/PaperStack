@@ -1,3 +1,4 @@
+import { campusPath } from '@/lib/currentSchool';
 import { collection, getDocs, query, where } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Department } from '@/hooks/useData';
@@ -125,9 +126,9 @@ export async function findDuplicatePaper(params: {
   ].filter((id): id is string => typeof id === 'string' && id.length > 0));
 
   const duplicateQueries = [
-    getDocs(query(collection(db, 'papers'), where('courseId', '==', params.courseId))),
+    getDocs(query(collection(db, campusPath('papers')), where('courseId', '==', params.courseId))),
     ...(normalizedTargetCode
-      ? [getDocs(query(collection(db, 'papers'), where('code', '==', normalizedTargetCode)))]
+      ? [getDocs(query(collection(db, campusPath('papers')), where('code', '==', normalizedTargetCode)))]
       : []),
   ];
   const snapshots = await Promise.all(duplicateQueries);

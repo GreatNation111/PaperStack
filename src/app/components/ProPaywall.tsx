@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Check, Crown, Loader2, Minus } from 'lucide-react';
+import { PaywallSkeleton } from './LoadingSkeleton';
 import { PaymentStatusCard } from '@/app/components/PaymentStatusCard';
 import type { ReceiptDetails } from '@/lib/receipt';
 
@@ -142,8 +143,9 @@ export function ProPaywall({
                 </div>
 
                 {loading ? (
-                    <div className="py-16 flex justify-center">
-                        <Loader2 className="w-6 h-6 animate-spin text-primary" />
+                    <div role="status" aria-busy="true">
+                        <span className="sr-only">Loading Pro plans</span>
+                        <PaywallSkeleton />
                     </div>
                 ) : loadError || !pricing || !selected ? (
                     <div className="bg-card border border-border rounded-[1.75rem] p-6 text-center">

@@ -1,22 +1,14 @@
-import { toPng } from 'html-to-image';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+import type { StudyCardModel } from '@/lib/studyCard';
+import { drawFold } from './fold';
 
-export async function renderCardPng(node: HTMLElement): Promise<Blob> {
-  if (document.fonts?.ready) await document.fonts.ready;
-  const dataUrl = await toPng(node, {
-    width: 1080,
-    height: 1920,
-    pixelRatio: 1,
-    canvasWidth: 1080,
-    canvasHeight: 1920,
-    cacheBust: false,
-    skipAutoScale: true,
-    style: {
-      transform: 'none',
-      margin: '0',
-    },
-  });
-  const response = await fetch(dataUrl);
-  return response.blob();
+export async function renderCardPng(model: StudyCardModel): Promise<Blob> {
+  await Promise.all(['900 100px Inter', '800 100px Inter', '700 100px Inter', '600 100px Inter', '500 100px Inter', '500 32px "DM Mono"'].map(font => document.fonts.load(font)));
+  const canvas = document.createElement('canvas');
+  drawFold(canvas, model);
+  return new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not export the card image.')), 'image/png'));
 }
 
 function downloadBlob(blob: Blob, fileName: string) {
@@ -24,8 +16,10 @@ function downloadBlob(blob: Blob, fileName: string) {
   const link = document.createElement('a');
   link.href = href;
   link.download = fileName;
+  document.body.appendChild(link);
   link.click();
-  URL.revokeObjectURL(href);
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(href), 30_000);
 }
 
 async function blobBase64(blob: Blob): Promise<string> {
@@ -35,57 +29,35 @@ async function blobBase64(blob: Blob): Promise<string> {
     reader.onerror = () => reject(new Error('Could not read the image.'));
     reader.readAsDataURL(blob);
   });
-  const comma = dataUrl.indexOf(',');
-  return comma >= 0 ? dataUrl.slice(comma + 1) : dataUrl;
-}
-
-interface CapacitorBridge {
-  isNativePlatform?: () => boolean;
-  Plugins?: {
-    Share?: { share: (options: Record<string, unknown>) => Promise<void> };
-    Filesystem?: { writeFile: (options: Record<string, unknown>) => Promise<{ uri?: string }> };
-  };
-}
-
-/** Uses the native Share plugin only when the Capacitor shell already registered it. */
-async function shareWithCapacitor(blob: Blob, text: string): Promise<boolean> {
-  const cap = (window as unknown as { Capacitor?: CapacitorBridge }).Capacitor;
-  if (!cap?.isNativePlatform?.()) return false;
-  const filesystem = cap.Plugins?.Filesystem;
-  const share = cap.Plugins?.Share;
-  if (!filesystem?.writeFile || !share?.share) return false;
-  const written = await filesystem.writeFile({
-    path: 'paperstack-study-card.png',
-    data: await blobBase64(blob),
-    directory: 'CACHE',
-  });
-  if (!written?.uri) return false;
-  await share.share({
-    title: 'Study Card',
-    text,
-    dialogTitle: 'Share your Study Card',
-    files: [written.uri],
-  });
-  return true;
+  return dataUrl.slice(dataUrl.indexOf(',') + 1);
 }
 
 export type ShareResult = 'shared' | 'downloaded' | 'cancelled';
 
 export async function shareCardPng(blob: Blob, text: string): Promise<ShareResult> {
   const file = new File([blob], 'paperstack-study-card.png', { type: 'image/png' });
-  const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
-  if (typeof nav.share === 'function' && (!nav.canShare || nav.canShare({ files: [file] }))) {
+  if (Capacitor.isNativePlatform()) {
     try {
-      await nav.share({ files: [file], title: 'Study Card', text });
+      const path = `paperstack-study-card-${Date.now()}.png`;
+      const written = await Filesystem.writeFile({ path, data: await blobBase64(blob), directory: Directory.Cache });
+      await Share.share({ title: 'Study Card', text, dialogTitle: 'Share your Study Card', files: [written.uri] });
+      // Delayed cleanup avoids breaking apps that consume the granted URI after the picker closes.
+      window.setTimeout(() => { void Filesystem.deleteFile({ directory: Directory.Cache, path }).catch(() => {}); }, 60_000);
       return 'shared';
     } catch (error) {
-      if ((error as { name?: string })?.name === 'AbortError') return 'cancelled';
+      if (String((error as {message?: string})?.message || '').toLowerCase().includes('cancel')) return 'cancelled';
+      console.warn('[study-card] native file share failed', error);
+      // Older installed shells may not have the new Filesystem plugin yet.
+      // Fall through to Web Share or a download request without claiming a saved gallery image.
     }
   }
-  try {
-    if (await shareWithCapacitor(blob, text)) return 'shared';
-  } catch (error) {
-    if ((error as { message?: string })?.message?.toLowerCase().includes('cancel')) return 'cancelled';
+  if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+    try {
+      await navigator.share({ files: [file], title: 'Study Card', text });
+      return 'shared';
+    } catch (error) {
+      if ((error as {name?: string})?.name === 'AbortError') return 'cancelled';
+    }
   }
   downloadBlob(blob, file.name);
   return 'downloaded';

@@ -1,8 +1,10 @@
+import { StackyArt } from './StackyArt';
+import { CoursePapersPageSkeleton } from './LoadingSkeleton';
+import { StudentBack } from '@/app/components/StudentHeader';
 import { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import {
-  ArrowLeft,
   FileText,
   ExternalLink,
   Bookmark,
@@ -115,17 +117,11 @@ export function CoursePapers() {
   // Loading state (or while preparing 1-paper auto-redirect)
   if (papersLoading || (papers.length === 1 && !papersLoading)) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-background gap-4 px-6 text-center">
-        <div className="relative flex items-center justify-center">
-          <div className="w-16 h-16 rounded-full border-2 border-primary/20 border-t-primary animate-spin" />
-          <FileText className="w-6 h-6 text-primary absolute" strokeWidth={1.5} />
-        </div>
-        <p className="text-foreground font-semibold text-base mt-2">
-          {papers.length === 1 ? `Opening ${courseCode || 'course'} paper...` : `Loading ${courseCode || 'course'} papers...`}
-        </p>
-        <p className="text-secondary text-xs max-w-xs">
-          Preparing your past question papers and study resources
-        </p>
+      <div role="status" aria-busy="true">
+        <span className="sr-only">
+          {papers.length === 1 ? `Opening ${courseCode || 'course'} paper` : `Loading ${courseCode || 'course'} papers`}
+        </span>
+        <CoursePapersPageSkeleton />
       </div>
     );
   }
@@ -157,22 +153,13 @@ export function CoursePapers() {
 
   // Multi-paper course UI (papers.length > 1)
   return (
-    <div className="min-h-screen pb-24 bg-background text-foreground">
+    <div className="min-h-screen ps-screen bg-background text-foreground">
       {/* Sticky Header */}
-      <div
-        className="sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border px-6 pb-4"
-        style={{ paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))' }}
-      >
+      <div className="ps-detail-header sticky top-0 z-30 bg-background/80 backdrop-blur-md border-b border-border px-4 pt-3 pb-3">
         <div className="max-w-5xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={handleBack}
-              className="p-2 -ml-2 text-foreground hover:bg-muted rounded-full transition-colors"
-              title="Go Back"
-            >
-              <ArrowLeft className="w-5 h-5" strokeWidth={2} />
-            </button>
-            <div>
+          <div className="flex min-w-0 items-center gap-3">
+            <StudentBack onClick={handleBack} />
+            <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-lg text-foreground tracking-tight">{courseCode}</span>
                 <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-primary/10 text-primary border border-primary/20">
@@ -287,7 +274,7 @@ export function CoursePapers() {
         {/* Papers Grid */}
         {filteredPapers.length === 0 ? (
           <div className="py-16 text-center border border-dashed border-border rounded-2xl bg-card/40">
-            <FileText className="w-8 h-8 text-secondary/40 mx-auto mb-2" />
+            <StackyArt scene="search" size={112} />
             <p className="text-foreground font-medium text-sm">No papers match your search</p>
             <p className="text-secondary text-xs mt-1">Try clearing your search or filter pills.</p>
           </div>

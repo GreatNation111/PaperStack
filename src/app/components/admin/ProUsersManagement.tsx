@@ -1,3 +1,7 @@
+import {usePlatformFilter,PlatformFilter} from './PlatformFilter';
+import { enrollment } from './PlatformFilter';
+import { schoolPath,schoolOfProfile } from '@/lib/campus';
+import { auth } from '@/lib/firebase';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { addDoc, collection, getDocs, query, where, serverTimestamp } from 'firebase/firestore';
 import { postAdminAct } from '@/lib/adminApi';
@@ -6,7 +10,7 @@ import { db } from '@/lib/firebase';
 import { UserAvatar } from '@/app/components/UserAvatar';
 import { ProBadge } from '@/app/components/ProBadge';
 import { toast } from '@/lib/toast';
-import { useDepartments, usePricingConfig } from '@/hooks/useData';
+import { usePricingConfig } from '@/hooks/useData';
 import { format } from 'date-fns';
 import { CountUp } from '@/app/components/CountUp';
 
@@ -51,10 +55,11 @@ function displayName(user: ProUser): string {
 }
 
 export function ProUsersManagement() {
-  const { departments } = useDepartments();
+  const directory = usePlatformFilter();
   const { pricingConfig } = usePricingConfig();
   const semesterDays = pricingConfig?.plans.find((plan) => plan.id === 'semester')?.durationDays || 120;
-  const [users, setUsers] = useState<ProUser[]>([]);
+  const [accounts, setUsers] = useState<ProUser[]>([]);
+  const users = useMemo(() => accounts.filter(u=>!directory.filter || (enrollment(u)||':none')===directory.filter), [accounts,directory.filter]);
   const [loading, setLoading] = useState(true);
   const [workingId, setWorkingId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -67,14 +72,18 @@ export function ProUsersManagement() {
 
   const departmentName = useCallback((user: ProUser) => {
     if (user.department?.trim()) return user.department.trim();
-    return departments.find(dept => dept.id === user.departmentId)?.name || user.departmentId || 'No department';
-  }, [departments]);
+    return user.departmentId?.split(':').pop() || 'No department';
+  }, []);
 
   const loadUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const snap = await getDocs(query(collection(db, 'users'), where('isPremium', '==', true)));
-      setUsers(snap.docs.map(userDoc => ({ id: userDoc.id, ...userDoc.data() } as ProUser)));
+      const [snap, admins] = await Promise.all([
+        getDocs(query(collection(db, 'users'), where('isPremium', '==', true))),
+        getDocs(collection(db,'admins')),
+      ]);
+      const staff = new Set(admins.docs.map(d => d.id));
+      setUsers(snap.docs.filter(d => !staff.has(d.id)).map(userDoc => ({ ...userDoc.data(), id: userDoc.id } as ProUser)));
     } catch (error) {
       console.error('Error loading Pro users:', error);
       setMessage('Could not load Pro students.');
@@ -195,7 +204,7 @@ export function ProUsersManagement() {
     setWorkingId(user.id);
     setMessage('');
     try {
-      await addDoc(collection(db, 'notifications'), {
+      await addDoc(collection(db, schoolPath(schoolOfProfile(user),'notifications')), {
         title: 'Time to renew PaperStack Pro',
         body: 'Your exam timetable and reminders stay on if you renew. Open Profile and tap Renew Pro.',
         type: 'alert',
@@ -210,7 +219,7 @@ export function ProUsersManagement() {
       if (tokens.length && user.notificationSettings?.pushEnabled !== false) {
         await fetch('/api/send-push', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${await auth.currentUser?.getIdToken()}` },
           body: JSON.stringify({
             title: 'Time to renew PaperStack Pro',
             body: 'Keep your exam timetable and reminders. Open Profile to renew.',
@@ -233,13 +242,14 @@ export function ProUsersManagement() {
 
   return (
     <div className="p-4 lg:p-8 max-w-7xl mx-auto space-y-8 pb-24">
+      <PlatformFilter directory={directory} unknown="No school selected" />
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-2">
             <Crown className="w-7 h-7 text-primary" />
             <h1 className="text-3xl font-black text-foreground">Pro students</h1>
           </div>
-          <p className="text-secondary text-sm">Upgrade an existing account by hand, add time, or take Pro off a test user.</p>
+          <p className="text-secondary text-sm">The school filter applies to the Pro list and totals. Account search covers all schools.</p>
         </div>
         <button
           onClick={() => void loadUsers()}
@@ -315,7 +325,7 @@ export function ProUsersManagement() {
                   </div>
                   <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
                   <div className="text-[11px] text-secondary font-bold mt-1">
-                    {departmentName(user)} · {user.level || 'No level'} · {isActive(user) ? 'Already Pro' : 'Free'}
+                    {directory.label(enrollment(user))} · {departmentName(user)} · {user.level || 'No level'} · {isActive(user) ? 'Already Pro' : 'Free'}
                   </div>
                 </div>
                 </div>
@@ -364,7 +374,7 @@ export function ProUsersManagement() {
                   </div>
                   <div className="text-xs text-secondary truncate">{user.email || 'No email'}</div>
                   <div className="text-[11px] text-secondary mt-2 font-bold">
-                    {departmentName(user)} · {user.level || 'No level'} · {active ? 'Active' : 'Ended'}
+                    {directory.label(enrollment(user))} · {departmentName(user)} · {user.level || 'No level'} · {active ? 'Active' : 'Ended'}
                     {expiry ? ` · until ${format(expiry, 'MMM d, yyyy')}` : ''}
                     {user.autoRenew ? ' · Auto-renew on' : ''}
                     {user.paystackCardLast4 ? ` · Card ${user.paystackCardLast4}` : ''}

@@ -1,3 +1,4 @@
+import {schoolPath,schoolOfProfile} from '../src/lib/campus.js';
 import { adminDb } from './firebaseAdmin.js';
 import { pickNextExam, type ExamHint, type ExamOverrideHint, type PersonalExamHint } from '../src/lib/nextExam.js';
 
@@ -8,14 +9,14 @@ export async function lookupNextExam(uid: string) {
     const departmentId = typeof user.departmentId === 'string' ? user.departmentId.trim() : '';
     let exams: ExamHint[] = [];
     if (departmentId && !departmentId.includes('/')) {
-        const timetableSnap = await db.doc(`timetables/${departmentId}`).get();
+        const timetableSnap = await db.doc(schoolPath(schoolOfProfile(user),`timetables/${departmentId}`)).get();
         const raw = timetableSnap.data()?.exams;
         if (Array.isArray(raw)) exams = raw as ExamHint[];
     }
 
     const [overridesSnap, personalSnap] = await Promise.all([
-        db.collection('users').doc(uid).collection('timetable_overrides').get(),
-        db.collection('users').doc(uid).collection('personal_timetable_events').get(),
+        db.collection(schoolPath(schoolOfProfile(user),`users/${uid}/timetable_overrides`)).get(),
+        db.collection(schoolPath(schoolOfProfile(user),`users/${uid}/personal_timetable_events`)).get(),
     ]);
     const overrides: ExamOverrideHint[] = overridesSnap.docs.map((item) => {
         const data = item.data() || {};

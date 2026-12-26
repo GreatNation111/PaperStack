@@ -1,3 +1,17 @@
+import { ToolArt, type ToolName } from './ToolArt';
+import { StackyArt } from './StackyArt';
+import { PaperThumbnail } from './PaperThumbnail';
+import {
+  SkeletonReveal,
+  CourseRowSkeletonList,
+  ExamPlannerSkeleton,
+  DepartmentRailSkeleton,
+} from './LoadingSkeleton';
+import './folio.css';
+import { PlannerWaves } from './PlannerWaves';
+import { currentName, currentPolicy } from '@/lib/currentSchool';
+import { campusPath } from '@/lib/currentSchool';
+import { StudentHeader } from './StudentHeader';
 import { useState, useEffect, useMemo, useDeferredValue, useRef, useCallback } from 'react';
 import {
   Bell,
@@ -9,8 +23,6 @@ import {
   Wrench,
   Briefcase,
   FlaskConical,
-  Database,
-  UserCircle,
   Building2,
   BookOpen,
   Calculator,
@@ -31,10 +43,7 @@ import {
   RadioTower,
   Leaf,
   PenTool,
-  Clock,
-  MapPin,
   Crown,
-  Sparkles,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
@@ -52,12 +61,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
-import {
-  buildUnifiedTimetableEvents,
-  formatExamTimeRange,
-  getHomeUpcomingExamSummary,
-  getSampleProTimetableEvents,
-} from '@/utils/timetable';
+import { buildUnifiedTimetableEvents, formatExamTimeRange, getHomeUpcomingExamSummary } from '@/utils/timetable';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { CommunityInviteBanner } from './CommunityInviteBanner';
@@ -151,35 +155,36 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   const hasSearchQuery = deferredSearchQuery.trim().length > 0;
   const searchResults = useMemo(() => {
     if (!hasSearchQuery) return [];
-    return allCourses.filter(course => courseMatchesSearch(course, deferredSearchQuery));
+    return allCourses.filter((course) => courseMatchesSearch(course, deferredSearchQuery));
   }, [allCourses, hasSearchQuery, deferredSearchQuery]);
 
   const filteredCourses = hasSearchQuery ? searchResults : recentCourses;
 
   // Fetch real thumbnails for courses currently in view (search results or recent courses)
   const activeCourseIds = useMemo(
-    () => (hasSearchQuery ? searchResults.map(c => c.id) : recentCourses.map(c => c.id)),
-    [hasSearchQuery, searchResults, recentCourses]
+    () => (hasSearchQuery ? searchResults.map((c) => c.id) : recentCourses.map((c) => c.id)),
+    [hasSearchQuery, searchResults, recentCourses],
   );
   const { thumbnails } = useCourseThumbnails(activeCourseIds);
-  const formatPaperCount = (count?: number) => {
+  const formatShortPaperCount = (count?: number) => {
     const safeCount = count || 0;
-    return `${safeCount} PDF ${safeCount === 1 ? 'page' : 'pages'}`;
+    if (safeCount <= 0) return 'Open';
+    return `${safeCount} ${safeCount === 1 ? 'paper' : 'papers'}`;
   };
-  const formatViewPaperLabel = (count?: number) => `View ${count === 1 ? 'Paper' : 'Papers'}`;
+  const formatCategoryLabel = (category?: string) => {
+    if (!category || category === 'exam') return null;
+    return category.charAt(0).toUpperCase() + category.slice(1);
+  };
 
   // Fetch course paper counts for exam widget enrichment.
   useEffect(() => {
     if (!profile?.departmentId) return;
     const fetchCounts = async () => {
       try {
-        const q = query(
-          collection(db, 'courses'),
-          where('departmentId', '==', profile.departmentId)
-        );
+        const q = query(collection(db, campusPath('courses')), where('departmentId', '==', profile.departmentId));
         const snap = await getDocs(q);
         const counts: Record<string, number> = {};
-        snap.forEach(d => {
+        snap.forEach((d) => {
           const data = d.data();
           if (data.code) {
             counts[data.code.trim().toUpperCase()] = data.papers || 0;
@@ -238,17 +243,15 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
 
   const getCourseDeptLabel = (course: Course) => {
     if (course.departmentId) {
-      const dept = departments.find(d => d.id === course.departmentId);
+      const dept = departments.find((d) => d.id === course.departmentId);
       if (dept) return dept.name;
     }
     if (course.departmentIds && course.departmentIds.length > 0) {
-      const firstDept = departments.find(d => course.departmentIds!.includes(d.id));
+      const firstDept = departments.find((d) => course.departmentIds!.includes(d.id));
       if (firstDept) return firstDept.name;
     }
     return null;
   };
-
-  const userDepartment = departments.find(dept => dept.id === profile?.departmentId);
 
   // Build unified schedule strictly personalized to the authenticated student's profile (department, level, and option)
   const unifiedEvents = useMemo(
@@ -266,15 +269,23 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
             now,
           })
         : [],
-    [isPremium, timetable?.exams, personalEvents, examOverrides, profile, now]
+    [isPremium, timetable?.exams, personalEvents, examOverrides, profile, now],
   );
 
-  const examSummary = useMemo(
-    () => getHomeUpcomingExamSummary(unifiedEvents, now),
-    [unifiedEvents, now]
-  );
+  const examSummary = useMemo(() => getHomeUpcomingExamSummary(unifiedEvents, now), [unifiedEvents, now]);
 
-  const samplePreviewEvents = useMemo(() => getSampleProTimetableEvents(now), [now]);
+  const exam = examSummary.featuredExam;
+  const more = (
+    examSummary.additionalTodayExams.length
+      ? examSummary.additionalTodayExams
+      : examSummary.upcomingExams.filter((item) => item.id !== exam?.id)
+  ).slice(0, 3);
+  const tools = [
+    ['/past-questions', 'Papers', 'pastquestions'],
+    ...(currentPolicy()?.repeated === false ? [] : [['/repeated-questions', 'Repeats', 'repeated']]),
+    ['/timetable', 'Timetable', 'timetable'],
+    ['/academic?view=semester', 'CGPA', 'calculator'],
+  ];
   const currentUserName = profile?.name || user?.displayName || userName || 'Student';
 
   const formatReadableDate = (dateStr: string) => {
@@ -292,462 +303,268 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   };
 
   return (
-    <div className="min-h-screen pb-28 pt-safe">
-      {/* Header */}
-      <div className="px-6 py-8">
-        <div className="flex items-start justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-foreground">Hello, {currentUserName}!</h1>
-          </div>
-          <div className="flex items-center gap-3">
-            <button
-              onClick={onNotifications}
-              className="w-11 h-11 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-all relative"
-            >
-              <Bell className="w-5 h-5 text-foreground" strokeWidth={2} />
-              {unreadCount > 0 && (
-                <span className="absolute top-2 right-2.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-muted" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={handleAvatarClick}
-              onDoubleClick={handleAvatarDoubleClick}
-              className="rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/40 transition-transform active:scale-95 select-none"
-              title="Profile"
-              aria-label="Profile"
-            >
-              <UserAvatar
-                user={{
-                  uid: user?.uid,
-                  name: currentUserName,
-                  avatar: profile?.avatar,
-                  photoURL: user?.photoURL,
-                  avatarMode: profile?.avatarMode,
-                }}
-                size={44}
-                animate="hover"
-                pro={isPremium}
-                alt=""
-              />
-            </button>
-          </div>
-        </div>
-
-        {/* Search Bar */}
-        <div className="mb-8">
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary" strokeWidth={2} />
-            <input
-              type="text"
-              placeholder="Search any course across UNN (e.g. MTH 111, COS 101, GST 102)..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-14 pl-12 pr-4 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all text-base sm:text-sm"
-            />
-          </div>
-          <div className="flex items-center gap-1.5 px-2 mt-2 text-xs text-secondary/80">
-            <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
-            <span>Search any course across PaperStack — even if it&apos;s not yet listed under your department.</span>
-          </div>
-        </div>
-
-        {/* Department Shortcuts - Horizontal Row */}
-        <div className="flex gap-3 mb-8 overflow-x-auto scrollbar-hide -mx-6 px-6">
-          {loadingDepts ? (
-            [1, 2, 3].map((i) => (
-              <div key={i} className="flex-1 min-w-[30%] h-28 bg-muted/50 animate-pulse rounded-2xl" />
-            ))
-          ) : (
-            departments.map((dept, index) => {
-              const { Icon, gradient } = getDeptConfig(dept, index);
-              const artwork = getDepartmentArtwork(dept);
-              return (
-                <motion.button
-                  key={dept.id}
-                  onClick={() => onExplore(dept.id)}
-                  className={`flex-1 min-w-[30%] h-28 bg-gradient-to-br ${gradient.bg} rounded-2xl p-5 flex flex-col items-start justify-between hover:shadow-lg hover:shadow-black/20 transition-all relative overflow-hidden`}
-                  style={{ backgroundImage: `linear-gradient(135deg, rgba(15, 23, 42, 0.22), rgba(15, 23, 42, 0.66)), url(${artwork.backgroundUrl})`, backgroundSize: 'cover', backgroundPosition: 'center' }}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.06 }}
-                >
-                  <div className={`absolute -top-4 -right-4 w-20 h-20 rounded-full ${gradient.glow} blur-2xl`} />
-                  <div className="w-9 h-9 bg-white/20 backdrop-blur-sm rounded-xl flex items-center justify-center">
-                    {artwork.iconUrl ? (
-                      <img src={artwork.iconUrl} alt="" className="w-6 h-6 object-contain" />
-                    ) : (
-                      <Icon className="w-5 h-5 text-white" strokeWidth={1.5} />
-                    )}
-                  </div>
-                  <span className="font-semibold text-xs leading-tight text-left text-white/95 drop-shadow-sm">{dept.name}</span>
-                </motion.button>
-              );
-            })
-          )}
-        </div>
-
-        {/* Upcoming Exams Highlight - Subscription-Aware & Multi-Exam Ready */}
-        {!searchQuery && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.2 }}
-            className="mb-8"
+    <div className="min-h-screen ps-screen folio-home">
+      <StudentHeader title={`Hello, ${currentUserName}!`} compactTitle="Home">
+        <div className="flex items-center gap-3">
+          <button
+            aria-label="Notifications"
+            onClick={onNotifications}
+            className="ps-title-action flex items-center justify-center hover:bg-muted/80 transition-all relative"
           >
-            {profileLoading ? (
-              <div className="h-60 rounded-3xl bg-muted/50 animate-pulse" />
-            ) : isPremium ? (
-              /* ==================== PRO USER LIVE TIMETABLE WIDGET ==================== */
-              <div className="bg-primary rounded-3xl p-6 min-h-[240px] flex flex-col relative overflow-hidden shadow-lg shadow-primary/15">
-                <div className="absolute top-0 right-0 w-40 h-40 bg-white/10 blur-3xl -mr-16 -mt-16 rounded-full" />
-
-                <div className="flex items-start justify-between gap-3 mb-4 relative z-10">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2 mb-1">
-                      <h3 className="text-xl font-black text-primary-foreground">
-                        {examSummary.todayExams.length > 0 ? "Today's Exam Schedule" : 'Upcoming Exams'}
-                      </h3>
-                      {examSummary.todayExams.length > 1 && (
-                        <span className="rounded-full bg-amber-400/25 border border-amber-300/40 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-amber-100">
-                          {examSummary.todayExams.length} exams today
-                        </span>
+            <Bell className="w-5 h-5 text-foreground" strokeWidth={2} />
+            {unreadCount > 0 && (
+              <span className="absolute top-2 right-2.5 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-muted" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleAvatarClick}
+            onDoubleClick={handleAvatarDoubleClick}
+            className="rounded-full cursor-pointer focus:outline-none focus:ring-2 focus:ring-primary/40 transition-transform active:scale-95 select-none"
+            title="Profile"
+            aria-label="Profile"
+          >
+            <UserAvatar
+              user={{
+                uid: user?.uid,
+                name: currentUserName,
+                avatar: profile?.avatar,
+                photoURL: user?.photoURL,
+                avatarMode: profile?.avatarMode,
+              }}
+              size={44}
+              animate="hover"
+              pro={isPremium}
+              alt=""
+            />
+          </button>
+        </div>
+      </StudentHeader>
+      <main className="folio">
+        <label className="folio-find">
+          <Search size={20} />
+          <input
+            type="search"
+            aria-label="Find a course"
+            placeholder={`Search ${currentName().split(' (')[0]} courses`}
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+          />
+        </label>
+        {!hasSearchQuery && (
+          <>
+            <section className="folio-exam" aria-label="Exam planner">
+              <PlannerWaves />
+              <button
+                type="button"
+                onClick={() => navigate(isPremium && !profile?.departmentId ? '/profile' : '/timetable')}
+              >
+                <span className="folio-cap">
+                  <Calendar size={16} />
+                  {isPremium ? 'Exam planner' : 'Timetable preview'}
+                  <ChevronRight size={19} />
+                </span>
+                {profileLoading || (isPremium && timetableLoading) ? (
+                  <div role="status" aria-busy="true">
+                    <span className="sr-only">Checking dates</span>
+                    <ExamPlannerSkeleton />
+                  </div>
+                ) : !isPremium ? (
+                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
+                    <strong>Plan your semester</strong>
+                    <span>Explore a sample exam schedule</span>
+                  </div>
+                ) : exam ? (
+                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
+                    <strong>
+                      {exam.courseCode}
+                      {exam.source === 'personal' && formatCategoryLabel(exam.category) && (
+                        <em className="folio-cat">{formatCategoryLabel(exam.category)}</em>
                       )}
-                    </div>
-                    <p className="text-primary-foreground/75 text-xs font-semibold">
-                      {userDepartment?.name || 'Your department'}
-                      {examSummary.featuredExam ? ` · ${formatReadableDate(examSummary.featuredExam.date)}` : ''}
-                    </p>
+                      <small>{exam.countdownLabel}</small>
+                    </strong>
+                    <span>{exam.title}</span>
+                    <span className="folio-meta">
+                      {formatReadableDate(exam.date)} ·{' '}
+                      {formatExamTimeRange({ time: exam.startTime, endTime: exam.endTime })}
+                      {exam.venue && ` · ${exam.venue}`}
+                    </span>
+                    {exam.notes && <span className="folio-notes">{exam.notes}</span>}
                   </div>
-                  <Calendar className="w-6 h-6 text-primary-foreground opacity-85 shrink-0" strokeWidth={1.8} />
-                </div>
-
-                {!profile?.departmentId ? (
-                  <p className="text-primary-foreground/85 text-sm font-medium mb-6 relative z-10">
-                    Set your department in Profile to see your personal exam schedule and reminders.
-                  </p>
-                ) : timetableLoading ? (
-                  <div className="space-y-2.5 mb-5 relative z-10">
-                    <div className="h-14 rounded-2xl bg-white/10 animate-pulse" />
-                    <div className="h-12 rounded-2xl bg-white/10 animate-pulse" />
-                  </div>
-                ) : !examSummary.featuredExam ? (
-                  <div className="mb-6 relative z-10 rounded-2xl bg-white/10 p-4 border border-white/15">
-                    <p className="text-primary-foreground font-bold text-sm">
-                      No upcoming exams scheduled right now
-                    </p>
-                    <p className="text-primary-foreground/75 text-xs mt-1">
-                      Open your Personal Planner to add classes, study blocks, or check full department dates.
-                    </p>
+                ) : !profile?.departmentId ? (
+                  <div className="ps-reveal">
+                    <strong>Set your department</strong>
                   </div>
                 ) : (
-                  <div className="relative z-10 mb-5 space-y-2.5">
-                    {/* Primary Featured Exam Card */}
-                    <div className="rounded-2xl bg-white/15 backdrop-blur-xs border border-white/20 p-4">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-primary-foreground font-black text-base tracking-tight">
-                              {examSummary.featuredExam.courseCode}
-                            </span>
-                            {examSummary.featuredExam.level && (
-                              <span className="rounded bg-white/20 px-1.5 py-0.5 text-[10px] font-black text-primary-foreground">
-                                {examSummary.featuredExam.level}
-                              </span>
-                            )}
-                            {examSummary.featuredExam.optionBadge && (
-                              <span className="rounded bg-amber-400/25 px-1.5 py-0.5 text-[10px] font-bold text-amber-100">
-                                {examSummary.featuredExam.optionBadge}
-                              </span>
-                            )}
-                            {examSummary.featuredExam.isOverridden && (
-                              <span className="rounded bg-emerald-400/25 px-1.5 py-0.5 text-[10px] font-bold text-emerald-100">
-                                Customized
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-primary-foreground/90 text-xs font-semibold mt-0.5 line-clamp-1">
-                            {examSummary.featuredExam.title}
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-full bg-white text-primary px-2.5 py-1 text-[10px] font-black uppercase tracking-wider shadow-xs">
-                          {examSummary.featuredExam.countdownLabel}
-                        </span>
-                      </div>
-
-                      <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] font-bold text-primary-foreground/85">
-                        <span className="inline-flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" />
-                          {formatExamTimeRange({
-                            time: examSummary.featuredExam.startTime,
-                            endTime: examSummary.featuredExam.endTime,
-                          })}
-                        </span>
-                        {examSummary.featuredExam.venue && (
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="w-3.5 h-3.5" />
-                            {examSummary.featuredExam.venue}
-                          </span>
-                        )}
-                        {examPaperCounts[examSummary.featuredExam.courseCode?.trim().toUpperCase()] > 0 && (
-                          <span className="text-primary-foreground/75 text-[10px] uppercase tracking-wider">
-                            📚 {examPaperCounts[examSummary.featuredExam.courseCode.trim().toUpperCase()]} past papers
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Additional Same-Day Exams OR Next Upcoming Exams */}
-                    {(examSummary.additionalTodayExams.length > 0 ||
-                      examSummary.upcomingExams.filter(e => e.id !== examSummary.featuredExam?.id).length > 0) && (
-                      <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                        {(examSummary.additionalTodayExams.length > 0
-                          ? examSummary.additionalTodayExams
-                          : examSummary.upcomingExams.filter(e => e.id !== examSummary.featuredExam?.id).slice(0, 3)
-                        ).map(exam => (
-                          <div
-                            key={exam.id}
-                            className="flex items-center justify-between gap-3 rounded-xl bg-black/15 px-3.5 py-2.5 text-xs"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-black text-primary-foreground">{exam.courseCode}</span>
-                                {exam.level && (
-                                  <span className="rounded bg-white/15 px-1.5 py-0.5 text-[9px] font-bold text-primary-foreground/90">
-                                    {exam.level}
-                                  </span>
-                                )}
-                                <span className="text-primary-foreground/75 truncate">{exam.title}</span>
-                              </div>
-                            </div>
-                            <div className="shrink-0 text-right text-[11px] font-bold text-primary-foreground/90">
-                              <div>
-                                {formatExamTimeRange({ time: exam.startTime, endTime: exam.endTime })}
-                              </div>
-                              <div className="text-[10px] text-primary-foreground/70">
-                                {exam.date === examSummary.featuredExam?.date
-                                  ? exam.status === 'completed_today'
-                                    ? 'Earlier today'
-                                    : 'Same day'
-                                  : formatReadableDate(exam.date)}
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
+                    <strong>No upcoming exams</strong>
+                    <span>Add a class or study session to your planner</span>
                   </div>
                 )}
-
-                <button
-                  onClick={() => navigate(profile?.departmentId ? '/timetable' : '/profile')}
-                  className="w-full h-12 mt-auto bg-primary-foreground text-primary rounded-xl font-black text-xs uppercase tracking-widest hover:bg-opacity-90 transition-all relative z-10 shadow-lg"
-                >
-                  {profile?.departmentId ? 'Open Personal Timetable & Planner' : 'Set Department'}
+              </button>
+              {!isPremium && !profileLoading && (
+                <button className="folio-pro" onClick={() => navigate('/premium?reason=countdown')}>
+                  <Crown size={15} /> Unlock Pro timetable
                 </button>
-              </div>
-            ) : (
-              /* ==================== FREE USER INTENTIONAL PRO TIMETABLE PREVIEW ==================== */
-              <div className="rounded-3xl border border-primary/25 bg-gradient-to-br from-[#0A2540] via-[#0F3156] to-[#124559] p-6 text-white shadow-lg relative overflow-hidden">
-                <div className="absolute -top-12 -right-12 w-40 h-40 rounded-full bg-amber-400/15 blur-3xl pointer-events-none" />
-
-                <div className="flex items-start justify-between gap-3 mb-4 relative z-10">
-                  <div>
-                    <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-400/20 border border-amber-300/30 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-widest text-amber-200 mb-2">
-                      <Sparkles className="w-3 h-3" /> Sample Pro Timetable Preview
-                    </div>
-                    <h3 className="text-xl font-black text-white">
-                      Never miss an exam or clash again
-                    </h3>
-                    <p className="text-white/75 text-xs font-medium mt-0.5">
-                      See how PaperStack Pro organizes your department exam timetable, same-day papers, and 6:00 AM reminders:
-                    </p>
-                  </div>
-                  <div className="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center shrink-0">
-                    <Crown className="w-5 h-5 text-amber-300" />
-                  </div>
-                </div>
-
-                {/* Intentional Non-Blurred Sample Schedule Cards */}
-                <div className="space-y-2.5 mb-5 relative z-10">
-                  {samplePreviewEvents.slice(0, 2).map((sample, idx) => (
-                    <div
-                      key={sample.id}
-                      className="rounded-2xl bg-white/10 border border-white/15 p-3.5 flex items-start justify-between gap-3"
-                    >
-                      <div className="flex items-start gap-3 min-w-0">
-                        <div
-                          className={`w-1.5 self-stretch rounded-full shrink-0 ${
-                            idx === 0 ? 'bg-sky-400' : 'bg-amber-400'
-                          }`}
-                        />
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-xs font-black text-white">{sample.courseCode}</span>
-                            <span className="rounded bg-white/15 px-1.5 py-0.5 text-[9px] font-bold uppercase text-white/90">
-                              Sample
-                            </span>
-                            {idx === 0 && (
-                              <span className="rounded bg-amber-400/25 px-1.5 py-0.5 text-[9px] font-black text-amber-200">
-                                2 exams today
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-xs font-semibold text-white/90 truncate mt-0.5">{sample.title}</p>
-                          <div className="flex flex-wrap items-center gap-3 text-[10px] text-white/70 mt-1">
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="w-3 h-3" />
-                              {formatExamTimeRange({ time: sample.startTime, endTime: sample.endTime })}
-                            </span>
-                            {sample.venue && (
-                              <span className="inline-flex items-center gap-1">
-                                <MapPin className="w-3 h-3" />
-                                {sample.venue}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-white/15 px-2.5 py-1 text-[10px] font-black text-white">
-                        {idx === 0 ? '9:00 AM' : '2:00 PM'}
-                      </span>
-                    </div>
+              )}
+              {isPremium && exam && (
+                <div className="folio-next">
+                  {exam.optionBadge && <span>{exam.optionBadge}</span>}
+                  {exam.isOverridden && <span>Customized</span>}
+                  {examPaperCounts[exam.courseCode?.trim().toUpperCase()] > 0 && (
+                    <span>{examPaperCounts[exam.courseCode.trim().toUpperCase()]} past papers</span>
+                  )}
+                  {more.map((item) => (
+                    <button key={item.id} onClick={() => navigate('/timetable')}>
+                      {item.courseCode} · {formatReadableDate(item.date)} ·{' '}
+                      {formatExamTimeRange({ time: item.startTime, endTime: item.endTime })}
+                    </button>
                   ))}
                 </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 relative z-10">
-                  <button
-                    type="button"
-                    onClick={() => navigate('/timetable')}
-                    className="h-11 rounded-xl border border-white/25 bg-white/10 px-4 text-xs font-black uppercase tracking-wider text-white hover:bg-white/15 transition-colors"
-                  >
-                    Preview Interactive Planner
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => navigate('/premium?reason=countdown')}
-                    className="h-11 rounded-xl bg-white px-4 text-xs font-black uppercase tracking-wider text-[#0A2540] shadow-md hover:bg-white/90 transition-colors flex items-center justify-center gap-1.5"
-                  >
-                    <Crown className="w-3.5 h-3.5 text-amber-500" /> Unlock Pro Timetable
-                  </button>
-                </div>
-              </div>
-            )}
-          </motion.div>
-        )}
-
-        {/* Recently Viewed or Search Results */}
-        <div>
-          <div className="flex items-center justify-between gap-2 mb-4">
-            <h2 className="text-xl font-bold text-foreground">
-              {hasSearchQuery ? `Search Results (${filteredCourses.length})` : 'Recently Viewed Courses'}
-            </h2>
-            {hasSearchQuery && (
-              <span className="text-xs font-semibold text-primary bg-primary/10 px-2.5 py-1 rounded-full">
-                Searching All Departments
-              </span>
-            )}
-          </div>
-
-          {(hasSearchQuery ? loadingAllCourses : loadingCourses) ? (
-            <div className="flex gap-4 overflow-x-auto scrollbar-hide -mx-6 px-6">
-              {[1, 2].map((i) => (
-                <div key={i} className="flex-shrink-0 w-64 h-48 bg-muted/50 animate-pulse rounded-2xl" />
+              )}
+            </section>
+            <div className="folio-tools">
+              {tools.map(([route, label, art]) => (
+                <button
+                  key={route}
+                  onClick={() =>
+                    navigate(
+                      route,
+                      route === '/past-questions'
+                        ? { state: { selectedLevel: profile?.level, departmentId: profile?.departmentId } }
+                        : undefined,
+                    )
+                  }
+                >
+                  <ToolArt name={art as ToolName} compact />
+                  {label}
+                </button>
               ))}
             </div>
-          ) : recentCourses.length === 0 && !hasSearchQuery ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center select-none bg-muted/20 rounded-2xl border border-dashed border-border mx-auto max-w-sm">
-              <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mb-4">
-                <Database className="w-8 h-8 text-muted-foreground/50" />
-              </div>
-              <p className="text-secondary text-sm font-medium mb-4">You haven&apos;t viewed any courses yet.</p>
-              <p className="text-xs text-secondary/60">Search above or explore departments to find courses.</p>
+          </>
+        )}
+        {!hasSearchQuery && !loadingCourses && recentCourses.length === 0 ? (
+          <section className="folio-start">
+            <div>
+              <h2>Find your first paper</h2>
+              <p>Open a course and it’ll appear here next time.</p>
+              <button onClick={() => navigate('/past-questions', {
+                state: { selectedLevel: profile?.level, departmentId: profile?.departmentId },
+              })}>Browse papers</button>
             </div>
-          ) : filteredCourses.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center select-none bg-card rounded-2xl border border-border">
-              <div className="w-16 h-16 bg-muted/50 rounded-full flex items-center justify-center mb-4">
-                <Search className="w-8 h-8 text-muted-foreground/50" />
+            <StackyArt pro={!!isPremium} />
+          </section>
+        ) : (
+          <section>
+            <div className="folio-heading">
+              <div className="folio-heading-title">
+                <h2>{hasSearchQuery ? `Results (${filteredCourses.length})` : 'Recently viewed'}</h2>
+                {!hasSearchQuery && filteredCourses.length > 0 && (
+                  <span className="folio-count">{filteredCourses.length}</span>
+                )}
               </div>
-              <p className="text-secondary text-sm font-medium">No courses found matching &quot;{searchQuery}&quot;.</p>
-              <p className="text-secondary/60 text-xs mt-1">Try searching by course code (e.g. &quot;MTH 111&quot;) or keywords.</p>
+              {hasSearchQuery ? (
+                <button onClick={() => setSearchQuery('')}>Clear</button>
+              ) : (
+                <button onClick={() => navigate('/library')}>
+                  Library <ChevronRight size={15} />
+                </button>
+              )}
             </div>
-          ) : (
-            <div className="relative -mx-6 px-6">
-              <div className="flex gap-4 overflow-x-auto scrollbar-hide snap-x snap-mandatory pb-4">
-                {filteredCourses.map((course, index) => (
-                  <motion.button
-                    key={course.id}
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: index * 0.05 }}
-                    onClick={() => {
-                      navigate(`/course/${course.id}/papers`, { state: { courseCode: course.code, courseTitle: course.title } });
-                    }}
-                    className="flex-shrink-0 snap-center bg-card border border-border rounded-2xl p-5 hover:border-primary transition-all w-72 text-left"
-                  >
-                    <div className="w-full h-36 bg-muted rounded-xl mb-4 flex items-center justify-center relative overflow-hidden group">
-                      <div className="absolute inset-0 bg-primary/5 group-hover:bg-primary/10 transition-colors" />
+            <SkeletonReveal
+              loading={hasSearchQuery ? loadingAllCourses : loadingCourses}
+              skeleton={<CourseRowSkeletonList count={3} />}
+              label="Loading courses"
+            >
+              {!filteredCourses.length ? (
+                <div role="status" className="text-center"><StackyArt scene="search" pro={isPremium} size={108}/><p>No matches. Try a course code or keyword.</p></div>
+              ) : (
+                <div className={`folio-list${!hasSearchQuery ? ' folio-list-scroll' : ''}`}>
+                  {filteredCourses.map((course, index) => {
+                    const thumbUrl = thumbnails[course.id]?.trim();
+                    const countVal = course.paperCount ?? course.papers;
+                    const metaLine = [course.level, formatShortPaperCount(countVal)].filter(Boolean).join(' · ');
+                    const secondaryCaption = hasSearchQuery
+                      ? getCourseDeptLabel(course)
+                      : course.lecturer?.trim() || null;
 
-                      {thumbnails[course.id] ? (
-                        <img src={thumbnails[course.id]} alt="" className="w-full h-full object-cover relative z-[1]" />
-                      ) : (
-                        <div className="w-20 h-28 bg-white rounded-md shadow-sm border border-border/50 p-3 space-y-2 relative transform group-hover:scale-105 transition-transform">
-                          <div className="w-3/4 h-2 bg-muted rounded-full animate-pulse" />
-                          <div className="w-full h-1 bg-muted/60 rounded-full" />
-                          <div className="space-y-1 pt-2">
-                            {[1, 2, 3, 4].map(i => (
-                              <div key={i} className="w-full h-1 bg-muted/30 rounded-full" />
-                            ))}
-                          </div>
-                          <div className="absolute bottom-3 right-3 w-4 h-4 rounded-full bg-primary/10" />
-                        </div>
-                      )}
-
-                      <div className="absolute top-2 right-2 px-2 py-1 bg-background/80 backdrop-blur rounded text-[10px] font-bold text-foreground z-[2]">
-                        {course.semester === 'First' ? '1st' : '2nd'} Sem
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between gap-2 mb-1">
-                        <span className="font-bold text-foreground">{course.code}</span>
-                        {hasSearchQuery && (
-                          <span className="text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary font-bold truncate max-w-[130px]">
-                            {getCourseDeptLabel(course) || 'General'}
+                    return (
+                      <button
+                        key={course.id}
+                        onClick={() =>
+                          navigate(`/course/${course.id}/papers`, {
+                            state: { courseCode: course.code, courseTitle: course.title },
+                          })
+                        }
+                      >
+                        <span
+                          className={`folio-doc${thumbUrl ? ' folio-doc-photo' : ''}`}
+                          data-color={index % 4}
+                        >
+                          <PaperThumbnail
+                            src={thumbUrl}
+                            className="folio-thumb-img"
+                            fallback={<i />}
+                          />
+                        </span>
+                        <span className="folio-row-body">
+                          <span className="folio-row-top">
+                            <b>{course.code}</b>
+                            {metaLine && <span className="folio-row-pill">{metaLine}</span>}
                           </span>
-                        )}
-                      </div>
-                      <div className="text-sm text-foreground mb-2 line-clamp-1">{course.title}</div>
-
-                      <div className="flex flex-col gap-1.5 mb-3">
-                        {course.lecturer?.trim() && (
-                          <div className="text-xs text-secondary flex items-center gap-1.5">
-                            <UserCircle className="w-3.5 h-3.5" strokeWidth={2} />
-                            <span className="truncate">{course.lecturer.trim()}</span>
-                          </div>
-                        )}
-                        <div className="text-xs text-secondary flex items-center gap-2">
-                          <span>{course.level}</span>
-                          <span className="w-1 h-1 bg-secondary/30 rounded-full" />
-                          <span>{formatPaperCount(course.papers)}</span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-xs text-primary font-semibold">{formatViewPaperLabel(course.paperCount ?? course.papers)}</span>
-                        <ChevronRight className="w-4 h-4 text-primary" strokeWidth={2} />
-                      </div>
-                    </div>
-                  </motion.button>
-                ))}
-              </div>
+                          <span className="folio-row-title">{course.title}</span>
+                          {secondaryCaption && (
+                            <small className="folio-row-sub">{secondaryCaption}</small>
+                          )}
+                        </span>
+                        <ChevronRight size={17} className="folio-row-arrow" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </SkeletonReveal>
+          </section>
+        )}
+        {!hasSearchQuery && (
+          <section>
+            <div className="folio-heading">
+              <h2>Departments</h2>
+              <button onClick={() => onExplore()}>
+                Explore <ChevronRight size={15} />
+              </button>
             </div>
-          )}
-        </div>
-      </div>
-
+            <SkeletonReveal
+              loading={loadingDepts}
+              skeleton={<DepartmentRailSkeleton count={4} />}
+              label="Loading departments"
+            >
+              <div className="folio-depts">
+                {departments.map((dept, index) => {
+                  const { Icon, gradient } = getDeptConfig(dept, index);
+                  const artwork = getDepartmentArtwork(dept);
+                  return (
+                    <motion.button
+                      key={dept.id}
+                      onClick={() => onExplore(dept.id)}
+                      whileTap={{ scale: 0.97 }}
+                      className={`bg-gradient-to-br ${gradient.bg}`}
+                      style={{
+                        backgroundImage: artwork
+                          ? `linear-gradient(165deg,#12142830,#101129da),url(${artwork.backgroundUrl})`
+                          : undefined,
+                      }}
+                    >
+                      {artwork ? <img src={artwork.iconUrl} width={38} height={38} alt="" /> : <Icon />}
+                      {dept.name}
+                    </motion.button>
+                  );
+                })}
+              </div>
+            </SkeletonReveal>
+          </section>
+        )}
+      </main>
       {/* Floating WhatsApp Student Community Invitation Overlay Card */}
       {showCommunityBanner && (
         <CommunityInviteBanner

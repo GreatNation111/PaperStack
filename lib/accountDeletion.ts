@@ -49,6 +49,13 @@ export async function deleteAccountData(targetUid: string, deletedBy: string, op
         if (error.code !== 'auth/user-not-found') throw error;
     }
 
+    const schools = await database.collection('schools').listDocuments();
+    for (const school of schools) {
+        await database.recursiveDelete(school.collection('users').doc(targetUid));
+        for (const kind of ['contributors','academic_records','student_feedback']) {
+            await school.collection(kind).doc(targetUid).delete();
+        }
+    }
     await database.recursiveDelete(database.collection('users').doc(targetUid));
     await database.collection('contributors').doc(targetUid).delete().catch(() => undefined);
     if (options?.removeAdmin) {

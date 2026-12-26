@@ -1,3 +1,5 @@
+import {usePlatformFilter,PlatformFilter} from './PlatformFilter';
+import { schoolPath } from '@/lib/campus';
 import { useEffect, useMemo, useState } from 'react';
 import { collection, documentId, getDocs, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 import { formatDistanceToNow } from 'date-fns';
@@ -9,6 +11,8 @@ import { UserAvatar } from '@/app/components/UserAvatar';
 import { Pressable } from '@/app/components/ui/pressable';
 
 interface ScanReport {
+  campusId?: string;
+  sourceId?: string;
   id: string;
   uid: string;
   paperId: string;
@@ -73,12 +77,12 @@ const SAMPLE: ScanReport[] = [
   },
 ];
 
-async function loadMap(collectionName: string, ids: string[]) {
+async function loadMap(campusId: string, collectionName: string, ids: string[]) {
   const unique = [...new Set(ids.filter(Boolean))];
   const out = new Map<string, Record<string, unknown>>();
   for (let index = 0; index < unique.length; index += 10) {
     const chunk = unique.slice(index, index + 10);
-    const snap = await getDocs(query(collection(db, collectionName), where(documentId(), 'in', chunk)));
+    const snap = await getDocs(query(collection(db, schoolPath(campusId,collectionName)), where(documentId(), 'in', chunk)));
     snap.forEach((item) => out.set(item.id, item.data() as Record<string, unknown>));
   }
   return out;
@@ -103,7 +107,10 @@ export function ScanReports() {
   const preview = import.meta.env.DEV
     && typeof window !== 'undefined'
     && new URLSearchParams(window.location.search).get('preview') === 'scans';
-  const [reports, setReports] = useState<ScanReport[]>(preview ? SAMPLE : []);
+  const directory=usePlatformFilter();
+  const schoolIds=directory.schools.map(s=>s.id).join(",");
+  const [allReports, setReports] = useState<ScanReport[]>(preview ? SAMPLE : []);
+  const reports = useMemo(()=>allReports.filter(r=>!directory.filter||r.campusId===directory.filter),[allReports,directory.filter]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(!preview);
   const [busyId, setBusyId] = useState('');
@@ -111,13 +118,24 @@ export function ScanReports() {
 
   useEffect(() => {
     if (preview) return;
-    const list = query(collection(db, 'scan_reports'), orderBy('createdAt', 'desc'), limit(50));
-    const unsub = onSnapshot(list, (snap) => {
+    const groups = new Map<string,ScanReport[]>();
+    let live = true;
+    setError('');
+    const stops=schoolIds.split(',').map(campusId=>{
+    let revision=0;
+    const merge=(rows:ScanReport[])=>{
+      if (!live) return;
+      groups.set(campusId,rows);
+      setReports([...groups.values()].flat().sort((a,b)=>(b.createdAt?.getTime()||0)-(a.createdAt?.getTime()||0)));
+    };
+    const list = query(collection(db, schoolPath(campusId,'scan_reports')), orderBy('createdAt', 'desc'), limit(50));
+    return onSnapshot(list, (snap) => {
+      const version=++revision;
       const rows = snap.docs.map((item) => {
         const data = item.data() || {};
         const created = data.createdAt?.toDate?.();
         return {
-          id: item.id,
+          id: campusId+"/"+item.id, sourceId:item.id, campusId,
           uid: String(data.uid || ''),
           paperId: String(data.paperId || ''),
           courseCode: String(data.courseCode || ''),
@@ -132,15 +150,15 @@ export function ScanReports() {
           thumbnailUrl: '',
         };
       });
-      setReports(rows);
+      merge(rows);
       setLoading(false);
-      setError('');
       void (async () => {
         const [users, papers] = await Promise.all([
-          loadMap('users', rows.map((row) => row.uid)),
-          loadMap('papers', rows.map((row) => row.paperId)),
+          loadMap(campusId,'users', rows.map((row) => row.uid)),
+          loadMap(campusId,'papers', rows.map((row) => row.paperId)),
         ]);
-        setReports(rows.map((row) => {
+        if(version!==revision)return;
+        merge(rows.map((row) => {
           const user = users.get(row.uid) || {};
           const paper = papers.get(row.paperId) || {};
           return {
@@ -153,13 +171,14 @@ export function ScanReports() {
             photoURL: typeof user.photoURL === 'string' ? user.photoURL : '',
           };
         }));
-      })();
+      })().catch(()=>{if(live)setError('Could not load some report details.')});
     }, () => {
       setError('Could not load scan reports.');
       setLoading(false);
     });
-    return () => unsub();
-  }, [preview]);
+    });
+    return () => {live=false;stops.forEach(stop=>stop());};
+  }, [preview,schoolIds]);
 
   const counts = useMemo(() => ({
     open: reports.filter((item) => !item.resolved).length,
@@ -172,7 +191,7 @@ export function ScanReports() {
     if (preview) return;
     setBusyId(report.id);
     try {
-      await postAdminAct('approve-scan', { id: report.id, resolved: true, resolution });
+      await postAdminAct('approve-scan', { id: report.sourceId, school:report.campusId, resolved: true, resolution });
     } catch {
       setError('Could not update that report.');
     } finally {
@@ -182,6 +201,7 @@ export function ScanReports() {
 
   return (
     <div className="space-y-5 p-4 lg:p-8">
+      {!preview && <PlatformFilter directory={directory}/>}
       <header className="rounded-[2rem] border border-border bg-card p-6 shadow-sm md:p-8">
         <div className="flex items-start gap-4">
           <div className="grid h-12 w-12 place-items-center rounded-2xl bg-primary/10 text-primary">
@@ -227,7 +247,7 @@ export function ScanReports() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-sm font-semibold text-foreground">{[report.courseCode, report.year].filter(Boolean).join(' · ') || 'Paper'}</p>
-                  <p className="text-xs text-secondary">{when(report.createdAt)}</p>
+                  <p className="text-xs text-secondary">{report.campusId && directory.label(report.campusId)+" · "}{when(report.createdAt)}</p>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-wider ${REASON_TONE[report.reason] || REASON_TONE.other}`}>
                   {LABELS[report.reason] || report.reason}
@@ -244,7 +264,7 @@ export function ScanReports() {
                   <Check className="mr-1.5 inline h-3.5 w-3.5" />
                   Mark fixed
                 </Pressable>
-                <Pressable disabled={!report.paperId} onClick={() => window.open(`/view-paper/${report.paperId}`, '_blank', 'noopener')} className="h-10 rounded-full bg-muted px-4 text-xs font-bold text-foreground disabled:opacity-40">
+                <Pressable disabled={!report.paperId} onClick={() => window.open(`/view-paper/${encodeURIComponent(report.paperId)}?reportSchool=${report.campusId}`, '_blank', 'noopener')} className="h-10 rounded-full bg-muted px-4 text-xs font-bold text-foreground disabled:opacity-40">
                   <ExternalLink className="mr-1.5 inline h-3.5 w-3.5" />
                   Replace file
                 </Pressable>

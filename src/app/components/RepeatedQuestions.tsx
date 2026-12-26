@@ -1,6 +1,8 @@
+import { currentSchool } from '@/lib/currentSchool';
+import { StudentBack } from '@/app/components/StudentHeader';
+import { RepeatedCardSkeletonList, RepeatedGroupSkeletonList, SkeletonReveal } from './LoadingSkeleton';
 import { useMemo, useState } from 'react';
 import {
-  ArrowLeft,
   BookOpen,
   ChevronDown,
   ChevronRight,
@@ -12,7 +14,7 @@ import {
   Search,
   Sparkles,
 } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
 import {
   useCourses,
@@ -60,6 +62,7 @@ function classificationStyles(kind: RepeatClassification) {
 
 export function RepeatedQuestions() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user } = useAuth();
   const { profile, loading: profileLoading } = useUserProfile(user?.uid);
@@ -132,7 +135,7 @@ export function RepeatedQuestions() {
     });
   }, [courses, relevantCourses, summaries, legacyData?.items, isPremium, resolvedDeptId, profile?.level, includeAllLevels]);
 
-  const usingSample = !isPremium && !summariesLoading && !coursesLoading && realCards.length === 0;
+  const usingSample = currentSchool()==='unn' && !isPremium && !summariesLoading && !coursesLoading && realCards.length === 0;
   const catalogCards = usingSample ? sampleCards : realCards;
   const visibleCards = useMemo(
     () => searchCourseRepeatCards(catalogCards, searchQuery),
@@ -222,31 +225,33 @@ export function RepeatedQuestions() {
     setYearFilter('all');
     setSemesterFilter('all');
     setExpandedGroupId(null);
-    setSearchParams({ course: card.courseId });
+    const params = new URLSearchParams(searchParams);
+    params.set('course', card.courseId);
+    setSearchParams(params, { state: { fromRepeatList: true } });
   };
 
-  const closeCourse = () => {
-    setSearchParams({});
+  const handleBack = () => {
     setExpandedGroupId(null);
+    if (selectedCourseId && !location.state?.fromRepeatList) {
+      // Direct course links have no list entry to pop back to.
+      const params = new URLSearchParams(searchParams);
+      params.delete('course');
+      setSearchParams(params, { replace: true });
+    } else if (window.history.state?.idx > 0) {
+      // Pop the existing entry. Pushing another list would reopen this course on Back.
+      navigate(-1);
+    } else {
+      navigate('/explore', { replace: true });
+    }
   };
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] dark:bg-slate-950 pb-28">
-      <header
-        className="sticky top-0 z-20 bg-gradient-to-br from-[#115E59] via-[#0F766E] to-[#0D9488] text-white shadow-md px-4 pb-4 rounded-b-3xl"
-        style={{ paddingTop: 'max(1rem, env(safe-area-inset-top, 0px))' }}
-      >
+      <header className="ps-detail-header sticky top-0 z-20 bg-gradient-to-br from-[#115E59] via-[#0F766E] to-[#0D9488] text-white shadow-md px-4 pt-4 pb-4 rounded-b-3xl">
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2.5 min-w-0">
-              <button
-                type="button"
-                onClick={() => (selectedCourseId ? closeCourse() : navigate(-1))}
-                className="w-9 h-9 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors shrink-0"
-                aria-label="Go back"
-              >
-                <ArrowLeft className="w-4 h-4" />
-              </button>
+              <StudentBack onClick={handleBack} />
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
                   <span className="text-[11px] font-extrabold uppercase tracking-wider text-teal-100">
@@ -372,13 +377,12 @@ export function RepeatedQuestions() {
               </div>
             )}
 
-            {loading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((item) => (
-                  <div key={item} className="h-24 rounded-2xl bg-slate-200/70 dark:bg-slate-800 animate-pulse" />
-                ))}
-              </div>
-            ) : visibleCards.length === 0 ? (
+            <SkeletonReveal
+              loading={loading}
+              skeleton={<RepeatedCardSkeletonList count={3} />}
+              label="Loading repeated questions"
+            >
+            {visibleCards.length === 0 ? (
               <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/70 dark:bg-slate-900/40 px-6 py-16 text-center">
                 <BookOpen className="w-10 h-10 mx-auto text-secondary/40 mb-3" />
                 <h3 className="text-sm font-extrabold text-foreground">No verified repeats for this view yet</h3>
@@ -442,6 +446,7 @@ export function RepeatedQuestions() {
                 ))}
               </div>
             )}
+            </SkeletonReveal>
           </>
         )}
 
@@ -589,11 +594,12 @@ function CourseRepeatView({
         ))}
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-16 text-secondary">
-          <Loader2 className="w-6 h-6 animate-spin" />
-        </div>
-      ) : visibleGroups.length === 0 ? (
+      <SkeletonReveal
+        loading={loading}
+        skeleton={<RepeatedGroupSkeletonList count={3} />}
+        label="Loading repeated question groups"
+      >
+      {visibleGroups.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 px-6 py-14 text-center">
           <Layers className="w-10 h-10 mx-auto text-secondary/40 mb-3" />
           <h3 className="text-sm font-extrabold">No groups match these filters</h3>
@@ -680,6 +686,7 @@ function CourseRepeatView({
           })}
         </div>
       )}
+      </SkeletonReveal>
 
       {previewOnly && (
         <div className="rounded-2xl border border-amber-200 bg-amber-50 dark:bg-amber-950/30 p-4">

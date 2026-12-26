@@ -8,7 +8,8 @@ import { getPremiumExpiryDate, hasSavedCard, usePricingConfig, useUserProfile } 
 import { resumePaystackTransaction } from '@/lib/paystack';
 import { giftAskText, parsePaywallReason, preferExamWeek } from '@/lib/paywall';
 import { giftSendText } from '@/lib/growth';
-import { fetchInvite, inviteMessage, nativeShare, openWhatsApp, type InviteLink } from '@/lib/growthClient';
+import { useInvite } from '@/app/hooks/useInvite';
+import { inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { SocialProof } from '@/app/components/SocialProof';
 import { planById, type PlanId } from '@/lib/pricingPlans';
@@ -36,7 +37,7 @@ export function PremiumPlans() {
     const [gifting, setGifting] = useState(false);
     const [giftOpen, setGiftOpen] = useState(false);
     const [giftRecipient, setGiftRecipient] = useState('');
-    const [invite, setInvite] = useState<InviteLink | null>(null);
+    const { invite } = useInvite(true);
     const [error, setError] = useState('');
     const [success, setSuccess] = useState(false);
     const [receipt, setReceipt] = useState<ReceiptDetails | null>(null);
@@ -61,20 +62,6 @@ export function PremiumPlans() {
         trackedReason.current = reason;
         void trackRef.current('paywall_view', { reason });
     }, [reason]);
-
-    useEffect(() => {
-        if (!user) return;
-        let cancelled = false;
-        void user.getIdToken()
-            .then((token) => fetchInvite(token))
-            .then((next) => {
-                if (!cancelled && next) setInvite(next);
-            })
-            .catch(() => {});
-        return () => {
-            cancelled = true;
-        };
-    }, [user]);
 
     useEffect(() => {
         if (!user) return;

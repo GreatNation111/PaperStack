@@ -1,14 +1,20 @@
-import { useMemo } from 'react';
-import { Search, Bookmark, FileText, ExternalLink, Download, Trash2 } from 'lucide-react';
-import { motion } from 'motion/react';
+import { StackyArt } from './StackyArt';
+import { PaperThumbnail } from './PaperThumbnail';
+import { CourseRowSkeletonList, SkeletonReveal } from './LoadingSkeleton';
+import { usesAndroidNavigation } from '@/native/platform';
+import { StudentHeader } from './StudentHeader';
+import { useMemo, useState } from 'react';
+import { Bookmark, Search, ChevronRight, X, Trash2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { useBookmarkedCourses, toggleBookmark, Course, useCourseThumbnails, useDownloadedPapers, removePaperDownload } from '@/hooks/useData';
+import { useUserProfile, useBookmarkedCourses, toggleBookmark, Course, useCourseThumbnails, useDownloadedPapers, removePaperDownload } from '@/hooks/useData';
 import { removeOfflinePaper } from '@/lib/indexedDB';
 import { toast } from '@/lib/toast';
+import "./library.css";
 
 export function Library() {
   const { user } = useAuth();
+  const { profile } = useUserProfile(user?.uid);
   const { courses, loading } = useBookmarkedCourses(user?.uid);
   const { papers: downloadedPapers, loading: downloadsLoading } = useDownloadedPapers(user?.uid);
 
@@ -41,157 +47,160 @@ export function Library() {
     }
   };
 
-  const EmptyState = () => (
-    <div className="flex flex-col items-center justify-center py-16 px-8">
-      <div className="w-20 h-20 bg-muted rounded-full flex items-center justify-center mb-4">
-        <Bookmark className="w-10 h-10 text-secondary" strokeWidth={1.5} />
-      </div>
-      <h3 className="text-lg font-semibold text-foreground mb-2">No bookmarks yet</h3>
-      <p className="text-sm text-secondary text-center max-w-xs leading-relaxed">
-        Bookmark courses from the Past Questions page for quick access
-      </p>
-    </div>
-  );
+  const formatShortPaperCount = (count?: number) => {
+    const safeCount = count || 0;
+    if (safeCount <= 0) return 'Open';
+    return `${safeCount} ${safeCount === 1 ? 'paper' : 'papers'}`;
+  };
+
+  const formatShortSemester = (semester?: string) => {
+    if (!semester) return null;
+    const clean = semester.trim().toLowerCase();
+    if (clean === 'first' || clean === '1st') return '1st Sem';
+    if (clean === 'second' || clean === '2nd') return '2nd Sem';
+    return semester;
+  };
+
+  const [query, setQuery] = useState('');
+  const term = query.trim().toLowerCase().replace(/\s+/g, '');
+  const matches = (...fields: (string | undefined)[]) =>
+    fields.some(field => field?.toLowerCase().replace(/\s+/g, '').includes(term));
+  const papers = term ? downloadedPapers.filter(p => matches(p.code, p.title, p.year, p.semester)) : downloadedPapers;
+  const saved = term ? courses.filter(c => matches(c.code, c.title, c.semester)) : courses;
+  const noResults = term && !loading && !downloadsLoading && !papers.length && !saved.length;
 
   return (
-    <div className="min-h-screen pb-28 pt-safe">
-      {/* Header */}
-      <div className="px-6 py-8">
-        <div className="flex items-center justify-between mb-6">
-          <h1 className="text-3xl font-bold text-foreground">Library</h1>
-          <button className="text-secondary">
-            <Search className="w-6 h-6" strokeWidth={2} />
-          </button>
+    <div className="min-h-screen ps-screen ps-library text-foreground" data-android={usesAndroidNavigation()}>
+      <StudentHeader title="Library" />
+      <div className="mx-auto max-w-2xl px-[18px] pt-3 pb-10">
+        <div className="library-search flex items-center gap-3 pl-4 pr-1">
+          <Search size={20} aria-hidden />
+          <input type="search" className="flex-1 min-w-0 h-12 text-base bg-transparent outline-none"
+            aria-label="Search library" placeholder="Search courses or codes"
+            value={query} onChange={event => setQuery(event.target.value)} />
+          {query && <button aria-label="Clear search" className="grid size-12 place-items-center" onClick={() => setQuery('')}><X size={18} /></button>}
         </div>
+        {noResults && <p role="status" className="py-8 text-center ps-reveal"><StackyArt scene="search" pro={!!profile?.isPremium} size={112}/>No matches in your library.</p>}
 
-        {/* Bookmarks Section */}
-        <div className="mb-8">
-          <h2 className="text-xl font-bold text-foreground mb-4">Saved Courses</h2>
-          {loading ? (
-            <div className="space-y-4">
-              {[1, 2].map(i => <div key={i} className="h-20 bg-muted/50 rounded-xl animate-pulse" />)}
+        {(downloadsLoading || papers.length > 0 || !term) && (
+          <section aria-label="Downloads">
+            <div className="library-heading">
+              <h2>Downloads</h2>
+              {!downloadsLoading && papers.length > 0 && (
+                <span className="library-count">{papers.length}</span>
+              )}
             </div>
-          ) : courses.length === 0 ? (
-            <EmptyState />
-          ) : (
-            <div className="space-y-3">
-              {courses.map((course, index) => (
-                <motion.div
-                  key={course.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                  onClick={() => handleOpenCourse(course)}
-                  className="bg-card border border-border rounded-xl p-4 flex items-center gap-4 cursor-pointer hover:border-primary transition-colors group"
-                >
-                  <div className="w-14 h-16 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-primary/20 transition-colors overflow-hidden">
-                    {thumbnails[course.id] ? (
-                      <img src={thumbnails[course.id]} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                      <FileText className="w-6 h-6 text-primary" strokeWidth={1.5} />
-                    )}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-foreground mb-1">
-                      {course.code}
-                    </div>
-                    <div className="text-sm text-secondary mb-1 line-clamp-1">
-                      {course.title}
-                    </div>
-                    <div className="flex gap-2">
-                      <span className="text-xs text-primary bg-primary/10 px-2 py-0.5 rounded font-medium">
-                        {course.level}
-                      </span>
-                      {course.semester && (
-                        <span className="text-xs text-accent bg-accent/10 px-2 py-0.5 rounded font-medium">
-                          {course.semester === '1st Semester' ? '1st Sem' : '2nd Sem'}
+            <SkeletonReveal
+              loading={downloadsLoading}
+              skeleton={<CourseRowSkeletonList count={3} showAction className="library-skel-card" />}
+              label="Loading downloads"
+            >
+              <div className={`library-group${!term && papers.length > 0 ? ' library-group-scroll' : ''}`}>
+                {!papers.length ? (
+                  <button className="library-empty" onClick={() => navigate('/explore')}>
+                    <StackyArt scene="read" size={78} pro={!!profile?.isPremium} />
+                    <span className="flex-1"><strong>No downloads yet</strong><small>Open a paper and tap Download.</small></span>
+                    <ChevronRight size={18} className="library-empty-arrow" />
+                  </button>
+                ) : papers.map((paper, index) => {
+                  const pillText = [paper.year, formatShortSemester(paper.semester)].filter(Boolean).join(' · ') || 'Offline';
+                  const displayTitle = paper.code && paper.title && paper.title.trim().toUpperCase() !== paper.code.trim().toUpperCase()
+                    ? paper.title
+                    : paper.title || 'Past question paper';
+                  const subCaption = [paper.type, 'Saved offline'].filter(Boolean).join(' · ');
+
+                  return (
+                    <div className="library-row" key={paper.id}>
+                      <button className="library-open" onClick={() => navigate(`/view-paper/${paper.id}`, { state: { paper } })}>
+                        <span className="library-doc" data-color={index % 4}>
+                          <PaperThumbnail
+                            src={paper.thumbnailUrl}
+                            className="library-thumb-img"
+                            fallback={<i />}
+                          />
                         </span>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
-                    <button
-                      onClick={() => handleRemoveBookmark(course.id)}
-                      className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center text-primary hover:bg-destructive/10 hover:text-destructive transition-all"
-                    >
-                      <Bookmark className="w-4 h-4" strokeWidth={2} fill="currentColor" />
-                    </button>
-                    {course.driveFolderUrl && (
-                      <button
-                        onClick={() => handleOpenCourse(course)}
-                        className="w-9 h-9 rounded-lg bg-primary flex items-center justify-center hover:opacity-90 transition-all shadow-sm"
-                      >
-                        <ExternalLink className="w-4 h-4 text-primary-foreground" strokeWidth={2} />
+                        <span className="library-row-body">
+                          <span className="library-row-top">
+                            <b>{paper.code || paper.title}</b>
+                            <span className="library-row-pill">{pillText}</span>
+                          </span>
+                          <span className="library-row-title">{displayTitle}</span>
+                          <small className="library-row-sub">{subCaption}</small>
+                        </span>
                       </button>
-                    )}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Downloads Section */}
-        <div>
-          <h2 className="text-xl font-bold text-foreground mb-4">Downloads</h2>
-          {downloadsLoading ? (
-            <div className="space-y-4">
-              {[1, 2].map(i => <div key={i} className="h-20 bg-muted/50 rounded-xl animate-pulse" />)}
-            </div>
-          ) : downloadedPapers.length === 0 ? (
-            <div className="bg-card border border-border rounded-2xl p-8">
-              <div className="flex flex-col items-center text-center">
-                <div className="w-16 h-16 bg-muted rounded-full flex items-center justify-center mb-4">
-                  <Download className="w-8 h-8 text-secondary/50" strokeWidth={1.5} />
-                </div>
-                <p className="text-secondary text-sm font-medium mb-1">No Downloads Yet</p>
-                <p className="text-xs text-secondary/60">Downloaded papers will appear here</p>
+                      <button
+                        className="library-action library-action-danger"
+                        aria-label={`Delete download for ${paper.code} ${paper.year}`}
+                        onClick={() => void handleDeleteDownload(paper.id)}
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
+            </SkeletonReveal>
+          </section>
+        )}
+
+        {(loading || saved.length > 0 || !term) && (
+          <section aria-label="Saved courses">
+            <div className="library-heading">
+              <h2>Saved courses</h2>
+              {!loading && saved.length > 0 && (
+                <span className="library-count">{saved.length}</span>
+              )}
             </div>
-          ) : (
-            <div className="space-y-3">
-              {downloadedPapers.map((paper, index) => (
-                <motion.div
-                  key={paper.id}
-                  initial={{ opacity: 0, y: 20 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: index * 0.1 }}
-                  className="bg-card border border-border rounded-xl p-4 flex items-center gap-4 group"
-                >
-                  <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0 group-hover:bg-primary/20 transition-colors">
-                    <FileText className="w-5 h-5 text-primary" strokeWidth={1.5} />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-foreground mb-0.5 line-clamp-1">
-                      {paper.title || `${paper.code} - ${paper.year}`}
+            <SkeletonReveal
+              loading={loading}
+              skeleton={<CourseRowSkeletonList count={3} showAction className="library-skel-card" />}
+              label="Loading saved courses"
+            >
+              <div className={`library-group${!term && saved.length > 0 ? ' library-group-scroll' : ''}`}>
+                {!saved.length ? (
+                  <button className="library-empty" onClick={() => navigate('/explore')}>
+                    <StackyArt scene="books" size={78} pro={!!profile?.isPremium} />
+                    <span className="flex-1"><strong>No saved courses yet</strong><small>Explore courses and bookmark your favourites.</small></span>
+                    <ChevronRight size={18} className="library-empty-arrow" />
+                  </button>
+                ) : saved.map((course, index) => {
+                  const countVal = course.paperCount ?? course.papers;
+                  const metaLine = [course.level, formatShortPaperCount(countVal)].filter(Boolean).join(' · ');
+                  const subCaption = [formatShortSemester(course.semester), course.lecturer?.trim()].filter(Boolean).join(' · ') || null;
+
+                  return (
+                    <div className="library-row" key={course.id}>
+                      <button className="library-open" onClick={() => handleOpenCourse(course)}>
+                        <span className="library-doc" data-color={index % 4}>
+                          <PaperThumbnail
+                            src={thumbnails[course.id]}
+                            className="library-thumb-img"
+                            fallback={<i />}
+                          />
+                        </span>
+                        <span className="library-row-body">
+                          <span className="library-row-top">
+                            <b>{course.code}</b>
+                            {metaLine && <span className="library-row-pill">{metaLine}</span>}
+                          </span>
+                          <span className="library-row-title">{course.title}</span>
+                          {subCaption && <small className="library-row-sub">{subCaption}</small>}
+                        </span>
+                      </button>
+                      <button
+                        className="library-action"
+                        aria-label={`Remove bookmark for ${course.code}`}
+                        onClick={() => void handleRemoveBookmark(course.id)}
+                      >
+                        <Bookmark size={17} fill="currentColor" />
+                      </button>
                     </div>
-                    <div className="text-xs text-secondary mb-1">
-                      {paper.semester}
-                    </div>
-                  </div>
-                  <div className="flex flex-col gap-2 flex-shrink-0">
-                    <button
-                      onClick={() => {
-                        navigate(`/view-paper/${paper.id}`, { state: { paper } });
-                      }}
-                      className="text-sm px-3 py-1.5 rounded-lg bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground transition-all font-medium"
-                    >
-                      Open
-                    </button>
-                    <button
-                      onClick={() => void handleDeleteDownload(paper.id)}
-                      title="Delete download"
-                      className="text-sm px-3 py-1.5 rounded-lg transition-all font-medium flex items-center justify-center gap-1.5 bg-destructive/10 text-destructive hover:bg-destructive hover:text-destructive-foreground"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      Delete
-                    </button>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          )}
-        </div>
+                  );
+                })}
+              </div>
+            </SkeletonReveal>
+          </section>
+        )}
       </div>
     </div>
   );

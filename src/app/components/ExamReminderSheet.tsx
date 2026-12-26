@@ -23,6 +23,7 @@ function SheetBody({
             <div className="mt-5 grid grid-cols-2 gap-2">
                 <Pressable
                     onClick={onNotNow}
+                    data-ps-back-dismiss
                     disabled={busy}
                     className="h-12 rounded-2xl bg-muted text-sm font-bold text-foreground disabled:opacity-60"
                 >

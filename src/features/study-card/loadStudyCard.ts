@@ -8,6 +8,7 @@ import {
   Timestamp,
   where,
 } from 'firebase/firestore';
+import { currentName, campusPath, personalPath } from '@/lib/currentSchool';
 import { db } from '@/lib/firebase';
 import { referralCodeOk } from '@/lib/growth';
 import { SITE_ORIGIN } from '@/lib/siteConfig';
@@ -53,10 +54,10 @@ export async function loadStudyFacts(input: StudyCardInput): Promise<StudyFacts>
   const today = lagosDayKey();
   const start = Timestamp.fromDate(new Date(`${semester.startKey}T00:00:00+01:00`));
   const end = Timestamp.fromDate(new Date(`${semester.endKey}T23:59:59+01:00`));
-  const opened = collection(db, 'users', input.uid, 'opened_papers');
-  const downloads = collection(db, 'users', input.uid, 'downloaded_papers');
-  const bookmarks = collection(db, 'users', input.uid, 'bookmarks');
-  const courses = collection(db, 'users', input.uid, 'recent_courses');
+  const opened = collection(db, personalPath(input.uid, 'opened_papers'));
+  const downloads = collection(db, personalPath(input.uid, 'downloaded_papers'));
+  const bookmarks = collection(db, personalPath(input.uid, 'bookmarks'));
+  const courses = collection(db, personalPath(input.uid, 'recent_courses'));
 
   const departmentId = input.departmentId.trim();
   const [papersSemester, papersAll, downloadsSemester, downloadsAll, bookmarksSemester, bookmarksAll, coursesSemester, coursesAll, daySnap, usageSnap, deptSnap] = await Promise.all([
@@ -71,7 +72,7 @@ export async function loadStudyFacts(input: StudyCardInput): Promise<StudyFacts>
     getDocs(collection(db, 'users', input.uid, 'study_days')).catch(() => null),
     getDocs(query(collection(db, 'ai_usage'), where('uid', '==', input.uid))).catch(() => null),
     departmentId && departmentId !== 'General'
-      ? getDoc(doc(db, 'departments', departmentId)).catch(() => null)
+      ? getDoc(doc(db, campusPath('departments/' + departmentId))).catch(() => null)
       : Promise.resolve(null),
   ]);
 
@@ -86,7 +87,7 @@ export async function loadStudyFacts(input: StudyCardInput): Promise<StudyFacts>
   });
 
   const dept = (deptSnap && 'exists' in deptSnap && deptSnap.exists() ? deptSnap.data() : {}) || {};
-  const school = text(dept.school) || text(dept.schoolName) || text(dept.university) || text(dept.institution);
+  const school = text(dept.school) || text(dept.schoolName) || text(dept.university) || text(dept.institution) || currentName();
   const department = input.department.trim() || text(dept.name) || displayDepartment(departmentId);
   const code = referralCodeOk(input.referralCode) ? input.referralCode : '';
 
@@ -98,7 +99,7 @@ export async function loadStudyFacts(input: StudyCardInput): Promise<StudyFacts>
     pro: input.pro,
     memberNumber: input.memberNumber,
     students: null,
-    semesterLabel: semester.label,
+    semesterLabel: `${semester.label} · ${semester.key.slice(0, 9)}`,
     papersSemester,
     papersAll,
     downloadsSemester,

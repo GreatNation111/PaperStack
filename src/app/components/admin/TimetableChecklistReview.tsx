@@ -27,9 +27,10 @@ interface TimetableChecklistReviewProps {
   onCancel: () => void;
 }
 
-const LEVEL_ORDER = ['100L', '200L', '300L', '400L', '500L', 'Other'];
+const LEVEL_ORDER = ['100L', '200L', '300L', '400L', '500L', 'ND1', 'ND2', 'HND1', 'HND2', 'Other'];
 
 function normalizeLevelKey(levelStr?: string): string {
+  if(levelStr && /^H?ND[12]$/.test(levelStr))return levelStr;
   const match = String(levelStr || '').match(/(100|200|300|400|500)/);
   return match ? `${match[1]}L` : 'Other';
 }

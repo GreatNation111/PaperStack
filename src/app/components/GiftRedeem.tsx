@@ -75,8 +75,13 @@ export function GiftRedeem() {
 
     if (loading) {
         return (
-            <div className="grid min-h-screen place-items-center">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            <div role="status" aria-busy="true" className="min-h-screen px-6 py-16">
+                <span className="sr-only">Loading gift</span>
+                <div className="mx-auto max-w-sm space-y-4">
+                    <span className="ps-skel h-8 w-48 mx-auto rounded-lg" />
+                    <span className="ps-skel h-12 w-full rounded-2xl" />
+                    <span className="ps-skel h-4 w-56 mx-auto rounded-md" />
+                </div>
             </div>
         );
     }

@@ -5,7 +5,6 @@ import {
   SITE_LOGO,
   SITE_NAME,
   SITE_ORIGIN,
-  SITE_SAME_AS,
   SUPPORT_EMAIL,
   WHATSAPP_NUMBER,
   WHATSAPP_URL,
@@ -46,7 +45,6 @@ function organizationNode() {
       '@type': 'Country',
       name: SITE_AREA_SERVED,
     },
-    sameAs: [...SITE_SAME_AS],
     contactPoint: {
       '@type': 'ContactPoint',
       contactType: 'customer support',
@@ -106,6 +104,7 @@ function homeHead(): PageHead {
         name: SITE_NAME,
         alternateName: SITE_ALTERNATE_NAME,
         applicationCategory: 'EducationalApplication',
+        publisher: { '@id': ORGANIZATION_ID },
         operatingSystem: 'Web',
         url: `${SITE_ORIGIN}/`,
         description: page.description,
@@ -167,6 +166,17 @@ function headForMatch(match: CatalogMatch): PageHead {
       canonical,
       jsonLd: graph(
         organizationNode(),
+        websiteNode(),
+        {
+          '@type': 'CollectionPage',
+          '@id': `${canonical}#webpage`,
+          name: match.index.h1,
+          description: match.index.description,
+          url: canonical,
+          inLanguage: 'en-NG',
+          isPartOf: { '@id': `${SITE_ORIGIN}/#website` },
+          publisher: { '@id': ORGANIZATION_ID },
+        },
         breadcrumbNode([
           { name: 'Home', path: '/' },
           { name: 'Schools', path: match.index.path },

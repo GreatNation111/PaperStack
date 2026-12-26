@@ -50,6 +50,7 @@ const iconProps = { className: settingsIconClass, strokeWidth: SETTINGS_STROKE }
 
 export function ProfileExtras({
   inviteUrl = null,
+  onPrepareInvite,
   native,
   links,
   onRate,
@@ -58,6 +59,7 @@ export function ProfileExtras({
   afterStores,
 }: {
   inviteUrl?: string | null;
+  onPrepareInvite?: () => void;
   /** Pass true in a preview to show the laptop subtitle. Omit to detect Capacitor. */
   native?: boolean;
   links?: StoreAndSocialLinks;
@@ -80,6 +82,7 @@ export function ProfileExtras({
   };
 
   const share = async () => {
+    if (!inviteUrl && onPrepareInvite) return onPrepareInvite();
     const message = shareMessageFor(inviteUrl);
     const result = await shareWithDevice(message.text, message.url);
     if (result === 'copied') toast.success('Link copied');

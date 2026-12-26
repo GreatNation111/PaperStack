@@ -1,55 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
-import { Flag, Share2 } from 'lucide-react';
 import { SCAN_REASONS, type ScanReason } from '@/lib/paperShare';
-
-function WhatsAppIcon({ className = 'h-4 w-4' }: { className?: string }) {
-    return (
-        <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L0 24l6.335-1.662c1.746.953 3.71 1.456 5.711 1.457h.005c6.554 0 11.89-5.335 11.893-11.893a11.82 11.82 0 00-3.48-8.413z" />
-        </svg>
-    );
-}
-
-export function PaperToolButtons({
-    onWhatsApp,
-    onShare,
-    onReport,
-    onCrop,
-    cropping,
-}: {
-    onWhatsApp: () => void;
-    onShare?: (() => void) | null;
-    onReport: () => void;
-    onCrop?: () => void;
-    cropping?: boolean;
-}) {
-    return (
-        <>
-            <button type="button" onClick={onWhatsApp} aria-label="Share on WhatsApp" className="p-2 text-emerald-600 hover:bg-emerald-500/10 rounded-full">
-                <WhatsAppIcon />
-            </button>
-            {onShare && (
-                <button type="button" onClick={onShare} aria-label="Share" className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full">
-                    <Share2 className="w-5 h-5" />
-                </button>
-            )}
-            <button type="button" onClick={onReport} aria-label="Report bad scan" className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full">
-                <Flag className="w-5 h-5" />
-            </button>
-            {onCrop && (
-                <button
-                    type="button"
-                    onClick={onCrop}
-                    aria-pressed={cropping}
-                    aria-label="Snap a question"
-                    className={`p-2 rounded-full ${cropping ? 'bg-primary text-primary-foreground' : 'text-secondary hover:text-foreground hover:bg-foreground/10'}`}
-                >
-                    <span className="block text-[10px] font-black leading-none w-5 h-5 grid place-items-center">Q</span>
-                </button>
-            )}
-        </>
-    );
-}
 
 export function ScanReasonChips({
     onPick,
@@ -60,44 +10,39 @@ export function ScanReasonChips({
 }) {
     const [other, setOther] = useState(false);
     const [note, setNote] = useState('');
+    const field = useRef<HTMLInputElement>(null);
     return (
-        <div className="flex items-center gap-2 overflow-x-auto px-3 py-2 border-b border-border bg-card">
-            {SCAN_REASONS.map((reason) => (
-                <button
-                    key={reason.id}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                        if (reason.id === 'other') {
+        <div className="shrink-0 border-b border-border bg-card text-foreground px-3 py-2">
+            <div className="flex items-center gap-2 overflow-x-auto">
+                {SCAN_REASONS.map(reason => (
+                    <button key={reason.id} type="button" disabled={busy}
+                        aria-pressed={reason.id === 'other' ? other : undefined}
+                        onClick={() => {
+                            if (reason.id !== 'other') return onPick(reason.id, '');
+                            // Focus during the tap so iOS can open the keyboard.
                             setOther(true);
-                            return;
-                        }
-                        onPick(reason.id, '');
-                    }}
-                    className="shrink-0 rounded-full border border-border px-3 py-1.5 text-xs font-semibold text-foreground disabled:opacity-50"
-                >
-                    {reason.label}
-                </button>
-            ))}
-            {other && (
-                <form
-                    className="flex shrink-0 items-center gap-1"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        onPick('other', note.trim());
-                    }}
-                >
-                    <input
-                        value={note}
-                        onChange={(event) => setNote(event.target.value.slice(0, 280))}
-                        placeholder="What is wrong?"
-                        className="h-8 w-36 rounded-full border border-border bg-background px-3 text-xs"
-                    />
-                    <button type="submit" disabled={busy} className="h-8 rounded-full bg-primary px-3 text-xs font-bold text-primary-foreground">
-                        Send
+                            if (field.current) {
+                                field.current.hidden = false;
+                                field.current.focus();
+                            }
+                        }}
+                        className="min-h-11 shrink-0 rounded-full border border-border px-3 text-sm font-semibold active:scale-95 aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60">
+                        {reason.label}
                     </button>
-                </form>
-            )}
+                ))}
+            </div>
+            <form className="flex items-center gap-2" onSubmit={event => {
+                event.preventDefault();
+                if (!busy && note.trim()) onPick('other', note.trim());
+            }}>
+                <input ref={field} hidden={!other} aria-label="Describe the problem"
+                    value={note} maxLength={280} disabled={busy} placeholder="What’s wrong with the scan?"
+                    onChange={event => setNote(event.target.value)}
+                    className="mt-2 h-12 min-w-0 flex-1 rounded-xl border border-border bg-background px-3 text-base" />
+                {other && <button type="submit" disabled={busy || !note.trim()}
+                    className="mt-2 h-12 rounded-xl bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-50">Send</button>}
+            </form>
+            {busy && <p role="status" className="pt-2 text-sm">Sending report…</p>}
         </div>
     );
 }
@@ -109,56 +54,95 @@ export interface CropBox {
     height: number;
 }
 
-export function QuestionCrop({ onConfirm }: { onConfirm: (box: CropBox) => void }) {
-    const [box, setBox] = useState<CropBox | null>(null);
-    const start = useRef<{ x: number; y: number } | null>(null);
+type Point = { x: number; y: number };
+const clamp = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 
-    const point = (event: ReactPointerEvent<HTMLDivElement>) => {
+// Keep coordinates relative to the page so rotation and resizing preserve the selection.
+function band(center: Point, height: number): CropBox {
+    return { x: 0.06, y: clamp(center.y - height / 2, 0, 1 - height), width: 0.88, height };
+}
+
+export function QuestionCrop({ onConfirm, initialPoint }: {
+    onConfirm: (box: CropBox) => void;
+    initialPoint?: Point;
+}) {
+    const [box, setBox] = useState<CropBox | null>(() => initialPoint ? band(initialPoint, 0.23) : null);
+    const overlay = useRef<HTMLDivElement>(null);
+    const drag = useRef<{ start: Point; original: CropBox | null; mode: string; id: number } | null>(null);
+
+    function point(event: ReactPointerEvent<HTMLDivElement>) {
         const rect = event.currentTarget.getBoundingClientRect();
         return {
-            x: event.clientX - rect.left,
-            y: event.clientY - rect.top,
+            x: clamp((event.clientX - rect.left) / rect.width, 0, 1),
+            y: clamp((event.clientY - rect.top) / rect.height, 0, 1),
         };
-    };
+    }
+
+    function update(event: ReactPointerEvent<HTMLDivElement>, end = false) {
+        const gesture = drag.current;
+        if (!gesture || gesture.id !== event.pointerId) return;
+        const { start, original, mode } = gesture;
+        const { width, height } = event.currentTarget.getBoundingClientRect();
+        const next = point(event);
+        const dx = next.x - start.x;
+        const dy = next.y - start.y;
+        if (end) drag.current = null;
+        if (mode === 'draw' || !original) {
+            if (Math.abs(dx * width) < 24 || Math.abs(dy * height) < 24) {
+                if (end) setBox(band(next, Math.min(1, 112 / height)));
+                return;
+            }
+            setBox({ x: Math.min(start.x, next.x), y: Math.min(start.y, next.y), width: Math.abs(dx), height: Math.abs(dy) });
+            return;
+        }
+        if (mode === 'move') {
+            setBox({ ...original, x: clamp(original.x + dx, 0, 1 - original.width), y: clamp(original.y + dy, 0, 1 - original.height) });
+            return;
+        }
+        let { x, y } = original;
+        let right = x + original.width;
+        let bottom = y + original.height;
+        const minWidth = Math.min(40 / width, original.width);
+        const minHeight = Math.min(40 / height, original.height);
+        if (mode.includes('left')) x = clamp(x + dx, 0, right - minWidth);
+        if (mode.includes('right')) right = clamp(right + dx, x + minWidth, 1);
+        if (mode.includes('top')) y = clamp(y + dy, 0, bottom - minHeight);
+        if (mode.includes('bottom')) bottom = clamp(bottom + dy, y + minHeight, 1);
+        setBox({ x, y, width: right - x, height: bottom - y });
+    }
 
     return (
-        <div
-            className="absolute inset-0 z-10 touch-none"
-            onPointerDown={(event) => {
-                if ((event.target as HTMLElement).closest('button')) return;
-                const next = point(event);
-                start.current = next;
+        <div ref={overlay} className="absolute inset-0 z-10 touch-none select-none cursor-crosshair ring-2 ring-inset ring-indigo-500 bg-indigo-500/5"
+            onPointerDown={event => {
+                if (!event.isPrimary || (event.target as HTMLElement).closest('button')) return;
+                const mode = (event.target as HTMLElement).closest<HTMLElement>('[data-handle]')?.dataset.handle || 'draw';
+                drag.current = { id: event.pointerId, original: box, start: point(event), mode };
                 event.currentTarget.setPointerCapture(event.pointerId);
-                setBox({ x: next.x, y: next.y, width: 0, height: 0 });
             }}
-            onPointerMove={(event) => {
-                if (!start.current) return;
-                const next = point(event);
-                const x = Math.min(start.current.x, next.x);
-                const y = Math.min(start.current.y, next.y);
-                setBox({
-                    x,
-                    y,
-                    width: Math.abs(next.x - start.current.x),
-                    height: Math.abs(next.y - start.current.y),
-                });
-            }}
-            onPointerUp={() => {
-                start.current = null;
-            }}
+            onPointerMove={event => update(event)}
+            onPointerUp={event => update(event, true)}
+            onPointerCancel={() => { drag.current = null; }}
         >
-            {box && box.width > 16 && box.height > 16 && (
+            {box && (
                 <>
-                    <div
-                        className="absolute border-2 border-primary bg-primary/15"
-                        style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
-                    />
-                    <button
-                        type="button"
-                        onClick={() => onConfirm(box)}
-                        className="absolute rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground"
-                        style={{ left: box.x, top: box.y + box.height + 8 }}
-                    >
+                    <div data-handle="move" className="absolute cursor-move border-2 border-indigo-600 bg-indigo-500/20"
+                        style={{ left: box.x * 100 + '%', top: box.y * 100 + '%', width: box.width * 100 + '%', height: box.height * 100 + '%' }}>
+                        {['top-left', 'top-right', 'bottom-left', 'bottom-right'].map(corner => (
+                            <span key={corner} data-handle={corner} aria-hidden
+                                className="absolute grid size-11 -translate-x-1/2 -translate-y-1/2 place-items-center"
+                                style={{
+                                    left: corner.includes('left') ? 0 : '100%',
+                                    top: corner.includes('top') ? 0 : '100%',
+                                    cursor: corner === 'top-left' || corner === 'bottom-right' ? 'nwse-resize' : 'nesw-resize',
+                                }}>
+                                <span className="size-4 rounded-full border-2 border-white bg-indigo-600 shadow-md" />
+                            </span>
+                        ))}
+                    </div>
+                    <button type="button" onClick={() => {
+                        const rect = overlay.current?.getBoundingClientRect();
+                        if (rect) onConfirm({ x: box.x * rect.width, y: box.y * rect.height, width: box.width * rect.width, height: box.height * rect.height });
+                    }} className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 rounded-full bg-indigo-600 px-6 py-3 text-base font-bold text-white shadow-xl">
                         Ask Stacky
                     </button>
                 </>

@@ -173,7 +173,7 @@ export default async function handler(req: any, res: any) {
             gift,
         });
         try {
-            await applyReferralReward(userId, 'paid');
+            if (!result.refunded) await applyReferralReward(userId, 'paid', reference);
         } catch (referralError) {
             console.error('Referral reward error:', referralError);
         }

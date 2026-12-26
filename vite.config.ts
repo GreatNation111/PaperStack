@@ -122,7 +122,8 @@ export default defineConfig(({ mode, command }) => {
     react(),
     tailwindcss(),
     VitePWA({
-      registerType: 'autoUpdate',
+      registerType: 'prompt',
+      injectRegister: false,
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
       manifest: {
         id: '/',
@@ -160,8 +161,8 @@ export default defineConfig(({ mode, command }) => {
       },
       // Ensure SW never intercepts Firebase Auth handlers/iframes
       workbox: {
-        // Force the new service worker to activate immediately
-        skipWaiting: true,
+        // The in-app Refresh action sends SKIP_WAITING once the user is ready.
+        skipWaiting: false,
         clientsClaim: true,
         // Remove outdated precache entries so old hashed filenames don't linger
         cleanupOutdatedCaches: true,
@@ -210,6 +211,7 @@ export default defineConfig(({ mode, command }) => {
           /^\/welcome(?:\/.*)?$/,
           /^\/signin(?:\/.*)?$/,
           /^\/signup(?:\/.*)?$/,
+          /^\/setup(?:\/.*)?$/,
           /^\/splash(?:\/.*)?$/,
           /^\/ai-preview(?:\/.*)?$/,
           /^\/stacky(?:\/.*)?$/,

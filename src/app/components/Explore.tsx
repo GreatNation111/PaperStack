@@ -1,5 +1,11 @@
+import { ToolArt } from './ToolArt';
+import { StackyArt } from './StackyArt';
+import { ExploreCourseSkeletonRail, ContributorSkeletonRail } from './LoadingSkeleton';
+import {currentPolicy} from '@/lib/currentSchool';
+import { currentLevels } from '@/lib/currentSchool';
+import { StudentHeader } from './StudentHeader';
 import { useState, useEffect, useMemo, useDeferredValue } from 'react';
-import { Search, Filter, FileText, ChevronDown, ChevronRight, Award, Sparkles } from 'lucide-react';
+import { Search, SlidersHorizontal, FileText, ChevronDown, ChevronRight, Award, Sparkles } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAllCourses, useDepartments, useCourses, useContributors, useUserProfile, useGlobalConfig, useCourseThumbnails, recordRecentCourse, Course } from '@/hooks/useData';
@@ -187,26 +193,30 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   const { thumbnails } = useCourseThumbnails(exploreCourseIds);
 
   return (
-    <div className="min-h-screen pb-28 pt-safe">
-      <div className="px-6 py-8">
-        <h1 className="text-3xl font-bold text-foreground mb-6">Explore</h1>
+    <div className="min-h-screen ps-screen">
+      <StudentHeader title="Explore">
+        <button type="button" aria-label="Filter courses" aria-expanded={showFilter}
+          className="ps-title-action" onClick={() => {
+            setShowFilter(!showFilter);
+            if (!showFilter) window.scrollTo(0, 0);
+          }}>
+          <SlidersHorizontal size={21} />
+        </button>
+      </StudentHeader>
+      <div className="px-[18px] py-3">
         <div className="mb-6">
           <div className="relative">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-secondary" strokeWidth={2} />
             <input
               type="text"
-              placeholder="Search any course across all departments (e.g. PHY 101, GST 102)..."
+              aria-label="Search all courses"
+              placeholder="Search courses"
               value={localSearchInput}
               onChange={(e) => setLocalSearchInput(e.target.value)}
               data-tour="explore-search"
-              className="w-full h-14 pl-12 pr-14 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all text-base sm:text-sm"
+              className="w-full h-14 pl-12 pr-4 bg-card border border-border rounded-xl text-foreground placeholder:text-secondary outline-none focus:border-primary transition-all text-base sm:text-sm"
             />
-            <button
-              onClick={() => setShowFilter(!showFilter)}
-              className={`absolute right-4 top-1/2 -translate-y-1/2 bg-transparent p-1 transition-colors ${showFilter ? 'text-primary' : 'text-secondary'}`}
-            >
-              <Filter className={`${showFilter ? 'fill-current' : ''} w-5 h-5`} strokeWidth={2} />
-            </button>
+
           </div>
           <div className="flex items-center gap-1.5 px-2 mt-2 text-xs text-secondary/80">
             <Sparkles className="w-3.5 h-3.5 text-primary shrink-0" />
@@ -229,7 +239,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 >
                   Your Level ({userLevel})
                 </button>
-                {['100L', '200L', '300L', '400L'].map(lvl => (
+                {currentLevels().map(lvl => (
                   <button
                     key={lvl}
                     onClick={() => updateExploreParam('level', lvl)}
@@ -307,7 +317,13 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 >
                   {currentArtwork && <img src={currentArtwork.iconUrl} alt="" className="w-6 h-6 object-contain" />}
                 </div>
-                <span className="font-semibold text-foreground">{loadingDepts ? 'Loading...' : currentDeptName}</span>
+                <span className="font-semibold text-foreground">
+                  {loadingDepts ? (
+                    <span className="ps-skel inline-block h-4 w-36 rounded-md align-middle" aria-label="Loading department" />
+                  ) : (
+                    currentDeptName
+                  )}
+                </span>
               </div>
               <motion.div animate={{ rotate: isDropdownOpen ? 180 : 0 }} transition={{ duration: 0.2 }}>
                 <ChevronDown className="w-5 h-5 text-secondary" strokeWidth={2} />
@@ -358,64 +374,25 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
         </div>
 
         <div className="grid grid-cols-2 gap-4 mb-8">
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => navigate('/timetable')}
-            className="relative rounded-3xl p-6 flex flex-col items-center justify-center overflow-hidden min-h-[180px] bg-[#0A2540]"
-            style={{ backgroundImage: 'linear-gradient(135deg, rgba(15, 23, 42, 0.18), rgba(15, 23, 42, 0.68)), url(/feature-art/timetable-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
-          >
-            <div className="w-14 h-14 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10">
-              <img src="/feature-art/timetable-icon.svg" alt="" className="w-10 h-10 object-contain" />
-            </div>
-            <div className="text-center z-10">
-              <div className="font-semibold text-white mb-1">Timetable</div>
-              <div className="text-xs text-white/70">Exam schedule</div>
-            </div>
-          </motion.button>
-
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => navigate('/repeated-questions')}
-            className="relative rounded-3xl p-6 flex flex-col items-center justify-center overflow-hidden min-h-[180px] bg-teal-600"
-            style={{ backgroundImage: 'linear-gradient(135deg, rgba(6, 78, 59, 0.16), rgba(6, 78, 59, 0.64)), url(/feature-art/repeated-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
-          >
-            <div className="w-14 h-14 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10">
-              <img src="/feature-art/repeated-icon.svg" alt="" className="w-10 h-10 object-contain" />
-            </div>
-            <div className="text-center z-10">
-              <div className="font-semibold text-white mb-1">Repeated</div>
-              <div className="text-xs text-white/70">High-yield questions</div>
-            </div>
-          </motion.button>
-
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => onViewPastQuestions(undefined, selectedLevel || userLevel, departmentId)}
-            className="relative rounded-3xl p-5 flex flex-col items-center justify-center overflow-hidden min-h-[180px] bg-indigo-600"
-            style={{ backgroundImage: 'linear-gradient(135deg, rgba(49, 46, 129, 0.12), rgba(49, 46, 129, 0.62)), url(/feature-art/pastquestions-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
-          >
-            <div className="w-14 h-14 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10">
-              <img src="/feature-art/pastquestions-icon.svg" alt="" className="w-12 h-12 object-contain" />
-            </div>
-            <div className="text-center z-10">
-              <div className="font-semibold text-white mb-1">Past Questions</div>
-              <div className="text-xs text-white/70">Find papers by course</div>
-            </div>
-          </motion.button>
-
-          <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => navigate('/academic?view=semester')}
-            className="relative rounded-3xl p-5 flex flex-col items-center justify-center overflow-hidden min-h-[180px] bg-[#126B62]"
-            style={{ backgroundImage: 'linear-gradient(135deg, rgba(18, 107, 98, 0.12), rgba(18, 107, 98, 0.68)), url(/feature-art/calculator-bg.svg)', backgroundSize: 'cover', backgroundPosition: 'center' }}
-          >
-            <div className="w-16 h-16 rounded-2xl bg-white/18 backdrop-blur-sm flex items-center justify-center mb-3 z-10 shadow-lg shadow-black/10"><img src="/feature-art/calculator-icon.svg" alt="" className="w-12 h-12 object-contain" /></div>
-            <div className="text-center z-10"><div className="font-semibold text-white mb-1">CGPA Calculator</div><div className="text-xs text-white/70">Calculate your CGPA &amp; GPA</div></div>
-          </motion.button>
+          {([
+            ['timetable','Timetable','Exam schedule', () => navigate('/timetable')],
+            ['repeated','Repeated','High-yield questions', () => navigate('/repeated-questions')],
+            ['pastquestions','Past Questions','Browse by course', () => onViewPastQuestions(undefined, selectedLevel || userLevel, departmentId)],
+            ['calculator','CGPA Calculator','GPA and CGPA', () => navigate('/academic?view=semester')],
+          ] as const).map(([name,title,description,open]) =>
+            name === 'repeated' && currentPolicy()?.repeated === false ? null : (
+              <motion.button key={name} whileTap={{scale:0.97}} onClick={open}
+                className="relative overflow-hidden rounded-3xl text-white text-left flex flex-col justify-end" style={{background:"#191949"}}>
+                <div className="absolute inset-0">
+                  <ToolArt name={name} />
+                </div>
+                <div className="relative w-full px-3 pb-3 leading-tight" style={{paddingTop:"63%",background:"linear-gradient(transparent 55%,#0a0b2966)"}}>
+                  <div className="text-[15px] font-bold tracking-tight">{title}</div>
+                  <div className="text-xs mt-1">{description}</div>
+                </div>
+              </motion.button>
+            )
+          )}
         </div>
 
         <div className="mb-8">
@@ -426,11 +403,11 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
           </h2>
           <div className="flex gap-4 overflow-x-auto pb-4 -mx-6 px-6 scrollbar-hide">
             {isLoadingCourseList ? (
-              [1, 2].map((i) => <div key={i} className="flex-shrink-0 w-72 h-48 bg-muted/50 animate-pulse rounded-2xl" />)
+              <ExploreCourseSkeletonRail count={3} />
             ) : coursesForYou.length === 0 ? (
               <div className="w-full flex flex-col items-center justify-center py-8 text-center bg-card/50 rounded-2xl border border-dashed border-border">
                 <FileText className="w-8 h-8 text-secondary/30 mb-2" />
-                <div className="text-secondary text-sm">{hasSearchQuery ? 'No courses match that search.' : 'No courses found matching criteria.'}</div>
+                <div className="text-secondary text-sm"><StackyArt scene="search" size={108} pro={!!profile?.isPremium}/>{hasSearchQuery ? 'No courses match that search.'  : 'No courses found matching criteria.'}</div>
               </div>
             ) : (
               coursesForYou.map((course, index) => (
@@ -490,7 +467,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
           <h2 className="text-xl font-bold text-foreground mb-4">Top Contributors</h2>
           <div className="flex gap-4 overflow-x-auto pb-4 -mx-6 px-6 scrollbar-hide">
             {loadingContribs ? (
-              [1, 2].map((i) => <div key={i} className="flex-shrink-0 w-64 h-32 bg-muted/50 animate-pulse rounded-2xl" />)
+              <ContributorSkeletonRail count={3} />
             ) : contributors.length === 0 ? (
               <div className="w-full flex flex-col items-center justify-center py-6 text-center">
                 <div className="text-secondary text-sm">No contributors yet.</div>

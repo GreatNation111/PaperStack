@@ -1,7 +1,8 @@
+import {paymentSchool,schoolOfProfile} from '../src/lib/campus.js';
 import { allowAbuseWindow } from '../lib/abuseLimit.js';
 import { assertAppCheck } from '../lib/appCheck.js';
 import { applyCors, publicErrorMessage } from '../lib/http.js';
-import { verifyActiveIdToken } from '../lib/firebaseAdmin.js';
+import { adminDb,verifyActiveIdToken } from '../lib/firebaseAdmin.js';
 import { handleGrowth } from '../lib/growthApi.js';
 import { lookupNextExam } from '../lib/nextExamLookup.js';
 import { createProCheckout, getQuotedPlan } from '../lib/premium.js';
@@ -84,7 +85,9 @@ export default async function handler(req: any, res: any) {
             return res.status(400).json({ error: 'Pick a plan.' });
         }
 
-        const { plan } = await getQuotedPlan(typeof requestedPlanId === 'string' ? requestedPlanId : undefined);
+        const profile=(await adminDb().doc('users/'+decoded.uid).get()).data();
+        const schoolId=paymentSchool(profile);
+        const { plan } = await getQuotedPlan(typeof requestedPlanId === 'string' ? requestedPlanId : undefined,schoolOfProfile(profile));
         const email = typeof decoded.email === 'string' ? decoded.email.trim() : '';
         if (!email) {
             return res.status(400).json({ error: 'Your account needs an email address to pay.' });
@@ -106,6 +109,7 @@ export default async function handler(req: any, res: any) {
         }
 
         const checkout = await createProCheckout({
+            schoolId,
             userId: decoded.uid,
             email,
             plan,

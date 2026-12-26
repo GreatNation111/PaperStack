@@ -1,3 +1,4 @@
+import { schoolPath } from '@/lib/campus';
 import { useState, useCallback, useEffect } from 'react';
 import { Building2, BookOpen, Users, Flag, ArrowUpRight, Bell, HelpCircle, RefreshCw, Database, Loader2, CheckCircle, AlertCircle, Shield, Smartphone, Calculator, Target, FileUp, Award } from 'lucide-react';
 import { collection, getCountFromServer, getDocs } from 'firebase/firestore';
@@ -114,7 +115,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     departments: 0,
     courses: 0,
     contributors: 0,
-    requests: 0,
     notifications: 0
   });
   const [refreshing, setRefreshing] = useState(true);
@@ -146,12 +146,16 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     try {
       const currentUser = auth.currentUser;
       if (!currentUser) throw new Error('Administrator sign-in is required to load user metrics.');
-      const [depts, courses, contribs, requests, notifs, academicSnap, communitySnap, metricsResponse] = await Promise.all([
-        getCountFromServer(collection(db, 'departments')),
-        getCountFromServer(collection(db, 'courses')),
-        getCountFromServer(collection(db, 'contributors')),
-        getDocs(collection(db, 'feature_interest')),
-        getCountFromServer(collection(db, 'notifications')),
+      const ids=new Set(['unn',...(await getDocs(collection(db,'schools'))).docs.map(d=>d.id)])
+      const total=async(kind:string)=>{
+        const snaps=await Promise.all([...ids].map(id=>getCountFromServer(collection(db,schoolPath(id,kind)))))
+        return {data:()=>({count:snaps.reduce((sum,s)=>sum+s.data().count,0)})}
+      }
+      const [depts, courses, contribs, notifs, academicSnap, communitySnap, metricsResponse] = await Promise.all([
+        total('departments'),
+        total('courses'),
+        total('contributors'),
+        total('notifications'),
         getDocs(collection(db, 'academic_feature_usage')).catch(() => null),
         getDocs(collection(db, 'community_invite_analytics')).catch(() => null),
         fetch('/api/admin-user-metrics', {
@@ -221,16 +225,11 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           conversionRate: rate,
         });
       }
-      const uniqueFeatureRequests = new Set(requests.docs.map(requestDoc => {
-        const data = requestDoc.data();
-        return `${data.feature || 'unknown'}:${data.userId || data.userEmail || requestDoc.id}`;
-      }));
       setCounts({
         users: metrics.firestoreProfiles,
         departments: depts.data().count,
         courses: courses.data().count,
         contributors: contribs.data().count,
-        requests: uniqueFeatureRequests.size,
         notifications: notifs.data().count,
       });
       setUserMetrics(metrics);
@@ -340,7 +339,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
     { label: 'Total Departments', value: counts.departments.toString(), icon: Building2, color: 'var(--primary)' },
     { label: 'Total Courses', value: counts.courses.toString(), icon: BookOpen, color: '#10B981' },
     { label: 'Active Contributors', value: counts.contributors.toString(), icon: Users, color: '#F59E0B' },
-    { label: 'Feature Requests', value: counts.requests.toString(), icon: Flag, color: '#EC4899' },
     { label: 'Total Notifications', value: counts.notifications.toString(), icon: Bell, color: '#F43F5E' },
   ];
 
@@ -375,7 +373,7 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
           <h1 className="text-4xl font-black text-foreground tracking-tight mb-2">Admin Dashboard</h1>
           <p className="text-secondary text-xs font-bold uppercase tracking-widest opacity-60 flex items-center gap-2">
             <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse" />
-            System Live &amp; Operational
+            All schools · <button className="underline" onClick={()=>onNavigate("analytics")}>Compare schools</button>
           </p>
         </div>
         <button
@@ -626,20 +624,6 @@ export function AdminDashboard({ onNavigate }: AdminDashboardProps) {
               <div className="text-[10px] font-bold text-secondary uppercase tracking-widest opacity-60">AI analysis, review, and publish</div>
             </div>
             <div className="w-14 h-14 rounded-2xl bg-indigo-500/5 flex items-center justify-center group-hover:bg-indigo-500 text-indigo-600 group-hover:text-white transition-all duration-500 shadow-sm">
-              <ArrowUpRight className="w-7 h-7" strokeWidth={2.5} />
-            </div>
-          </button>
-
-          <button
-            onClick={() => onNavigate('reports')}
-            className="group relative h-40 bg-card border border-border rounded-[2.5rem] px-10 flex items-center justify-between text-left hover:border-pink-500/40 hover:shadow-2xl hover:shadow-pink-500/5 transition-all overflow-hidden"
-          >
-            <div className="absolute inset-0 bg-gradient-to-br from-pink-500/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="relative z-10">
-              <div className="text-2xl font-black text-foreground tracking-tight mb-2">Insight Engine</div>
-              <div className="text-[10px] font-bold text-secondary uppercase tracking-widest opacity-60">User Feedback &amp; Feature Requests</div>
-            </div>
-            <div className="w-14 h-14 rounded-2xl bg-pink-500/5 flex items-center justify-center group-hover:bg-pink-500 text-pink-600 group-hover:text-white transition-all duration-500 shadow-sm">
               <ArrowUpRight className="w-7 h-7" strokeWidth={2.5} />
             </div>
           </button>

@@ -752,20 +752,20 @@ function serializeCatalog(directory, unnCourses, source, generatedAt) {
   const index = {
     path: SCHOOLS_INDEX_PATH,
     kind: 'index',
-    h1: 'Find past questions for your school',
-    titleTag: 'Find Past Questions for Your School | PaperStack Nigeria',
+    h1: 'Past questions by school in Nigeria',
+    titleTag: 'Nigerian Past Questions by School | PaperStack Nigeria',
     description:
-      'Pick your school on PaperStack and open Nigerian university past questions by department or course code. More schools are on the way.',
+      'Find Nigerian past questions by school, department or course code. See what is available for UNN and check which schools are coming next.',
     intro:
-      'Choose your school, then a department or a course code. General Studies courses sit on the school page. More Nigerian schools are on the way.',
+      'Use this directory to check which Nigerian schools have past papers on PaperStack. The archive currently covers UNN education programmes and General Studies. YABATECH ND and HND papers are not available yet.',
     faqs: [
       {
-        question: 'How do I find my course?',
-        text: 'Open your school, choose the department, then the course code. General Studies courses are listed on the school page itself.',
+        question: 'How do I find past questions for my course?',
+        text: 'Open your school, choose your department, and look for the course code on your timetable. General Studies courses are listed on the school page. Browsing is free; opening the full paper requires a free account.',
       },
       {
         question: 'My school is not here yet.',
-        text: 'More schools are on the way. PaperStack is for students across Nigeria, and the list will keep growing.',
+        text: 'If your school is not listed, its past papers are not in the public archive yet. If your school is listed but a course is missing, try the course code and check your department or General Studies.',
       },
     ],
     lastmod: generatedDate,

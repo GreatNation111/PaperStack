@@ -1,5 +1,5 @@
 import { forwardRef, useEffect, useState, type ReactNode } from 'react';
-import { Camera, ImagePlus, Trash2, Pencil } from 'lucide-react';
+import { Camera, ImagePlus, Trash2 } from 'lucide-react';
 import { UserAvatar } from './UserAvatar';
 import { Popover, PopoverContent, PopoverTrigger } from './ui/popover';
 import type { AvatarSubject } from '@/lib/avatar';
@@ -138,14 +138,14 @@ const AvatarButton = forwardRef<HTMLButtonElement, {
       ref={ref}
       type="button"
       onClick={onClick}
-      className="relative mb-2 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+      className="relative shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       aria-label="Edit profile photo"
       aria-haspopup="dialog"
       aria-expanded={open}
     >
       <UserAvatar
         user={portrait}
-        size={64}
+        size={72}
         animate="hover"
         pro={pro}
         className={pro ? '' : 'ring-2 ring-background'}
@@ -155,7 +155,7 @@ const AvatarButton = forwardRef<HTMLButtonElement, {
         aria-hidden
         className="absolute bottom-0 right-0 flex h-6 w-6 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-sm"
       >
-        <Pencil className="h-3 w-3" strokeWidth={2} />
+        <Camera className="h-3 w-3" strokeWidth={2} />
       </span>
     </button>
   );
@@ -227,6 +227,7 @@ export function ProfilePhotoMenu(props: ProfilePhotoMenuProps) {
               {options}
               <button
                 type="button"
+                data-ps-back-dismiss
                 onClick={() => onOpenChange(false)}
                 className="mt-1 flex min-h-12 w-full items-center justify-center rounded-2xl text-[15px] font-semibold text-secondary active:bg-muted"
               >

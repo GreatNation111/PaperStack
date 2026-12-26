@@ -1,3 +1,6 @@
+import {ReferralDesk} from './ReferralDesk';
+import {SchoolAnalytics} from './SchoolAnalytics';
+import { SchoolBar, Schools } from './Schools';
 import { lazy, Suspense, useState } from 'react';
 import { AdminLayout } from './AdminLayout';
 
@@ -7,7 +10,6 @@ const CoursesManagement = lazy(() => import('./CoursesManagement').then(m => ({ 
 const UsersManagement = lazy(() => import('./UsersManagement').then(m => ({ default: m.UsersManagement })));
 const AdminSettings = lazy(() => import('./AdminSettings').then(m => ({ default: m.AdminSettings })));
 const DepartmentsManager = lazy(() => import('./DepartmentsManager').then(m => ({ default: m.DepartmentsManager })));
-const FeatureRequestsViewer = lazy(() => import('./FeatureRequestsViewer').then(m => ({ default: m.FeatureRequestsViewer })));
 const FeedbackViewer = lazy(() => import('./FeedbackViewer').then(m => ({ default: m.FeedbackViewer })));
 const TimetableManagement = lazy(() => import('./TimetableManagement').then(m => ({ default: m.TimetableManagement })));
 const RepeatedQuestionsManagement = lazy(() => import('./RepeatedQuestionsManagement').then(m => ({ default: m.RepeatedQuestionsManagement })));
@@ -31,11 +33,14 @@ interface AdminContainerProps {
 
 type AdminPage =
   | 'dashboard'
+  | 'analytics'
+  | 'payments'
+  | 'referrals'
   | 'notifications'
   | 'courses'
-  | 'departments' // Renamed from schools
+  | 'schools'
+  | 'departments'
   | 'users'
-  | 'reports' // Will be Feature Requests
   | 'feedback'
   | 'settings'
   | 'timetable'
@@ -55,6 +60,10 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
 
   const renderPage = () => {
     switch (currentPage) {
+      case 'schools': return <Schools />;
+      case 'analytics': return <SchoolAnalytics key='analytics'/>;
+      case 'payments': return <SchoolAnalytics key='payments' ledger/>;
+      case 'referrals': return <ReferralDesk/>;
       case 'dashboard':
         return <AdminDashboard onNavigate={handleNavigate} />;
       case 'notifications':
@@ -65,8 +74,6 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
         return <DepartmentsManager />;
       case 'users':
         return <UsersManagement />;
-      case 'reports':
-        return <FeatureRequestsViewer />;
       case 'feedback':
         return <FeedbackViewer />;
       case 'settings':
@@ -98,9 +105,11 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
       isDarkMode={isDarkMode}
       onToggleDarkMode={onToggleDarkMode}
     >
+      <SchoolBar page={currentPage} open={() => handleNavigate('schools')}>
       <Suspense fallback={<AdminPageLoader />}>
         {renderPage()}
       </Suspense>
+      </SchoolBar>
     </AdminLayout>
   );
 }

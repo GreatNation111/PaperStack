@@ -10,3 +10,10 @@ export function nativePlatform(): 'ios' | 'android' | 'web' {
     if (platform === 'ios' || platform === 'android') return platform;
     return 'web';
 }
+
+/** Match Android navigation in the Capacitor app, mobile browser and installed PWA. */
+export function usesAndroidNavigation(): boolean {
+    const platform = nativePlatform();
+    return platform === 'android' ||
+        (platform === 'web' && typeof navigator !== 'undefined' && /\bAndroid\b/i.test(navigator.userAgent));
+}

@@ -3,7 +3,7 @@ import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
 import { setSignedInHint } from '@/lib/authHint';
-import { referralCreateFields } from '@/lib/growth';
+import { clearReferralCode, referralCreateFields } from '@/lib/growth';
 import { usePresence } from '@/app/hooks/usePresence';
 import { touchLastActive } from '@/lib/lastActive';
 
@@ -77,6 +77,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 return;
             }
 
+            setUserProfile(null);
             // Clean up previous profile listener if any
             if (unsubscribeProfile) {
                 unsubscribeProfile();
@@ -140,6 +141,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                             ...referralCreateFields(),
                         });
                     }
+                    clearReferralCode();
                 }
             } catch (error: any) {
                 console.error("[AuthContext] Error checking admin status:", error);
@@ -190,7 +192,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (!currentUser) return;
         try {
             const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
-            if (userDoc.exists()) {
+            if (activeUidRef.current === currentUser.uid && userDoc.exists()) {
                 setUserProfile(userDoc.data());
             }
         } catch (error) {

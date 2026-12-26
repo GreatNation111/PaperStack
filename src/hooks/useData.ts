@@ -1,3 +1,9 @@
+import { useMemo } from 'react';
+import {currentPolicy} from '@/lib/currentSchool';
+import {effectivePricing} from '@/lib/schoolPolicy';
+import { currentSchool } from '@/lib/currentSchool';
+import { schoolOfProfile } from '@/lib/campus';
+import { campusPath, personalPath } from '@/lib/currentSchool';
 import { useState, useEffect } from 'react';
 import {
     collection,
@@ -23,6 +29,10 @@ import { getPaperAcademicYear, normalizePaperSemester } from '@/utils/academicYe
 import { isPaperPublished } from '@/utils/paperStatus';
 
 export interface Department {
+    levels?: string[];
+    // The department ID is the stored campus + department selection.
+    schoolName?: string;
+    options?: string[];
     id: string;
     name: string;
     code?: string;
@@ -314,13 +324,13 @@ function mapCourseDoc(d: any): Course {
 async function mergeCoursePageCounts(courses: Course[], departmentId?: string) {
     const papersQuery = departmentId
         ? query(
-            collection(db, 'papers'),
+            collection(db, campusPath('papers')),
             or(
                 where('departmentId', '==', departmentId),
                 where('departmentIds', 'array-contains', departmentId)
             )
         )
-        : query(collection(db, 'papers'));
+        : query(collection(db, campusPath('papers')));
 
     const papersSnapshot = await getDocs(papersQuery);
     const paperCountsByCourse: Record<string, number> = {};
@@ -370,7 +380,7 @@ export function useDepartments() {
         let isMounted = true;
         const fetchDepartments = async () => {
             try {
-                const q = query(collection(db, 'departments'));
+                const q = query(collection(db, campusPath('departments')));
                 const snapshot = await getDocs(q);
                 if (!isMounted) return;
                 const depts: Department[] = snapshot.docs.map((d: any) => {
@@ -378,6 +388,8 @@ export function useDepartments() {
                     return {
                         id: d.id,
                         name: data.name || d.id,
+                        schoolName: typeof data.schoolName === 'string' ? data.schoolName : undefined,
+                        options: Array.isArray(data.options) ? data.options.filter((s: unknown) => typeof s === 'string' && s.trim()) : undefined,
                         code: data.code,
                         icon: data.icon,
                         iconUrl: data.iconUrl,
@@ -422,7 +434,7 @@ export function useCourses(departmentId: string | undefined) {
             setLoading(!coursesCache[departmentId]);
             try {
                 const q = query(
-                    collection(db, 'courses'),
+                    collection(db, campusPath('courses')),
                     or(
                         where('departmentId', '==', departmentId),
                         where('departmentIds', 'array-contains', departmentId)
@@ -462,7 +474,7 @@ export function useAllCourses() {
         const fetchCourses = async () => {
             setLoading(!allCoursesCache);
             try {
-                const snapshot = await getDocs(query(collection(db, 'courses')));
+                const snapshot = await getDocs(query(collection(db, campusPath('courses'))));
                 if (!isMounted) return;
                 const baseCourses = snapshot.docs.map(mapCourseDoc);
                 const cs = await mergeCoursePageCounts(baseCourses);
@@ -490,7 +502,7 @@ export function useContributors() {
         let isMounted = true;
         const fetchContributors = async () => {
             try {
-                const q = query(collection(db, 'contributors'), orderBy('contributionCount', 'desc'), limit(10));
+                const q = query(collection(db, campusPath('contributors')), orderBy('contributionCount', 'desc'), limit(10));
                 const snapshot = await getDocs(q);
                 if (!isMounted) return;
                 const contribs: Contributor[] = snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as Contributor));
@@ -522,7 +534,7 @@ export function useRecentPapers(departmentId: string | undefined) {
                 let q;
                 if (departmentId) {
                     q = query(
-                        collection(db, 'papers'),
+                        collection(db, campusPath('papers')),
                         or(
                             where('departmentId', '==', departmentId),
                             where('departmentIds', 'array-contains', departmentId)
@@ -531,7 +543,7 @@ export function useRecentPapers(departmentId: string | undefined) {
                         limit(20)
                     );
                 } else {
-                    q = query(collection(db, 'papers'), orderBy('createdAt', 'desc'), limit(20));
+                    q = query(collection(db, campusPath('papers')), orderBy('createdAt', 'desc'), limit(20));
                 }
 
                 const snapshot = await getDocs(q);
@@ -567,7 +579,7 @@ export function useNotifications(userId: string | undefined) {
             return;
         }
 
-        const q = query(collection(db, 'notifications'), orderBy('createdAt', 'desc'), limit(50));
+        const q = query(collection(db, campusPath('notifications')), orderBy('createdAt', 'desc'), limit(50));
 
         const unsubscribe = onSnapshot(q, async (snapshot) => {
             try {
@@ -582,7 +594,7 @@ export function useNotifications(userId: string | undefined) {
                 const receipts: Record<string, boolean> = {};
                 const deletedReceipts: Record<string, boolean> = {};
                 try {
-                    const userReadRef = collection(db, 'users', userId, 'read_notifications');
+                    const userReadRef = collection(db, personalPath(userId, 'read_notifications'));
                     const readSnap = await getDocs(userReadRef);
                     readSnap.docs.forEach(d => {
                         receipts[d.id] = true;
@@ -592,7 +604,7 @@ export function useNotifications(userId: string | undefined) {
                 }
 
                 try {
-                    const userDeletedRef = collection(db, 'users', userId, 'deleted_notifications');
+                    const userDeletedRef = collection(db, personalPath(userId, 'deleted_notifications'));
                     const deletedSnap = await getDocs(userDeletedRef);
                     deletedSnap.docs.forEach(d => {
                         deletedReceipts[d.id] = true;
@@ -656,14 +668,14 @@ export function useNotifications(userId: string | undefined) {
 
 export async function markNotificationRead(userId: string, notificationId: string) {
     if (!userId) return;
-    const userReadRef = doc(db, 'users', userId, 'read_notifications', notificationId);
+    const userReadRef = doc(db, personalPath(userId, 'read_notifications'), notificationId);
     await setDoc(userReadRef, { readAt: new Date() });
 }
 
 export async function markAllNotificationsAsRead(userId: string, notificationIds: string[]) {
     if (!userId || notificationIds.length === 0) return;
     const promises = notificationIds.map(id => {
-        const userReadRef = doc(db, 'users', userId, 'read_notifications', id);
+        const userReadRef = doc(db, personalPath(userId, 'read_notifications'), id);
         return setDoc(userReadRef, { readAt: new Date() });
     });
     await Promise.all(promises);
@@ -671,7 +683,7 @@ export async function markAllNotificationsAsRead(userId: string, notificationIds
 
 export async function deleteNotificationForUser(userId: string, notificationId: string) {
     if (!userId || !notificationId) return;
-    const userDeletedRef = doc(db, 'users', userId, 'deleted_notifications', notificationId);
+    const userDeletedRef = doc(db, personalPath(userId, 'deleted_notifications'), notificationId);
     await setDoc(userDeletedRef, { deletedAt: new Date() });
 }
 
@@ -807,7 +819,7 @@ export async function submitStudentFeedback({
     if (!user?.uid) return;
 
     const now = new Date();
-    const feedbackRef = doc(db, 'student_feedback', user.uid);
+    const feedbackRef = doc(db, campusPath('student_feedback'), user.uid);
 
     await setDoc(feedbackRef, {
         userId: user.uid,
@@ -830,7 +842,7 @@ export function useStudentFeedbackResponses() {
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        const q = query(collection(db, 'student_feedback'), orderBy('createdAt', 'desc'));
+        const q = query(collection(db, campusPath('student_feedback')), orderBy('createdAt', 'desc'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             setFeedback(snapshot.docs.map(d => ({ id: d.id, ...(d.data() as any) } as StudentFeedback)));
             setLoading(false);
@@ -845,51 +857,6 @@ export function useStudentFeedbackResponses() {
     return { feedback, loading };
 }
 
-function getFeatureInterestDocId(userId: string, featureName: string) {
-    const featureKey = featureName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '_')
-        .replace(/^_+|_+$/g, '') || 'feature';
-
-    return `${userId}_${featureKey}`;
-}
-
-export async function recordFeatureInterest(user: any, featureName: string) {
-    if (!user?.uid) return;
-    await setDoc(doc(db, 'feature_interest', getFeatureInterestDocId(user.uid, featureName)), {
-        userId: user.uid,
-        userName: user.displayName || user.name || 'Anonymous',
-        userEmail: user.email || '',
-        userAvatar: resolveAvatarPhoto({ avatar: user.avatar, photoURL: user.photoURL, avatarMode: user.avatarMode }) || '',
-        feature: featureName,
-        timestamp: new Date()
-    });
-}
-
-export function useFeatureInterests(userId: string | undefined) {
-    const [interests, setInterests] = useState<string[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        if (!userId) {
-            setInterests([]);
-            setLoading(false);
-            return;
-        }
-
-        const q = query(collection(db, 'feature_interest'), where('userId', '==', userId));
-        const unsubscribe = onSnapshot(q, (snapshot) => {
-            const features = snapshot.docs.map(doc => doc.data().feature as string);
-            setInterests([...new Set(features)]);
-            setLoading(false);
-        });
-
-        return () => unsubscribe();
-    }, [userId]);
-
-    return { interests, loading };
-}
-
 export function useBookmarks(userId: string | undefined) {
     const [bookmarkIds, setBookmarkIds] = useState<string[]>([]);
     const [loading, setLoading] = useState(true);
@@ -900,7 +867,7 @@ export function useBookmarks(userId: string | undefined) {
             setLoading(false);
             return;
         }
-        const q = collection(db, 'users', userId, 'bookmarks');
+        const q = collection(db, personalPath(userId, 'bookmarks'));
         const unsubscribe = onSnapshot(q, (snapshot) => {
             setBookmarkIds(snapshot.docs.map(doc => doc.id));
             setLoading(false);
@@ -924,7 +891,7 @@ export function useBookmarkedCourses(userId: string | undefined) {
         }
 
         // Listen to bookmarks subcollection
-        const bookmarksRef = collection(db, 'users', userId, 'bookmarks');
+        const bookmarksRef = collection(db, personalPath(userId, 'bookmarks'));
         const unsubscribe = onSnapshot(bookmarksRef, async (snapshot) => {
             try {
                 const bookmarkedIds = snapshot.docs.map(doc => doc.id);
@@ -940,7 +907,7 @@ export function useBookmarkedCourses(userId: string | undefined) {
                 const coursesData: Course[] = [];
                 for (const id of bookmarkedIds) {
                     try {
-                        const courseDoc = await getDocs(query(collection(db, 'courses'), where('__name__', '==', id)));
+                        const courseDoc = await getDocs(query(collection(db, campusPath('courses')), where('__name__', '==', id)));
                         if (!courseDoc.empty) {
                             const data = courseDoc.docs[0].data();
                             coursesData.push({
@@ -983,7 +950,7 @@ export function useBookmarkedPapers(userId: string | undefined) {
 
         const fetchBookmarks = async () => {
             try {
-                const q = collection(db, 'users', userId, 'bookmarks');
+                const q = collection(db, personalPath(userId, 'bookmarks'));
                 await getDocs(q);
                 setPapers([]);
             } catch (e) {
@@ -1002,7 +969,7 @@ export function useBookmarkedPapers(userId: string | undefined) {
 
 export async function toggleBookmark(userId: string, courseId: string, isCurrentlyBookmarked: boolean) {
     if (!userId) return;
-    const ref = doc(db, 'users', userId, 'bookmarks', courseId);
+    const ref = doc(db, personalPath(userId, 'bookmarks'), courseId);
     if (isCurrentlyBookmarked) {
         try {
             await deleteDoc(ref);
@@ -1023,7 +990,7 @@ export async function recordRecentCourse(userId: string, courseOrId: Course | st
     if (typeof courseOrId === 'string') {
         targetCourseId = courseOrId;
         try {
-            const courseDoc = await getDoc(doc(db, 'courses', targetCourseId));
+            const courseDoc = await getDoc(doc(db, campusPath('courses'), targetCourseId));
             if (courseDoc.exists()) {
                 courseData = { id: courseDoc.id, ...(courseDoc.data() as any) };
             } else {
@@ -1052,7 +1019,7 @@ export async function recordRecentCourse(userId: string, courseOrId: Course | st
 
     if (!targetCourseId) return;
 
-    const ref = doc(db, 'users', userId, 'recent_courses', targetCourseId);
+    const ref = doc(db, personalPath(userId, 'recent_courses'), targetCourseId);
     await setDoc(ref, {
         courseId: targetCourseId,
         code: courseData.code || paperMeta?.code || '',
@@ -1070,7 +1037,7 @@ export async function recordRecentCourse(userId: string, courseOrId: Course | st
 
 export async function recordPaperDownload(userId: string, paper: Paper) {
     if (!userId || !paper.id) return;
-    const ref = doc(db, 'users', userId, 'downloaded_papers', paper.id);
+    const ref = doc(db, personalPath(userId, 'downloaded_papers'), paper.id);
     const academicYear = getPaperAcademicYear(paper);
     await setDoc(ref, {
         paperId: paper.id,
@@ -1094,7 +1061,7 @@ export async function recordPaperDownload(userId: string, paper: Paper) {
 
 export async function removePaperDownload(userId: string, paperId: string) {
     if (!userId || !paperId) return;
-    await deleteDoc(doc(db, 'users', userId, 'downloaded_papers', paperId));
+    await deleteDoc(doc(db, personalPath(userId, 'downloaded_papers'), paperId));
     if (downloadedPapersCache[userId]) {
         downloadedPapersCache[userId] = downloadedPapersCache[userId].filter(paper => paper.id !== paperId);
     }
@@ -1136,7 +1103,7 @@ export function useDownloadedPapers(userId: string | undefined) {
         }
 
         const q = query(
-            collection(db, 'users', userId, 'downloaded_papers'),
+            collection(db, personalPath(userId, 'downloaded_papers')),
             orderBy('downloadedAt', 'desc')
         );
 
@@ -1170,7 +1137,7 @@ export function useRecentCourses(userId: string | undefined) {
 
         // Listen to recent_courses subcollection with real-time updates
         const q = query(
-            collection(db, 'users', userId, 'recent_courses'),
+            collection(db, personalPath(userId, 'recent_courses')),
             orderBy('viewedAt', 'desc'),
             limit(10)
         );
@@ -1184,7 +1151,7 @@ export function useRecentCourses(userId: string | undefined) {
             for (let i = 0; i < courseIds.length; i += 30) {
                 const batch = courseIds.slice(i, i + 30);
                 try {
-                    const coursesSnap = await getDocs(query(collection(db, 'courses'), where(documentId(), 'in', batch)));
+                    const coursesSnap = await getDocs(query(collection(db, campusPath('courses')), where(documentId(), 'in', batch)));
                     coursesSnap.docs.forEach(courseDoc => {
                         liveCourses[courseDoc.id] = courseDoc.data();
                     });
@@ -1193,7 +1160,7 @@ export function useRecentCourses(userId: string | undefined) {
                 }
 
                 try {
-                    const papersSnap = await getDocs(query(collection(db, 'papers'), where('courseId', 'in', batch)));
+                    const papersSnap = await getDocs(query(collection(db, campusPath('papers')), where('courseId', 'in', batch)));
                     papersSnap.docs.forEach(paperDoc => {
                         const data = paperDoc.data() as any;
                         const pageCount = Number(data.pageCount || 0);
@@ -1253,7 +1220,7 @@ export function useCourse(courseIdOrCode: string | undefined) {
             setLoading(true);
             try {
                 // 1. Try fetching by document ID
-                const docRef = doc(db, 'courses', courseIdOrCode);
+                const docRef = doc(db, campusPath('courses'), courseIdOrCode);
                 const snapshot = await getDoc(docRef);
                 if (snapshot.exists()) {
                     if (isMounted) setCourse(mapCourseDoc(snapshot));
@@ -1262,7 +1229,7 @@ export function useCourse(courseIdOrCode: string | undefined) {
 
                 // 2. Fallback: try fetching by course code
                 const q = query(
-                    collection(db, 'courses'),
+                    collection(db, campusPath('courses')),
                     where('code', '==', courseIdOrCode.toUpperCase()),
                     limit(1)
                 );
@@ -1304,7 +1271,7 @@ export function usePapers(_courseId: string | undefined, departmentId: string | 
             setLoading(true);
             try {
                 const q = query(
-                    collection(db, 'papers'),
+                    collection(db, campusPath('papers')),
                     or(
                         where('departmentId', '==', departmentId),
                         where('departmentIds', 'array-contains', departmentId)
@@ -1344,7 +1311,7 @@ export function usePaper(paperId: string | undefined) {
         const fetchPaper = async () => {
             setLoading(true);
             try {
-                const docRef = doc(db, 'papers', paperId);
+                const docRef = doc(db, campusPath('papers'), paperId);
                 const docSnap = await getDoc(docRef);
                 if (!isMounted) return;
                 if (docSnap.exists() && isPaperPublished(docSnap.data())) {
@@ -1384,7 +1351,7 @@ export function useCoursePapers(courseId: string | undefined) {
             setLoading(true);
             try {
                 const q = query(
-                    collection(db, 'papers'),
+                    collection(db, campusPath('papers')),
                     or(
                         where('courseId', '==', courseId),
                         where('courseIds', 'array-contains', courseId)
@@ -1419,7 +1386,7 @@ export function useUserCount() {
             try {
                 const q = query(collection(db, 'users'));
                 const snapshot = await getDocs(q);
-                if (isMounted) setCount(snapshot.size);
+                if (isMounted) setCount(snapshot.docs.filter(d=>schoolOfProfile(d.data())===currentSchool()).length);
             } catch (err) {
                 console.error('Error fetching user count:', err);
             } finally {
@@ -1436,7 +1403,7 @@ export function useUserCount() {
 
 export async function createGlobalNotification(title: string, message: string, type: 'info' | 'alert' | 'success') {
     try {
-        await addDoc(collection(db, 'notifications'), {
+        await addDoc(collection(db, campusPath('notifications')), {
             title,
             message,
             type,
@@ -1450,6 +1417,7 @@ export async function createGlobalNotification(title: string, message: string, t
 }
 
 export interface GlobalConfig {
+    repeated?:boolean; contributions?:boolean;
     maintenanceMode: boolean;
     currentSemester: string;
     currentSession: string;
@@ -1469,6 +1437,7 @@ export {
 } from '@/lib/pricingPlans';
 
 export function useGlobalConfig() {
+    const policy=currentPolicy();
     const [config, setConfig] = useState<GlobalConfig>(
         globalConfigCache || {
             maintenanceMode: false,
@@ -1507,7 +1476,8 @@ export function useGlobalConfig() {
         return () => unsubscribe();
     }, []);
 
-    return { config, loading };
+    const effectiveConfig=useMemo(()=>policy?{...config,...policy,currentSemester:policy.currentSemester==='1st'?'First':policy.currentSemester==='2nd'?'Second':config.currentSemester}:config,[config,policy]);
+    return {config:effectiveConfig, loading };
 }
 
 export function usePricingConfig() {
@@ -1532,7 +1502,9 @@ export function usePricingConfig() {
         return () => unsubscribe();
     }, []);
 
-    return { pricingConfig, loading, error, plansPersisted: Boolean(pricingConfig?.plansPersisted) };
+    const policy=currentPolicy();
+    const effective=useMemo(()=>pricingConfig&&policy?effectivePricing(pricingConfig,policy):pricingConfig,[pricingConfig,policy]);
+    return { pricingConfig:effective, loading, error, plansPersisted: Boolean(pricingConfig?.plansPersisted) };
 }
 
 // PREMIUM ARCHITECTURE HOOKS & FUNCTIONS
@@ -1642,12 +1614,12 @@ export function useCurriculumCatalog() {
     const [loading, setLoading] = useState(!catalogCoursesCache || !curriculumAssociationsCache);
 
     useEffect(() => {
-        const unsubscribeCourses = onSnapshot(collection(db, 'course_catalog'), (snapshot) => {
+        const unsubscribeCourses = onSnapshot(collection(db, campusPath('course_catalog')), (snapshot) => {
             const next = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CatalogCourse));
             catalogCoursesCache = next;
             setCourses(next);
         }, error => console.error('Could not load the curriculum catalogue:', error));
-        const unsubscribeAssociations = onSnapshot(collection(db, 'curriculum_associations'), (snapshot) => {
+        const unsubscribeAssociations = onSnapshot(collection(db, campusPath('curriculum_associations')), (snapshot) => {
             const next = snapshot.docs.map(item => ({ id: item.id, ...item.data() } as CurriculumAssociationRecord));
             curriculumAssociationsCache = next;
             setAssociations(next);
@@ -1687,7 +1659,7 @@ export function useTimetable(departmentId: string | undefined, enabled = true) {
             setLoading(true);
         }
 
-        const unsub = onSnapshot(doc(db, 'timetables', departmentId), (snap) => {
+        const unsub = onSnapshot(doc(db, campusPath('timetables'), departmentId), (snap) => {
             if (snap.exists()) {
                 const data = snap.data() as Timetable;
                 timetableCache[departmentId] = data;
@@ -1738,8 +1710,8 @@ export function usePersonalTimetable(userId: string | undefined, enabled = true)
             setExamOverrides(personalOverridesCache[userId]);
         }
 
-        const eventsRef = collection(db, 'users', userId, 'personal_timetable_events');
-        const overridesRef = collection(db, 'users', userId, 'timetable_overrides');
+        const eventsRef = collection(db, personalPath(userId, 'personal_timetable_events'));
+        const overridesRef = collection(db, personalPath(userId, 'timetable_overrides'));
 
         const unsubEvents = onSnapshot(eventsRef, (snap) => {
             const list = snap.docs.map(d => ({
@@ -1827,13 +1799,13 @@ export async function savePersonalTimetableEvent(
         createdAt: event.createdAt || new Date().toISOString(),
     });
 
-    await setDoc(doc(db, 'users', userId, 'personal_timetable_events', eventId), payload, { merge: true });
+    await setDoc(doc(db, personalPath(userId, 'personal_timetable_events'), eventId), payload, { merge: true });
     return payload;
 }
 
 export async function deletePersonalTimetableEvent(userId: string, eventId: string) {
     if (!userId || !eventId) return;
-    await deleteDoc(doc(db, 'users', userId, 'personal_timetable_events', eventId));
+    await deleteDoc(doc(db, personalPath(userId, 'personal_timetable_events'), eventId));
 }
 
 export async function savePersonalExamOverride(userId: string, override: PersonalExamOverride) {
@@ -1858,7 +1830,7 @@ export async function savePersonalExamOverride(userId: string, override: Persona
     });
 
     await setDoc(
-        doc(db, 'users', userId, 'timetable_overrides', docId),
+        doc(db, personalPath(userId, 'timetable_overrides'), docId),
         payload,
         { merge: true }
     );
@@ -1867,7 +1839,7 @@ export async function savePersonalExamOverride(userId: string, override: Persona
 export async function removePersonalExamOverride(userId: string, examKey: string) {
     if (!userId || !examKey) return;
     const docId = examKey.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 120);
-    await deleteDoc(doc(db, 'users', userId, 'timetable_overrides', docId));
+    await deleteDoc(doc(db, personalPath(userId, 'timetable_overrides'), docId));
 }
 
 export async function submitTimetableCorrectionReport(payload: {
@@ -1910,7 +1882,7 @@ export async function submitTimetableCorrectionReport(payload: {
         reason: payload.reason || '',
         createdAt: new Date(),
     });
-    await addDoc(collection(db, 'admin_submissions'), cleanPayload);
+    await addDoc(collection(db, campusPath('admin_submissions')), cleanPayload);
 }
 
 export interface RepeatedQuestion {
@@ -1949,7 +1921,7 @@ export function useRepeatedQuestions(departmentId: string | undefined, enabled =
             setLoading(true);
         }
 
-        const unsub = onSnapshot(doc(db, 'repeated_questions', departmentId), (snap) => {
+        const unsub = onSnapshot(doc(db, campusPath('repeated_questions'), departmentId), (snap) => {
             if (snap.exists()) {
                 const next = snap.data() as RepeatedQuestionsData;
                 repeatedQuestionsCache[departmentId] = next;
@@ -2009,33 +1981,31 @@ export function useCourseThumbnails(courseIds: string[]) {
                 batches.push(courseIds.slice(i, i + 30));
             }
 
+            // A single high-volume course must not crowd out another course's preview.
+            // Query shared paper associations only for courses still missing an image.
             for (const batch of batches) {
-                try {
-                    const q = query(
-                        collection(db, 'papers'),
-                        where('courseId', 'in', batch),
-                        limit(batch.length * 4)
-                    );
-                    const snapshot = await getDocs(q);
-                    snapshot.docs.forEach(d => {
-                        const data = d.data();
-                        if (!isPaperPublished(data)) return;
-                        const thumb = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
-                        if (!thumb) return;
-
-                        if (data.courseId && !thumbMap[data.courseId]) {
-                            thumbMap[data.courseId] = thumb;
-                        }
-                        if (Array.isArray(data.courseIds)) {
-                            for (const cId of data.courseIds) {
-                                if (typeof cId === 'string' && !thumbMap[cId]) {
-                                    thumbMap[cId] = thumb;
-                                }
+                for (const shared of [false, true]) {
+                    if (!isMounted) return;
+                    const ids = batch.filter(id => !thumbMap[id]);
+                    if (!ids.length) break;
+                    try {
+                        const snapshot = await getDocs(query(
+                            collection(db, campusPath('papers')),
+                            shared ? where('courseIds', 'array-contains-any', ids) : where('courseId', 'in', ids)
+                        ));
+                        for (const paper of snapshot.docs) {
+                            const data = paper.data();
+                            if (!isPaperPublished(data)) continue;
+                            const url = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
+                            if (!url) continue;
+                            const linked = Array.isArray(data.courseIds) ? data.courseIds : [];
+                            for (const id of [data.courseId, ...linked]) {
+                                if (typeof id === 'string' && ids.includes(id) && !thumbMap[id]) thumbMap[id] = url;
                             }
                         }
-                    });
-                } catch (err) {
-                    console.warn('[useCourseThumbnails] Error fetching batch:', err);
+                    } catch (err) {
+                        console.warn('[useCourseThumbnails] Error fetching batch:', err);
+                    }
                 }
             }
 

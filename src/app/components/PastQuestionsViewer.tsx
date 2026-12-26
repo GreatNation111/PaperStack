@@ -1,8 +1,11 @@
-import { ArrowLeft, Download, Bookmark, ZoomIn, ZoomOut, Minimize2, Maximize2, Loader2, Sparkles, X, CheckCircle } from 'lucide-react';
+import { StackyArt } from './StackyArt';
+import { campusPath } from '@/lib/currentSchool';
+import { PaperToolbar } from './PaperToolbar';
+import { Minimize2, Sparkles, X } from 'lucide-react';
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Paper, usePaper, useBookmarks, useDownloadedPapers, useUserProfile, recordRecentCourse } from '@/hooks/useData';
-import { useState, useEffect, useRef, useMemo } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, useMemo } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
 import { doc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
@@ -10,17 +13,18 @@ import { getOfflinePaper } from '@/lib/indexedDB';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
-import { PaperStackLoader } from '@/app/components/PaperStackMark';
+import { PdfDocumentSkeleton } from './LoadingSkeleton';
 import { AskStackyPill } from '@/features/ai/AskStackyPill';
 import { markValueMoment } from '@/lib/growth';
 import { trackPositiveMoment } from '@/lib/ratePrompt';
-import { PaperToolButtons, QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
+import { QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
 import { paperShareText, type ScanReason } from '@/lib/paperShare';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
 import { recordPaperOpen } from '@/features/study-card/trackStudy';
-import { nativeShare, openWhatsApp } from '@/lib/growthClient';
-import { isNativeApp } from '@/native/platform';
+import { nativeShare } from '@/lib/growthClient';
 import { SITE_ORIGIN, SUPPORT_EMAIL } from '@/lib/siteConfig';
+import { isNativeApp } from '@/native/platform';
+import { clampPaperZoom } from '@/native/experience';
 
 /**
  * Canvas-based PDF viewer using pdf.js.
@@ -132,8 +136,9 @@ function PdfCanvasViewer({ source, scale, retryKey, onRetry, cropPage, onLongPre
 
   if (pdfLoading) {
     return (
-      <div className="flex flex-col items-center justify-center py-20 gap-3">
-        <PaperStackLoader label="Loading PDF..." />
+      <div role="status" aria-busy="true" className="w-full py-4">
+        <span className="sr-only">Loading PDF</span>
+        <PdfDocumentSkeleton />
       </div>
     );
   }
@@ -153,10 +158,10 @@ function PdfCanvasViewer({ source, scale, retryKey, onRetry, cropPage, onLongPre
   }
 
   return (
-    <div className="flex flex-col items-center w-full max-w-[800px] gap-3">
+    <div className="flex flex-col items-center shrink-0 mx-auto gap-3" style={{ width: scale * 100 + '%', maxWidth: 800 * scale }}>
       {Array.from({ length: pageCount }, (_, index) => (
         <PdfPageCanvas
-          key={`${index + 1}-${scale}`}
+          key={index + 1}
           pdf={pdfDocRef.current}
           pageNumber={index + 1}
           scale={scale}
@@ -181,7 +186,12 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [shouldRender, setShouldRender] = useState(pageNumber === 1);
   const [height, setHeight] = useState(520);
+  const [pageWidth, setPageWidth] = useState<number>();
+  const [ready, setReady] = useState(false);
   const [renderError, setRenderError] = useState<string | null>(null);
+  const [pressPoint, setPressPoint] = useState<{ x: number; y: number }>();
+  useEffect(() => { if (!cropping) setPressPoint(undefined); }, [cropping]);
+  const origin = useRef({ x: 0, y: 0 });
   const hold = useRef<number | null>(null);
 
   useEffect(() => {
@@ -219,7 +229,7 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
 
       canvas.width = viewport.width;
       canvas.height = viewport.height;
-      canvas.style.maxWidth = `${viewport.width}px`;
+      setPageWidth(viewport.width);
       setHeight(viewport.height);
 
       const ctx = canvas.getContext('2d');
@@ -227,6 +237,7 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
 
       renderTask = page.render({ canvasContext: ctx, viewport, canvas } as any);
       await renderTask.promise;
+      if (!cancelled) setReady(true);
     };
 
     renderPage().catch(err => {
@@ -247,6 +258,8 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
     hold.current = null;
   };
 
+  useEffect(() => () => clearHold(), []);
+
   const snapBox = (box: CropBox) => {
     const canvas = canvasRef.current;
     if (!canvas || !onSnap) return;
@@ -261,24 +274,31 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
   return (
     <div
       ref={wrapperRef}
-      className="relative w-full flex justify-center"
+      className="relative w-full shrink-0 flex justify-center"
       style={{ minHeight: shouldRender ? undefined : `${height}px` }}
       onPointerDown={(event) => {
-        if (cropping || (event.target as HTMLElement).closest('button')) return;
+        if (!event.isPrimary) { clearHold(); return; } // A second finger belongs to a pinch.
+        if (!ready || cropping || (event.target as HTMLElement).closest('button')) return;
         const startX = event.clientX;
         const startY = event.clientY;
         clearHold();
-        hold.current = window.setTimeout(() => onLongPress?.(), 480);
-        const move = (moveEvent: PointerEvent) => {
-          if (Math.abs(moveEvent.clientX - startX) > 10 || Math.abs(moveEvent.clientY - startY) > 10) clearHold();
-        };
-        const up = () => {
-          clearHold();
-          window.removeEventListener('pointermove', move);
-          window.removeEventListener('pointerup', up);
-        };
-        window.addEventListener('pointermove', move);
-        window.addEventListener('pointerup', up);
+        const bounds = canvasRef.current?.getBoundingClientRect();
+        if (!bounds || !onLongPress) return;
+        hold.current = window.setTimeout(() => {
+          hold.current = null;
+          setPressPoint({ x: (startX - bounds.left) / bounds.width, y: (startY - bounds.top) / bounds.height });
+          onLongPress();
+        }, 480);
+        origin.current = { x: startX, y: startY };
+      }}
+      onPointerMove={event => {
+        if (Math.hypot(event.clientX - origin.current.x, event.clientY - origin.current.y) > 10) clearHold();
+      }}
+      onPointerCancel={clearHold}
+      onPointerLeave={clearHold}
+      onPointerUp={clearHold}
+      onContextMenu={event => {
+        if (ready) event.preventDefault();
       }}
     >
       {shouldRender ? (
@@ -287,12 +307,13 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
             Page {pageNumber} could not render: {renderError}
           </div>
         ) : (
-          <div className="relative w-full">
+          <div className="relative w-full" style={{ maxWidth: pageWidth }}>
             <canvas
+              data-page={ready ? pageNumber : undefined}
               ref={canvasRef}
               className="block w-full h-auto rounded shadow-[0_2px_12px_rgba(0,0,0,0.15)] bg-white"
             />
-            {cropping && <QuestionCrop onConfirm={snapBox} />}
+            {cropping && <QuestionCrop initialPoint={pressPoint} onConfirm={snapBox} />}
           </div>
         )
       ) : (
@@ -312,7 +333,23 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const [reportOpen, setReportOpen] = useState(false);
   const [reportBusy, setReportBusy] = useState(false);
   const [removalSent, setRemovalSent] = useState(false);
+  const viewer = useRef<HTMLDivElement>(null);
   const [cropPage, setCropPage] = useState<number | null>(null);
+  // Keep the pressed part of the page in place as the selection instructions appear.
+  const anchor = useRef<{ canvas: HTMLCanvasElement; top: number } | null>(null);
+  const selectPage = (page: number) => {
+    const canvas = viewer.current?.querySelector<HTMLCanvasElement>(`canvas[data-page="${page}"]`);
+    if (canvas) anchor.current = { canvas, top: canvas.getBoundingClientRect().top };
+    setReportOpen(false);
+    setCropPage(page);
+  };
+  useLayoutEffect(() => {
+    if (anchor.current && viewer.current) {
+      const { canvas, top } = anchor.current;
+      viewer.current.scrollTop += canvas.getBoundingClientRect().top - top;
+      anchor.current = null;
+    }
+  }, [cropPage]);
 
   const { paper: fetchedPaper, loading } = usePaper(paperId);
   const devSample: Paper | null = import.meta.env.DEV && paperId === 'sample'
@@ -438,7 +475,37 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
     offlinePdfData ? { data: offlinePdfData } : null
   ), [offlinePdfData]);
 
-  const toggleFullscreen = () => setIsFullscreen(!isFullscreen);
+  const reader = useRef<HTMLDivElement>(null);
+  const toggleFullscreen = () => {
+    if (isFullscreen) {
+      setIsFullscreen(false);
+      if (document.fullscreenElement === reader.current && document.fullscreenElement) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      return;
+    }
+    setReportOpen(false);
+    setIsFullscreen(true);
+    // iPhone Safari may not offer element fullscreen. Keep immersive reading available there.
+    if (document.fullscreenEnabled && reader.current?.requestFullscreen) {
+      void reader.current.requestFullscreen().catch(() => {});
+    }
+  };
+
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const changed = () => { if (!document.fullscreenElement) setIsFullscreen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === 'Escape') setIsFullscreen(false); };
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('fullscreenchange', changed);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.body.style.overflow = previous;
+      document.removeEventListener('fullscreenchange', changed);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [isFullscreen]);
 
   const handleDownload = async () => {
     if (!paper?.pdfUrl && !paper?.richTextContent) return;
@@ -489,7 +556,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         }
       }
       
-      toast.success({ title: 'Saved offline', description: 'You can open it in the Library.' });
+      toast.success({ title: 'Saved offline', description: <span className="flex items-center gap-3"><StackyArt scene="saved" pro={!!profile?.isPremium} size={56}/>You can open it in the Library.</span> });
     } catch (error) {
       console.error('Download failed:', error);
       toast.error({ title: 'Could not save offline', description: 'Check your connection and try again.' });
@@ -501,21 +568,41 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   const shareUrl = paper?.id ? `${SITE_ORIGIN}/share/${paper.id}` : '';
   const shareText = paper ? paperShareText(paper.code || '', String(paper.year || ''), shareUrl) : '';
 
-  const shareWhatsApp = () => {
+  const sharePaper = async () => {
     if (!shareUrl) return;
-    openWhatsApp(shareText);
+    if (await nativeShare(paper?.code || 'PaperStack', shareText.replace(shareUrl, '').trim(), shareUrl)) return;
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      toast.success('Paper link copied');
+    } catch {
+      window.prompt('Copy the paper link', shareUrl);
+    }
   };
 
-  const shareNative = () => {
-    if (!shareUrl) return;
-    void nativeShare(paper?.code || 'PaperStack', shareText, shareUrl);
+  const toggleSelection = () => {
+    if (cropPage !== null) return setCropPage(null);
+    const area = viewer.current;
+    if (!area) return;
+    const bounds = area.getBoundingClientRect();
+    let page = 0;
+    let largest = 0;
+    area.querySelectorAll<HTMLCanvasElement>('canvas[data-page]').forEach(canvas => {
+      const rect = canvas.getBoundingClientRect();
+      const visible = Math.min(bounds.bottom, rect.bottom) - Math.max(bounds.top, rect.top);
+      if (visible > largest) {
+        largest = visible;
+        page = Number(canvas.dataset.page);
+      }
+    });
+    if (!page) return toast.info('Wait for the page to load, then try again.');
+    selectPage(page);
   };
 
   const sendReport = async (reason: ScanReason, note: string) => {
     if (!user || !paper || reportBusy) return;
     setReportBusy(true);
     try {
-      await addDoc(collection(db, 'scan_reports'), {
+      await addDoc(collection(db, campusPath('scan_reports')), {
         uid: user.uid,
         paperId: paper.id.slice(0, 200),
         courseCode: (paper.code || '').slice(0, 40),
@@ -566,13 +653,51 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   };
 
   const hasRenderableOfflinePaper = !!offlineHtml || !!offlinePdfData;
+  // Confine two-finger zoom to the store reader. Let one-finger scrolling and
+  // the crop tool keep their gestures; no document-wide pinch/zoom restriction.
+  useEffect(() => {
+    const element = viewer.current;
+    if (!isNativeApp() || !element || cropPage !== null) return;
+    let pinch: { distance: number; start: number; target: number } | null = null;
+    const distance = (touches: TouchList) => Math.hypot(
+      touches[0].clientX - touches[1].clientX,
+      touches[0].clientY - touches[1].clientY,
+    );
+    const start = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return;
+      const width = distance(event.touches);
+      if (width > 0) pinch = { distance: width, start: scale, target: scale };
+    };
+    const move = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2) return;
+      if (event.cancelable) event.preventDefault();
+      pinch.target = clampPaperZoom(pinch.start * distance(event.touches) / pinch.distance);
+    };
+    const finish = (event: TouchEvent) => {
+      if (!pinch || event.touches.length >= 2) return;
+      const target = pinch.target;
+      pinch = null;
+      // Render PDF canvases once on release, rather than rerender every frame.
+      setScale(target);
+    };
+    const cancel = () => { pinch = null; };
+    element.addEventListener('touchstart', start, { passive: true });
+    element.addEventListener('touchmove', move, { passive: false });
+    element.addEventListener('touchend', finish, { passive: true });
+    element.addEventListener('touchcancel', cancel, { passive: true });
+    return () => {
+      element.removeEventListener('touchstart', start);
+      element.removeEventListener('touchmove', move);
+      element.removeEventListener('touchend', finish);
+      element.removeEventListener('touchcancel', cancel);
+    };
+  }, [paperId, loading, paper, hasRenderableOfflinePaper, cropPage, scale, isFullscreen]);
 
   if (loading && !paper && !hasRenderableOfflinePaper) {
     return (
-      <div className="h-screen flex items-center justify-center bg-background text-foreground">
-        <div className="flex flex-col items-center gap-4">
-        <PaperStackLoader label="Loading paper..." />
-        </div>
+      <div role="status" aria-busy="true" className="min-h-screen bg-background text-foreground pt-16">
+        <span className="sr-only">Loading paper</span>
+        <PdfDocumentSkeleton />
       </div>
     );
   }
@@ -590,99 +715,63 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   }
 
   return (
-    <div className={`relative h-screen flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-50' : ''}`}>
-      {/* Toolbar */}
-      <div className="h-14 bg-card border-b border-border flex items-center justify-between px-4 shadow-sm z-10">
-        <div className="flex items-center gap-3">
-          <button
-            onClick={handleBack}
-            className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full transition-colors"
-          >
-            <ArrowLeft className="w-5 h-5" />
-          </button>
-          <div className="text-foreground font-medium truncate max-w-[200px] md:max-w-xl">
-            {paper ? `${paper.code} - ${paper.year} (${paper.semester})` : offlineTitle || 'Saved Paper'}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button onClick={() => setScale(s => Math.max(0.5, s - 0.1))} className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full hidden sm:block">
-            <ZoomOut className="w-5 h-5" />
-          </button>
-          <span className="text-xs text-secondary font-mono w-12 text-center hidden sm:block">
-            {Math.round(scale * 100)}%
-          </span>
-          <button onClick={() => setScale(s => Math.min(2, s + 0.1))} className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full hidden sm:block">
-            <ZoomIn className="w-5 h-5" />
-          </button>
-
-          <div className="h-6 w-px bg-border mx-1 hidden sm:block" />
-
-          <PaperToolButtons
-            onWhatsApp={shareWhatsApp}
-            onShare={isNativeApp() || typeof navigator.share === 'function' ? shareNative : null}
-            onReport={() => setReportOpen((open) => !open)}
-            onCrop={pdfSource ? () => setCropPage((page) => (page ? null : 1)) : undefined}
-            cropping={cropPage !== null}
-          />
-          <button 
-            onClick={async () => {
-              if (paper?.courseId && user) {
-                try {
-                  const { toggleBookmark } = await import('@/hooks/useData');
-                  await toggleBookmark(user.uid, paper.courseId, isBookmarked);
-                } catch (e) {
-                  console.error(e);
-                  toast.error('Could not update the bookmark.');
-                }
-              }
-            }}
-            className={`p-2 rounded-full transition-colors ${isBookmarked ? 'text-[#4F46E5] bg-[#4F46E5]/10 hover:bg-[#4F46E5]/20' : 'text-secondary hover:text-foreground hover:bg-foreground/10'}`}
-            title={isBookmarked ? "Remove Bookmark" : "Bookmark Course"}
-          >
-            <Bookmark className="w-5 h-5" fill={isBookmarked ? "currentColor" : "none"} />
-          </button>
-          <button
-            onClick={handleDownload}
-            disabled={isDownloading || (!paper?.pdfUrl && !paper?.richTextContent) || isDownloaded || hasOfflineCopy}
-            className={`p-2 rounded-full transition-colors ${isDownloaded || hasOfflineCopy ? 'text-green-500 bg-green-500/10' : 'text-secondary hover:text-foreground hover:bg-foreground/10'} disabled:opacity-100`}
-            title={isDownloaded || hasOfflineCopy ? "Saved Offline" : "Save for Offline"}
-          >
-            {isDownloading ? <Loader2 className="w-5 h-5 animate-spin text-secondary" /> : isDownloaded || hasOfflineCopy ? <CheckCircle className="w-5 h-5" /> : <Download className="w-5 h-5" />}
-          </button>
-          <button onClick={toggleFullscreen} className="p-2 text-secondary hover:text-foreground hover:bg-foreground/10 rounded-full hidden sm:block">
-            {isFullscreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
-          </button>
-        </div>
-      </div>
+    <div ref={reader} className={`h-dvh flex flex-col bg-background ${isFullscreen ? 'fixed inset-0 z-[80] pt-safe' : 'relative'}`}>
+      {isFullscreen ? (
+        <button type="button" onClick={toggleFullscreen} aria-label="Exit full screen"
+          data-exit-reader className="absolute right-2 z-30 grid size-11 place-items-center rounded-full bg-black/70 text-white shadow"
+          style={{ top: 'calc(var(--ps-inset-top) + max(8px, var(--ps-top-gap)))', right: 'max(8px, env(safe-area-inset-right))' }}>
+          <Minimize2 size={20} />
+        </button>
+      ) : <PaperToolbar
+        title={paper?.code || offlineTitle || 'Saved paper'}
+        subtitle={paper ? [paper.year, paper.semester].filter(Boolean).join(' · ') : undefined}
+        onBack={handleBack}
+        onDownload={handleDownload}
+        available={Boolean(paper?.pdfUrl || paper?.richTextContent)}
+        busy={isDownloading}
+        saved={isDownloaded || hasOfflineCopy}
+        scale={scale}
+        onZoom={delta => setScale(s => clampPaperZoom(s + delta))}
+        onShare={shareUrl ? sharePaper : undefined}
+        onReport={paper && user ? () => { setCropPage(null); setReportOpen(open => !open); } : undefined}
+        reportOpen={reportOpen}
+        onCrop={paper && pdfSource && !offlineHtml && !paper.richTextContent ? toggleSelection : undefined}
+        cropping={cropPage !== null}
+        bookmarked={isBookmarked}
+        onBookmark={paper?.courseId && user ? async () => {
+          if (!paper.courseId) return;
+          try {
+            const { toggleBookmark } = await import('@/hooks/useData');
+            await toggleBookmark(user.uid, paper.courseId, isBookmarked);
+          } catch (error) {
+            console.error(error);
+            toast.error('Could not update the bookmark.');
+          }
+        } : undefined}
+        fullscreen={isFullscreen}
+        onFullscreen={toggleFullscreen}
+        onRemoval={paper && user ? () => void sendReport('copyright', 'Removal request from the paper viewer.') : undefined}
+        removalDisabled={reportBusy || removalSent}
+        removalSent={removalSent}
+      />}
       {reportOpen && (
         <ScanReasonChips busy={reportBusy} onPick={(reason, note) => void sendReport(reason, note)} />
       )}
-      <p className="px-4 py-2 text-[11px] leading-relaxed text-secondary border-b border-border bg-card">
-        PaperStack isn&apos;t affiliated with any school. Papers are for study only.
-        {paper && user && (
-          <>
-            {' '}
-            <button
-              type="button"
-              disabled={reportBusy || removalSent}
-              onClick={() => void sendReport('copyright', 'Removal request from the paper viewer.')}
-              className="font-semibold text-primary underline disabled:opacity-60"
-            >
-              {removalSent ? 'Removal requested' : 'Request removal'}
-            </button>
-          </>
-        )}
-      </p>
 
+      {cropPage !== null && (
+        <div className={`flex shrink-0 items-center gap-2 bg-indigo-600 text-white px-4 py-2 text-sm ${isFullscreen ? "pr-16" : ""}`}>
+          <span role="status" className="flex-1">Page {cropPage} · Tap or drag to select. Drag corners to resize or move the box from the middle.</span>
+          <button className="min-h-11 px-2 font-semibold" onClick={() => setCropPage(null)}>Cancel</button>
+        </div>
+      )}
       {/* Viewer Area */}
-      <div className="flex-1 overflow-auto p-4 pb-24 flex justify-center bg-muted/30">
+      <div ref={viewer} data-paper-reader className={`flex-1 min-h-0 overflow-auto flex justify-start bg-muted/30 ${isNativeApp() && cropPage === null ? 'touch-pan-x touch-pan-y' : ''} ${isFullscreen && cropPage === null ? 'pb-safe' : 'p-4 pb-24'}`}>
         {(offlineHtml || (paper && paper.richTextContent)) ? (
           <div
-            className="bg-card shadow-xl transition-all origin-top rounded-lg mb-8 border border-border"
+            className="ps-paper-document shrink-0 mx-auto bg-card shadow-xl origin-top rounded-lg mb-8 border border-border"
             style={{
-              width: '100%',
-              maxWidth: '800px',
+              width: scale * 100 + '%',
+              maxWidth: 800 * scale,
               height: 'max-content',
               fontSize: `${scale}rem`
             }}
@@ -693,8 +782,9 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
             />
           </div>
         ) : pdfLoadingBytes ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3">
-            <PaperStackLoader label="Loading PDF..." />
+          <div role="status" aria-busy="true" className="w-full py-4">
+            <span className="sr-only">Loading PDF</span>
+            <PdfDocumentSkeleton />
           </div>
         ) : pdfSource ? (
           <PdfCanvasViewer
@@ -702,7 +792,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
             scale={scale}
             retryKey={pdfRetryKey}
             cropPage={cropPage}
-            onLongPress={(pageNumber) => setCropPage(pageNumber)}
+            onLongPress={paper ? selectPage : undefined}
             onSnap={(_page, image) => sendSnap(image)}
             onRetry={() => {
               void loadPdfForViewing();
@@ -730,7 +820,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
           </div>
         )}
       </div>
-      {paper && (
+      {paper && cropPage === null && !isFullscreen && (
         <AskStackyPill
           pro={Boolean((liveProfile || userProfile)?.isPremium)}
           onClick={() => navigate('/stacky', {

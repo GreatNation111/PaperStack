@@ -11,8 +11,8 @@ import { CARD_THEMES, REST_TILT } from './themes';
 import './cardFonts';
 import './studyCard.css';
 
-const DISPLAY = '"Fraunces", "Iowan Old Style", Palatino, serif';
-const SANS = '"Plus Jakarta Sans", Inter, system-ui, sans-serif';
+const DISPLAY = 'Inter, system-ui, sans-serif';
+const SANS = DISPLAY;
 
 function useCount(value: number | null, digits: number, suffix: string, run: boolean) {
   const reduced = usePrefersReducedMotion();
@@ -44,50 +44,6 @@ function useCount(value: number | null, digits: number, suffix: string, run: boo
   return `${text}${suffix}`;
 }
 
-function useCardTilt(enabled: boolean) {
-  const reduced = usePrefersReducedMotion();
-  const live = enabled && !reduced;
-  const [tilt, setTilt] = useState(REST_TILT);
-  const frame = useRef(0);
-  const pending = useRef(REST_TILT);
-
-  useEffect(() => {
-    if (!live) return;
-    const onDevice = (event: DeviceOrientationEvent) => {
-      const x = Math.max(-1, Math.min(1, (event.gamma ?? 0) / 28));
-      const y = Math.max(-1, Math.min(1, ((event.beta ?? 45) - 45) / 32));
-      pending.current = { x, y };
-      if (frame.current) return;
-      frame.current = requestAnimationFrame(() => {
-        frame.current = 0;
-        setTilt(pending.current);
-      });
-    };
-    window.addEventListener('deviceorientation', onDevice);
-    return () => {
-      window.removeEventListener('deviceorientation', onDevice);
-      cancelAnimationFrame(frame.current);
-    };
-  }, [live]);
-
-  const onPointerMove = (event: React.PointerEvent<HTMLElement>) => {
-    if (!live) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
-    const y = ((event.clientY - rect.top) / rect.height) * 2 - 1;
-    setTilt({ x: Math.max(-1, Math.min(1, x)), y: Math.max(-1, Math.min(1, y)) });
-  };
-
-  return {
-    tilt: live ? tilt : REST_TILT,
-    onPointerMove,
-    onPointerLeave: () => {
-      if (live) setTilt(REST_TILT);
-    },
-  };
-}
-
 function FitCard({
   model,
   theme,
@@ -108,7 +64,7 @@ function FitCard({
     const measure = () => {
       const byWidth = node.clientWidth;
       const byHeight = (node.clientHeight * 1080) / 1920;
-      setWidth(Math.max(200, Math.floor(Math.min(byWidth, byHeight))));
+      setWidth(Math.max(1, Math.floor(Math.min(byWidth, byHeight))));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -127,15 +83,21 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
   const reduced = usePrefersReducedMotion();
   const slides = buildStory(model);
   const [index, setIndex] = useState(0);
-  const [themeIndex, setThemeIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const exportRef = useRef<HTMLDivElement>(null);
-  const drag = useRef({ x: 0, y: 0 });
-  const theme = CARD_THEMES[themeIndex];
+  const preparedBlob = useRef<Blob | null>(null);
+  const [ready, setReady] = useState(false);
+  const theme = CARD_THEMES[0];
   const slide = slides[Math.min(index, slides.length - 1)];
+  useEffect(() => {
+    if (slide.kind !== 'card') return;
+    let cancelled = false;
+    preparedBlob.current = null; setReady(false);
+    void renderCardPng(model).then(blob => { if (!cancelled) { preparedBlob.current = blob; setReady(true); } }).catch(() => { if (!cancelled) setReady(true); });
+    return () => { cancelled = true; };
+  }, [model, slide.kind]);
   const counted = useCount(slide.value, slide.digits, slide.suffix, slide.numeric);
-  const tilt = useCardTilt(true);
+  const tilt = REST_TILT;
   const duration = slide.kind === 'intro' ? '3.2s' : '4.6s';
 
   const go = (delta: number) => {
@@ -162,22 +124,14 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
     return () => window.removeEventListener('keydown', onKey);
   }, [slides.length]);
 
-  const shiftTheme = (delta: number) => {
-    setThemeIndex((current) => (current + delta + CARD_THEMES.length) % CARD_THEMES.length);
-    lightHaptic();
-  };
-
   const share = async () => {
     if (exporting) return;
     lightHaptic(16);
     setExporting(true);
     try {
-      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const node = exportRef.current;
-      if (!node) throw new Error('missing card');
-      const blob = await renderCardPng(node);
+      const blob = preparedBlob.current || await renderCardPng(model);
       const result = await shareCardPng(blob, shareMessage(model));
-      if (result === 'downloaded') toast.success('Saved. Post it from your gallery.');
+      if (result === 'downloaded') toast.success('Download requested. Check your files.');
       if (result === 'shared') lightHaptic(18);
     } catch (error) {
       console.warn('[study-card] share failed', error);
@@ -190,8 +144,8 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
   return (
     <div className="fixed inset-0 z-40 flex justify-center bg-black text-white">
       <div className="relative flex h-full w-full max-w-xl flex-col overflow-hidden" style={{ containerType: 'inline-size' }}>
-        <CardAtmosphere theme={theme} tilt={tilt.tilt} />
-        <div className="relative z-10 flex gap-1.5 px-4 pt-[max(12px,env(safe-area-inset-top))]">
+        <CardAtmosphere theme={theme} tilt={tilt} />
+        <div aria-hidden className="relative z-10 flex gap-1.5 px-4 pt-[max(12px,env(safe-area-inset-top))]">
           {slides.map((item, itemIndex) => {
             const filled = itemIndex < index || (itemIndex === index && (reduced || item.kind === 'card'));
             const current = itemIndex === index && !reduced && !paused && item.kind !== 'card';
@@ -211,7 +165,7 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
           })}
         </div>
 
-        <div className="relative z-10 flex items-center px-3 pt-2">
+        <div className="relative z-10 flex items-center gap-2 px-3 pt-2">
           <button
             type="button"
             onClick={onBack}
@@ -220,21 +174,16 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
           >
             <ChevronLeft className="size-6" />
           </button>
+          {slide.kind === 'card' ? <button type="button" className="ml-auto pressable min-h-11 px-3 text-sm font-semibold" onClick={() => go(-1)}>Previous story</button> : <button type="button" className="ml-auto pressable min-h-11 px-3 text-sm font-semibold" onClick={() => setIndex(slides.length - 1)}>Skip to recap</button>}
         </div>
 
         <div
           className="relative z-10 flex min-h-0 flex-1 flex-col"
-          onPointerDown={(event) => {
-            drag.current = { x: event.clientX, y: event.clientY };
+          onPointerDown={() => {
             setPaused(true);
           }}
-          onPointerUp={(event) => {
+          onPointerUp={() => {
             setPaused(false);
-            const dx = event.clientX - drag.current.x;
-            const dy = event.clientY - drag.current.y;
-            if (slide.kind === 'card' && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
-              shiftTheme(dx < 0 ? 1 : -1);
-            }
           }}
           onPointerCancel={() => setPaused(false)}
         >
@@ -250,37 +199,16 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
               {slide.kind === 'card' ? (
                 <div
                   className="flex min-h-0 flex-1 flex-col px-5 pb-[max(16px,env(safe-area-inset-bottom))]"
-                  onPointerMove={tilt.onPointerMove}
-                  onPointerLeave={tilt.onPointerLeave}
                 >
-                  <FitCard model={model} theme={theme} tilt={tilt.tilt} />
-                  <div className="mt-3 flex items-center justify-center gap-2">
-                    {CARD_THEMES.map((item, itemIndex) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        aria-label={item.name}
-                        onClick={() => setThemeIndex(itemIndex)}
-                        className="pressable h-2.5 rounded-full"
-                        style={{
-                          width: itemIndex === themeIndex ? 22 : 10,
-                          background: itemIndex === themeIndex ? theme.accent : theme.ink,
-                          opacity: itemIndex === themeIndex ? 1 : 0.35,
-                        }}
-                      />
-                    ))}
-                    <span className="ml-2 text-[11px] font-bold uppercase tracking-[0.18em]" style={{ fontFamily: SANS, color: theme.ink, opacity: 0.8 }}>
-                      {theme.name}
-                    </span>
-                  </div>
+                  <FitCard model={model} theme={theme} tilt={tilt} />
                   <button
                     type="button"
                     onClick={() => void share()}
-                    disabled={exporting}
+                    disabled={exporting || !ready}
                     className="pressable mt-3 h-14 rounded-full text-sm font-extrabold tracking-[0.14em] uppercase disabled:opacity-70"
-                    style={{ fontFamily: SANS, background: theme.id === 'paper' ? '#0A2540' : '#F6F1E6', color: theme.id === 'paper' ? '#F6F1E6' : '#0A2540' }}
+                    style={{ fontFamily: SANS, background: theme.accent, color: theme.base }}
                   >
-                    {exporting ? 'Preparing…' : 'Share card'}
+                    {exporting || !ready ? 'Preparing…' : 'Share card'}
                   </button>
                   <p className="mt-2 text-center text-xs font-semibold" style={{ color: theme.ink, opacity: 0.72 }}>
                     WhatsApp, Stories, or your camera roll
@@ -291,7 +219,7 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
                   {slide.kind === 'intro' ? (
                     <>
                       <div className="text-xs font-bold tracking-[0.28em]" style={{ fontFamily: SANS, color: theme.accent }}>{slide.kicker}</div>
-                      <div className="mt-4 font-bold italic leading-[0.9]" style={{ fontFamily: DISPLAY, fontSize: 'clamp(72px, 18cqi, 120px)' }}>{model.firstName}.</div>
+                      <div className="mt-4 font-bold leading-[0.9]" style={{ fontFamily: DISPLAY, fontSize: 'clamp(72px, 18cqi, 120px)' }}>{model.firstName}.</div>
                       <p className="mt-6 max-w-[14em] text-xl font-semibold leading-snug" style={{ fontFamily: SANS }}>{slide.line}</p>
                     </>
                   ) : (
@@ -300,9 +228,9 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
                         <div className="text-xs font-bold tracking-[0.28em]" style={{ fontFamily: SANS, color: theme.accent }}>{slide.kicker}</div>
                       ) : null}
                       {slide.numeric ? (
-                        <div className="mt-3 font-bold leading-[0.84] tracking-[-0.05em]" style={{ fontFamily: DISPLAY, fontSize: 'clamp(96px, 34cqi, 220px)' }}>{counted}</div>
+                        <div className="mt-3 font-bold leading-[0.84] tracking-[-0.05em]" style={{ fontFamily: DISPLAY, fontSize: slide.digits > 4 || counted.length > 4 ? 'clamp(48px, 18cqi, 100px)' : 'clamp(72px, 27cqi, 200px)' }}>{counted}</div>
                       ) : null}
-                      <p className="mt-5 max-w-[16em] text-2xl font-semibold leading-snug" style={{ fontFamily: DISPLAY, fontStyle: 'italic' }}>{slide.line}</p>
+                      <p className="mt-5 max-w-[16em] text-2xl font-semibold leading-snug" style={{ fontFamily: DISPLAY }}>{slide.line}</p>
                     </>
                   )}
                 </div>
@@ -315,22 +243,10 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
               <button type="button" className="h-full w-[30%]" aria-label="Previous" onClick={() => go(-1)} />
               <button type="button" className="h-full w-[70%]" aria-label="Next" onClick={() => go(1)} />
             </div>
-          ) : (
-            <button type="button" className="absolute bottom-36 left-0 top-0 w-[18%]" aria-label="Previous" onClick={() => go(-1)} />
-          )}
+          ) : null}
         </div>
       </div>
 
-      {exporting ? (
-        <div
-          aria-hidden
-          style={{ position: 'fixed', left: -2000, top: 0, width: 1080, height: 1920, pointerEvents: 'none' }}
-        >
-          <div ref={exportRef}>
-            <StudyCardFace model={model} theme={theme} width={1080} tilt={REST_TILT} />
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

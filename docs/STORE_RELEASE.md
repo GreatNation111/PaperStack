@@ -35,7 +35,7 @@ Release fingerprints come from the upload keystore in the next section.
 3. Keys → create a Sign in with Apple key. Download the `.p8` once.
 4. Firebase → Authentication → Sign-in method → Apple → enable. Paste the Services ID, Team ID, Key ID, and the `.p8` contents.
 5. Add an iOS app in Firebase with bundle ID `ng.paperstack.app`. Download `GoogleService-Info.plist` into `ios/App/App/GoogleService-Info.plist` (gitignored). In Xcode, or in Codemagic’s file step, the plist must be part of the App target.
-6. Apple sign-in is also on the website. The same Firebase Apple provider serves the web popup. Until the provider is enabled, the Apple button on the website shows an error and email sign-in still works.
+6. Apple sign-in is also on the website. The same Firebase Apple provider serves the web popup. Apple is disabled by default. Register paperstack.ng and the exact Firebase callback under the Services ID, configure Firebase privately and set VITE_APPLE_SIGN_IN_ENABLED=true on a test build. Verify Apple sign-in and account creation before enabling the flag for production. Redeploy the website and rebuild each native bundle.
 
 ### Cloud Messaging
 
@@ -130,20 +130,7 @@ The app handles:
 - `https://paperstack.ng/signup?ref=:code` → referral
 - `paperstack://share/:paperId`, `paperstack://gift/:code`, `paperstack://signup?ref=:code` for testing before verification
 
-Verified https links need `https://paperstack.ng/.well-known/assetlinks.json`:
-
-```json
-[{
-  "relation": ["delegate_permission/common.handle_all_urls"],
-  "target": {
-    "namespace": "android_app",
-    "package_name": "ng.paperstack.app",
-    "sha256_cert_fingerprints": ["AA:BB:..."]
-  }
-}]
-```
-
-Use the **Play app-signing** SHA-256, uppercase, colon-separated. Host the file with `Content-Type: application/json`. Until it is live, https links open the website and the custom scheme still opens the app.
+Set `ANDROID_SIGNING_SHA256` in Vercel's Production environment. Use Play Console → App integrity → App signing → App signing key certificate → SHA-256. The upload key signs uploads only. For a key rotation, separate active fingerprints with commas. Redeploy and verify `https://paperstack.ng/.well-known/assetlinks.json` returns HTTP 200 JSON without redirects. Verify on a Play internal testing install with `adb shell pm get-app-links ng.paperstack.app`.
 
 ## 3. What the store app is not allowed to show
 
@@ -217,7 +204,7 @@ You do not need a Mac. [Codemagic](https://codemagic.io) (or a similar cloud Mac
 3. Codemagic: connect the GitHub repo, workflow on `main` or a release branch.
    - Stack: Xcode, current stable.
    - `npm install` then `npm run build:native`. The build machine needs Node 24.
-   - `cd ios/App && pod install` if the workflow does not do it.
+   - Use the generated Swift Package Manager project. Run `npx cap sync ios` before archiving.
    - Code signing: App Store automatic, bundle id `ng.paperstack.app`.
    - Build `App.xcworkspace`, scheme `App`, export an App Store ipa.
 4. In Xcode (or a Codemagic signing capability) enable:
@@ -226,24 +213,16 @@ You do not need a Mac. [Codemagic](https://codemagic.io) (or a similar cloud Mac
    - Associated Domains: `applinks:paperstack.ng`
    - Background Modes → Remote notifications
 5. The repo’s `ios/App/App/Info.plist` already has the `paperstack` URL scheme. Associated domains still have to be on the App ID and in the entitlements Codemagic signs with.
-6. Host `https://paperstack.ng/.well-known/apple-app-site-association` (no file extension):
+6. Set `APPLE_APP_ID_PREFIX` in Vercel's Production environment to the ten characters before `.ng.paperstack.app` in the signed application identifier. Check Apple Developer → Identifiers → ng.paperstack.app. This often equals the Team ID. Redeploy and verify `https://paperstack.ng/.well-known/apple-app-site-association` returns HTTP 200 JSON without redirects. Test a shared paper link from Messages or Notes on a signed install.
 
-```json
-{
-  "applinks": {
-    "apps": [],
-    "details": [{
-      "appID": "TEAMID.ng.paperstack.app",
-      "paths": ["/share/*", "/gift/*", "/signup"]
-    }]
-  }
-}
-```
+   Both public identifiers are optional and independent. The build skips each missing association and rejects malformed identifiers. Never put APNs, Apple sign-in or signing private keys in these fields. Run `npm run test:native` to test generation with fixtures.
+
+   Run `npm run build:native` after installing dependencies to regenerate the iOS Swift package links. Xcode must bundle GoogleService-Info.plist and register its REVERSED_CLIENT_ID URL scheme for Google sign-in. Verify the final signed app's aps-environment entitlement matches the profile (development for debug, production for TestFlight and App Store distribution). Enable Push Notifications, Associated Domains and Sign in with Apple for the explicit App ID and refresh signing profiles. Upload the APNs authentication key to Firebase Cloud Messaging for both environments. Use Firebase Authentication's exact Apple callback URL. Test sign-in, account deletion, foreground and background delivery, and notification taps on signed devices.
 
 7. App Store Connect products: the same three non-consumable ids and prices. Add them to RevenueCat.
 8. Review notes: tell the reviewer to create an account with email, or use the Google / Apple button. Point at Profile → Delete account. Say Pro is purchased inside the app and there is no link out to pay. Privacy policy: `https://paperstack.ng/privacy`.
 9. Guideline 4.2: the binary does not open on the marketing site and does not ask the reviewer to install a PWA. Do not put “also available at paperstack.ng” on the review login screen.
-10. Guideline 4.8: Apple sign-in is on the same screen as Google.
+10. Review Guideline 4.8 before submission. Confirm Apple sign-in works alongside Google on a signed device. A disabled button does not satisfy the requirement.
 11. Guideline 3.1.1: the native Pro screen has no Paystack button, no gift payment link, and no “pay on the website” link.
 
 Screenshots for the 6.7-inch and 6.1-inch iPhone sizes are required. Capture them from the Codemagic simulator or from TestFlight.

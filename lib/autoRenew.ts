@@ -1,3 +1,5 @@
+import {applyReferralReward} from './referralGrant.js';
+import {schoolPath,schoolOfProfile,paymentSchool} from '../src/lib/campus.js';
 import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from './firebaseAdmin.js';
 import { assessPaystackCharge, getPricingConfig, grantPremiumFromPayment, isPremiumActive, newPaymentReference, syncContributorPremium } from './premium.js';
@@ -13,6 +15,7 @@ function daysFromNow(days: number) {
 export async function runAutoRenewals(dryRun = false) {
     const db = adminDb();
     const pricing = await getPricingConfig();
+    const bySchool = new Map<string, Awaited<ReturnType<typeof getPricingConfig>>>();
     const secret = process.env.PAYSTACK_SECRET_KEY;
     const cutoff = daysFromNow(RENEW_WINDOW_DAYS);
 
@@ -52,7 +55,23 @@ export async function runAutoRenewals(dryRun = false) {
             continue;
         }
 
-        const plan = planById(pricing, user.premiumPlanId) || defaultPlan(pricing);
+        let schoolPricing;
+        try {
+            const school = schoolOfProfile(userDoc.data());
+            schoolPricing = bySchool.get(school) ?? await getPricingConfig(school);
+            bySchool.set(school, schoolPricing);
+        } catch {
+            // A temporary lookup failure must not cause a fallback charge or block other schools.
+            failed++;
+            continue;
+        }
+        const plan = planById(schoolPricing, user.premiumPlanId) || defaultPlan(schoolPricing);
+        const agreed=userDoc.data().renewalAmount ?? planById(pricing,plan.id)?.amount;
+        if(!Number.isSafeInteger(agreed) || plan.amount>agreed){
+            if(!dryRun)await userDoc.ref.update({autoRenew:false,autoRenewLastError:'Please confirm the new price before renewing.'});
+            failed++;
+            continue;
+        }
         if (!planPriceAllowed(plan)) {
             failed += 1;
             if (!dryRun) {
@@ -72,6 +91,7 @@ export async function runAutoRenewals(dryRun = false) {
             const reference = newPaymentReference();
             await db.doc(`payments/${reference}`).set({
                 reference,
+                schoolId:paymentSchool(userDoc.data()),
                 userId: userDoc.id,
                 email: user.email,
                 amount: plan.amount,
@@ -128,6 +148,7 @@ export async function runAutoRenewals(dryRun = false) {
                 plan: paid.plan,
                 fixedDays: paid.fixedDays,
             });
+            await applyReferralReward(userDoc.id, 'paid', reference).catch(error=>console.error('Referral retry needed',error));
             renewed += 1;
         } catch (error: any) {
             failed += 1;
@@ -139,7 +160,7 @@ export async function runAutoRenewals(dryRun = false) {
             });
             if (!stillActive) await syncContributorPremium(userDoc.id, false);
 
-            await db.collection('notifications').add({
+            await db.collection(schoolPath(schoolOfProfile(userDoc.data()),'notifications')).add({
                 title: 'Your Pro plan needs a quick renew',
                 body: 'We could not renew PaperStack Pro automatically. Open Pro in your profile to keep your timetable and reminders.',
                 type: 'alert',
