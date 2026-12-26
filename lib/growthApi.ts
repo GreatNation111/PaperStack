@@ -1,7 +1,5 @@
 import { requireAdultEligibility, recordAdultEligibility, readAdultEligibility } from './adultEligibility.js';
-import { getWrappedConfig, recordWrappedTelemetry } from './wrappedAnalytics.js';
-import { lagosDayKey } from '../src/lib/studyCard.js';
-import { wrappedAvailable } from '../src/lib/wrappedAnalytics.js';
+import { getWrappedConfig, isWrappedAvailableForUser, recordWrappedTelemetry } from './wrappedAnalytics.js';
 import { allowAbuseWindow } from './abuseLimit.js';
 import { assertAppCheck } from './appCheck.js';
 import { publicErrorMessage } from './http.js';
@@ -70,7 +68,11 @@ export async function handleGrowth(req: any, res: any) {
         if (action === 'wrapped-config') {
             const config = await getWrappedConfig();
             res.setHeader('Cache-Control', 'private, no-store');
-            return res.status(200).json({ config, available: wrappedAvailable(config, lagosDayKey()) });
+            // Old semester clients lack the annual protocol and would otherwise
+            // fall back to a local semester recap when the annual API rejects.
+            const supported = req.body?.wrappedVersion === 2;
+            const available = supported && await isWrappedAvailableForUser(decoded.uid, config);
+            return res.status(200).json({ config, available });
         }
         if (action === 'wrapped-event') {
             if (!decoded.email_verified) return res.status(403).json({ error: 'Verify your email first.' });
@@ -111,8 +113,15 @@ export async function handleGrowth(req: any, res: any) {
             });
         }
         if (action === 'card') {
+            res.setHeader('Cache-Control', 'private, no-store');
+            const config = await getWrappedConfig();
+            if (req.body?.campaignId !== config.campaignId || !config.campaignId ||
+              !await isWrappedAvailableForUser(decoded.uid, config)) {
+                return res.status(403).json({ error: 'Wrapped is not available for this account or session.' });
+            }
             const allowed = await allowAbuseWindow('studycard', decoded.uid, 24, 60 * 60 * 1000);
-            const payload = await buildStudyCardPayload(decoded.uid, allowed);
+            if (!allowed) return res.status(429).json({ error: 'Too many recap requests. Try again shortly.' });
+            const payload = await buildStudyCardPayload(decoded.uid, req.body.campaignId);
             return res.status(200).json(payload);
         }
         if (action === 'redeem') {

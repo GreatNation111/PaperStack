@@ -273,6 +273,22 @@ try {
         openedAt: serverTimestamp(),
     }));
 
+    const eventId = lagosDay + '_unn_paper1';
+    const openEvent = { day: lagosDay, campus: 'unn', paperId: 'paper1', at: serverTimestamp() };
+    const eventRef = doc(verified.firestore(), 'users/alice/wrapped_paper_days/' + eventId);
+    await assertSucceeds(setDoc(eventRef, openEvent));
+    await assertSucceeds(getDoc(eventRef));
+    await assertFails(setDoc(eventRef, openEvent)); // no replacement
+    await assertFails(deleteDoc(eventRef));
+    await assertFails(getDoc(doc(other.firestore(), 'users/alice/wrapped_paper_days/' + eventId)));
+    await assertFails(setDoc(doc(other.firestore(), 'users/alice/wrapped_paper_days/' + eventId), openEvent));
+    await assertFails(setDoc(doc(ageDenied.firestore(), 'users/ageDenied/wrapped_paper_days/' + eventId), openEvent));
+    await assertFails(setDoc(doc(verified.firestore(), 'users/alice/wrapped_paper_days/2099-01-01_unn_paper1'), { ...openEvent, day: '2099-01-01' }));
+    await assertFails(setDoc(doc(verified.firestore(), 'users/alice/wrapped_paper_days/' + lagosDay + '_unn_missing'), { ...openEvent, paperId: 'missing' }));
+    await assertFails(setDoc(doc(verified.firestore(), 'users/alice/wrapped_paper_days/' + lagosDay + '_wrong-campus_paper1'), { ...openEvent, campus: 'wrong-campus' }));
+    await assertFails(setDoc(doc(verified.firestore(), 'users/alice/wrapped_paper_days/' + lagosDay + '_unn_paper1-other'), openEvent));
+    await assertFails(updateDoc(eventRef, { day: '2099-01-01' }));
+
     console.log('rules checks passed');
 } finally {
     await testEnv.cleanup();

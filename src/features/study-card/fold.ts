@@ -1,3 +1,5 @@
+import { annualCardAccessibleText, drawAnnualCard } from './annualCardRenderer';
+import type { AnnualCardModel } from '@/lib/annualWrapped';
 import type { CardStat, StudyCardModel } from '@/lib/studyCard';
 
 export const FOLD = { base: '#15194B', ink: '#F9F4E8', accent: '#D6F96A', secondary: '#AAA9FF', line: '#696FAD' } as const;
@@ -21,6 +23,7 @@ const labels: Record<string, [string, string]> = {
 export const cardStatLabel = (stat: CardStat, short = false) => labels[stat.id]?.[short ? 1 : 0] || stat.label;
 export const cardStatScope = (stat: CardStat) => stat.kicker === 'SO FAR' ? 'All time' : stat.kicker === 'IN A ROW' ? 'Current streak' : stat.kicker === 'THIS SEMESTER' ? 'This semester' : '';
 export function cardAccessibleText(model: StudyCardModel) {
+  if ('campaignId' in model) return annualCardAccessibleText(model as AnnualCardModel);
   const statText = (stat: CardStat) => [stat.display, cardStatLabel(stat), cardStatScope(stat)].filter(Boolean).join(' ');
   return ['My Study Wrapped', model.semesterLabel, model.name, model.department, model.level, model.school, statText(model.hero), ...model.support.map(statText), model.flex?.text, model.inviteCode && 'Invite code ' + model.inviteCode, 'paperstack.ng'].filter(Boolean).join('. ');
 }
@@ -29,6 +32,7 @@ export function cardAccessibleText(model: StudyCardModel) {
  * All text is measured in the loaded fonts and constrained to its own region.
  */
 export function drawFold(canvas: HTMLCanvasElement, model: StudyCardModel, heroDisplay = model.hero.display) {
+  if ('campaignId' in model) { drawAnnualCard(canvas, model as AnnualCardModel); return; }
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   canvas.width = W;

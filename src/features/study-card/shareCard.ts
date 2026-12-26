@@ -35,12 +35,12 @@ async function blobBase64(blob: Blob): Promise<string> {
 export type ShareResult = 'shared' | 'downloaded' | 'cancelled' | 'unconfirmed';
 
 export async function shareCardPng(blob: Blob, text: string): Promise<ShareResult> {
-  const file = new File([blob], 'paperstack-study-card.png', { type: 'image/png' });
+  const file = new File([blob], 'paperstack-wrapped.png', { type: 'image/png' });
   if (Capacitor.isNativePlatform()) {
     try {
-      const path = `paperstack-study-card-${Date.now()}.png`;
+      const path = `paperstack-wrapped-${Date.now()}.png`;
       const written = await Filesystem.writeFile({ path, data: await blobBase64(blob), directory: Directory.Cache });
-      const result = await Share.share({ title: 'Study Card', text, dialogTitle: 'Share your Study Card', files: [written.uri] });
+      const result = await Share.share({ title: 'PaperStack Wrapped', text, dialogTitle: 'Share your Wrapped', files: [written.uri] });
       // Delayed cleanup avoids breaking apps that consume the granted URI after the picker closes.
       window.setTimeout(() => { void Filesystem.deleteFile({ directory: Directory.Cache, path }).catch(() => {}); }, 60_000);
       return result.activityType ? 'shared' : 'unconfirmed';
@@ -53,7 +53,7 @@ export async function shareCardPng(blob: Blob, text: string): Promise<ShareResul
   }
   if (typeof navigator.share === 'function' && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
     try {
-      await navigator.share({ files: [file], title: 'Study Card', text });
+      await navigator.share({ files: [file], title: 'PaperStack Wrapped', text });
       return 'shared';
     } catch (error) {
       if ((error as {name?: string})?.name === 'AbortError') return 'cancelled';

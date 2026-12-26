@@ -555,6 +555,32 @@ service cloud.firestore {
         allow delete: if isAdmin();
       }
 
+      // Append-only per-day paper-open evidence. A later revisit can no longer
+      // overwrite the only evidence of activity inside an older annual session.
+      match /wrapped_paper_days/{eventId} {
+        function enrolledPaperExists(campus, paperId) {
+          let dept = callerUser().get('departmentId', '');
+          return (campus == 'unn' && dept is string && !dept.matches('^campus:.*')
+            && exists(/databases/$(database)/documents/papers/$(paperId)))
+            || (campus != 'unn' && publishedSchool(campus) && dept is string
+            && dept.matches('^campus:' + campus + ':[a-z0-9-]+$')
+            && exists(/databases/$(database)/documents/schools/$(campus)/papers/$(paperId)));
+        }
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isAuthenticated()
+          && request.resource.data.keys().hasOnly(['day', 'campus', 'paperId', 'at'])
+          && request.resource.data.day == lagosDayId()
+          && request.resource.data.campus is string
+          && request.resource.data.campus.matches('[a-z][a-z0-9-]{1,29}')
+          && request.resource.data.paperId is string
+          && request.resource.data.paperId.matches('[^/]{1,200}')
+          && eventId == request.resource.data.day + '_' + request.resource.data.campus + '_' + request.resource.data.paperId
+          && request.resource.data.at == request.time
+          && enrolledPaperExists(request.resource.data.campus, request.resource.data.paperId);
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+
       // One document per Lagos day the student opens the app. Past days cannot be backfilled.
       match /study_days/{dayId} {
         allow read: if isOwner(userId) || isAdmin();

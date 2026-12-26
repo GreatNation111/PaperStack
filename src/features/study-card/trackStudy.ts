@@ -1,8 +1,8 @@
 import { doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { useEffect } from 'react';
-import { auth, db } from '@/lib/firebase';
+import { db } from '@/lib/firebase';
 import { currentSemester, lagosDayKey } from '@/lib/studyCard';
-import { personalPath } from '@/lib/currentSchool';
+import { currentSchool, personalPath } from '@/lib/currentSchool';
 import { apiHeaders } from '@/lib/apiHeaders';
 
 export async function recordStudyDay(uid: string): Promise<void> {
@@ -16,12 +16,30 @@ export async function recordStudyDay(uid: string): Promise<void> {
   await setDoc(ref, { day, at: serverTimestamp() });
 }
 
+// Keep one immutable per-day evidence row, so a paper reopened months later
+// does not erase its earlier academic-session activity. The rules validate
+// actual enrolled-campus paper existence and server timestamp.
+const recordedPaperDays = new Set<string>();
+async function recordPaperDay(uid: string, paperId: string) {
+  const day = lagosDayKey(), campus = currentSchool();
+  const id = day+'_'+campus+'_'+paperId;
+  const key = uid+':'+id;
+  if (recordedPaperDays.has(key)) return;
+  recordedPaperDays.add(key);
+  if (recordedPaperDays.size > 4000) recordedPaperDays.delete(recordedPaperDays.values().next().value!);
+  try {
+    const ref = doc(db,'users',uid,'wrapped_paper_days',id);
+    if (!(await getDoc(ref)).exists()) await setDoc(ref,{day,campus,paperId,at:serverTimestamp()});
+  } catch { recordedPaperDays.delete(key); }
+}
+
 export async function recordPaperOpen(
   uid: string,
   paper: { paperId: string; courseId?: string; departmentId?: string },
 ): Promise<void> {
   const paperId = paper.paperId.trim();
   if (!uid || !paperId || paperId.includes('/') || paperId.length > 200) return;
+  void recordPaperDay(uid, paperId);
   const ref = doc(db, personalPath(uid, 'opened_papers') + '/' + paperId);
   const snap = await getDoc(ref);
   if (snap.exists()) {
@@ -40,17 +58,17 @@ export async function recordPaperOpen(
   await setDoc(ref, payload);
 }
 
-export async function syncStudyCard(token: string): Promise<Record<string, unknown> | null> {
+export async function syncStudyCard(token: string, campaignId: string): Promise<Record<string, unknown> | null> {
   const response = await fetch('/api/growth', {
     method: 'POST',
     headers: await apiHeaders(token, true),
-    body: JSON.stringify({ action: 'card' }),
+    body: JSON.stringify({ action: 'card', campaignId }),
   });
-  if (!response.ok) return null;
+  if (!response.ok) throw new Error('Wrapped is unavailable or could not be loaded.');
   return response.json() as Promise<Record<string, unknown>>;
 }
 
-/** One active-day write per Lagos day, then a quiet rank sync so percentiles stay real. */
+/** One active-day write per Lagos day, independent of Wrapped launch. */
 export function useStudyDay(uid?: string | null) {
   useEffect(() => {
     if (!uid) return;
@@ -71,8 +89,7 @@ export function useStudyDay(uid?: string | null) {
         } catch {
           // The day is saved on the account either way.
         }
-        const token = await auth.currentUser?.getIdToken();
-        if (token) void syncStudyCard(token);
+
       } catch (error) {
         console.warn('[study-card] Could not mark today', error);
       }

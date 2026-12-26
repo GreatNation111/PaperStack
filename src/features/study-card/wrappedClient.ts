@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { apiHeaders } from '@/lib/apiHeaders';
-import { parseWrappedConfig, type WrappedEvent } from '@/lib/wrappedAnalytics';
+import { parseWrappedConfig, wrappedAvailable, type WrappedEvent } from '@/lib/wrappedAnalytics';
+import { lagosDayKey } from '@/lib/studyCard';
 import { createWrappedResultCache, profileEntryState, WRAPPED_ENTRY_TTL_MS, type WrappedResult } from './wrappedEntryCache';
 
 const wrappedResults = createWrappedResultCache<User>();
@@ -41,7 +42,7 @@ function useWrappedRequest(user: User | null | undefined, profileHint: boolean) 
       try {
         const response = await fetch('/api/growth', {
           method: 'POST', cache: 'no-store', headers: await apiHeaders(await user.getIdToken(), true),
-          body: JSON.stringify({ action: 'wrapped-config' }),
+          body: JSON.stringify({ action: 'wrapped-config', wrappedVersion: 2 }),
         });
         if (!response.ok) throw new Error('Could not load Wrapped settings.');
         const payload = await response.json();
@@ -64,12 +65,13 @@ function useWrappedRequest(user: User | null | undefined, profileHint: boolean) 
     void refresh();
     const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
     document.addEventListener('visibilitychange', onVisible);
-    const timer = window.setInterval(onVisible, 60000);
+    const timer = window.setInterval(() => { refreshAge(n=>n+1); onVisible(); }, profileHint ? 60000 : 15000);
     return () => { active = false; document.removeEventListener('visibilitychange', onVisible); clearInterval(timer); };
   }, [user, retry, profileHint]);
 
+  const active = result?.state;
   return {
-    state: profileHint ? profileEntryState(result) : result?.state ?? null,
+    state: profileHint ? profileEntryState(result) : active ? {...active,available: active.available && wrappedAvailable(active.config,lagosDayKey())} : null,
     failed: scoped?.failed ?? false,
     retry: () => setRetry(n => n + 1),
   };
@@ -87,7 +89,7 @@ export function useWrappedProfileEntry(user: User | null | undefined) {
 }
 
 const id = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2, '0')).join('');
-export function createWrappedTracker(user: User, enabled: () => boolean) {
+export function createWrappedTracker(user: User, campaignId: string, enabled: () => boolean) {
   const session = id();
   let queue = Promise.resolve();
   const record = (event: WrappedEvent, share?: string) => {
@@ -97,7 +99,7 @@ export function createWrappedTracker(user: User, enabled: () => boolean) {
     queue = queue.then(async () => {
       if (!enabled()) return;
       const headers = await apiHeaders(await user.getIdToken(), true);
-      const body = JSON.stringify({ action: 'wrapped-event', event: { event, session, ...(share ? { share } : {}) } });
+      const body = JSON.stringify({ action: 'wrapped-event', event: { event, session, campaignId, ...(share ? { share } : {}) } });
       const response = await fetch('/api/growth', { method: 'POST', headers, body, keepalive: true });
       if (!response.ok && response.status >= 500) {
         await fetch('/api/growth', { method: 'POST', headers, body, keepalive: true });
