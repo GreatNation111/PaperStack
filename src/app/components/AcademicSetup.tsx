@@ -17,7 +17,7 @@ export function AcademicSetup({ onSkip, prompt = false }: { onSkip: () => void; 
     return () => node.close();
   }, []);
   const { user, userProfile, refreshUserProfile } = useAuth();
-  const { departments, loading } = useEnrollmentDepartments();
+  const { departments, loading } = useEnrollmentDepartments(user?.uid);
   const [value, change] = useState(emptyAcademic);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');

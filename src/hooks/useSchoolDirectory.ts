@@ -3,6 +3,10 @@ import { collection, getDocs, onSnapshot, query, where } from 'firebase/firestor
 import { db } from '@/lib/firebase';
 import { UNN, schoolPath, validSchool, type School } from '@/lib/campus';
 import type { Department } from './useData';
+import { EnrollmentDirectoryCache, reconcileEnrollmentRows } from '@/lib/profileEnrollment';
+
+const enrollmentCache = new EnrollmentDirectoryCache<Department>();
+const flatten = (rows: ReadonlyMap<string, Department[]>) => [...rows.values()].flat();
 
 export function useSchoolDirectory(admin = false) {
   const [schools, set] = useState<School[]>([UNN]);
@@ -23,18 +27,36 @@ export function useSchoolDirectory(admin = false) {
   }, [admin]);
   return { schools, state };
 }
-export function useEnrollmentDepartments() {
+export function useEnrollmentDepartments(uid?: string) {
   const { schools, state } = useSchoolDirectory();
-  const [rows, set] = useState<Department[]>([]);
-  const [loading, busy] = useState(true);
+  const [snapshot, setSnapshot] = useState(() => {
+    const rows = flatten(enrollmentCache.read(uid));
+    return { uid, rows, loading: Boolean(uid) && rows.length === 0 };
+  });
+  // If the authenticated UID changes before an effect runs, never display the
+  // previous account's snapshot, even for one render.
+  const cached = flatten(enrollmentCache.read(uid));
+  const visible = snapshot.uid === uid ? snapshot : {
+    uid, rows: cached, loading: Boolean(uid) && cached.length === 0,
+  };
+
   useEffect(() => {
+    if (!uid) {
+      setSnapshot({ uid, rows: [], loading: false });
+      return;
+    }
+    // Wait until the published school enumeration is available. Its initial
+    // UNN-only placeholder must not replace a known multi-campus directory.
+    if (state === 'loading') return;
     let live = true;
-    busy(true);
+    const previous = enrollmentCache.read(uid);
+    const existing = flatten(previous);
+    setSnapshot({ uid, rows: existing, loading: existing.length === 0 });
     Promise.all(
       schools.map(async (school) => {
         try {
           const docs = await getDocs(collection(db, schoolPath(school.id, 'departments')));
-          return docs.docs.map(
+          const rows = docs.docs.map(
             (d) =>
               ({
                 ...d.data(),
@@ -44,19 +66,20 @@ export function useEnrollmentDepartments() {
                 levels: school.levels,
               }) as Department,
           );
+          return [school.id, rows] as const;
         } catch {
-          return [];
+          // Network errors aren't an authoritative empty result.
+          return [school.id, null] as const;
         }
       }),
-    ).then((data) => {
-      if (live) {
-        set(data.flat());
-        busy(false);
-      }
+    ).then((results) => {
+      if (!live) return;
+      const next = reconcileEnrollmentRows(enrollmentCache.read(uid), results, state === 'ready');
+      enrollmentCache.write(uid, next);
+      setSnapshot({ uid, rows: flatten(next), loading: false });
     });
-    return () => {
-      live = false;
-    };
-  }, [schools]);
-  return { departments: rows, loading: loading || state === 'loading' };
+    return () => { live = false; };
+  }, [uid, schools, state]);
+
+  return { departments: visible.rows, loading: visible.loading };
 }
