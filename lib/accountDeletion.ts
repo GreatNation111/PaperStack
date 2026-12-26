@@ -108,7 +108,7 @@ export async function deleteAccountData(uid: string, actor: string, options?: { 
         ['ai_rate','uid'], ['ai_usage','uid'], ['academic_planner_usage','uid'], ['pwa_installations','userId'],
         ['feature_interest','userId'], ['exam_reminders','userId'], ['referral_codes','userId'],
     ]) await eraseQuery(db.collection(name).where(field, '==', uid));
-    for (const kind of ['giftredeem', 'referralclaim', 'studycard', 'payinit']) {
+    for (const kind of ['giftredeem', 'referralclaim', 'studycard', 'payinit', 'age-eligibility']) {
         const id = `${kind}_${uid}`.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 700);
         await db.doc(`abuse_limits/${id}`).delete();
     }
