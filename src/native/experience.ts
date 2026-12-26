@@ -51,3 +51,15 @@ export function dismissNativeOverlay(overlay: HTMLElement): void {
     if (!overlay.hasAttribute('data-state') && !document.dispatchEvent(new Event('paperstack:native-back', { cancelable: true }))) return;
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
 }
+
+
+// Rich header colors require light status icons even in the light theme;
+// navigation-bar icons follow the actual screen bottom independently.
+export function androidSystemBarAppearance(path: string, darkTheme: boolean): { statusDark: boolean; navigationDark: boolean } {
+    const auth = ['/signin', '/signup', '/welcome', '/setup'].includes(path);
+    const fullDark = auth || path === '/study-card';
+    return {
+        statusDark: darkTheme || fullDark || path === '/timetable' || path === '/repeated-questions',
+        navigationDark: darkTheme || fullDark,
+    };
+}

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { App } from '@capacitor/app';
-import type { PluginListenerHandle } from '@capacitor/core';
+import { SystemBars, SystemBarsStyle, SystemBarType, type PluginListenerHandle } from '@capacitor/core';
 import { Keyboard, KeyboardResize } from '@capacitor/keyboard';
 import { Network } from '@capacitor/network';
 import { SplashScreen } from '@capacitor/splash-screen';
@@ -12,7 +12,7 @@ import { configureStoreBilling, logOutStoreBilling, storeBillingEnabled } from '
 import { isNativeApp, nativePlatform } from './platform';
 import { listenForNativePush, registerNativePush, setNativePushUid } from './push';
 import { refreshNativeNotificationPermission } from '@/lib/notificationPrompt';
-import { dismissNativeOverlay, nativeBackAction, visibleNativeOverlay, visibleViewportHeight } from './experience';
+import { androidSystemBarAppearance, dismissNativeOverlay, nativeBackAction, visibleNativeOverlay, visibleViewportHeight } from './experience';
 
 const LIGHT_BACKGROUND = '#FAFAFA';
 const DARK_BACKGROUND = '#0F0F0F';
@@ -23,8 +23,19 @@ async function applyStatusBar(path: string): Promise<void> {
     const auth = AUTH_ROUTES.has(path);
     const dark = auth || document.documentElement.classList.contains('dark');
     const color = auth ? AUTH_BACKGROUND : dark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
-    // Android 15+ enforces edge-to-edge. Treat unsupported methods independently;
-    // preserve the existing inset ownership, rather than toggling geometry on failure.
+    // Capacitor's SystemBars owns Android system-bar insets, including the
+    // older WebView padding fallback. Style both bars without toggling layout.
+    if (nativePlatform() === 'android') {
+        const { statusDark, navigationDark } = androidSystemBarAppearance(path, document.documentElement.classList.contains('dark'));
+        await Promise.all([
+            SystemBars.setStyle({ bar: SystemBarType.StatusBar, style: statusDark ? SystemBarsStyle.Dark : SystemBarsStyle.Light })
+                .catch(() => StatusBar.setStyle({ style: statusDark ? Style.Dark : Style.Light }).catch(() => undefined)),
+            SystemBars.setStyle({ bar: SystemBarType.NavigationBar, style: navigationDark ? SystemBarsStyle.Dark : SystemBarsStyle.Light })
+                .catch(() => undefined),
+        ]);
+        return;
+    }
+    // Preserve the existing iOS status bar behavior and inset ownership.
     await StatusBar.setOverlaysWebView({ overlay: false }).catch(() => undefined);
     await StatusBar.setBackgroundColor({ color }).catch(() => undefined);
     await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => undefined);

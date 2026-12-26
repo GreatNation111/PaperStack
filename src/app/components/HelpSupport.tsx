@@ -1,3 +1,5 @@
+import { AndroidDetailBar } from './StudentHeader';
+import { usesAndroidNavigation } from '@/native/platform';
 import { ArrowLeft, Mail, MessageCircle, HelpCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
@@ -5,6 +7,7 @@ import { SUPPORT_EMAIL, WHATSAPP_URL } from '@/lib/siteConfig';
 
 export function HelpSupport() {
     const navigate = useNavigate();
+    const android = usesAndroidNavigation();
 
     const handleWhatsApp = () => {
         window.open(WHATSAPP_URL, '_blank');
@@ -15,9 +18,10 @@ export function HelpSupport() {
     };
 
     return (
-        <div className="ps-safe-top min-h-screen bg-background pb-12">
+        <div className={`${android ? '' : 'ps-safe-top '}min-h-screen bg-background pb-12`}>
+            {android && <AndroidDetailBar title="Help & Support" onBack={() => navigate(-1)} />}
             <div className="px-6 py-8">
-                <div className="flex items-center gap-4 mb-8">
+                {!android && <div className="flex items-center gap-4 mb-8">
                     <button
                         onClick={() => navigate(-1)}
                         className="w-10 h-10 rounded-full bg-muted flex items-center justify-center hover:bg-muted/80 transition-all"
@@ -25,7 +29,7 @@ export function HelpSupport() {
                         <ArrowLeft className="w-5 h-5 text-foreground" strokeWidth={2} />
                     </button>
                     <h1 className="text-2xl font-bold text-foreground">Help & Support</h1>
-                </div>
+                </div>}
 
                 <motion.div
                     initial={{ opacity: 0, y: 10 }}

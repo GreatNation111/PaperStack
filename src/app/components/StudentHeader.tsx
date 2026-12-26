@@ -9,14 +9,50 @@ export function StudentHeader({ title, compactTitle = title, children }: {
   children?: ReactNode;
 }) {
   if (usesAndroidNavigation()) {
-    return (
-      <header className="ps-titlebar text-foreground" data-android="true">
-        <h1>{title}</h1>
-        {children}
-      </header>
-    );
+    return <AndroidHeader title={title}>{children}</AndroidHeader>;
   }
   return <CollapsingHeader title={title} compactTitle={compactTitle}>{children}</CollapsingHeader>;
+}
+
+/** The Material small top app bar stays pinned; only its tonal surface
+ * changes when content moves beneath it. No scroll listener or layout resize. */
+function AndroidHeader({ title, children }: { title: string; children?: ReactNode }) {
+  const anchor = useRef<HTMLDivElement>(null);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    if (!anchor.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setScrolled(entry.boundingClientRect.bottom <= 0);
+    });
+    observer.observe(anchor.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <>
+      <div className="ps-title-anchor" ref={anchor} aria-hidden />
+      <header className="ps-titlebar text-foreground" data-android="true" data-scrolled={scrolled}>
+        <h1 title={title}>{title}</h1>
+        {children}
+      </header>
+    </>
+  );
+}
+
+/** Android-only detail screen chrome. Callers keep their existing iOS header. */
+export function AndroidDetailBar({ title, onBack, children }: {
+  title: string;
+  onBack: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="ps-android-detail-bar text-foreground" data-android="true">
+      <StudentBack onClick={onBack} />
+      <h1 title={title}>{title}</h1>
+      {children}
+    </header>
+  );
 }
 
 function CollapsingHeader({ title, compactTitle, children }: {

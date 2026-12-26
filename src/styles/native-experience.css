@@ -5,6 +5,9 @@ html[data-ps-native] {
   color-scheme: light;
   scrollbar-width: none;
 }
+html[data-ps-native="android"] {
+  --ps-tab-space: var(--ps-android-nav-space, calc(80px + env(safe-area-inset-bottom, 0px)));
+}
 html[data-ps-native].dark { color-scheme: dark; }
 html[data-ps-native]::-webkit-scrollbar,
 html[data-ps-native] > body::-webkit-scrollbar { display: none; }

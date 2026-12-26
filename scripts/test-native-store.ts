@@ -7,7 +7,8 @@ import { isSelfServiceDelete } from '../lib/accountDeletion.ts';
 import { isAllowedApiOrigin } from '../lib/http.ts';
 import { nativePathFromUrl, pathFromPushData } from '../src/native/deepLinks.ts';
 
-import { clampPaperZoom, nativeBackAction, visibleViewportHeight } from '../src/native/experience.ts';
+import { androidSystemBarAppearance, clampPaperZoom, nativeBackAction, visibleViewportHeight } from '../src/native/experience.ts';
+import { usesAndroidNavigation } from '../src/native/platform.ts';
 
 const viewport = { layoutHeight: 844, restingHeight: 844, keyboardHeight: 300 };
 assert.equal(visibleViewportHeight(viewport), 544);
@@ -27,6 +28,24 @@ assert.equal(clampPaperZoom(1.234), 1.23);
 assert.match(readFileSync('index.html', 'utf8'), /viewport-fit=cover/);
 assert.doesNotMatch(readFileSync('index.html', 'utf8'), /user-scalable=no|maximum-scale=1/);
 assert.match(readFileSync('src/styles/native-experience.css', 'utf8'), /data-ps-native/);
+// Android presentation is shared by Android Chromium/PWA and the store shell;
+// iOS (including an Android-looking UA inside its native shell) stays unchanged.
+assert.equal(usesAndroidNavigation('android', ''), true);
+assert.equal(usesAndroidNavigation('web', 'Mozilla/5.0 (Linux; Android 15; Pixel 8)'), true);
+assert.equal(usesAndroidNavigation('web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)'), false);
+assert.equal(usesAndroidNavigation('web', 'Mozilla/5.0 (X11; Linux x86_64)'), false);
+assert.equal(usesAndroidNavigation('ios', 'Android'), false);
+assert.deepEqual(androidSystemBarAppearance('/home', false), { statusDark: false, navigationDark: false });
+assert.deepEqual(androidSystemBarAppearance('/home', true), { statusDark: true, navigationDark: true });
+assert.deepEqual(androidSystemBarAppearance('/timetable', false), { statusDark: true, navigationDark: false });
+assert.deepEqual(androidSystemBarAppearance('/repeated-questions', false), { statusDark: true, navigationDark: false });
+assert.deepEqual(androidSystemBarAppearance('/study-card', false), { statusDark: true, navigationDark: true });
+const navigationCss = readFileSync('src/app/components/student-navigation.css', 'utf8');
+assert.match(navigationCss, /\.ps-titlebar\[data-android=true\], \.ps-android-detail-bar\[data-android=true\]\s*\{\s*position:\s*sticky/);
+assert.doesNotMatch(navigationCss, /\.ps-titlebar\[data-android=true\]\s*\{[^}]*position:\s*static/);
+assert.match(navigationCss, /--ps-android-nav-space:\s*calc\(80px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+assert.match(navigationCss, /\.ps-titlebar\[data-compact=true\]\[data-android=false\]/);
+
 
 assert.deepEqual(STORE_PLANS.map((plan) => plan.amount), [1200, 2900, 4900]);
 assert.equal(storePriceNgn('semester'), 2900);
