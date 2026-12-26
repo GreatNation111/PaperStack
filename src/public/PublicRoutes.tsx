@@ -11,6 +11,7 @@ import { PublicHead } from './head';
 
 // Optional chain: prerender runs this file in Node, where import.meta.env is unset.
 // Vite still drops the dev-only imports from the production client bundle.
+const DeleteAccountRequest = lazy(() => import('@/native/DeleteAccountRequest'));
 const devPreview = Boolean(import.meta.env?.DEV);
 const PaywallPreview = devPreview
     ? lazy(() => import('@/app/components/PaywallPreview').then((module) => ({ default: module.PaywallPreview })))
@@ -79,6 +80,7 @@ export function PublicRoutes() {
       <PublicHead />
       <Routes>
         <Route path="/" element={<HomeEntry />} />
+        <Route path="/delete-account/request" element={<Suspense fallback={<div aria-busy="true" />}><DeleteAccountRequest /></Suspense>} />
         <Route path="/privacy" element={<PrivacyPolicy />} />
         <Route path="/terms" element={<TermsOfService />} />
         <Route path="/tos" element={<Navigate to="/terms" replace />} />

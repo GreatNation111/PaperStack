@@ -295,6 +295,11 @@ function legalHead(path: LegalPath): PageHead {
 export function buildHead(pathname: string): PageHead {
   const path = pathname.split('?')[0].replace(/\/+$/, '') || '/';
   if (path === '/') return homeHead();
+  if (path === '/delete-account/request') return withRobots({
+    path, title: 'Request account deletion | PaperStack Nigeria',
+    description: 'Secure account deletion request for PaperStack Nigeria.',
+    canonical: `${SITE_ORIGIN}${path}`, jsonLd: graph(organizationNode()),
+  }, 'noindex, nofollow');
   if (isLegalPath(path)) return legalHead(path);
   const match = resolveCatalogPath(path);
   if (match) return headForMatch(match);
