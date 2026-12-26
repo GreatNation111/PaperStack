@@ -1,3 +1,4 @@
+import { requireAdultEligibility } from '../lib/adultEligibility.js';
 import { assertAppCheck } from '../lib/appCheck.js';
 import { applyCors } from '../lib/http.js';
 import { adminDb, verifyActiveIdToken } from '../lib/firebaseAdmin.js';
@@ -85,6 +86,7 @@ export default async function handler(req: any, res: any) {
     const header = String(req.headers?.authorization || '');
     if (!header.startsWith('Bearer ')) return res.status(401).json({ error: 'Sign in to calculate your target plan.' });
     const user = await verifyActiveIdToken(header.slice(7));
+    await requireAdultEligibility(user.uid, user.email_verified === true);
     const target = Number(req.body?.target);
     const futureSemesters = Number(req.body?.futureSemesters);
     const hasSummaryOverride = req.body?.currentCgpa !== undefined && req.body?.completedSemesters !== undefined;
@@ -133,6 +135,7 @@ export default async function handler(req: any, res: any) {
 
     return res.status(200).json({ ...result, used: premium ? null : used + 1, limit: premium ? null : 3 });
   } catch (error: any) {
+    if (error?.code === 'age/required') return res.status(403).json({ error: 'Confirm your age before using PaperStack.' });
     if (error?.code === 'LIMIT_REACHED' || error?.message === 'LIMIT_REACHED') {
       return res.status(429).json({ error: 'You have used your 3 free target plans this month. Get Pro to continue creating target plans.' });
     }

@@ -75,6 +75,7 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
     rememberReferralCode(invite);
     return true;
   }
+  const [adultConfirmed, setAdultConfirmed] = useState(false);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -129,6 +130,7 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
   const handleSignUp = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
+    if (!adultConfirmed) { setError('Confirm that you are 18 or older.'); return; }
     setLoading(true);
     setError('');
     if (!(checkInvite())) { setLoading(false); return; }
@@ -282,6 +284,7 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
 
   const handleProviderSignIn = async (provider: 'google' | 'apple') => {
     if (loading) return;
+    if (!adultConfirmed) { setError('Confirm that you are 18 or older.'); return; }
     setError('');
     setLoading(true);
     try {
@@ -344,6 +347,7 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
         </div>
       ) : (
         <AuthForm
+          ageConfirmed={[adultConfirmed, setAdultConfirmed]}
           referral={[invite, value => { clearReferralCode(); setChecked(''); setInviteError(''); setInvite(value); setError(''); }]}
           name={[fullName, setFullName]}
           email={[email, setEmail]}

@@ -291,7 +291,7 @@ export function Landing() {
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 max-w-xl leading-relaxed mb-7">
-              PaperStack is built for Nigerian university and polytechnic students. Type your course code to find free past papers and spot questions that came up in more than one year. Past papers are available for <a href="/unn" className="font-semibold text-[#4F46E5] hover:underline">UNN</a> now. <a href="/schools" className="font-semibold text-[#4F46E5] hover:underline">Check current school coverage</a> as the collection grows.
+              PaperStack is built for Nigerian university and polytechnic students aged 18 and over. Type your course code to find free past papers and spot questions that came up in more than one year. Past papers are available for <a href="/unn" className="font-semibold text-[#4F46E5] hover:underline">UNN</a> now. <a href="/schools" className="font-semibold text-[#4F46E5] hover:underline">Check current school coverage</a> as the collection grows.
             </p>
 
             {/* Working School + Course Search Bar */}
@@ -311,7 +311,7 @@ export function Landing() {
               <span className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3.5 py-1.5 font-['JetBrains_Mono',monospace] text-xs text-slate-600 shadow-2xs">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-100" />
                 {targetStudents === null ? (
-                  <span>Built for students in Nigeria</span>
+                  <span>Built for adult students in Nigeria</span>
                 ) : (
                   <>
                     <span className="font-bold text-[#0A2540] tabular-nums">{formatCount(targetStudents)}</span>
@@ -935,7 +935,7 @@ export function Landing() {
                 </span>
               </div>
               <p className="hidden md:block text-xs text-slate-400 leading-relaxed max-w-xs">
-                Past questions, exam prep and a 5.0 CGPA calculator for Nigerian tertiary students. School coverage is growing.
+                Past questions, exam prep and a 5.0 CGPA calculator for Nigerian tertiary students aged 18+. School coverage is growing.
               </p>
             </div>
 
@@ -1050,7 +1050,7 @@ export function Landing() {
 
           <div className="pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-500">
             <p>&copy; {new Date().getFullYear()} PaperStack</p>
-            <p>PaperStack isn&apos;t affiliated with any school. Papers are for study only.</p>
+            <p>PaperStack isn&apos;t affiliated with any school. For adults aged 18+. Papers are for study only.</p>
           </div>
         </div>
       </footer>

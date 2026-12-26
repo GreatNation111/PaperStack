@@ -13,9 +13,22 @@ service cloud.firestore {
         && !('requiresEmailVerification' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data);
     }
 
+    function hasAdultEligibility() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/adult_eligibility/$(request.auth.uid))
+        && get(/databases/$(database)/documents/adult_eligibility/$(request.auth.uid)).data.status == 'adult'
+        && get(/databases/$(database)/documents/adult_eligibility/$(request.auth.uid)).data.policyVersion == 1;
+    }
+
+    function isActiveIdentity() {
+      return request.auth != null
+        && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid));
+    }
+
     function isAuthenticated() {
       return request.auth != null
         && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid))
+        && (hasAdultEligibility() || isAdmin())
         && (
           request.auth.token.email_verified == true
           || isAdminIdentity()
@@ -30,10 +43,12 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
+    function ownsActiveAccount(userId) {
+      return isActiveIdentity() && request.auth.uid == userId;
+    }
+
     function isOwner(userId) {
-      return request.auth != null
-        && request.auth.uid == userId
-        && !exists(/databases/$(database)/documents/deleted_accounts/$(request.auth.uid));
+      return ownsActiveAccount(userId) && (hasAdultEligibility() || isAdmin());
     }
 
     function callerUser() {
@@ -143,6 +158,12 @@ service cloud.firestore {
 
     // Tombstones prevent already-issued Firebase ID tokens from regaining access
     // after server-side account deletion.
+    // Age decisions are written only by the authenticated server endpoint.
+    match /adult_eligibility/{uid} {
+      allow get: if ownsActiveAccount(uid) || isAdmin();
+      allow list, write: if false;
+    }
+
     match /deleted_accounts/{uid} {
       allow read, write: if false;
     }
@@ -825,7 +846,7 @@ service cloud.firestore {
     }
 
     match /payments/{paymentId} {
-      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow read: if isAdmin() || (isActiveIdentity() && resource.data.userId == request.auth.uid);
       allow write: if false;
     }
 
@@ -1299,10 +1320,11 @@ service cloud.firestore {
     }
 
     function legacyAccess() {
-      return request.auth == null || isAdminIdentity()
-        || !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+      return isAdmin() || (isAuthenticated() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid))
         || !(callerUser().get('departmentId','') is string)
-        || !callerUser().get('departmentId','').matches('^campus:.*');
+        || !callerUser().get('departmentId','').matches('^campus:.*')
+      ));
     }
   }
 }

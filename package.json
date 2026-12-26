@@ -36,6 +36,7 @@
     "test:repeated-questions": "tsx scripts/test-repeated-questions.ts",
     "test:pricing": "tsx scripts/test-pricing-plans.ts",
     "test:platform": "tsx scripts/test-platform.ts",
+    "test:adult-eligibility": "tsx scripts/test-adult-eligibility.ts",
     "test:pwa-update": "tsx scripts/test-pwa-update.ts",
     "test:growth": "tsx scripts/test-growth.ts",
     "test:study-card": "tsx scripts/test-study-card.ts",

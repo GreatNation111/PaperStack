@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from 'react';
 import { User, onAuthStateChanged, signOut } from 'firebase/auth';
 import { doc, getDoc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from '@/lib/firebase';
@@ -6,11 +6,15 @@ import { setSignedInHint } from '@/lib/authHint';
 import { clearReferralCode, referralCreateFields } from '@/lib/growth';
 import { usePresence } from '@/app/hooks/usePresence';
 import { touchLastActive } from '@/lib/lastActive';
+import { eligibilityStatus, type EligibilityStatus } from '@/lib/adultEligibility';
+import { apiHeaders } from '@/lib/apiHeaders';
 
 interface AuthContextType {
     user: User | null;
     loading: boolean;
     isAdmin: boolean;
+    ageStatus: EligibilityStatus | 'loading' | 'unavailable';
+    refreshAgeEligibility: () => Promise<void>;
     userProfile: any | null; // Placeholder for robust type
     emailVerificationPending: boolean;
     setEmailVerificationPending: (pending: boolean) => void;
@@ -24,6 +28,8 @@ const AuthContext = createContext<AuthContextType>({
     loading: true,
     isAdmin: false,
     userProfile: null,
+    ageStatus: 'loading',
+    refreshAgeEligibility: async () => {},
     emailVerificationPending: false,
     setEmailVerificationPending: () => {},
     refreshUserProfile: async () => {},
@@ -40,8 +46,59 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const [userProfile, setUserProfile] = useState<any | null>(null);
     const [emailVerificationPending, setEmailVerificationPending] = useState(false);
     const activeUidRef = useRef<string | null>(null);
+    const [ageRecord, setAgeRecord] = useState<{ uid: string; status: EligibilityStatus | 'loading' | 'unavailable' } | null>(null);
+    const ageStatus = user && ageRecord?.uid === user.uid ? ageRecord.status : 'loading';
+    const ageRequest = useRef(0);
+    // This authoritative read also supports an app-first rollout, before the
+    // new read-only Firestore eligibility rule has been deployed.
+    const refreshAgeEligibility = useCallback(async () => {
+        const current = auth.currentUser;
+        if (!current) return;
+        const uid = current.uid;
+        const requestId = ++ageRequest.current;
+        const abort = new AbortController();
+        const timeout = window.setTimeout(() => abort.abort(), 12000);
+        try {
+            const response = await fetch('/api/growth', {
+                method: 'POST', headers: await apiHeaders(await current.getIdToken(true), true),
+                body: JSON.stringify({ action: 'age-status' }), signal: abort.signal,
+            });
+            if (!response.ok) throw Error('Age status unavailable');
+            const result = await response.json();
+            const status = result.status;
+            if (!['adult', 'not-eligible', 'unconfirmed'].includes(status)) throw Error('Invalid age status');
+            if (auth.currentUser?.uid === uid && requestId === ageRequest.current)
+                setAgeRecord({ uid, status });
+        } catch {
+            if (auth.currentUser?.uid === uid && requestId === ageRequest.current)
+                setAgeRecord(record => record?.uid === uid && record.status === 'adult' ? record : { uid, status: 'unavailable' });
+        } finally { window.clearTimeout(timeout); }
+    }, []);
+    useEffect(() => {
+        if (!user) return;
+        const uid = user.uid;
+        const timeout = window.setTimeout(() => {
+            if (auth.currentUser?.uid === uid) void refreshAgeEligibility();
+        }, 15000);
+        const unsubscribe = onSnapshot(doc(db, 'adult_eligibility', uid), { includeMetadataChanges: true }, snapshot => {
+            if (auth.currentUser?.uid !== uid) return;
+            // Cached previously accepted records support offline study. A missing
+            // cache is not evidence of denial or consent; wait for the server.
+            if (snapshot.metadata.fromCache && !snapshot.exists()) return;
+            window.clearTimeout(timeout);
+            ageRequest.current++;
+            setAgeRecord({ uid, status: eligibilityStatus(snapshot.data()) });
+        }, () => {
+            window.clearTimeout(timeout);
+            if (auth.currentUser?.uid === uid) void refreshAgeEligibility();
+        });
+        return () => { window.clearTimeout(timeout); unsubscribe(); };
+    }, [user?.uid, user?.emailVerified, refreshAgeEligibility]);
 
-    usePresence(user?.uid);
+    usePresence(ageStatus === 'adult' || isAdmin ? user?.uid : undefined);
+    useEffect(() => {
+        if ((ageStatus === 'adult' || isAdmin) && user && userProfile) void touchLastActive(user.uid, userProfile.lastActiveAt);
+    }, [ageStatus, isAdmin, user?.uid, userProfile?.lastActiveAt]);
 
     useEffect(() => {
         if (import.meta.env.DEV) console.log('[AuthContext] Setting up auth listener');
@@ -63,6 +120,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     unsubscribeProfile = null;
                 }
                 setUserProfile(null);
+                setAgeRecord(null);
                 setIsAdmin(false);
                 setEmailVerificationPending(false);
                 localStorage.removeItem('paperstack_is_admin');
@@ -78,6 +136,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             }
 
             setUserProfile(null);
+            setIsAdmin(false);
+            setAgeRecord(null);
             // Clean up previous profile listener if any
             if (unsubscribeProfile) {
                 unsubscribeProfile();
@@ -90,7 +150,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (userDoc.exists()) {
                     const profile = userDoc.data();
                     setUserProfile(profile);
-                    void touchLastActive(currentUser.uid, profile.lastActiveAt);
+
                     if (profile.requiresEmailVerification === true && !currentUser.emailVerified) {
                         setEmailVerificationPending(true);
                     } else {
@@ -106,6 +166,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // Verify admin status against authoritative Firestore collection
             try {
                 const adminDoc = await getDoc(doc(db, 'admins', currentUser.uid));
+                if (activeUidRef.current !== currentUser.uid) return;
                 const isAdminUser = adminDoc.exists();
                 if (import.meta.env.DEV) console.log('[AuthContext] Admin status verified:', isAdminUser);
                 setIsAdmin(isAdminUser);
@@ -120,6 +181,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 if (!isAdminUser && !(window as any).__paperstack_signup_in_progress) {
                     const profileRef = doc(db, 'users', currentUser.uid);
                     const profileSnapshot = await getDoc(profileRef);
+                    if (activeUidRef.current !== currentUser.uid) return;
                     if (!profileSnapshot.exists()) {
                         await setDoc(profileRef, {
                             name: currentUser.displayName || 'Student',
@@ -145,12 +207,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     clearReferralCode();
                 }
             } catch (error: any) {
+                if (activeUidRef.current !== currentUser.uid) return;
                 console.error("[AuthContext] Error checking admin status:", error);
                 setIsAdmin(false);
                 localStorage.removeItem('paperstack_is_admin');
                 localStorage.removeItem('paperstack_admin_mode');
             } finally {
-                setLoading(false);
+                if (activeUidRef.current === currentUser.uid) setLoading(false);
             }
         });
 
@@ -207,6 +270,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             loading,
             isAdmin,
             userProfile,
+            ageStatus,
+            refreshAgeEligibility,
             emailVerificationPending,
             setEmailVerificationPending,
             refreshUserProfile,

@@ -49,7 +49,7 @@ export function NativeShell() {
     const native = isNativeApp();
     const navigate = useNavigate();
     const location = useLocation();
-    const { user, userProfile } = useAuth();
+    const { user, userProfile, ageStatus, isAdmin } = useAuth();
     // React Router's navigate identity may change on a route transition. Listener
     // registrations and cold-launch handling must not start again on each route.
     const current = useRef({ navigate, location, user });
@@ -195,7 +195,7 @@ export function NativeShell() {
 
     useEffect(() => {
         if (!native) return;
-        const optedOut = userProfile?.notificationSettings?.pushEnabled === false;
+        const optedOut = userProfile?.notificationSettings?.pushEnabled === false || (ageStatus !== 'adult' && !isAdmin);
         setNativePushUid(!userProfile || optedOut ? null : user?.uid || null);
         if (!user) {
             void logOutStoreBilling();
@@ -213,7 +213,7 @@ export function NativeShell() {
                 console.error('Store billing setup failed:', error);
             });
         }
-    }, [native, user?.uid, Boolean(userProfile), userProfile?.notificationSettings?.pushEnabled]);
+    }, [native, user?.uid, Boolean(userProfile), userProfile?.notificationSettings?.pushEnabled, ageStatus, isAdmin]);
 
     return null;
 }

@@ -6,6 +6,7 @@ type Field = [string, (s: string) => void];
 interface Props {
   name?: Field;
   referral?: Field;
+  ageConfirmed?: [boolean, (value: boolean) => void];
   email: Field;
   password?: Field;
   busy: boolean;
@@ -19,6 +20,7 @@ interface Props {
 export function AuthForm({
   name,
   referral,
+  ageConfirmed,
   email,
   password,
   busy,
@@ -98,6 +100,14 @@ export function AuthForm({
         <button type="button" disabled={busy} className="ps-forgot" onClick={forgot}>
           Forgot password?
         </button>
+      )}
+      {ageConfirmed && (
+        <label className="mt-3 flex items-start gap-3 text-left text-sm leading-5">
+          <input type="checkbox" required checked={ageConfirmed[0]} disabled={busy}
+            className="mt-0.5 size-5 shrink-0 accent-primary"
+            onChange={e => ageConfirmed[1](e.target.checked)} />
+          <span>I am 18 or older and understand PaperStack is for adults.</span>
+        </label>
       )}
       {error && (
         <p role="alert" className="ps-error">

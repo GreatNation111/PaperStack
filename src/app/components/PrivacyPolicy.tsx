@@ -27,6 +27,12 @@ export default function PrivacyPolicy() {
             so papers, timetables, and reminders match your courses.
           </li>
           <li>
+            <span className="text-foreground font-medium">Age eligibility.</span> We transiently check your self-reported date
+            of birth to determine if you are 18 or older. PaperStack does not store the date of birth itself. We keep the
+            eligibility outcome, screening method, policy version, time of the decision and a limited request counter to
+            protect against abuse. This is a self-report, not independent identity verification.
+          </li>
+          <li>
             <span className="text-foreground font-medium">Profile photo.</span> Only if you add one.
           </li>
           <li>
@@ -170,12 +176,16 @@ export default function PrivacyPolicy() {
         </p>
       </LegalSection>
 
-      <LegalSection title="Children">
+      <LegalSection title="Age eligibility and children">
         <p>
-          PaperStack is for university and polytechnic students. It is not directed at children under 13, and we do not
-          knowingly collect their data. If you are under 18, a parent or guardian needs to agree to the{' '}
-          <LegalLink to="/terms">Terms</LegalLink> and this policy before you use PaperStack. If we learn we have data
-          from a child under 13, we will delete it.
+          PaperStack is intended for adults aged 18 or older, not children. Account and study features, including Stacky,
+          are restricted unless the age eligibility check is completed successfully. If you believe a person under 18 has
+          provided personal information, contact us so we can investigate and take appropriate action, including removing
+          data where required.
+        </p>
+        <p>
+          People who are ineligible or have not confirmed eligibility may still use account deletion, support and applicable
+          refund processes. If an age result needs correction, contact us for review.
         </p>
       </LegalSection>
 

@@ -1,3 +1,4 @@
+import { requireAdultEligibility } from '../lib/adultEligibility.js';
 import {requestSchool} from '../lib/schoolDb.js';
 import { runSchool, studentSchool } from '../lib/schoolDb.js';
 import { assertAppCheck } from '../lib/appCheck.js';
@@ -456,6 +457,11 @@ export default async function handler(req: any, res: any) {
   try {
     await assertAppCheck(req);
     const user = await requireUser(req);
+    try { await requireAdultEligibility(user.uid); } catch (error) {
+      if ((error as { code?: string }).code === 'age/required')
+        throw new StackyRequestError(403, 'age', 'Confirm your age before using Stacky.');
+      throw error;
+    }
     return await runSchool(await studentSchool(user.uid), async () => {
     if (req.method === 'GET') {
       await handleStatus(user.uid, res);

@@ -19,12 +19,12 @@ export const SITE_SOCIAL_IMAGE = `${SITE_ORIGIN}/og-image.jpg`;
 export const SITE_SOCIAL_IMAGE_WIDTH = '1200';
 export const SITE_SOCIAL_IMAGE_HEIGHT = '630';
 export const SITE_SOCIAL_IMAGE_ALT =
-  'PaperStack Nigeria: Read it before you write it. Past questions for students across Nigeria.';
+  'PaperStack Nigeria: Read it before you write it. Past questions for adult tertiary students across Nigeria.';
 export const SITE_INDEXABLE_PAGES: Record<string, { title: string; description: string }> = {
   '/': {
     title: 'PaperStack Nigeria | University Past Questions and CGPA',
     description:
-      'PaperStack is built for Nigerian university and polytechnic students. Browse past papers by course code, starting with UNN. More schools are on the way.',
+      'PaperStack is built for Nigerian university and polytechnic students aged 18 and over. Browse past papers by course code, starting with UNN. More schools are on the way.',
   },
   '/privacy': {
     title: 'Privacy Policy | PaperStack',
