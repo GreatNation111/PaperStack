@@ -164,7 +164,7 @@ No other rule behavior changed. Admin deletion of another user is unchanged and 
 
 ## 5. RevenueCat and the store products
 
-Create the products as **one-time / non-consumable** (non-renewing). Do not make them subscriptions. The app extends Pro with the existing plan logic. It does not ask the store to renew.
+**Billing launch is blocked:** read [Billing prelaunch QA](BILLING_PRELAUNCH_QA.md) before creating/activating products or setting the enable flag. Existing overlap/refund behavior must be fixed and retested first. These passes are limited-duration and should be repeatable, not permanent non-consumables. Google Play one-time products must be consumed to allow repurchase; verify RevenueCat's automatic consumption configuration. For iOS, confirm limited-duration non-renewing subscription product type and SDK/webhook compatibility with TestFlight. Do not turn on paid billing or change existing products on the strength of this checklist alone.
 
 | Product id | Plan | Store price (guide) | Web Paystack price |
 |---|---|---|---|
@@ -177,18 +177,18 @@ Play and App Store prices are set in each console in local currency. ₦1,200 / 
 ### RevenueCat
 
 1. Create a project. Add the Play app (`ng.paperstack.app`) and, later, the iOS app with the same id.
-2. Entitlement id: `pro`. Attach all three products. The server does not read the entitlement. It grants Pro from the product id. The entitlement is still useful in the RevenueCat dashboard.
+2. The server derives timed access from verified purchases, not RevenueCat entitlement display. Do not attach repeatable consumables to an entitlement interpreted as timed Pro access; RevenueCat may display them as unlocked permanently. Verify the selected product types and offering.
 3. Offering: `default`, with three packages whose product ids are `exam_week`, `semester`, and `full_session`.
 4. Copy the **public** SDK keys into Vercel (Production, and Preview if you ship a preview shell):
    - `VITE_REVENUECAT_ANDROID_KEY`
    - `VITE_REVENUECAT_IOS_KEY`
    - `VITE_REVENUECAT_ENABLED` = `true`
-5. Leave those unset until the products exist. Unset or anything other than `true` keeps the buy button disabled. The Paystack UI is still hidden on the native Pro screen.
+5. Leave those unset until the accounting/refund blockers and signed-device sandbox checks in the billing QA document are resolved. Unset or anything other than `true` keeps the buy button disabled. The Paystack UI is still hidden on the native Pro screen.
 6. Webhook URL: `https://paperstack.ng/api/revenuecat-webhook`
    Authorization header value: a long random secret.
    Vercel env: `REVENUECAT_WEBHOOK_SECRET` = that same secret.
    This path is a rewrite to the existing `api/paystack-webhook` function. It does not add a function. Hobby stays at 12 functions.
-7. Send `NON_RENEWING_PURCHASE` and `INITIAL_PURCHASE`. The handler also accepts a `CANCELLATION` whose `cancel_reason` is `CUSTOMER_SUPPORT` (RevenueCat’s refund signal) and a `REFUND` event, and turns Pro off. Other events are ignored.
+7. Verify the actual non-renewing purchase, cancellation/refund and reversal event types for the selected products; configure Apple/Google server notifications before testing. The current handler grants on `NON_RENEWING_PURCHASE` and `INITIAL_PURCHASE`. Its refund logic is a known launch blocker; it does not correctly preserve other paid/gift/bonus access. See billing QA.
 8. The purchase is applied to `event.app_user_id`. The app calls RevenueCat `logIn` with the Firebase uid, so the id is the Firebase uid. Anonymous `$RCAnonymous…` ids are ignored.
 9. Granting uses `grantPremiumFromPayment` → `computePlanExpiry`. An unexpired plan is extended from its current expiry (same idea as `extendExpiry`). Semester and full session still end on the student’s exam dates when those dates exist. The payment id is `rc_<transaction id>` so a retried webhook does not add the plan twice.
 10. If the Firebase user document does not exist yet, the webhook returns 500 so RevenueCat retries.
@@ -219,7 +219,7 @@ You do not need a Mac. [Codemagic](https://codemagic.io) (or a similar cloud Mac
 
    Run `npm run build:native` after installing dependencies to regenerate the iOS Swift package links. Xcode must bundle GoogleService-Info.plist and register its REVERSED_CLIENT_ID URL scheme for Google sign-in. Verify the final signed app's aps-environment entitlement matches the profile (development for debug, production for TestFlight and App Store distribution). Enable Push Notifications, Associated Domains and Sign in with Apple for the explicit App ID and refresh signing profiles. Upload the APNs authentication key to Firebase Cloud Messaging for both environments. Use Firebase Authentication's exact Apple callback URL. Test sign-in, account deletion, foreground and background delivery, and notification taps on signed devices.
 
-7. App Store Connect products: the same three non-consumable ids and prices. Add them to RevenueCat.
+7. App Store Connect products: verify the corresponding three limited-duration, repeatable product IDs and prices and SDK compatibility. Do not create them as permanent non-consumables. See billing QA before activation.
 8. Review notes: tell the reviewer to create an account with email, or use the Google / Apple button. Point at Profile → Delete account. Say Pro is purchased inside the app and there is no link out to pay. Privacy policy: `https://paperstack.ng/privacy`.
 9. Guideline 4.2: the binary does not open on the marketing site and does not ask the reviewer to install a PWA. Do not put “also available at paperstack.ng” on the review login screen.
 10. Review Guideline 4.8 before submission. Confirm Apple sign-in works alongside Google on a signed device. A disabled button does not satisfy the requirement.
@@ -246,4 +246,4 @@ Changing a `VITE_` value requires a new web build. The store binary only picks i
 - Open a paper, save it, turn on airplane mode, open it from Library.
 - Profile → Delete account on a throwaway user, then confirm that user cannot sign in.
 - With billing still off, the Pro screen shows the three store prices and no Paystack button.
-- After billing is on, a license-test purchase sets Pro on that Firebase user without a second purchase extending it twice.
+- After the accounting fixes, use a separate test backend with license-test accounts. Verify actual store repurchase after expiry, duplicate webhook idempotency, cross-provider refund preservation, and no unintended Paystack renewal. Keep production billing disabled until all checks in the billing QA document pass.
