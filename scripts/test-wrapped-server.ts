@@ -81,7 +81,16 @@ try {
     seed('users/'+student+'/downloaded_papers/'+ids[0],{downloadedAt:date(-30)}),
     seed('users/'+student+'/downloaded_papers/'+ids[3],{downloadedAt:date(0)}),
     seed('users/'+student+'/bookmarks/wrapped-test-c1',{savedAt:date(-30)}),
-    ...[-365,-364,-363,-20,0].map(n=>seed('users/'+student+'/study_days/'+day(n),{day:day(n),at:date(n)})),
+    ...[-365,-20,0].map(n=>seed('users/'+student+'/study_days/'+day(n),{day:day(n),at:date(n)})),
+    // Day 2 has only paper evidence. Day 1 includes both app-open and two
+    // paper events: deduplicate days, not distinct paper IDs. Malformed
+    // timestamps/IDs (possible historic Admin SDK errors) must not fill gaps.
+    seed('users/'+student+'/wrapped_paper_days/'+day(-365)+'_unn_'+ids[0],{day:day(-365),campus:'unn',paperId:ids[0],at:date(-365)}),
+    seed('users/'+student+'/wrapped_paper_days/'+day(-365)+'_unn_'+ids[1],{day:day(-365),campus:'unn',paperId:ids[1],at:date(-365)}),
+    seed('users/'+student+'/wrapped_paper_days/'+day(-364)+'_unn_'+ids[1],{day:day(-364),campus:'unn',paperId:ids[1],at:date(-364)}),
+    seed('users/'+student+'/wrapped_paper_days/'+day(-363)+'_unn_'+ids[3],{day:day(-363),campus:'unn',paperId:ids[3],at:date(-362)}),
+    seed('users/'+student+'/wrapped_paper_days/invalid-id',{day:day(-363),campus:'unn',paperId:ids[3],at:date(-363)}),
+    seed('users/'+student+'/study_days/'+day(-363),{day:day(-363),at:date(-364)}),
     seed('ai_usage/'+student+'_'+day(-365),{uid:student,day:day(-365),used:4}),
     seed('ai_usage/'+student+'_'+day(-20),{uid:student,day:day(-20),used:2}),
     seed('ai_usage/'+student+'_'+day(0),{uid:student,day:day(0),used:50}),
@@ -91,8 +100,8 @@ try {
   assert.equal(recap.papersSession,3);
   assert.equal(recap.coursesSession,3);
   assert.deepEqual(recap.topCourse,{label:'MTH 101',papers:2});
-  assert.equal(recap.activeDaysSession,4);
-  assert.equal(recap.longestStreak,3);
+  assert.equal(recap.activeDaysSession,5);
+  assert.equal(recap.longestStreak,2);
   assert.equal(recap.stackySession,6);
   assert.equal(recap.downloadsSession,1);
   assert.equal(recap.bookmarksSession,1);
