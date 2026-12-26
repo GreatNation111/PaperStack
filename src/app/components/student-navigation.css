@@ -153,6 +153,7 @@
 }
 .ps-tabs[data-android=true] button {
   flex: 1;
+  min-width: 48px;
   height: auto;
   min-height: 60px;
   color: var(--muted-copy);

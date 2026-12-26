@@ -227,6 +227,7 @@ export function ProfilePhotoMenu(props: ProfilePhotoMenuProps) {
               {options}
               <button
                 type="button"
+                data-ps-back-dismiss
                 onClick={() => onOpenChange(false)}
                 className="mt-1 flex min-h-12 w-full items-center justify-center rounded-2xl text-[15px] font-semibold text-secondary active:bg-muted"
               >

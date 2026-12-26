@@ -39,6 +39,7 @@ export function SpringSheet({
         >
           <div className="mx-auto mt-3 h-1.5 w-10 rounded-full bg-muted" aria-hidden="true" />
           <h2 id="spring-sheet-title" className="sr-only">{title}</h2>
+          <button type="button" data-ps-back-dismiss onClick={onClose} className="ml-auto mr-4 flex min-h-11 items-center px-3 text-sm font-semibold text-secondary">Close</button>
           {body}
         </div>
       </div>

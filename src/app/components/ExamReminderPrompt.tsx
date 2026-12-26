@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { ExamReminderSheet } from '@/app/components/ExamReminderSheet';
 import { lightHaptic } from '@/lib/haptics';
-import { snoozeNotificationPrompt } from '@/lib/notificationPrompt';
+import { notificationPermission, snoozeNotificationPrompt, useNotificationPermission } from '@/lib/notificationPrompt';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { toast } from '@/lib/toast';
 
@@ -18,8 +18,7 @@ export function ExamReminderPrompt({
 }) {
     const [busy, setBusy] = useState(false);
     const granted = useRef(false);
-    const unsupported = typeof Notification === 'undefined';
-    const blocked = unsupported || Notification.permission !== 'default';
+    const blocked = useNotificationPermission() !== 'default';
 
     if (!open || blocked) return null;
 
@@ -38,7 +37,7 @@ export function ExamReminderPrompt({
         setBusy(true);
         try {
             const token = await requestNotificationPermissionAndSaveToken(userId);
-            const allowed = Boolean(token) || (typeof Notification !== 'undefined' && Notification.permission === 'granted');
+            const allowed = Boolean(token);
             if (allowed) {
                 granted.current = true;
                 lightHaptic(12);
@@ -47,13 +46,15 @@ export function ExamReminderPrompt({
                 onClose();
                 return;
             }
-            if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+            if (notificationPermission() === 'denied') {
                 granted.current = true;
                 toast.info({ title: 'Reminders stay off until you allow them in your phone settings.' });
                 onClose();
                 return;
             }
             onClose();
+        } catch {
+            toast.error('Could not turn on reminders right now. Try again.');
         } finally {
             setBusy(false);
         }

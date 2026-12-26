@@ -41,10 +41,12 @@ export function ConnectivityToasts({
   isOffline,
   showBackOnline,
   enabled,
+  onOpenLibrary,
 }: {
   isOffline: boolean;
   showBackOnline: boolean;
   enabled: boolean;
+  onOpenLibrary?: () => void;
 }) {
   useEffect(() => {
     if (!enabled || !isOffline) {
@@ -60,8 +62,9 @@ export function ConnectivityToasts({
       title: "You're offline",
       description: <span className="flex items-center gap-3"><StackyArt scene="offline" size={56}/>Saved papers still open.</span>,
       ...stickyToastOptions(),
+      ...(onOpenLibrary ? { button: { title: 'Library', onClick: onOpenLibrary } } : {}),
     });
-  }, [enabled, isOffline]);
+  }, [enabled, isOffline, onOpenLibrary]);
 
   useEffect(() => {
     if (!enabled || !showBackOnline) return;

@@ -74,6 +74,7 @@ export default function AvatarCropDialog({ imageSrc, onCancel, onConfirm }: Avat
             <button
               type="button"
               onClick={onCancel}
+              data-ps-back-dismiss
               disabled={working}
               className="h-12 rounded-xl border border-border text-sm font-semibold disabled:opacity-60"
             >

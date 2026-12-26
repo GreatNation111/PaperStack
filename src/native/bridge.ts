@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { SITE_ORIGIN } from '@/lib/siteConfig';
 import { installNativeShare } from './share';
+import { nativePlatform } from './platform';
 
 /**
  * The store build serves local files, so `/api/*` would hit the webview.
@@ -25,6 +26,12 @@ export function installNativeBridges(): void {
     installNativeApiBase();
     installNativeShare();
     if (Capacitor.isNativePlatform()) {
+        // Identify the store shell before the first render. Never style the public website as native.
+        document.documentElement.dataset.psNative = nativePlatform();
+        try {
+            const stored = localStorage.getItem('paperstack_theme');
+            document.documentElement.classList.toggle('dark', stored ? stored === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches);
+        } catch { /* A restricted store must still open PaperStack. */ }
         // Registers the store review sheet on the Capacitor bridge before Rate us is tapped.
         void import('@capacitor-community/in-app-review');
     }

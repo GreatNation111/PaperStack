@@ -1,5 +1,5 @@
 import { StudentBack } from '@/app/components/StudentHeader';
-import { usesAndroidNavigation } from '@/native/platform';
+import { isNativeApp, usesAndroidNavigation } from '@/native/platform';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { NairaAmount } from '@/app/components/NairaSymbol';
@@ -104,12 +104,12 @@ function Overlay({
 }) {
   return (
     <div
-      className="fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center"
+      className="ps-stacky-overlay fixed inset-0 z-[80] flex items-end justify-center bg-black/40 sm:items-center"
       style={{
         paddingTop: 'max(1rem, var(--ps-content-top))',
         paddingLeft: '1rem',
         paddingRight: '1rem',
-        paddingBottom: `calc(1rem + env(safe-area-inset-bottom, 0px) + ${inset}px)`,
+        paddingBottom: `calc(1rem + env(safe-area-inset-bottom, 0px) + ${isNativeApp() ? 0 : inset}px)`,
       }}
       role="presentation"
     >
@@ -443,9 +443,10 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
   }, [session.loaded, session.enabled, session.consent]);
 
   useEffect(() => {
+    if (isNativeApp()) return undefined; // NativeShell supplies the unobscured viewport.
     const viewport = window.visualViewport;
     if (!viewport) return undefined;
-    const update = () => setInset(Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
+    const update = () => setInset(Math.abs(viewport.scale - 1) > 0.02 ? 0 : Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop));
     update();
     viewport.addEventListener('resize', update);
     viewport.addEventListener('scroll', update);
@@ -844,11 +845,23 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
   });
   const grouped = groupStackyChats(filteredChats);
   const sheetOpen = consentOpen || attachOpen || Boolean(report) || historyOpen;
+  useEffect(() => {
+    if (!isNativeApp() || !sheetOpen) return;
+    const close = (event: Event) => {
+      event.preventDefault();
+      if (report) setReport(null);
+      else if (attachOpen) setAttachOpen(false);
+      else if (historyOpen) setHistoryOpen(false);
+      else if (consentOpen) { if (paper) navigate(-1); else navigate('/home'); }
+    };
+    document.addEventListener('paperstack:native-back', close);
+    return () => document.removeEventListener('paperstack:native-back', close);
+  }, [sheetOpen, consentOpen, attachOpen, historyOpen, report, paper, navigate]);
 
   return (
     <div
       className="flex flex-col bg-background text-foreground"
-      style={{ height: '100dvh', paddingBottom: 'calc(8rem + env(safe-area-inset-bottom, 0px) + ' + inset + 'px)' }}
+      style={{ height: isNativeApp() ? 'var(--ps-viewport-height, 100dvh)' : '100dvh', paddingBottom: isNativeApp() ? 'var(--ps-tab-space)' : 'calc(8rem + env(safe-area-inset-bottom, 0px) + ' + inset + 'px)' }}
       data-testid="stacky-screen"
     >
       <header data-android={usesAndroidNavigation()} className="ps-detail-header ps-safe-top flex items-center gap-2 border-b border-border bg-background px-3 py-2">
