@@ -560,6 +560,14 @@ service cloud.firestore {
     }
 
     // Semester scores for an honest department percentile. Admin SDK only.
+    // Wrapped analytics/config are accessed only by verified server endpoints.
+    match /wrapped_admin/{document=**} {
+      allow read, write: if false;
+    }
+    match /wrapped_metrics/{document=**} {
+      allow read, write: if false;
+    }
+
     match /study_ranks/{userId} {
       allow read, write: if false;
     }

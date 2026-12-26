@@ -26,6 +26,7 @@ import {
   AlertTriangle,
   ImageOff,
   Shield,
+  Sparkles,
 } from 'lucide-react';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { LOG_OUT_LABEL } from '@/copy/logout';
@@ -147,6 +148,7 @@ export function AdminLayout({ children, currentPage, onNavigate, onLogout, isDar
 
   const navItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'wrapped', label: 'Study Card / Wrapped', icon: Sparkles },
     { id: 'analytics', label: 'Schools analytics', icon: LayoutDashboard },
     { id: 'payments', label: 'Payments', icon: Crown },
     { id: 'referrals', label: 'Referrals', icon: Ticket },

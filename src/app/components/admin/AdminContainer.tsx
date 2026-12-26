@@ -4,6 +4,7 @@ import { SchoolBar, Schools } from './Schools';
 import { lazy, Suspense, useState } from 'react';
 import { AdminLayout } from './AdminLayout';
 
+const WrappedAdmin = lazy(() => import('./WrappedAdmin').then(m => ({ default: m.WrappedAdmin })));
 const AdminDashboard = lazy(() => import('./AdminDashboard').then(m => ({ default: m.AdminDashboard })));
 const NotificationsManager = lazy(() => import('./NotificationsManager').then(m => ({ default: m.NotificationsManager })));
 const CoursesManagement = lazy(() => import('./CoursesManagement').then(m => ({ default: m.CoursesManagement })));
@@ -34,6 +35,7 @@ interface AdminContainerProps {
 type AdminPage =
   | 'dashboard'
   | 'analytics'
+  | 'wrapped'
   | 'payments'
   | 'referrals'
   | 'notifications'
@@ -61,6 +63,7 @@ export function AdminContainer({ onLogout, isDarkMode, onToggleDarkMode }: Admin
   const renderPage = () => {
     switch (currentPage) {
       case 'schools': return <Schools />;
+      case 'wrapped': return <WrappedAdmin />;
       case 'analytics': return <SchoolAnalytics key='analytics'/>;
       case 'payments': return <SchoolAnalytics key='payments' ledger/>;
       case 'referrals': return <ReferralDesk/>;
