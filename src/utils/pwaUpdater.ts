@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { isNativeShell } from '../lib/authHint';
+import { AppUpdateFailure, prepareAppUpdate, type UpdateFailure, type UpdateStage } from './pwaUpdateLifecycle';
 
 declare const __APP_BUILD_ID__: string | undefined;
 
@@ -11,13 +12,31 @@ let updateAvailableState = false;
 let isCheckingState = false;
 let isUpdatingState = false;
 let swRegistration: ServiceWorkerRegistration | undefined;
-let updateError = false;
+let updateError: UpdateFailure | null = null;
+let updateStage: UpdateStage = 'preparing';
+let initialController: ServiceWorker | null = null;
+let registrationPromise: Promise<ServiceWorkerRegistration | undefined> | undefined;
+let registrationUpdate: Promise<unknown> | undefined;
+
+function refreshRegistration(registration: ServiceWorkerRegistration) {
+  if (!registrationUpdate) {
+    registrationUpdate = registration.update().finally(() => { registrationUpdate = undefined; });
+  }
+  return registrationUpdate;
+}
 let initialized = false;
 
 const listeners = new Set<Listener>();
 
 function notifyListeners() {
   listeners.forEach(listener => listener());
+}
+
+function announceReadyUpdate() {
+  const wasPreparing = updateError === 'preparing' && !isUpdatingState;
+  if (wasPreparing) updateError = null;
+  setUpdateAvailable(true);
+  if (wasPreparing) notifyListeners();
 }
 
 function setUpdateAvailable(next: boolean) {
@@ -29,7 +48,7 @@ function setUpdateAvailable(next: boolean) {
 
 export async function checkForAppUpdate(): Promise<boolean> {
   if (typeof window === 'undefined' || !navigator.onLine) return updateAvailableState;
-  if (isCheckingState) return updateAvailableState;
+  if (isCheckingState || isUpdatingState) return updateAvailableState;
 
   isCheckingState = true;
   notifyListeners();
@@ -37,15 +56,15 @@ export async function checkForAppUpdate(): Promise<boolean> {
   try {
     // 1. Ask Service Worker registration to check for a new sw.js on the server
     if (swRegistration?.waiting) {
-      setUpdateAvailable(true);
+      announceReadyUpdate();
       return true;
     }
-    if (swRegistration) {
-      await swRegistration.update().catch(() => {});
-      if (swRegistration.waiting) {
-        setUpdateAvailable(true);
-        return true;
-      }
+    if (swRegistration && !swRegistration.installing) {
+      // Do not delay the independent manifest probe behind a slow worker fetch.
+      const registration = swRegistration;
+      void refreshRegistration(registration).then(() => {
+        if (registration.waiting) announceReadyUpdate();
+      }).catch(() => {});
     }
 
     // 2. Fetch live /version.json bypassing all browser and SW caches
@@ -73,58 +92,49 @@ export async function checkForAppUpdate(): Promise<boolean> {
   return updateAvailableState;
 }
 
-// Wait until the new worker controls this tab. Workbox owns its precache:
-// deleting it while installation is in flight can strand a running app.
-async function activateUpdate() {
-  const registration = swRegistration;
-  if (!registration) return;
-  if (!registration.waiting && !registration.installing) await registration.update();
-  const worker = registration.waiting || registration.installing ||
-    (registration.active?.state === 'activating' ? registration.active : null);
-  if (!worker) return;
-
-  await new Promise<void>((resolve, reject) => {
-    const finish = (failed = false) => {
-      window.clearTimeout(timer);
-      worker.removeEventListener('statechange', check);
-      navigator.serviceWorker.removeEventListener('controllerchange', check);
-      if (failed) reject(new Error('Update did not activate'));
-      else resolve();
-    };
-    const check = () => {
-      if (worker.state === 'redundant') return finish(true);
-      if (worker.state === 'installed') worker.postMessage({ type: 'SKIP_WAITING' });
-      if (worker.state === 'activated' && (!navigator.serviceWorker.controller ||
-          navigator.serviceWorker.controller === worker)) finish();
-    };
-    const timer = window.setTimeout(() => finish(true), 9500);
-    worker.addEventListener('statechange', check);
-    navigator.serviceWorker.addEventListener('controllerchange', check);
-    check();
-  });
-}
-
 export async function applyAppUpdate(): Promise<void> {
   if (typeof window === 'undefined' || isUpdatingState || isNativeShell()) return;
   isUpdatingState = true;
-  updateError = false;
+  updateError = null;
+  updateStage = 'preparing';
   notifyListeners();
-  let deadline: number | undefined;
   try {
-    if (!navigator.onLine) throw new Error('Offline');
-    await Promise.race([
-      activateUpdate(),
-      new Promise<never>((_, reject) => {
-        deadline = window.setTimeout(() => reject(new Error('Update timed out')), 10000);
-      }),
-    ]);
+    if (!navigator.onLine) throw new AppUpdateFailure('offline');
+    // Registration may still be resolving when the version manifest announces
+    // a deployment. Wait briefly rather than reload through an older controller.
+    let registration = swRegistration;
+    if (!registration && registrationPromise) {
+      let timeout: number | undefined;
+      try {
+        registration = await Promise.race([
+          registrationPromise,
+          new Promise<undefined>(resolve => { timeout = window.setTimeout(resolve, 5000); }),
+        ]);
+      } finally { window.clearTimeout(timeout); }
+    }
+    if (!registration && 'serviceWorker' in navigator && navigator.serviceWorker.controller) {
+      throw new AppUpdateFailure('preparing');
+    }
+    await prepareAppUpdate({
+      registration,
+      initialController,
+      getController: () => 'serviceWorker' in navigator ? navigator.serviceWorker.controller : null,
+      isOnline: () => navigator.onLine,
+      updateRegistration: () => registration ? refreshRegistration(registration) : Promise.resolve(),
+      onStage: stage => {
+        if (updateStage !== stage) {
+          updateStage = stage;
+          notifyListeners();
+        }
+      },
+    });
+    if (!navigator.onLine) throw new AppUpdateFailure('offline');
     window.location.reload();
-  } catch {
+  } catch (error) {
     isUpdatingState = false;
-    updateError = true;
+    updateError = !navigator.onLine ? 'offline' :
+      error instanceof AppUpdateFailure ? error.reason : 'failed';
     notifyListeners();
-  } finally {
-    window.clearTimeout(deadline);
   }
 }
 
@@ -140,22 +150,38 @@ export function initPwaUpdater(): void {
   }
 
   if ('serviceWorker' in navigator && import.meta.env.PROD) {
-    void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(registration => {
+    initialController = navigator.serviceWorker.controller;
+    // On a first visit, remember the initial worker once it claims this page.
+    // Subsequent controller changes indicate a newer shell, not a first install.
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!initialController && !isUpdatingState) initialController = navigator.serviceWorker.controller;
+    });
+    registrationPromise = navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(registration => {
       swRegistration = registration;
-      if (registration.waiting) setUpdateAvailable(true);
+      if (registration.waiting) announceReadyUpdate();
       const watchInstall = () => {
         const worker = registration.installing;
         if (!worker) return;
         worker.addEventListener('statechange', () => {
-          if (worker.state === 'installed' && navigator.serviceWorker.controller) setUpdateAvailable(true);
+          if (worker.state === 'installed' && navigator.serviceWorker.controller) announceReadyUpdate();
         });
       };
       watchInstall();
       registration.addEventListener('updatefound', watchInstall);
+      return registration;
     }).catch(() => {
       // Some private browsing modes only support ordinary page refreshes.
+      return undefined;
     }).finally(() => void checkForAppUpdate());
   }
+
+  window.addEventListener('online', () => {
+    if (updateError === 'offline' && !isUpdatingState) {
+      updateError = null;
+      notifyListeners();
+    }
+    void checkForAppUpdate();
+  });
 
   // Check for updates whenever the user switches back to the PWA or focuses the window
   window.addEventListener('focus', () => {
@@ -193,6 +219,7 @@ export function useAppUpdater() {
     isChecking: isCheckingState,
     isUpdating: isUpdatingState,
     updateError,
+    updateStage,
     checkForAppUpdate,
     applyAppUpdate,
   };
