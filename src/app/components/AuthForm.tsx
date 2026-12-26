@@ -1,3 +1,4 @@
+import { AGE_CONFIRMATION_LABEL } from '@/lib/adultEligibility';
 import { useState, type FormEventHandler } from 'react';
 import { Ticket, Mail, Lock, User, EyeOff, Eye, Loader2 } from 'lucide-react';
 import { AuthProviderButtons } from '@/native/AuthProviderButtons';
@@ -106,7 +107,7 @@ export function AuthForm({
           <input type="checkbox" required checked={ageConfirmed[0]} disabled={busy}
             className="mt-0.5 size-5 shrink-0 accent-primary"
             onChange={e => ageConfirmed[1](e.target.checked)} />
-          <span>I am 18 or older and understand PaperStack is for adults.</span>
+          <span>{AGE_CONFIRMATION_LABEL}</span>
         </label>
       )}
       {error && (

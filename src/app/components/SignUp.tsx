@@ -17,6 +17,7 @@ import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { useAuth } from '@/app/context/AuthContext';
 import { toast } from '@/lib/toast';
 import { apiHeaders } from '@/lib/apiHeaders';
+import { rememberSignupAdultConfirmation } from '@/lib/adultConfirmationClient';
 import { clearReferralCode, referralCodeOk, storedReferralCode, rememberReferralCode } from '@/lib/growth';
 
 interface SignUpProps {
@@ -144,6 +145,9 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
       const normalizedEmail = email.trim();
       const userCredential = await createUserWithEmailAndPassword(auth, normalizedEmail, password);
       const user = userCredential.user;
+      // Bind the actual checked signup acknowledgement to the newly created UID.
+      // The age gate submits it after email verification; never grant access locally.
+      rememberSignupAdultConfirmation(user.uid);
 
       // Write displayName to Firebase Auth profile
       await updateProfile(user, { displayName: fullName });
@@ -294,6 +298,9 @@ export function SignUp({ onSignIn, onComplete }: SignUpProps) {
         setLoading(false);
         return;
       }
+      // Bind the checked signup acknowledgement only after account selection.
+      // A cancelled provider flow therefore cannot leave an unbound confirmation.
+      rememberSignupAdultConfirmation(user.uid);
       // AuthContext provisions the provider profile once for both entry points.
       onComplete(user.displayName || 'Student');
     } catch (err: any) {

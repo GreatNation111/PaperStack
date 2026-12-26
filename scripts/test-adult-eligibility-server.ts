@@ -12,30 +12,41 @@ const denied = 'age-test-only-denied';
 const unknown = 'age-test-only-unknown';
 const deleted = 'age-test-only-deleted';
 const admin = 'age-test-only-admin';
-const payload = (birthDate: string) => ({ birthDate, confirmed: true, policyVersion: 1 });
-const refs = [adult, denied, unknown, deleted, admin].map(uid => db.doc('adult_eligibility/' + uid));
+const legacyAdult = 'age-test-only-legacy-adult';
+const payload = () => ({ adultConfirmed: true, policyVersion: 1 });
+const refs = [adult, denied, unknown, deleted, admin, legacyAdult].map(uid => db.doc('adult_eligibility/' + uid));
 try {
   assert.equal(await readAdultEligibility(unknown), 'unconfirmed');
   await assert.rejects(requireAdultEligibility(unknown), { code: 'age/required' });
-  await assert.rejects(recordAdultEligibility(unknown, payload('2000-02-30')), { statusCode: 400 });
-  await assert.rejects(recordAdultEligibility(unknown, { ...payload('2000-01-01'), confirmed: false }), { statusCode: 400 });
+  await assert.rejects(recordAdultEligibility(unknown, { confirmed: true, birthDate: '2014-06-01', policyVersion: 1 }), { statusCode: 409 });
+  await assert.rejects(recordAdultEligibility(unknown, { confirmed: true, birthDate: '2000-01-01', policyVersion: 1 }), { statusCode: 409 });
+  await assert.rejects(recordAdultEligibility(unknown, { ...payload(), adultConfirmed: false }), { statusCode: 400 });
+  await assert.rejects(recordAdultEligibility(unknown, { ...payload(), birthDate: '2014-06-01' }), { statusCode: 409 });
+  await assert.rejects(recordAdultEligibility(unknown, { ...payload(), policyVersion: 2 }), { statusCode: 400 });
   assert.equal((await db.doc('adult_eligibility/' + unknown).get()).exists, false);
 
-  assert.equal(await recordAdultEligibility(adult, payload('2000-01-01')), 'adult');
+  assert.equal(await recordAdultEligibility(adult, payload()), 'adult');
   assert.equal(await readAdultEligibility(adult), 'adult');
   await requireAdultEligibility(adult);
   const stored = (await db.doc('adult_eligibility/' + adult).get()).data()!;
   assert.deepEqual(Object.keys(stored).sort(), ['method','policyVersion','recordedAt','status']);
-  assert.equal(stored.method, 'self-reported-age');
+  assert.equal(stored.method, 'adult-self-attestation');
   assert(!JSON.stringify(stored).includes('2000-01-01'));
 
-  const recent = new Date(); recent.setUTCFullYear(recent.getUTCFullYear() - 5);
-  assert.equal(await recordAdultEligibility(denied, payload(recent.toISOString().slice(0,10))), 'not-eligible');
-  assert.equal(await recordAdultEligibility(denied, payload('2000-01-01')), 'not-eligible');
+  // Legacy records remain authoritative without migration or re-consent.
+  const historicalDate = new Date('2026-01-01T00:00:00.000Z');
+  await db.doc('adult_eligibility/' + legacyAdult).set({ status: 'adult', policyVersion: 1, method: 'self-reported-age', recordedAt: historicalDate });
+  await db.doc('adult_eligibility/' + denied).set({ status: 'not-eligible', policyVersion: 1, method: 'self-reported-age', recordedAt: historicalDate });
+  await requireAdultEligibility(legacyAdult);
+  assert.equal(await recordAdultEligibility(legacyAdult, payload()), 'adult');
+  assert.equal((await db.doc('adult_eligibility/' + legacyAdult).get()).data()?.method, 'self-reported-age');
+  assert.equal((await db.doc('adult_eligibility/' + legacyAdult).get()).data()?.recordedAt.toDate().getTime(), historicalDate.getTime());
+  assert.equal(await readAdultEligibility(denied), 'not-eligible');
+  assert.equal(await recordAdultEligibility(denied, payload()), 'not-eligible');
   await assert.rejects(requireAdultEligibility(denied), { code: 'age/required' });
 
   await db.doc('deleted_accounts/' + deleted).set({ deletedAt: new Date() });
-  await assert.rejects(recordAdultEligibility(deleted, payload('2000-01-01')), { statusCode: 401 });
+  await assert.rejects(recordAdultEligibility(deleted, payload()), { statusCode: 401 });
   assert.equal((await db.doc('adult_eligibility/' + deleted).get()).exists, false);
 
   await db.doc('admins/' + admin).set({ role: 'admin' });

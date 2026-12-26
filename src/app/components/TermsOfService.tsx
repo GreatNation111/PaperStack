@@ -24,7 +24,7 @@ export default function TermsOfService() {
           are not eligible to create or use an account; parental permission does not change this requirement.
         </p>
         <p>
-          We ask you to confirm your age using accurate information. If eligibility is unconfirmed or you are under 18,
+          We ask you to explicitly and truthfully confirm that you are 18 or older. If eligibility is unconfirmed or you are under 18,
           account and study features are restricted. You can still read public legal information, contact support, request
           a refund where applicable, or request account deletion. If you entered incorrect details, contact support for review.
           You must give an email address you can actually open.

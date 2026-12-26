@@ -150,7 +150,6 @@ export function SignIn({ onSignUp, onComplete }: SignInProps) {
       {resetMode && resetSent && (
         <p role="status">If an account exists for this address, check your inbox and spam folder.</p>
       )}
-      {!resetMode && <p className="mb-3 text-sm">PaperStack is for users 18 and older.</p>}
       <AuthForm
         email={[email, setEmail]}
         password={resetMode ? undefined : [password, setPassword]}

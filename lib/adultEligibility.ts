@@ -1,5 +1,5 @@
 import { FieldValue } from 'firebase-admin/firestore';
-import { AGE_POLICY_VERSION, classifyBirthDate, eligibilityStatus, type EligibilityStatus } from '../src/lib/adultEligibility.js';
+import { AGE_POLICY_VERSION, adultConfirmationValid, eligibilityStatus, type EligibilityStatus } from '../src/lib/adultEligibility.js';
 import { adminDb } from './firebaseAdmin.js';
 
 export async function readAdultEligibility(uid: string): Promise<EligibilityStatus> {
@@ -16,17 +16,20 @@ export async function requireAdultEligibility(uid: string, allowAdmin = false): 
   throw Object.assign(new Error('Confirm your age before using PaperStack.'), { status: 403, statusCode: 403, code: 'age/required' });
 }
 
-/** No client writes. Store outcome only, never the birthday or exact age.
- * A denied account cannot immediately retry with a different birth date.
- * Support may correct an erroneous declaration after appropriate review.
+/** Only a positive adult attestation can establish new eligibility. Preserve
+ * the existing version, adult results and denials; a denied account can seek
+ * support review but cannot remove its denial by ticking a checkbox.
  */
 export async function recordAdultEligibility(uid: string, body: unknown): Promise<EligibilityStatus> {
-  const input = body && typeof body === 'object' ? body as Record<string, unknown> : {};
-  if (input.confirmed !== true || input.policyVersion !== AGE_POLICY_VERSION) {
-    throw Object.assign(new Error('Confirm that the information is accurate.'), { statusCode: 400 });
+  if (!adultConfirmationValid(body)) {
+    if (body && typeof body === 'object' && ('birthDate' in body || 'confirmed' in body)) {
+      // Cached date-picker clients must not accidentally convert their old
+      // accuracy checkbox into a new adult declaration. Closing the old
+      // clients also lets a waiting Workbox update activate.
+      throw Object.assign(new Error('Close PaperStack and any open PaperStack tabs, then reopen to get the latest version and confirm you are 18 or older.'), { statusCode: 409 });
+    }
+    throw Object.assign(new Error('Confirm that you are 18 or older.'), { statusCode: 400 });
   }
-  const status = classifyBirthDate(input.birthDate);
-  if (status === 'invalid') throw Object.assign(new Error('Enter a valid date of birth.'), { statusCode: 400 });
   const db = adminDb();
   const ref = db.doc('adult_eligibility/' + uid);
   const deleted = db.doc('deleted_accounts/' + uid);
@@ -35,7 +38,7 @@ export async function recordAdultEligibility(uid: string, body: unknown): Promis
     if (tombstone.exists) throw Object.assign(new Error('This account is no longer active.'), { statusCode: 401 });
     const previous = eligibilityStatus(existing.data());
     if (previous !== 'unconfirmed') return previous;
-    tx.set(ref, { status, policyVersion: AGE_POLICY_VERSION, method: 'self-reported-age', recordedAt: FieldValue.serverTimestamp() });
-    return status;
+    tx.set(ref, { status: 'adult', policyVersion: AGE_POLICY_VERSION, method: 'adult-self-attestation', recordedAt: FieldValue.serverTimestamp() });
+    return 'adult';
   });
 }
