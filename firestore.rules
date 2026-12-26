@@ -86,9 +86,22 @@ service cloud.firestore {
         );
     }
 
-    // Unverified accounts must record requiresEmailVerification: true.
-    // Omitting it used to look like a legacy account and skip the check.
-    // Verified Google accounts may store true or false.
+    // Africa/Lagos is UTC+1 all year. The day id is YYYY-MM-DD.
+    function lagosDayId() {
+      let shifted = request.time + duration.value(1, 'h');
+      return string(shifted.year())
+        + '-' + (shifted.month() < 10 ? '0' + string(shifted.month()) : string(shifted.month()))
+        + '-' + (shifted.day() < 10 ? '0' + string(shifted.day()) : string(shifted.day()));
+    }
+
+    function lagosSemesterKey() {
+      let shifted = request.time + duration.value(1, 'h');
+      let year = shifted.year();
+      let month = shifted.month();
+      return month >= 9 ? string(year) + '-' + string(year + 1) + '-1'
+        : string(year - 1) + '-' + string(year) + (month == 1 ? '-1' : '-2');
+    }
+
     // The owner can flag the account for deletion once. They cannot clear it.
     // The server deletes the Auth user and the profile. This flag is the fallback
     // when that request does not finish.
@@ -510,6 +523,45 @@ service cloud.firestore {
           allow create, update, delete: if false;
         }
       }
+
+      // One document per paper the student actually opens. The paper must exist.
+      match /opened_papers/{paperId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && paperId.matches('[^/]{1,200}')
+          && exists(/databases/$(database)/documents/papers/$(paperId))
+          && request.resource.data.keys().hasOnly(['paperId', 'courseId', 'departmentId', 'semesterKey', 'openedAt'])
+          && request.resource.data.paperId == paperId
+          && request.resource.data.semesterKey == lagosSemesterKey()
+          && request.resource.data.openedAt == request.time
+          && (!('courseId' in request.resource.data) || boundedString(request.resource.data.courseId, 200))
+          && (!('departmentId' in request.resource.data) || boundedString(request.resource.data.departmentId, 80));
+        allow update: if isOwner(userId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOpenedAt', 'semesterKey'])
+          && request.resource.data.lastOpenedAt == request.time
+          && request.resource.data.semesterKey == lagosSemesterKey();
+        allow delete: if isAdmin();
+      }
+
+      // One document per Lagos day the student opens the app. Past days cannot be backfilled.
+      match /study_days/{dayId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId)
+          && dayId == lagosDayId()
+          && request.resource.data.keys().hasOnly(['day', 'at'])
+          && request.resource.data.day == dayId
+          && request.resource.data.at == request.time;
+        allow update: if isOwner(userId)
+          && dayId == lagosDayId()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['at'])
+          && request.resource.data.at == request.time;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Semester scores for an honest department percentile. Admin SDK only.
+    match /study_ranks/{userId} {
+      allow read, write: if false;
     }
 
     // --- SYSTEM CONFIG ---
@@ -958,6 +1010,25 @@ service cloud.firestore {
         allow read: if isAdmin() || publishedSchool(school);
         allow write: if isAdmin() && deptId.matches('^campus:' + school + ':[a-z0-9-]+$') && deptId.size() <= 80;
       }
+      // One document per paper the student actually opens. The paper must exist.
+      match /users/{userId}/opened_papers/{paperId} {
+        allow read: if (isOwner(userId) && member()) || isAdmin();
+        allow create: if isOwner(userId) && member()
+          && paperId.matches('[^/]{1,200}')
+          && exists(/databases/$(database)/documents/schools/$(school)/papers/$(paperId))
+          && request.resource.data.keys().hasOnly(['paperId', 'courseId', 'departmentId', 'semesterKey', 'openedAt'])
+          && request.resource.data.paperId == paperId
+          && request.resource.data.semesterKey == lagosSemesterKey()
+          && request.resource.data.openedAt == request.time
+          && (!('courseId' in request.resource.data) || boundedString(request.resource.data.courseId, 200))
+          && (!('departmentId' in request.resource.data) || boundedString(request.resource.data.departmentId, 80));
+        allow update: if isOwner(userId) && member()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastOpenedAt', 'semesterKey'])
+          && request.resource.data.lastOpenedAt == request.time
+          && request.resource.data.semesterKey == lagosSemesterKey();
+        allow delete: if isAdmin();
+      }
+
       match /users/{uid}/{kind}/{item} {
         function personal() {
           return kind in ['bookmarks','read_notifications','deleted_notifications','recent_courses',

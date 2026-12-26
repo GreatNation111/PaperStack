@@ -60,6 +60,7 @@ const collections = new Set([
   'student_feedback',
 ]);
 const personal = new Set([
+  'opened_papers',
   'bookmarks',
   'recent_courses',
   'downloaded_papers',

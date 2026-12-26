@@ -20,6 +20,7 @@ import { trackPositiveMoment } from '@/lib/ratePrompt';
 import { QuestionCrop, ScanReasonChips, cropCanvasJpeg, type CropBox } from '@/app/components/PaperViewerTools';
 import { paperShareText, type ScanReason } from '@/lib/paperShare';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
+import { recordPaperOpen } from '@/features/study-card/trackStudy';
 import { nativeShare } from '@/lib/growthClient';
 import { SITE_ORIGIN, SUPPORT_EMAIL } from '@/lib/siteConfig';
 import { isNativeApp } from '@/native/platform';
@@ -387,6 +388,15 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
       }
     }
   }, [user?.uid, paper?.id, paper?.courseId, paperId]);
+
+  useEffect(() => {
+    if (!user?.uid || !paper?.id || paper.id === 'sample') return;
+    recordPaperOpen(user.uid, {
+      paperId: paper.id,
+      courseId: paper.courseId,
+      departmentId: paper.departmentId,
+    }).catch(() => {});
+  }, [user?.uid, paper?.id, paper?.courseId, paper?.departmentId]);
 
   const { bookmarkIds } = useBookmarks(user?.uid);
   const isBookmarked = paper?.courseId ? bookmarkIds.includes(paper.courseId) : false;

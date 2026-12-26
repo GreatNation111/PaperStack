@@ -5,6 +5,7 @@ import { adminDb, verifyActiveIdToken } from './firebaseAdmin.js';
 import { redeemGift, giftRedeemMessage } from './giftGrant.js';
 import { applyReferralReward, ensureReferralCode } from './referralGrant.js';
 import { readSocialProof } from './socialProof.js';
+import { buildStudyCardPayload } from './studyCardRank.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
 import { requestClientMeta } from './adminAudit.js';
 import { bindSignupInvite, validInvite } from './referralGrant.js';
@@ -77,6 +78,11 @@ export async function handleGrowth(req: any, res: any) {
                 reason: 'reason' in result ? result.reason : 'granted',
                 days: result.ok ? result.days : 0,
             });
+        }
+        if (action === 'card') {
+            const allowed = await allowAbuseWindow('studycard', decoded.uid, 24, 60 * 60 * 1000);
+            const payload = await buildStudyCardPayload(decoded.uid, allowed);
+            return res.status(200).json(payload);
         }
         if (action === 'redeem') {
             const code = String(req.body?.code || '').trim().toLowerCase();
