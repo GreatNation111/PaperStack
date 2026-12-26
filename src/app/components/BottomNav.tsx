@@ -1,4 +1,5 @@
-import { usesAndroidNavigation } from '@/native/platform';
+import { usesAndroidNavigation, usesIOSStudentScrollChrome } from '@/native/platform';
+import { useLayoutEffect } from 'react';
 import { Compass, Home, BookMarked, User } from 'lucide-react';
 import { motion, useReducedMotion } from 'motion/react';
 import { StackyBlob } from '@/features/ai/StackyBlob';
@@ -21,6 +22,16 @@ interface BottomNavProps {
 }
 
 export function BottomNav({ activeTab, onTabChange, isPro = false }: BottomNavProps) {
+  // Home/Explore/Library/Profile use document scrolling. Mark only the
+  // student tab shell on iOS; public pages, desktop and nested readers retain
+  // their own scroll indicators. Keeping this in BottomNav also cleans up on
+  // navigation to detail or admin routes.
+  useLayoutEffect(() => {
+    if (!usesIOSStudentScrollChrome()) return;
+    const root = document.documentElement;
+    root.setAttribute('data-ps-ios-student', '');
+    return () => root.removeAttribute('data-ps-ios-student');
+  }, []);
   const reduced = useReducedMotion();
   const transition = reduced ? { duration: 0 } : { type: 'spring' as const, stiffness: 430, damping: 33 };
 

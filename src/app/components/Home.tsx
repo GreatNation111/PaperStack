@@ -4,11 +4,10 @@ import { PaperThumbnail } from './PaperThumbnail';
 import {
   SkeletonReveal,
   CourseRowSkeletonList,
-  ExamPlannerSkeleton,
   DepartmentRailSkeleton,
 } from './LoadingSkeleton';
 import './folio.css';
-import { PlannerWaves } from './PlannerWaves';
+import { HomeExamPlannerCard } from './HomeExamPlannerCard';
 import { currentName, currentPolicy } from '@/lib/currentSchool';
 import { campusPath } from '@/lib/currentSchool';
 import { StudentHeader } from './StudentHeader';
@@ -16,7 +15,6 @@ import { useState, useEffect, useMemo, useDeferredValue, useRef, useCallback } f
 import {
   Bell,
   Search,
-  Calendar,
   ChevronRight,
   Atom,
   Cpu,
@@ -43,7 +41,6 @@ import {
   RadioTower,
   Leaf,
   PenTool,
-  Crown,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import {
@@ -61,7 +58,7 @@ import { useAuth } from '@/app/context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import { getDepartmentArtwork } from '@/utils/departmentArtwork';
 import { courseMatchesSearch } from '@/utils/search';
-import { buildUnifiedTimetableEvents, formatExamTimeRange, getHomeUpcomingExamSummary } from '@/utils/timetable';
+import { buildUnifiedTimetableEvents, getHomeUpcomingExamSummary } from '@/utils/timetable';
 import { collection, query, where, getDocs } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { CommunityInviteBanner } from './CommunityInviteBanner';
@@ -170,10 +167,6 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     const safeCount = count || 0;
     if (safeCount <= 0) return 'Open';
     return `${safeCount} ${safeCount === 1 ? 'paper' : 'papers'}`;
-  };
-  const formatCategoryLabel = (category?: string) => {
-    if (!category || category === 'exam') return null;
-    return category.charAt(0).toUpperCase() + category.slice(1);
   };
 
   // Fetch course paper counts for exam widget enrichment.
@@ -288,19 +281,6 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
   ];
   const currentUserName = profile?.name || user?.displayName || userName || 'Student';
 
-  const formatReadableDate = (dateStr: string) => {
-    try {
-      const parsed = new Date(`${dateStr}T12:00:00`);
-      if (Number.isNaN(parsed.getTime())) return dateStr;
-      return parsed.toLocaleDateString('en-US', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      });
-    } catch {
-      return dateStr;
-    }
-  };
 
   return (
     <div className="min-h-screen ps-screen folio-home">
@@ -353,76 +333,19 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
         </label>
         {!hasSearchQuery && (
           <>
-            <section className="folio-exam" aria-label="Exam planner">
-              <PlannerWaves />
-              <button
-                type="button"
-                onClick={() => navigate(isPremium && !profile?.departmentId ? '/profile' : '/timetable')}
-              >
-                <span className="folio-cap">
-                  <Calendar size={16} />
-                  {isPremium ? 'Exam planner' : 'Timetable preview'}
-                  <ChevronRight size={19} />
-                </span>
-                {profileLoading || (isPremium && timetableLoading) ? (
-                  <div role="status" aria-busy="true">
-                    <span className="sr-only">Checking dates</span>
-                    <ExamPlannerSkeleton />
-                  </div>
-                ) : !isPremium ? (
-                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
-                    <strong>Plan your semester</strong>
-                    <span>Explore a sample exam schedule</span>
-                  </div>
-                ) : exam ? (
-                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
-                    <strong>
-                      {exam.courseCode}
-                      {exam.source === 'personal' && formatCategoryLabel(exam.category) && (
-                        <em className="folio-cat">{formatCategoryLabel(exam.category)}</em>
-                      )}
-                      <small>{exam.countdownLabel}</small>
-                    </strong>
-                    <span>{exam.title}</span>
-                    <span className="folio-meta">
-                      {formatReadableDate(exam.date)} ·{' '}
-                      {formatExamTimeRange({ time: exam.startTime, endTime: exam.endTime })}
-                      {exam.venue && ` · ${exam.venue}`}
-                    </span>
-                    {exam.notes && <span className="folio-notes">{exam.notes}</span>}
-                  </div>
-                ) : !profile?.departmentId ? (
-                  <div className="ps-reveal">
-                    <strong>Set your department</strong>
-                  </div>
-                ) : (
-                  <div className="ps-reveal" style={{ display: 'grid', gap: 4 }}>
-                    <strong>No upcoming exams</strong>
-                    <span>Add a class or study session to your planner</span>
-                  </div>
-                )}
-              </button>
-              {!isPremium && !profileLoading && (
-                <button className="folio-pro" onClick={() => navigate('/premium?reason=countdown')}>
-                  <Crown size={15} /> Unlock Pro timetable
-                </button>
-              )}
-              {isPremium && exam && (
-                <div className="folio-next">
-                  {exam.optionBadge && <span>{exam.optionBadge}</span>}
-                  {exam.isOverridden && <span>Customized</span>}
-                  {examPaperCounts[exam.courseCode?.trim().toUpperCase()] > 0 && (
-                    <span>{examPaperCounts[exam.courseCode.trim().toUpperCase()]} past papers</span>
-                  )}
-                  {more.map((item) => (
-                    <button key={item.id} onClick={() => navigate('/timetable')}>
-                      {item.courseCode} · {formatReadableDate(item.date)} ·{' '}
-                      {formatExamTimeRange({ time: item.startTime, endTime: item.endTime })}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </section>
+            <HomeExamPlannerCard
+              isPremium={isPremium}
+              profileLoading={profileLoading}
+              timetableLoading={timetableLoading}
+              hasDepartment={Boolean(profile?.departmentId)}
+              now={now}
+              exam={exam}
+              more={more}
+              examPaperCounts={examPaperCounts}
+              onOpen={() => navigate(isPremium && !profile?.departmentId ? '/profile' : '/timetable')}
+              onOpenMore={() => navigate('/timetable')}
+              onUpgrade={() => navigate('/premium?reason=countdown')}
+            />
             <div className="folio-tools">
               {tools.map(([route, label, art]) => (
                 <button

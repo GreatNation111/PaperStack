@@ -8,7 +8,7 @@ import { isAllowedApiOrigin } from '../lib/http.ts';
 import { nativePathFromUrl, pathFromPushData } from '../src/native/deepLinks.ts';
 
 import { androidSystemBarAppearance, clampPaperZoom, nativeBackAction, visibleViewportHeight } from '../src/native/experience.ts';
-import { usesAndroidNavigation } from '../src/native/platform.ts';
+import { usesAndroidNavigation, usesIOSStudentScrollChrome } from '../src/native/platform.ts';
 
 const viewport = { layoutHeight: 844, restingHeight: 844, keyboardHeight: 300 };
 assert.equal(visibleViewportHeight(viewport), 544);
@@ -35,6 +35,25 @@ assert.equal(usesAndroidNavigation('web', 'Mozilla/5.0 (Linux; Android 15; Pixel
 assert.equal(usesAndroidNavigation('web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)'), false);
 assert.equal(usesAndroidNavigation('web', 'Mozilla/5.0 (X11; Linux x86_64)'), false);
 assert.equal(usesAndroidNavigation('ios', 'Android'), false);
+assert.equal(usesIOSStudentScrollChrome('ios', ''), true);
+assert.equal(usesIOSStudentScrollChrome('web', 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0)', 'iPhone', 5), true);
+assert.equal(usesIOSStudentScrollChrome('web', 'Mozilla/5.0 (iPad; CPU OS 18_0)', 'iPad', 5), true);
+assert.equal(usesIOSStudentScrollChrome('web', 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', 'MacIntel', 5), true);
+assert.equal(usesIOSStudentScrollChrome('web', 'Mozilla/5.0 (Macintosh; Intel Mac OS X)', 'MacIntel', 0), false);
+assert.equal(usesIOSStudentScrollChrome('web', 'Mozilla/5.0 (X11; Linux x86_64)', 'Linux x86_64', 0), false);
+assert.equal(usesIOSStudentScrollChrome('android', 'iPhone', 'iPhone', 5), false);
+const studentNavSource = readFileSync('src/app/components/BottomNav.tsx', 'utf8');
+assert.match(studentNavSource, /usesIOSStudentScrollChrome\(\)/);
+assert.match(studentNavSource, /setAttribute\('data-ps-ios-student', ''\)/);
+assert.match(studentNavSource, /removeAttribute\('data-ps-ios-student'\)/);
+const nativeExperienceCss = readFileSync('src/styles/native-experience.css', 'utf8');
+assert.match(nativeExperienceCss, /html\[data-ps-ios-student\] > body \{ scrollbar-width: none; \}/);
+assert.match(nativeExperienceCss, /html\[data-ps-ios-student\] > body::-webkit-scrollbar\s*\{\s*display: none;/);
+const capacitorView = readFileSync('ios/App/App/CapacitorView.swift', 'utf8');
+assert.match(capacitorView, /webView\?\.scrollView\.showsVerticalScrollIndicator = false/);
+assert.match(capacitorView, /PaperStackBridgeViewController\(\)/);
+assert.doesNotMatch(capacitorView, /isScrollEnabled\s*=\s*false/);
+
 assert.deepEqual(androidSystemBarAppearance('/home', false), { statusDark: false, navigationDark: false });
 assert.deepEqual(androidSystemBarAppearance('/home', true), { statusDark: true, navigationDark: true });
 assert.deepEqual(androidSystemBarAppearance('/timetable', false), { statusDark: true, navigationDark: false });

@@ -13,6 +13,19 @@ html[data-ps-native]::-webkit-scrollbar,
 html[data-ps-native] > body::-webkit-scrollbar { display: none; }
 html[data-ps-native] > body { scrollbar-width: none; }
 
+/* Explore and the other iOS tab screens scroll the document, not a nested
+   panel. Installed web PWAs lack data-ps-native; hide only their tab-shell
+   root indicator without changing document overflow or touch scrolling. */
+html[data-ps-ios-student],
+html[data-ps-ios-student] > body { scrollbar-width: none; }
+html[data-ps-ios-student]::-webkit-scrollbar,
+html[data-ps-ios-student] > body::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+
 /* iOS focuses smaller fields by zooming the page. Keep all editable fields
    legible on phones AND landscape/tablets; preserve intentional pinch and selection. */
 html[data-ps-native="ios"] :is(input:not([type=file]), textarea, select, [contenteditable="true"], [contenteditable="plaintext-only"]) {
