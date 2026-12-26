@@ -1,3 +1,4 @@
+import { PaperThumbnail } from './PaperThumbnail';
 import { ToolArt } from './ToolArt';
 import { StackyArt } from './StackyArt';
 import { ExploreCourseSkeletonRail, ContributorSkeletonRail } from './LoadingSkeleton';
@@ -190,7 +191,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
   }, [filteredCourses, hasSearchQuery, config.currentSession]);
 
   const exploreCourseIds = useMemo(() => coursesForYou.map(c => c.id), [coursesForYou]);
-  const { thumbnails } = useCourseThumbnails(exploreCourseIds);
+  const { thumbnails } = useCourseThumbnails(exploreCourseIds, user);
 
   return (
     <div className="min-h-screen ps-screen">
@@ -413,7 +414,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
               coursesForYou.map((course, index) => (
                 <motion.button
                   key={course.id}
-                  initial={{ opacity: 0, x: 20 }}
+                  initial={thumbnails[course.id] ? false : { opacity: 0, x: 20 }}
                   animate={{ opacity: 1, x: 0 }}
                   transition={{ delay: Math.min(index * 0.05, 0.25) }}
                   onClick={() => {
@@ -428,11 +429,7 @@ export function Explore({ selectedDepartment, onViewPastQuestions }: ExploreProp
                 >
                   <div className="w-full h-32 bg-muted rounded-xl mb-4 flex items-center justify-center relative overflow-hidden group">
                     <div className="absolute inset-0 bg-primary/5 group-hover:bg-primary/10 transition-colors z-[1]" />
-                    {thumbnails[course.id] ? (
-                      <img src={thumbnails[course.id]} alt="" className="w-full h-full object-cover relative z-0 group-hover:scale-105 transition-transform duration-300" />
-                    ) : (
-                      <FileText className="w-10 h-10 text-secondary group-hover:scale-110 transition-transform" strokeWidth={1.5} />
-                    )}
+                    <PaperThumbnail src={thumbnails[course.id]} className="w-full h-full object-cover relative z-0 group-hover:scale-105 transition-transform duration-300" fallback={<FileText className="w-10 h-10 text-secondary group-hover:scale-110 transition-transform" strokeWidth={1.5} />} />
                     <div className="absolute top-2 right-2 px-2 py-1 bg-background/80 backdrop-blur rounded text-[10px] font-bold text-foreground z-[2]">
                       {course.semester === 'First' ? '1st' : '2nd'} Sem
                     </div>

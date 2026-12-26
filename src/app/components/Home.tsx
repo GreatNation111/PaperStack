@@ -162,7 +162,7 @@ export function Home({ userName, onNotifications, onExplore }: HomeProps) {
     () => (hasSearchQuery ? searchResults.map((c) => c.id) : recentCourses.map((c) => c.id)),
     [hasSearchQuery, searchResults, recentCourses],
   );
-  const { thumbnails } = useCourseThumbnails(activeCourseIds);
+  const { thumbnails } = useCourseThumbnails(activeCourseIds, user);
   const formatShortPaperCount = (count?: number) => {
     const safeCount = count || 0;
     if (safeCount <= 0) return 'Open';

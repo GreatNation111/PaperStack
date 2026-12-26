@@ -1,3 +1,4 @@
+import { PaperThumbnail } from './PaperThumbnail';
 import { StackyArt } from './StackyArt';
 import { CourseRowSkeletonList, SkeletonReveal } from './LoadingSkeleton';
 import { currentLevels } from '@/lib/currentSchool';
@@ -30,7 +31,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
 
     // Fetch real thumbnails for courses
     const courseIds = useMemo(() => courses.map(c => c.id), [courses]);
-    const { thumbnails } = useCourseThumbnails(courseIds);
+    const { thumbnails } = useCourseThumbnails(courseIds, user);
     const formatPaperCount = (course: Course) => {
         if (course.paperCount && course.paperCount > 1) {
             return `${course.paperCount} papers`;
@@ -263,7 +264,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                             return (
                                 <motion.div
                                     key={course.id}
-                                    initial={{ opacity: 0, y: 20 }}
+                                    initial={thumbnails[course.id] ? false : { opacity: 0, y: 20 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     transition={{ delay: Math.min(index * 0.03, 0.3) }}
                                     className="bg-card border border-border rounded-xl p-4 hover:border-primary transition-all group cursor-pointer"
@@ -271,11 +272,7 @@ export function PastQuestions({ onBack, departmentId, selectedLevel: initialLeve
                                 >
                                     <div className="flex items-start gap-4">
                                         <div className="w-14 h-16 bg-primary/10 rounded-lg flex items-center justify-center flex-shrink-0 relative border border-border/20 overflow-hidden">
-                                            {thumbnails[course.id] ? (
-                                                <img src={thumbnails[course.id]} alt="" className="w-full h-full object-cover" />
-                                            ) : (
-                                                <FileText className="w-6 h-6 text-primary" strokeWidth={1.5} />
-                                            )}
+                                            <PaperThumbnail src={thumbnails[course.id]} className="w-full h-full object-cover" fallback={<FileText className="w-6 h-6 text-primary" strokeWidth={1.5} />} />
                                         </div>
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-start justify-between gap-2 mb-1">

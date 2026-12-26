@@ -9,7 +9,7 @@ import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Bell, ChevronRight, Crown, Gift, GraduationCap, IdCard, LogOut, Loader2, Moon, Upload, User } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { useUserProfile, updateUserProfile,  useContributors, getPremiumExpiryDate, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
+import { useUserProfile, updateUserProfile,  useContributors, getPremiumExpiryDate, isPremiumActive, hasSavedCard, type NotificationSwipeAction } from '@/hooks/useData';
 import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { lightHaptic } from '@/lib/haptics';
@@ -225,7 +225,9 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const currentDepartmentName = currentDept?.name || enrollment?.department || 'Select Department';
   const schoolName = selectedSchoolName(departmentId, { id: currentSchool(), name: currentName() }, currentDept);
   const displayName = profile?.name || user?.displayName || initialName;
-  const proSince = useProSince(user?.uid, Boolean(profile?.isPremium), profile?.premiumStartedAt);
+  const membership = userProfile ?? profile;
+  const isPremium = isPremiumActive(membership);
+  const proSince = useProSince(user, isPremium, membership?.premiumStartedAt);
   const devicePermission = useNotificationPermission();
   const notificationSettings = {
     pushEnabled: profile?.notificationSettings?.pushEnabled !== false,
@@ -408,7 +410,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     );
   };
 
-  const expiryDate = getPremiumExpiryDate(profile);
+  const expiryDate = getPremiumExpiryDate(membership);
   const savedCard = hasSavedCard(profile);
 
   const handleToggleAutoRenew = async () => {
@@ -431,7 +433,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     }
   };
 
-  const proCopy = proStatusCopy(Boolean(profile?.isPremium), expiryDate);
+  const proCopy = proStatusCopy(isPremium, expiryDate);
   const schoolLine = `${departmentId ? currentDepartmentName : 'No department'} • ${enrollment?.level || 'No level'}`;
   const icon = { className: settingsIconClass, strokeWidth: SETTINGS_STROKE };
 
@@ -471,7 +473,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             onOpenChange={setPhotoMenuOpen}
             portrait={portrait}
             displayName={displayName}
-            pro={Boolean(profile?.isPremium)}
+            pro={isPremium}
             busy={photoBusy}
             showUseAvatar={source !== 'blobatar'}
             showUseGoogle={source === 'blobatar' && hasGooglePhoto}
@@ -726,7 +728,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
             embedded
             joined={invite.joined}
             code={invite.code}
-            pro={Boolean(profile?.isPremium)}
+            pro={isPremium}
             onWhatsApp={() => shareInvite('whatsapp')}
             onShare={typeof navigator.share === 'function' ? () => shareInvite('native') : null}
           />
@@ -748,7 +750,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         kind={proCopy.kind}
         planName={profile?.premiumPlanName || 'Pro'}
         expiry={expiryDate}
-        showBilling={Boolean(profile?.isPremium) && !isNativeApp()}
+        showBilling={isPremium && !isNativeApp()}
         autoRenew={Boolean(profile?.autoRenew)}
         savingAutoRenew={savingAutoRenew}
         savedCardLast4={savedCard ? (profile?.paystackCardLast4 || null) : null}
