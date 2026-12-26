@@ -18,3 +18,17 @@ export function usesAndroidNavigation(
 ): boolean {
     return platform === 'android' || (platform === 'web' && /\bAndroid\b/i.test(userAgent));
 }
+
+/** iPhone/iPad browser, installed PWA or iOS store shell. Desktop Safari
+ * (including touchless Mac) and Android keep their normal scrollbar chrome. */
+export function usesIOSStudentScrollChrome(
+    platform = nativePlatform(),
+    userAgent = typeof navigator !== 'undefined' ? navigator.userAgent : '',
+    navigatorPlatform = typeof navigator !== 'undefined' ? navigator.platform : '',
+    maxTouchPoints = typeof navigator !== 'undefined' ? navigator.maxTouchPoints : 0,
+): boolean {
+    return platform === 'ios' || (platform === 'web' && (
+        /\b(iPhone|iPad|iPod)\b/i.test(userAgent) ||
+        (navigatorPlatform === 'MacIntel' && maxTouchPoints > 1)
+    ));
+}
