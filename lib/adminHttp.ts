@@ -7,6 +7,7 @@ import { getActivityStats } from './activityStats.js';
 export function adminRoute(req: { query?: { action?: unknown }; url?: string }): string {
     const action = String(req.query?.action || '').toLowerCase();
     const url = String(req.url || '');
+    if (action === 'wrapped') return 'wrapped';
     if (action === 'metrics' || url.includes('admin-user-metrics')) return 'metrics';
     if (action === 'session' || url.includes('admin-session')) return 'session';
     if (action === 'allowlist' || url.includes('admin-allowlist')) return 'allowlist';

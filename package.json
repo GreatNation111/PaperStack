@@ -38,6 +38,7 @@
     "test:platform": "tsx scripts/test-platform.ts",
     "test:growth": "tsx scripts/test-growth.ts",
     "test:study-card": "tsx scripts/test-study-card.ts",
+    "test:wrapped": "tsx scripts/test-wrapped-analytics.ts",
     "test:paper": "tsx scripts/test-paper-share.ts",
     "test:stacky": "tsx scripts/test-stacky.ts && tsx scripts/test-stacky-safety.ts",
     "test:native": "tsx scripts/test-native-store.ts && node scripts/test-app-links.mjs",

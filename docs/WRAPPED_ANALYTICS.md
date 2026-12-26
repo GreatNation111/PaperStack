@@ -1,0 +1,20 @@
+# Wrapped operations and analytics
+
+In the admin menu, open **Study Card / Wrapped**. The global page provides current/previous-semester totals, daily activity, sharing outcomes and campus totals (minimum five unique viewers per campus). Choose the semester and refresh to query current server data. No numbers have been backfilled; zero tracked activity does NOT mean nobody saw the earlier feature.
+
+## Definitions
+
+- View: opening a rendered recap for a verified signed-in account; once per page session (retry/React effect repeats are deduplicated). Unique viewers: one account per semester; daily uniques are separately deduplicated and cannot be summed to produce semester uniques.
+- Reached final card: the final recap card became visible, including deliberate Skip. This does not mean every story slide was read.
+- Share attempt: user initiates sharing from the final card. Multiple attempts count separately with bounded IDs.
+- Confirmed share handoff: browser Web Share resolved, or native plugin reports non-empty activity type. Neither confirms that an external social post/message was published. No target-app names are collected.
+- Unconfirmed native handoff: native share call resolved without a reported activity (often Android); not counted as confirmed.
+- Download request: browser link-download was triggered, not proof the image was saved to gallery or shared. Cancels and failures separate. Attempts can remain unresolved if the app is killed or network fails.
+- Referral-link clicks/signups and third-party posting cannot reliably be attributed to Wrapped because the same referral link is used elsewhere. Do not represent them as Wrapped conversions.
+- Global metrics include all schools; campus dimension derives from authenticated student's server profile and is fixed to their first tracked campus in that semester. Campus breakdown suppresses cohorts under five unique viewers. Aggregate counts contain no name, email, UID, photo, content or personal stats; server-only hashed semester account/session markers allow deduplication. These are pseudonymous technical records, not anonymous raw data. No raw per-account list is returned.
+
+## Controls
+
+All defaults preserve the original experience: visibility, sharing, rank/member milestones, personal referral links and analytics enabled, no start/end restriction. Optional inclusive Lagos dates gate display; the underlying September–January/February–August semester calculation is unchanged. The new app rechecks settings on entry, every minute while visible, and on resume. If config cannot be obtained, the profile hides the entry and an already-open route offers retry instead of falsely saying the feature is enabled. Sharing off does not remove the student's own view. Rank off suppresses rank/early-member details; referral off uses the generic site link. Already-exported cards and older installed app binaries cannot be revoked; update clients. Saving settings is revision-checked and audited. Disabling analytics stops new counting; it is not a data deletion feature.
+
+Authenticated and verified event endpoints use the existing Firebase active-token and App Check framework, abuse limit, transaction-backed deduplication, max 15 distinct views/day, 100 accepted events/day, 12 attempts/session, server time/current semester and server-derived campus. The admin endpoint verifies the existing admin identity, not a client-provided role. Firestore rules explicitly deny direct access to config and analytics trees. Aggregates are sharded and transactionally incremented; no direct client aggregate writes or third-party analytics provider. The event is client-reported and bounded, not fraud-proof. No additional index is required (subcollection scans are semester-scoped). End-to-end verified physical browser/native share, signed-in admin test, and event-write/deny tests on emulator are release gates. Production Firestore rules must include the explicit new deny blocks before release; existing default deny protects unknown collections, but check deployed rules. No production data was modified in development.

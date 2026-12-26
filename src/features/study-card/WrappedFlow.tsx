@@ -7,6 +7,7 @@ import { usePrefersReducedMotion } from '@/lib/usePrefersReducedMotion';
 import { toast } from '@/lib/toast';
 import { CardAtmosphere, StudyCardFace } from './StudyCardFace';
 import { renderCardPng, shareCardPng } from './shareCard';
+import type { createWrappedTracker } from './wrappedClient';
 import { CARD_THEMES, REST_TILT } from './themes';
 import './cardFonts';
 import './studyCard.css';
@@ -79,23 +80,26 @@ function FitCard({
   );
 }
 
-export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: () => void }) {
+export function WrappedFlow({ model, onBack, sharing = true, tracker = null, analytics = false }: { model: StudyCardModel; onBack: () => void; sharing?: boolean; tracker?: ReturnType<typeof createWrappedTracker> | null; analytics?: boolean }) {
   const reduced = usePrefersReducedMotion();
   const slides = buildStory(model);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const exportBusy = useRef(false);
   const preparedBlob = useRef<Blob | null>(null);
   const [ready, setReady] = useState(false);
   const theme = CARD_THEMES[0];
   const slide = slides[Math.min(index, slides.length - 1)];
+  useEffect(() => { if (analytics) tracker?.record('view'); }, [tracker, analytics]);
+  useEffect(() => { if (analytics && slide.kind === 'card') tracker?.record('finish'); }, [tracker, analytics, slide.kind]);
   useEffect(() => {
-    if (slide.kind !== 'card') return;
+    if (slide.kind !== 'card' || !sharing) return;
     let cancelled = false;
     preparedBlob.current = null; setReady(false);
     void renderCardPng(model).then(blob => { if (!cancelled) { preparedBlob.current = blob; setReady(true); } }).catch(() => { if (!cancelled) setReady(true); });
     return () => { cancelled = true; };
-  }, [model, slide.kind]);
+  }, [model, slide.kind, sharing]);
   const counted = useCount(slide.value, slide.digits, slide.suffix, slide.numeric);
   const tilt = REST_TILT;
   const duration = slide.kind === 'intro' ? '3.2s' : '4.6s';
@@ -125,18 +129,24 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
   }, [slides.length]);
 
   const share = async () => {
-    if (exporting) return;
+    if (exportBusy.current || !sharing) return;
+    exportBusy.current = true;
+    const shareId = tracker?.shareId();
+    if (shareId) tracker?.record('attempt', shareId);
     lightHaptic(16);
     setExporting(true);
     try {
       const blob = preparedBlob.current || await renderCardPng(model);
       const result = await shareCardPng(blob, shareMessage(model));
+      if (shareId) tracker?.record(result, shareId);
       if (result === 'downloaded') toast.success('Download requested. Check your files.');
       if (result === 'shared') lightHaptic(18);
     } catch (error) {
+      if (shareId) tracker?.record('failed', shareId);
       console.warn('[study-card] share failed', error);
       toast.error('Could not prepare the image. Try again.');
     } finally {
+      exportBusy.current = false;
       setExporting(false);
     }
   };
@@ -201,7 +211,7 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
                   className="flex min-h-0 flex-1 flex-col px-5 pb-[max(16px,env(safe-area-inset-bottom))]"
                 >
                   <FitCard model={model} theme={theme} tilt={tilt} />
-                  <button
+                  {sharing && <><button
                     type="button"
                     onClick={() => void share()}
                     disabled={exporting || !ready}
@@ -212,7 +222,7 @@ export function WrappedFlow({ model, onBack }: { model: StudyCardModel; onBack: 
                   </button>
                   <p className="mt-2 text-center text-xs font-semibold" style={{ color: theme.ink, opacity: 0.72 }}>
                     WhatsApp, Stories, or your camera roll
-                  </p>
+                  </p></>}
                 </div>
               ) : (
                 <div className="flex flex-1 flex-col justify-end px-8 pb-16" style={{ color: theme.ink }}>

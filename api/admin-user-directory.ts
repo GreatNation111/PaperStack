@@ -1,4 +1,5 @@
 import { FieldPath, type DocumentData, type QueryDocumentSnapshot } from 'firebase-admin/firestore';
+import { handleWrappedAdmin } from '../lib/wrappedAnalytics.js';
 import { applyCors } from '../lib/http.js';
 import { adminAuth, adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
 import metricsHandler from '../lib/adminUserMetrics.js';
@@ -45,6 +46,7 @@ export default async function handler(req: any, res: any) {
     if (action === 'metrics') return metricsHandler(req, res);
 
     try {
+        if (action === 'wrapped') return await handleWrappedAdmin(req, res);
         if (action === 'session') return await handleAdminSession(req, res);
         if (action === 'allowlist') return await handleAllowlist(req, res);
         if (action === 'activity') return await handleActivity(req, res);

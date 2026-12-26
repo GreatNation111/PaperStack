@@ -1,3 +1,4 @@
+import { useWrappedConfig } from '@/features/study-card/wrappedClient';
 import {currentPolicy} from '@/lib/currentSchool';
 import { useEnrollmentDepartments } from '@/hooks/useSchoolDirectory';
 import { campusPath } from '@/lib/currentSchool';
@@ -89,6 +90,7 @@ function GestureControl({
 export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, onSignOut }: ProfileProps) {
   const navigate = useNavigate();
   const { user, userProfile } = useAuth();
+  const { state: wrapped } = useWrappedConfig(user);
   const { profile } = useUserProfile(user?.uid);
   const { departments } = useEnrollmentDepartments();
   const { contributors } = useContributors();
@@ -511,12 +513,12 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         </button>
 
         <SettingsSection title="Study">
-          <SettingsRow
+          {wrapped?.available && <SettingsRow
             icon={<IdCard {...icon} />}
             title="Your Study Card"
-            subtitle="Semester wrapped, ready to share"
+            subtitle={wrapped.config.sharing ? 'Semester wrapped, ready to share' : 'Your semester in review'}
             onClick={() => navigate('/study-card')}
-          />
+          />}
           <SettingsRow
             icon={<GraduationCap {...icon} />}
             title="Academic space"

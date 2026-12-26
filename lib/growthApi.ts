@@ -1,3 +1,6 @@
+import { getWrappedConfig, recordWrappedTelemetry } from './wrappedAnalytics.js';
+import { lagosDayKey } from '../src/lib/studyCard.js';
+import { wrappedAvailable } from '../src/lib/wrappedAnalytics.js';
 import { allowAbuseWindow } from './abuseLimit.js';
 import { assertAppCheck } from './appCheck.js';
 import { publicErrorMessage } from './http.js';
@@ -50,6 +53,20 @@ export async function handleGrowth(req: any, res: any) {
             return res.status(200).json({ valid: await validInvite(req.body?.code) });
         }
         const decoded = await caller(req);
+        if (action === 'wrapped-config') {
+            const config = await getWrappedConfig();
+            res.setHeader('Cache-Control', 'private, no-store');
+            return res.status(200).json({ config, available: wrappedAvailable(config, lagosDayKey()) });
+        }
+        if (action === 'wrapped-event') {
+            if (!decoded.email_verified) return res.status(403).json({ error: 'Verify your email first.' });
+            if (!await allowAbuseWindow('wrapped', decoded.uid, 120, 60 * 60 * 1000))
+                return res.status(429).json({ error: 'Try again shortly.' });
+            const result = await recordWrappedTelemetry(decoded.uid, req.body?.event);
+            if ('invalid' in result) return res.status(400).json({ error: 'Invalid event.' });
+            return res.status(200).json(result);
+        }
+
         if (action === 'redeem' || action === 'claim' || action === 'attach-invite') {
             const allowed = await allowAbuseWindow(
                 action === 'redeem' ? 'giftredeem' : 'referralclaim',
