@@ -2,7 +2,6 @@
   "origin": "https://paperstack.ng",
   "name": "PaperStack Nigeria",
   "alternateName": "PaperStack",
-  "sameAs": ["https://x.com/obaibiolorun"],
   "logo": {
     "path": "/pwa-512x512.png",
     "width": 512,
@@ -15,8 +14,8 @@
   "firebaseAuthDomain": "paperstack-96201.firebaseapp.com",
   "indexablePages": {
     "/": {
-      "title": "PaperStack | Past Questions Nigeria",
-      "description": "Nigerian university past questions, semester GPA, and exam dates in one place. PaperStack helps students across Nigeria walk into every paper prepared."
+      "title": "PaperStack Nigeria | University Past Questions and CGPA",
+      "description": "PaperStack is built for Nigerian university and polytechnic students. Browse past papers by course code, starting with UNN. More schools are on the way."
     },
     "/privacy": {
       "title": "Privacy Policy | PaperStack",

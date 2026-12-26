@@ -8,7 +8,7 @@ import { PhoneHardwareFrame } from '@/app/components/LandingAppShowcase';
 import { LandingCourseSearch } from '@/app/components/LandingCourseSearch';
 import { LandingRepeatedShowcase } from '@/app/components/LandingRepeatedShowcase';
 import { LandingNightBeforeSection } from '@/app/components/LandingNightBeforeSection';
-import { CountUp } from '@/app/components/CountUp';
+import { formatCount } from '@/lib/growth';
 import { NairaAmount, NairaText } from '@/app/components/NairaSymbol';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { useLivePricing } from '@/lib/useLivePricing';
@@ -59,7 +59,7 @@ function countCatalogPapers(): number {
       }
     }
   }
-  return total > 0 ? total : 304;
+  return total;
 }
 
 function planPeriodText(plan: ProPlan): string {
@@ -87,7 +87,7 @@ export function Landing() {
 
   const pricing = useLivePricing();
   const catalogPaperTotal = useMemo(() => countCatalogPapers(), []);
-  const [targetStudents, setTargetStudents] = useState<number>(199);
+  const [targetStudents, setTargetStudents] = useState<number | null>(null);
   const [livePapers, setLivePapers] = useState<number>(catalogPaperTotal);
 
   // Fetch real live signed-up student & paper counts from /api/growth?action=social
@@ -97,10 +97,10 @@ export function Landing() {
       .then((res) => (res.ok ? res.json() : null))
       .then((data: { students?: unknown; papers?: unknown } | null) => {
         if (cancelled || !data) return;
-        if (typeof data.students === 'number' && data.students > 0) {
+        if (typeof data.students === 'number' && Number.isSafeInteger(data.students) && data.students > 0) {
           setTargetStudents(data.students);
         }
-        if (typeof data.papers === 'number' && data.papers > 0) {
+        if (typeof data.papers === 'number' && Number.isSafeInteger(data.papers) && data.papers > 0) {
           setLivePapers(data.papers);
         }
       })
@@ -278,7 +278,7 @@ export function Landing() {
           {/* Left Copy + Working Search Column */}
           <div className="lg:col-span-7 text-left">
             <div className="inline-block border-b-2 border-[#4F46E5] pb-1 font-['JetBrains_Mono',monospace] text-[10px] sm:text-[11px] font-bold uppercase tracking-[0.18em] text-[#4F46E5] mb-5">
-              PAST QUESTIONS FOR YOUR SCHOOL
+              PAPERSTACK NIGERIA
             </div>
 
             <h1 className="font-['Plus_Jakarta_Sans',Inter,sans-serif] text-[2.45rem] sm:text-5xl lg:text-[3.55rem] font-extrabold tracking-[-0.035em] leading-[1.06] text-[#0A2540] mb-5">
@@ -289,7 +289,7 @@ export function Landing() {
             </h1>
 
             <p className="text-base sm:text-lg text-slate-600 max-w-xl leading-relaxed mb-7">
-              Type your course code. Read the full past papers free, then see the questions that came up in more than one year.
+              PaperStack is built for Nigerian university and polytechnic students. Type your course code to find free past papers and spot questions that came up in more than one year. Past papers are available for <a href="/unn" className="font-semibold text-[#4F46E5] hover:underline">UNN</a> now. <a href="/schools" className="font-semibold text-[#4F46E5] hover:underline">Check current school coverage</a> as the collection grows.
             </p>
 
             {/* Working School + Course Search Bar */}
@@ -308,8 +308,14 @@ export function Landing() {
             <div className="mt-6 flex flex-col sm:flex-row sm:items-center gap-4">
               <span className="inline-flex items-center gap-2 self-start rounded-full border border-slate-200 bg-white px-3.5 py-1.5 font-['JetBrains_Mono',monospace] text-xs text-slate-600 shadow-2xs">
                 <span className="h-2.5 w-2.5 rounded-full bg-emerald-400 ring-4 ring-emerald-100" />
-                <CountUp value={targetStudents} className="font-bold text-[#0A2540] tabular-nums" />
-                <span>students signed up</span>
+                {targetStudents === null ? (
+                  <span>Built for students in Nigeria</span>
+                ) : (
+                  <>
+                    <span className="font-bold text-[#0A2540] tabular-nums">{formatCount(targetStudents)}</span>
+                    <span>students signed up</span>
+                  </>
+                )}
               </span>
 
               <a
@@ -387,10 +393,10 @@ export function Landing() {
         <div className="max-w-[1400px] mx-auto px-0 lg:px-6 xl:px-10 grid grid-cols-3 divide-x divide-slate-200/80">
           <div className="px-3.5 sm:px-6 py-4 sm:py-5 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2.5">
             <span className="font-['JetBrains_Mono',monospace] text-xl sm:text-2xl font-extrabold text-[#0A2540]">
-              {paperTotal}
+              {paperTotal > 0 ? paperTotal : 'Past papers'}
             </span>
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs sm:text-sm text-slate-500">papers on file</span>
+              <span className="text-xs sm:text-sm text-slate-500">{paperTotal > 0 ? 'papers on file' : 'Browse the archive'}</span>
               <span className="rounded bg-emerald-50 border border-emerald-200/80 px-1.5 py-0.5 font-['JetBrains_Mono',monospace] text-[9px] font-extrabold uppercase tracking-wider text-emerald-700">
                 LIVE
               </span>
@@ -811,7 +817,7 @@ export function Landing() {
                                 >
                                   UNN (Epe Campus)
                                 </a>
-                                . More schools are on the way. PaperStack is not affiliated with any school.
+                                . YABATECH ND/HND papers are not available yet. More schools are on the way. PaperStack is not affiliated with any school.
                               </>
                             ) : (
                               faq.answer
@@ -927,7 +933,7 @@ export function Landing() {
                 </span>
               </div>
               <p className="hidden md:block text-xs text-slate-400 leading-relaxed max-w-xs">
-                Past questions, repeated questions and a 5.0 CGPA calculator for university students. More schools soon.
+                Past questions, exam prep and a 5.0 CGPA calculator for Nigerian tertiary students. School coverage is growing.
               </p>
             </div>
 
@@ -939,7 +945,7 @@ export function Landing() {
               <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
                 <li>
                   <a href="/schools" className="hover:text-white transition-colors">
-                    All schools
+                    Browse school coverage
                   </a>
                 </li>
               </ul>
