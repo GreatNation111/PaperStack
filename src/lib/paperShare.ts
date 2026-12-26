@@ -2,7 +2,7 @@ export const SCAN_REASONS = [
     { id: 'blurry', label: 'Blurry' },
     { id: 'missing_page', label: 'Missing page' },
     { id: 'wrong_course', label: 'Wrong course' },
-    { id: 'copyright', label: 'Copyright / removal request' },
+    { id: 'copyright', label: 'Content rights concern' },
     { id: 'other', label: 'Other' },
 ] as const;
 

@@ -10,7 +10,11 @@
   "areaServed": "Nigeria",
   "supportEmail": "babalolagreatnation@gmail.com",
   "whatsappNumber": "2349060725597",
-  "productionHosts": ["paperstack.ng", "www.paperstack.ng", "admin.paperstack.ng"],
+  "productionHosts": [
+    "paperstack.ng",
+    "www.paperstack.ng",
+    "admin.paperstack.ng"
+  ],
   "firebaseAuthDomain": "paperstack-96201.firebaseapp.com",
   "indexablePages": {
     "/": {
@@ -25,13 +29,13 @@
       "title": "Terms of Use | PaperStack",
       "description": "The terms for using PaperStack to study past questions, including accounts, uploads, Pro plans, and Stacky."
     },
-    "/copyright": {
-      "title": "Copyright and takedown | PaperStack",
-      "description": "How schools, lecturers, and other rights holders can ask PaperStack to remove a paper."
-    },
     "/refunds": {
       "title": "Refunds | PaperStack",
       "description": "When PaperStack refunds a Pro payment, and how Google Play and Apple refunds work."
+    },
+    "/join-the-team": {
+      "title": "Join the Team | PaperStack Nigeria",
+      "description": "Volunteer as a campus contributor and help PaperStack build a trusted past questions library across Nigerian universities and polytechnics."
     }
   }
 }

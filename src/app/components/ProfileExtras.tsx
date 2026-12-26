@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Apple, Copyright, FileText, Flag, Globe, HelpCircle, Info, Instagram, MessageCircle, Music2, Receipt, Share2, Shield, Smartphone, Star } from 'lucide-react';
+import { Apple, FileText, Flag, Globe, HelpCircle, Info, Instagram, MessageCircle, Music2, Receipt, Share2, Shield, Smartphone, Star } from 'lucide-react';
 import {
   SettingsRow,
   SettingsSection,
@@ -26,7 +26,6 @@ import { toast } from '@/lib/toast';
 
 const TERMS_PATH = '/terms';
 const PRIVACY_PATH = '/privacy';
-const COPYRIGHT_PATH = '/copyright';
 const REFUNDS_PATH = '/refunds';
 
 function XGlyph({ className }: { className?: string }) {
@@ -208,11 +207,6 @@ export function ProfileExtras({
           icon={<Shield {...iconProps} />}
           title="Privacy"
           onClick={() => navigate(PRIVACY_PATH)}
-        />
-        <SettingsRow
-          icon={<Copyright {...iconProps} />}
-          title="Copyright"
-          onClick={() => navigate(COPYRIGHT_PATH)}
         />
         <SettingsRow
           icon={<Receipt {...iconProps} />}

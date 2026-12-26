@@ -46,6 +46,11 @@
       "statusCode": 301
     },
     {
+      "source": "/copyright",
+      "destination": "/terms#content-rights",
+      "statusCode": 301
+    },
+    {
       "source": "/tos",
       "destination": "/terms",
       "statusCode": 301
@@ -139,8 +144,8 @@
       "destination": "/terms/index.html"
     },
     {
-      "source": "/copyright",
-      "destination": "/copyright/index.html"
+      "source": "/join-the-team",
+      "destination": "/join-the-team/index.html"
     },
     {
       "source": "/refunds",

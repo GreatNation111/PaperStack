@@ -249,13 +249,13 @@ function headForMatch(match: CatalogMatch): PageHead {
   }, match.course.paperCount > 0 ? 'index, follow' : 'noindex, follow');
 }
 
-const LEGAL_PATHS = ['/privacy', '/terms', '/copyright', '/refunds'] as const;
+const LEGAL_PATHS = ['/privacy', '/terms', '/join-the-team', '/refunds'] as const;
 type LegalPath = (typeof LEGAL_PATHS)[number];
 
 const LEGAL_LABELS: Record<LegalPath, string> = {
   '/privacy': 'Privacy Policy',
   '/terms': 'Terms of Use',
-  '/copyright': 'Copyright',
+  '/join-the-team': 'Join the team',
   '/refunds': 'Refunds',
 };
 
@@ -308,7 +308,7 @@ export function buildHead(pathname: string): PageHead {
 }
 
 export function listPrerenderPaths(): string[] {
-  const paths = ['/', '/privacy', '/terms', '/copyright', '/refunds', catalog.index.path];
+  const paths = ['/', '/privacy', '/terms', '/join-the-team', '/refunds', catalog.index.path];
   for (const school of catalog.schools) {
     if (school.comingSoon || !school.path) continue;
     paths.push(school.path);
