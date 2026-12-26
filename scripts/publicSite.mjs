@@ -27,7 +27,6 @@ export function publicPageEntries() {
     { path: '/', lastmod: generated, priority: '1.0', changefreq: 'weekly' },
     { path: '/terms', lastmod: generated, priority: '0.3', changefreq: 'yearly' },
     { path: '/privacy', lastmod: generated, priority: '0.3', changefreq: 'yearly' },
-    { path: '/copyright', lastmod: generated, priority: '0.3', changefreq: 'yearly' },
     { path: '/refunds', lastmod: generated, priority: '0.3', changefreq: 'yearly' },
     { path: '/join-the-team', lastmod: generated, priority: '0.5', changefreq: 'monthly' },
   ];

@@ -5,13 +5,12 @@ export default function PrivacyPolicy() {
   return (
     <LegalPage path="/privacy" title="Privacy Policy">
       <p>
-        PaperStack (&quot;we&quot;, &quot;us&quot;) is a study app for university and polytechnic students in Nigeria.
+        PaperStack (&quot;we&quot;, &quot;us&quot;) is a study app for adults aged 18 or older, including university and polytechnic students in Nigeria.
         This policy explains what we collect, why we collect it, and the choices you have. It covers the website at
         paperstack.ng, the installed web app, and the Android and iOS apps when those are available.
       </p>
       <p>
-        We follow the Nigeria Data Protection Act 2023 (NDPA) and the same kind of care the GDPR expects: a clear
-        reason for each use, limited sharing, and a way for you to reach us.
+        This notice describes how PaperStack handles personal data and the rights available under the Nigeria Data Protection Act 2023 (NDPA).
       </p>
 
       <LegalSection title="Information we collect">
@@ -28,7 +27,7 @@ export default function PrivacyPolicy() {
           </li>
           <li>
             <span className="text-foreground font-medium">Age eligibility.</span> We ask you to confirm that you are at least 18 years
-            old. We do not request or store your date of birth. We keep the eligibility outcome, confirmation method,
+            old. We do not request or store your date of birth in the current confirmation flow. An earlier version checked self-reported dates transiently without storing them. We keep the eligibility outcome, confirmation method,
             policy version, time of the decision and a limited request counter to protect against abuse. A short-lived
             confirmation may be kept on your device until account verification finishes. This is self-attestation, not
             independent age or identity verification.
@@ -56,19 +55,19 @@ export default function PrivacyPolicy() {
           <li>
             <span className="text-foreground font-medium">Stacky.</span> Questions you ask, answers, photos you attach, short notes you
             ask Stacky to remember, and a daily count of questions. To answer well, we also send your department, level, and
-            the course on the open paper to our AI service providers. The assistant you see is Stacky. We do not brand it as the model vendor.
+            the course on the open paper to Google Generative AI (Gemini) for responses. Avoid entering identifying or confidential details.
           </li>
           <li>
             <span className="text-foreground font-medium">Referrals and gifts.</span> Your invite code, whether someone joined from it,
             and, if you send or redeem a gift, the recipient email or Nigerian phone number you provide.
           </li>
           <li>
-            <span className="text-foreground font-medium">Reports and support.</span> Bad-scan reports, copyright removal requests,
+            <span className="text-foreground font-medium">Reports and support.</span> Bad-scan reports, content-rights concerns,
             Stacky reports, and messages you send us by email or WhatsApp.
           </li>
           <li>
             <span className="text-foreground font-medium">Usage.</span> Firebase Analytics events (for example, that a feature was opened),
-            a basic note of whether the app is installed and on which kind of device, and preferences stored on the device itself.
+            a basic note of whether the app is installed and on which kind of device, and preferences stored on the device itself. When you open or use sharing options for a study recap, we may record feature activity to understand how it is used.
           </li>
         </ul>
         <p>We do not ask for your bank account number, national ID, or matric number to create an account.</p>
@@ -96,7 +95,7 @@ export default function PrivacyPolicy() {
       </LegalSection>
 
       <LegalSection title="Who processes it">
-        <p>We do not sell your personal data. These providers process it only so PaperStack can run:</p>
+        <p>We use these providers to operate PaperStack:</p>
         <ul className="list-disc ml-5 space-y-1">
           <li>
             <span className="text-foreground font-medium">Google Firebase.</span> Accounts, the database, file storage for papers
@@ -110,13 +109,16 @@ export default function PrivacyPolicy() {
             <span className="text-foreground font-medium">Paystack.</span> Card, transfer, and USSD payments, and the token used
             if you turn on auto-renew.
           </li>
+          <li><span className="text-foreground font-medium">Apple, Google Play and RevenueCat.</span> Native in-app billing is not currently enabled. If introduced, these providers may process purchase, receipt and app account identifiers for payment verification and access restoration.</li>
           <li>
-            <span className="text-foreground font-medium">AI service providers.</span> They generate Stacky&apos;s answers from the
-            question, the paper, and the short study context above. We do not authorise them to use your chats to advertise to you.
+            <span className="text-foreground font-medium">Google Generative AI (Gemini).</span> Stacky requests may include your prompt, an attachment or paper excerpt, and study context. We use the paid Gemini API. Under its applicable paid-service terms, Google does not use our submitted prompts or results for general product improvement. Google may retain prompts, context and generated results for 55 days for abuse monitoring and required legal disclosures, including review by authorised staff where necessary. Developer logging and optional dataset sharing settings may affect additional storage.
+          </li>
+          <li>
+            <span className="text-foreground font-medium">Support email.</span> ImprovMX receives messages sent to our published support address and forwards them to the operator's managed Gmail inbox. We have enabled minimum delivery logging. Delivery-related technical and sender details may be logged; the provider states its default email log retention is seven days. The email itself is handled and stored in the receiving mailbox according to the applicable provider terms and retained as necessary to address the request. These services may process data outside Nigeria.
           </li>
         </ul>
         <p>
-          WhatsApp and email are used only when you contact us, or when you choose to share a paper or an invite yourself.
+          WhatsApp and email are used when you contact us or choose to share a paper or invite. Joining the contributors group is optional; WhatsApp may show your phone number and profile to other participants. Do not submit private student records there.
         </p>
       </LegalSection>
 
@@ -124,9 +126,9 @@ export default function PrivacyPolicy() {
         <ul className="list-disc ml-5 space-y-1">
           <li>Account and study data stay while the account is open.</li>
           <li>Stacky chats stay until you delete that chat, or until the account is deleted. Memory notes stay until you remove them in Stacky or the account is deleted.</li>
-          <li>Push tokens stay until you turn notifications off, uninstall, or the token stops working.</li>
-          <li>Scan reports and removal requests stay while we look at them, and for a short time afterwards so we can see repeat problems.</li>
-          <li>Payment records are kept for as long as we need them for accounting, fraud checks, and disputes. That is usually up to six years.</li>
+          <li>Push tokens are used to send enabled notifications and may be removed or invalidated when no longer needed.</li>
+          <li>Scan reports and removal requests stay while we look at them, and as long thereafter as necessary to resolve disputes, prevent abuse or meet legal obligations.</li>
+          <li>Payment records are kept for as long as we need them for accounting, fraud checks, and disputes. Applicable accounting and legal obligations determine retention.</li>
           <li>
             After deletion we keep a small marker that the account was deleted, so an old login cannot be used to get back in.
             That marker is not your profile.
@@ -143,37 +145,33 @@ export default function PrivacyPolicy() {
       </LegalSection>
 
       <LegalSection title="Your rights">
-        <p>Under the NDPA, and in line with GDPR-style practice, you can ask us to:</p>
+        <p>Subject to requirements and exceptions under the NDPA, you can ask us to:</p>
         <ul className="list-disc ml-5 space-y-1">
           <li>Access the personal data we hold about you</li>
           <li>Correct data that is wrong (you can also edit your name, department, and level in Profile)</li>
-          <li>Delete your account and personal data, in Profile, or by email if you cannot open the app</li>
+          <li>Request deletion of your account and personal data, in Profile or through the account deletion webpage</li>
           <li>Object to a use based on legitimate interests, or ask us to restrict it</li>
           <li>Provide a copy of the data you gave us, in a common format (portability)</li>
           <li>Withdraw consent for Stacky or notifications. That does not undo a use that already happened.</li>
         </ul>
         <p>
           Email {SUPPORT_EMAIL} from the address on the account and say what you want. We aim to reply within 30 days.
-          You can also complain to the Nigeria Data Protection Commission. If you are in the UK or the European Economic Area,
-          you may contact your local data protection authority as well. We operate from Nigeria and do not currently appoint
-          a representative in the EU or the UK.
+          You can also complain to the Nigeria Data Protection Commission or other competent authority where applicable.
         </p>
       </LegalSection>
 
       <LegalSection title="How to delete your account">
         <p>
-          Open Profile and choose Delete account, then hold the button until it confirms. That removes the login,
-          the profile, saved study records tied to you, and Stacky chats.
+          Open Profile, choose Delete account and verify your identity. You can also visit <LegalLink to="https://paperstack.ng/delete-account">our account deletion request page</LegalLink> without the app. Once accepted, your account is closed and cleanup runs; if it cannot complete immediately, the pending request is retried. We remove login, profile, avatars, associated personal activity and study data, subject to the retention exceptions below.
         </p>
         <p>
           If you cannot open the app, email{' '}
           <LegalLink to={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</LegalLink>
           {' '}from the address on the account, with the subject &quot;Delete my account&quot;.
-          We aim to finish an email request within 30 days.
+          We may ask you to verify your identity and will handle the request within applicable time limits.
         </p>
         <p>
-          Papers and other shared study material stay on PaperStack, because other students use them.
-          Payment records may be kept for the period above.
+          Lawfully shared academic material may remain where it contains no personal information. Some records may need to be kept for legal, fraud prevention or dispute purposes as described above. Contact us about specific remaining data. If native store subscriptions become available, they must be cancelled separately in the relevant store settings. Web auto-renewal is disabled when deletion is accepted; already initiated payments may still settle.
         </p>
       </LegalSection>
 
@@ -205,10 +203,7 @@ export default function PrivacyPolicy() {
 
       <LegalSection title="International transfers">
         <p>
-          Firebase, Vercel, Paystack, and our AI service providers may process data outside Nigeria, including in the
-          United States and the European Union. We send only what the feature needs, and we rely on their contracts and
-          security measures for that transfer. By using PaperStack from Nigeria, you understand that this processing is
-          part of running the service.
+          Our service providers, including Firebase, Vercel, Paystack, Gemini, ImprovMX and email providers, may process data outside Nigeria. Their data-handling terms vary. You may ask us about the processing involved in a particular feature or request.
         </p>
       </LegalSection>
 
@@ -223,7 +218,6 @@ export default function PrivacyPolicy() {
       <p className="text-xs">
         Privacy requests go to the same address: {SUPPORT_EMAIL}. Related pages:{' '}
         <LegalLink to="/terms">Terms</LegalLink>,{' '}
-        <LegalLink to="/copyright">Copyright</LegalLink>,{' '}
         <LegalLink to="/refunds">Refunds</LegalLink>.
       </p>
     </LegalPage>

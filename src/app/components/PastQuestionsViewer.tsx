@@ -615,7 +615,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
       setReportOpen(false);
       if (reason === 'copyright') setRemovalSent(true);
       toast.success(reason === 'copyright'
-        ? { title: 'Removal request received', description: `We will review it within 72 hours. You can also email ${SUPPORT_EMAIL}.` }
+        ? { title: 'Removal request received', description: `We will review the concern. You can also email ${SUPPORT_EMAIL}.` }
         : 'Thanks. We will look at that scan.');
     } catch (error) {
       toast.error(userFacingError(error, 'Could not send that report.'));

@@ -36,11 +36,6 @@ export const SITE_INDEXABLE_PAGES: Record<string, { title: string; description: 
     description:
       'The terms for using PaperStack to study past questions, including accounts, uploads, Pro plans, and Stacky.',
   },
-  '/copyright': {
-    title: 'Copyright and takedown | PaperStack',
-    description:
-      'How schools, lecturers, and other rights holders can ask PaperStack to remove a paper.',
-  },
   '/refunds': {
     title: 'Refunds | PaperStack',
     description:

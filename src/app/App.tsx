@@ -56,7 +56,6 @@ const PastQuestionsViewer = lazy(() => import('@/app/components/PastQuestionsVie
 const HelpSupport = lazy(() => import('@/app/components/HelpSupport').then(m => ({ default: m.HelpSupport })));
 const PrivacyPolicy = lazy(() => import('@/app/components/PrivacyPolicy').then(m => ({ default: m.default })));
 const TermsOfService = lazy(() => import('@/app/components/TermsOfService').then(m => ({ default: m.default })));
-const CopyrightPolicy = lazy(() => import('@/app/components/CopyrightPolicy').then(m => ({ default: m.default })));
 const JoinTheTeam = lazy(() => import('@/app/components/JoinTheTeam'));
 const RefundPolicy = lazy(() => import('@/app/components/RefundPolicy').then(m => ({ default: m.default })));
 const AiPreviewPage = lazy(() => import('@/features/ai/AiPreviewPage'));
@@ -401,7 +400,7 @@ function AppContent() {
               <Route path="/privacy" element={<PrivacyPolicy />} />
               <Route path="/terms" element={<TermsOfService />} />
               <Route path="/tos" element={<Navigate to="/terms" replace />} />
-              <Route path="/copyright" element={<CopyrightPolicy />} />
+              <Route path="/copyright" element={<Navigate to="/terms#content-rights" replace />} />
               <Route path="/join-the-team" element={<JoinTheTeam />} />
               <Route path="/refunds" element={<RefundPolicy />} />
 
