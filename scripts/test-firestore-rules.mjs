@@ -55,6 +55,32 @@ try {
     const other = testEnv.authenticatedContext('bob', student('bob@uni.edu', true));
     const unverified = testEnv.authenticatedContext('cara', student('cara@uni.edu', false));
     const anon = testEnv.unauthenticatedContext();
+    const ageUnknown = testEnv.authenticatedContext('ageUnknown', student('unknown@uni.edu', true));
+    const ageDenied = testEnv.authenticatedContext('ageDenied', student('denied@uni.edu', true));
+    await testEnv.withSecurityRulesDisabled(async context => {
+        for (const uid of ['alice', 'bob']) await setDoc(doc(context.firestore(), 'adult_eligibility/' + uid), { status: 'adult', policyVersion: 1 });
+        await setDoc(doc(context.firestore(), 'adult_eligibility/ageDenied'), { status: 'not-eligible', policyVersion: 1 });
+        await setDoc(doc(context.firestore(), 'papers/age-test'), { title: 'Adult study content' });
+        await setDoc(doc(context.firestore(), 'users/ageUnknown'), profile('unknown@uni.edu'));
+        await setDoc(doc(context.firestore(), 'users/ageDenied'), profile('denied@uni.edu'));
+        await setDoc(doc(context.firestore(), 'payments/age-denied-receipt'), { userId: 'ageDenied', amount: 100 });
+    });
+    await assertSucceeds(getDoc(doc(ageUnknown.firestore(), 'adult_eligibility/ageUnknown')));
+    await assertSucceeds(getDoc(doc(ageDenied.firestore(), 'adult_eligibility/ageDenied')));
+    await assertFails(getDoc(doc(ageUnknown.firestore(), 'adult_eligibility/ageDenied')));
+    await assertFails(setDoc(doc(ageUnknown.firestore(), 'adult_eligibility/ageUnknown'), { status: 'adult', policyVersion: 1 }));
+    await assertFails(updateDoc(doc(ageDenied.firestore(), 'adult_eligibility/ageDenied'), { status: 'adult' }));
+    await assertFails(getDoc(doc(ageUnknown.firestore(), 'papers/age-test')));
+    await assertFails(getDoc(doc(ageDenied.firestore(), 'papers/age-test')));
+    await assertFails(getDoc(doc(anon.firestore(), 'papers/age-test')));
+    await assertSucceeds(getDoc(doc(verified.firestore(), 'papers/age-test')));
+    await assertFails(setDoc(doc(ageUnknown.firestore(), 'users/ageUnknown/bookmarks/age-test'), { paperId: 'age-test' }));
+    await assertFails(updateDoc(doc(ageDenied.firestore(), 'users/ageDenied'), { name: 'Another name' }));
+    await assertSucceeds(getDoc(doc(ageDenied.firestore(), 'payments/age-denied-receipt')));
+    await assertSucceeds(getDoc(doc(ageDenied.firestore(), 'users/ageDenied')));
+    await assertFails(updateDoc(doc(ageDenied.firestore(), 'users/ageDenied'), {
+        accountDeletionRequested: true, accountDeletionRequestedAt: serverTimestamp(),
+    }));
 
     await assertSucceeds(setDoc(
         doc(verified.firestore(), 'users/alice'),

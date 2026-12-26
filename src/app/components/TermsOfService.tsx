@@ -19,12 +19,15 @@ export default function TermsOfService() {
 
       <LegalSection title="Eligibility">
         <p>
-          PaperStack is for students, including university and polytechnic students in Nigeria. You need to be able to
-          enter an agreement under Nigerian law, or a parent or guardian needs to agree for you.
+          PaperStack is a study service for adults aged 18 or older, including adult students at Nigerian universities
+          and polytechnics. You must be at least 18 and able to enter an agreement under applicable law. Under-18 users
+          are not eligible to create or use an account; parental permission does not change this requirement.
         </p>
         <p>
-          The service is not directed at children under 13. If you are under 18, use PaperStack only with a parent or
-          guardian&apos;s consent. You must give an email address you can actually open.
+          We ask you to confirm your age using accurate information. If eligibility is unconfirmed or you are under 18,
+          account and study features are restricted. You can still read public legal information, contact support, request
+          a refund where applicable, or request account deletion. If you entered incorrect details, contact support for review.
+          You must give an email address you can actually open.
         </p>
       </LegalSection>
 

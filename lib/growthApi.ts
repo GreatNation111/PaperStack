@@ -1,3 +1,4 @@
+import { requireAdultEligibility, recordAdultEligibility, readAdultEligibility } from './adultEligibility.js';
 import { getWrappedConfig, recordWrappedTelemetry } from './wrappedAnalytics.js';
 import { lagosDayKey } from '../src/lib/studyCard.js';
 import { wrappedAvailable } from '../src/lib/wrappedAnalytics.js';
@@ -53,6 +54,19 @@ export async function handleGrowth(req: any, res: any) {
             return res.status(200).json({ valid: await validInvite(req.body?.code) });
         }
         const decoded = await caller(req);
+        if (action === 'age-status') {
+            res.setHeader('Cache-Control', 'private, no-store');
+            return res.status(200).json({ status: await readAdultEligibility(decoded.uid) });
+        }
+        if (action === 'age-eligibility') {
+            res.setHeader('Cache-Control', 'private, no-store');
+            if (!decoded.email_verified) return res.status(403).json({ error: 'Verify your email first.' });
+            if (!await allowAbuseWindow('age-eligibility', decoded.uid, 8, 60 * 60 * 1000))
+                return res.status(429).json({ error: 'Try again later.' });
+            const status = await recordAdultEligibility(decoded.uid, req.body);
+            return res.status(200).json({ status });
+        }
+        await requireAdultEligibility(decoded.uid, decoded.email_verified === true);
         if (action === 'wrapped-config') {
             const config = await getWrappedConfig();
             res.setHeader('Cache-Control', 'private, no-store');
@@ -131,7 +145,7 @@ export async function handleGrowth(req: any, res: any) {
         }
         return res.status(400).json({ error: 'That request is not ready.' });
     } catch (error: any) {
-        console.error('Growth request error:', error);
+        if (action !== 'age-eligibility') console.error('Growth request error:', error);
         const status = Number(error?.statusCode) || (String(error?.code || '').includes('auth/') ? 401 : 500);
         const fallback = status === 401 ? 'Please sign in.' : 'Something went wrong. Try again.';
         return res.status(status).json({ error: publicErrorMessage(error, fallback, status) });

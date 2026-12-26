@@ -1,5 +1,6 @@
 import {currentPolicy} from '@/lib/currentSchool';
 import { CampusBoundary } from './CampusBoundary';
+import { AdultEligibilityGate } from './components/AdultEligibilityGate';
 import { Routes, Route, useNavigate, useLocation, Navigate, Outlet } from 'react-router-dom';
 import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
@@ -85,8 +86,9 @@ function AppContent() {
     const stored = localStorage.getItem('paperstack_theme');
     return stored ? stored === 'dark' : isNativeApp() && window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
-  const { user, isAdmin, loading: authLoading, userProfile, logout } = useAuth();
-  useStudyDay(user?.uid);
+  const { user, isAdmin, loading: authLoading, userProfile, logout, ageStatus } = useAuth();
+  const ageEligible = ageStatus === 'adult' || isAdmin;
+  useStudyDay(ageEligible ? user?.uid : undefined);
   const { trackPageView } = useAnalytics();
   const [showSignOutDialog, setShowSignOutDialog] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -102,7 +104,7 @@ function AppContent() {
 
   // Preload core student tabs and routes so navigating between tabs feels instant
   useEffect(() => {
-    if (!user || adminPersisted) return;
+    if (!user || !ageEligible || adminPersisted) return;
     const prefetch = window.requestIdleCallback || ((callback: IdleRequestCallback) => window.setTimeout(callback, 100));
     const cancelPrefetch = window.cancelIdleCallback || window.clearTimeout;
     const handle = prefetch(() => {
@@ -120,7 +122,7 @@ function AppContent() {
     });
 
     return () => cancelPrefetch(handle as any);
-  }, [user, adminPersisted]);
+  }, [user, ageEligible, adminPersisted]);
 
   // Prefer the native reachability bridge when already initialized.
   const [isOffline, setIsOffline] = useState(() => {
@@ -158,14 +160,14 @@ function AppContent() {
 
   useEffect(() => {
     // In the store shell, temporary signal loss must not tear down an unsaved form or chat.
-    if (!isNativeApp() && isOffline && user && !adminPersisted && !authLoading) {
+    if (!isNativeApp() && isOffline && user && ageEligible && !adminPersisted && !authLoading) {
        const allowedOfflineRoutes = ['/library', '/view-paper', '/profile', '/ai-preview', '/stacky'];
        const isAllowed = allowedOfflineRoutes.some(route => location.pathname.startsWith(route));
        if (!isAllowed) {
           navigate('/library', { replace: true });
        }
     }
-  }, [isOffline, user, adminPersisted, authLoading, location.pathname, navigate]);
+  }, [isOffline, user, ageEligible, adminPersisted, authLoading, location.pathname, navigate]);
 
   const reviewingPaper = isAdmin && location.pathname.startsWith('/view-paper/') &&
     new URLSearchParams(location.search).has('reportSchool');
@@ -310,7 +312,7 @@ function AppContent() {
   const isFullWidthRoute = isAdminRoute || isLandingRoute;
   const needsAcademicProfile = !userProfile?.departmentId?.trim() || userProfile.departmentId.trim().toLowerCase()==='general' || !userProfile?.level;
   const existingAccount=!!user && Date.now()-Date.parse(user.metadata.creationTime||'')>86400000;
-  const eligible=!!user?.emailVerified && !!userProfile?.referredByCode && onboardingComplete(userProfile);
+  const eligible=ageEligible && !!user?.emailVerified && !!userProfile?.referredByCode && onboardingComplete(userProfile);
   useEffect(()=>{
     if(!eligible||!user||isAdmin||isOffline||authLoading)return
     const key='paperstack.claim.'+user.uid
@@ -331,11 +333,11 @@ function AppContent() {
   },[eligible,user,isAdmin,isOffline,authLoading,userProfile?.departmentId,userProfile?.level]);
   const [skippedUid, setSkippedUid] = useState<string>();
   useEffect(() => { if (!user) setSkippedUid(undefined); }, [user]);
-  const startSetup = !!user && !!userProfile && needsAcademicProfile && !isAdmin && !isOffline && skippedUid !== user.uid;
+  const startSetup = ageEligible && !!user && !!userProfile && needsAcademicProfile && !isAdmin && !isOffline && skippedUid !== user.uid;
   const promptProfile=startSetup && existingAccount && (!userProfile?.requiresEmailVerification || user?.emailVerified) && ['/home','/library','/explore','/profile'].includes(location.pathname)
   const inSetup = location.pathname === '/setup' || (location.pathname === '/home' && startSetup && !existingAccount);
   const hasAdminPreference = localStorage.getItem('paperstack_admin_mode') === 'true';
-  const showBottomNav = !inSetup && (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
+  const showBottomNav = ageEligible && !inSetup && (!isAdminRoute && (!authLoading || !hasAdminPreference)) &&
     (['/home', '/explore', '/library', '/profile', '/past-questions', '/stacky'].includes(location.pathname)
     || location.pathname.startsWith('/course/'));
 
@@ -475,8 +477,8 @@ function AppContent() {
         {promptProfile && !showBootSplash && <Suspense fallback={null}><AcademicSetup prompt onSkip={()=>setSkippedUid(user?.uid)}/></Suspense>}
         <OnboardingTour enabled={!promptProfile && !!user && showBottomNav && !isAdminRoute && !authLoading && needsAcademicProfile && skippedUid !== user?.uid} />
 
-        <EngagementPrompts enabled={!inSetup && !!user && !isAdminRoute && !authLoading} />
-        <RatePromptHost />
+        <EngagementPrompts enabled={ageEligible && !inSetup && !!user && !isAdminRoute && !authLoading} />
+        {ageEligible && <RatePromptHost />}
 
         <ToastHost />
         <AppUpdateToast />
@@ -496,7 +498,7 @@ export default function App() {
     <AuthProvider>
       {/* Hide the native launch splash even if auth or school loading fails. */}
       <NativeHost />
-      <CampusBoundary fallback={<GlobalLoader />}><AppContent /></CampusBoundary>
+      <AdultEligibilityGate><CampusBoundary fallback={<GlobalLoader />}><AppContent /></CampusBoundary></AdultEligibilityGate>
     </AuthProvider>
   );
 }

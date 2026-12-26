@@ -177,8 +177,8 @@ assert.equal(homeHtml.match(/<script type="application\/ld\+json">/g).length, 1,
 assert.match(homeHtml, /<h1[\s\S]*See which exam questions your school/);
 assert.match(homeHtml, /keeps bringing back/);
 assert.match(homeHtml, /Type your course code/);
-assert.match(homeHtml, /built for Nigerian university and polytechnic students/);
-assert.match(homeHtml, /Built for students in Nigeria/);
+assert.match(homeHtml, /built for Nigerian university and polytechnic students aged 18 and over/);
+assert.match(homeHtml, /Built for adult students in Nigeria/);
 assert.doesNotMatch(homeHtml, /students signed up/, 'do not prerender a guessed or zero signup count');
 assert.match(homeHtml, /Find your/);
 assert.match(homeHtml, /More schools are on the way/);

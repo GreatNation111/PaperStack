@@ -298,7 +298,7 @@ assert.equal(pickStudyCampaign({
 }), null);
 assert.ok(NUDGE_DAYS.includes(1) && EXAM_LEAD_DAYS.includes(14));
 
-assert.match(HERO.sub, /Past questions for students across Nigeria/);
+assert.match(HERO.sub, /Past questions for adult tertiary students across Nigeria/);
 assert.match(HERO.titleAccent, /Read it before you write it/);
 assert.equal(HERO_ALTERNATIVES.length, 2);
 for (const line of [HERO.titleAccent, HERO.sub, ...HERO_ALTERNATIVES.flatMap((item) => [item.title, item.sub])]) {

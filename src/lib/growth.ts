@@ -33,17 +33,17 @@ const CODE_ALPHABET = 'abcdefghjkmnpqrstuvwxyz23456789';
 export const HERO = {
     titleLead: 'PaperStack Nigeria.',
     titleAccent: 'Read it before you write it.',
-    sub: 'Past questions for students across Nigeria. Open your course, see what comes up, and walk in ready.',
+    sub: 'Past questions for adult tertiary students across Nigeria. Open your course, see what comes up, and walk in ready.',
 };
 
 export const HERO_ALTERNATIVES = [
     {
         title: "Don't meet the course for the first time in the hall.",
-        sub: 'Past questions for students across Nigeria. Free to open, sorted by course code, for the weeks you are writing.',
+        sub: 'Past questions for adult tertiary students across Nigeria. Free to open, sorted by course code, for the weeks you are writing.',
     },
     {
         title: 'The questions that already came out.',
-        sub: 'Past questions for students across Nigeria. Revise one paper tonight and walk in like you have seen it before.',
+        sub: 'Past questions for adult tertiary students across Nigeria. Revise one paper tonight and walk in like you have seen it before.',
     },
 ] as const;
 

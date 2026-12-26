@@ -1,3 +1,4 @@
+import { requireAdultEligibility } from '../lib/adultEligibility.js';
 import {paymentSchool,schoolOfProfile} from '../src/lib/campus.js';
 import { allowAbuseWindow } from '../lib/abuseLimit.js';
 import { assertAppCheck } from '../lib/appCheck.js';
@@ -31,7 +32,9 @@ async function readStudent(req: any, res: any) {
         res.status(401).json({ error: 'Please sign in to pay.' });
         return null;
     }
-    return verifyActiveIdToken(token);
+    const decoded = await verifyActiveIdToken(token);
+    await requireAdultEligibility(decoded.uid, decoded.email_verified === true);
+    return decoded;
 }
 
 export default async function handler(req: any, res: any) {
