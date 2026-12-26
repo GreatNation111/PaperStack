@@ -1,23 +1,34 @@
-/** Self-reported age screening; not identity or independent age verification. */
+/** Explicit self-attestation, not identity or independent age verification. */
 export const AGE_POLICY_VERSION = 1;
+export const AGE_CONFIRMATION_LABEL = 'I confirm that I am 18 years of age or older.';
 export type EligibilityStatus = 'adult' | 'not-eligible' | 'unconfirmed';
+
 export function eligibilityStatus(value: unknown): EligibilityStatus {
   if (!value || typeof value !== 'object') return 'unconfirmed';
   const record = value as Record<string, unknown>;
+  // An earlier denial is never cleared by a future consent/policy version.
+  if (record.status === 'not-eligible') return 'not-eligible';
   if (record.policyVersion !== AGE_POLICY_VERSION) return 'unconfirmed';
-  return record.status === 'adult' || record.status === 'not-eligible' ? record.status : 'unconfirmed';
+  return record.status === 'adult' ? 'adult' : 'unconfirmed';
 }
 
-/** Compare a real calendar birthday to the current date in Nigeria. Do not retain DOB. */
-export function classifyBirthDate(value: unknown, now = new Date()): 'adult' | 'not-eligible' | 'invalid' {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'invalid';
-  const [year, month, day] = value.split('-').map(Number);
-  const parsed = new Date(Date.UTC(year, month - 1, day));
-  if (parsed.getUTCFullYear() !== year || parsed.getUTCMonth() !== month - 1 || parsed.getUTCDate() !== day) return 'invalid';
-  const today = new Date(now.getTime() + 60 * 60 * 1000);
-  if (year < today.getUTCFullYear() - 125 || parsed.getTime() > Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate())) return 'invalid';
-  const years = today.getUTCFullYear() - year;
-  const birthdayPassed = today.getUTCMonth() + 1 > month ||
-    (today.getUTCMonth() + 1 === month && today.getUTCDate() >= day);
-  return years > 18 || (years === 18 && birthdayPassed) ? 'adult' : 'not-eligible';
+/** The version is unchanged so existing age records (including denials) remain valid.
+ * The payload is distinct from the old date-of-birth form: its accuracy checkbox
+ * must never be interpreted as an affirmative adult declaration.
+ */
+export function adultConfirmationValid(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const input = value as Record<string, unknown>;
+  return input.adultConfirmed === true && input.policyVersion === AGE_POLICY_VERSION
+    && !('birthDate' in input) && !('confirmed' in input);
+}
+
+export const PENDING_ADULT_CONFIRMATION_MS = 7 * 24 * 60 * 60 * 1000;
+export type PendingAdultConfirmation = { uid: string; policyVersion: number; acknowledgedAt: number };
+export function validPendingAdultConfirmation(value: unknown, uid: string, now = Date.now()): boolean {
+  if (!value || typeof value !== 'object') return false;
+  const pending = value as PendingAdultConfirmation;
+  return pending.uid === uid && pending.policyVersion === AGE_POLICY_VERSION &&
+    Number.isFinite(pending.acknowledgedAt) && pending.acknowledgedAt <= now &&
+    now - pending.acknowledgedAt < PENDING_ADULT_CONFIRMATION_MS;
 }

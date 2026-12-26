@@ -1,19 +1,21 @@
 import { reload, sendEmailVerification } from 'firebase/auth';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/app/context/AuthContext';
-import { AGE_POLICY_VERSION, type EligibilityStatus } from '@/lib/adultEligibility';
+import { AGE_CONFIRMATION_LABEL, type EligibilityStatus } from '@/lib/adultEligibility';
 import { authContinueUrl } from '@/lib/firebaseAuthDomain';
 import { SUPPORT_MAILTO, WHATSAPP_URL } from '@/lib/siteConfig';
-import { apiHeaders } from '@/lib/apiHeaders';
+import { ADULT_CONFIRMATION_CHANGED, clearPendingAdultConfirmation, confirmAdultEligibility, hasPendingAdultConfirmation } from '@/lib/adultConfirmationClient';
 import { PaperStackLoader } from './PaperStackMark';
 import { DeleteAccountButton } from '@/native/DeleteAccountButton';
+import { ToastHost } from '@/lib/toast';
+import { AppUpdateToast } from './StatusToasts';
 
 function AgeScreen({ status }: { status: EligibilityStatus | 'unavailable' }) {
   const { user, logout, refreshAgeEligibility } = useAuth();
   const navigate = useNavigate();
-  const [birthDate, setBirthDate] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
+  const [pending, setPending] = useState(() => Boolean(user && hasPendingAdultConfirmation(user.uid)));
+  const autoAttempted = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [verificationNotice, setVerificationNotice] = useState('');
@@ -37,42 +39,47 @@ function AgeScreen({ status }: { status: EligibilityStatus | 'unavailable' }) {
     } catch { setError('Could not verify your email. Please retry.'); }
     finally { setBusy(false); }
   }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (busy || !user || !emailVerified || !confirmed || !birthDate) return;
+  async function submit() {
+    if (busy || !user || !emailVerified || denied || unavailable) return;
     setBusy(true);
     setError('');
     try {
-      const response = await fetch('/api/growth', {
-        method: 'POST',
-        headers: await apiHeaders(await user.getIdToken(true), true),
-        body: JSON.stringify({ action: 'age-eligibility', birthDate, confirmed, policyVersion: AGE_POLICY_VERSION }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : 'Could not confirm your age.');
-      // The authoritative Firestore record, not the form or response, unlocks
-      // the application; this response only lets us show a denial promptly.
-      if (result.status !== 'adult' && result.status !== 'not-eligible') throw new Error('Could not confirm your age.');
-      setSubmitted(result.status);
-      setBirthDate('');
-      setConfirmed(false);
+      const result = await confirmAdultEligibility(user);
+      // The authoritative Firestore record (or authenticated status API), not
+      // the local acknowledgement or submit response, unlocks the app.
+      setSubmitted(result);
       await refreshAgeEligibility();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not confirm your age. Please retry.');
     } finally { setBusy(false); }
   }
+
+  useEffect(() => {
+    const update = () => setPending(Boolean(user && hasPendingAdultConfirmation(user.uid)));
+    update();
+    window.addEventListener(ADULT_CONFIRMATION_CHANGED, update);
+    return () => window.removeEventListener(ADULT_CONFIRMATION_CHANGED, update);
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (pending && emailVerified && !denied && !unavailable && !autoAttempted.current) {
+      autoAttempted.current = true;
+      void submit();
+    }
+  }, [pending, emailVerified, denied, unavailable]);
+
   return (
     <main className="ps-safe-top flex min-h-[100dvh] flex-col justify-center bg-background px-6 py-10 text-foreground">
       <section className="mx-auto w-full max-w-sm space-y-6">
         <div className="space-y-3">
           <p className="text-sm font-semibold text-primary">PaperStack · Account eligibility</p>
           <h1 className="text-3xl font-black tracking-tight">
-            {denied ? 'PaperStack is for adults' : unavailable ? 'Could not check your eligibility' : 'Confirm your date of birth'}
+            {denied ? 'PaperStack is for adults' : unavailable ? 'Could not check your eligibility' : 'Confirm your age'}
           </h1>
           <p className="text-sm leading-6 text-muted-foreground">
             {denied ? 'Your account cannot access the study service. If your details were incorrect, or you are now eligible, contact support. Your account and any existing purchase have not been deleted.'
               : unavailable ? 'Your age eligibility could not be loaded. Reconnect and try again. Your account has not been changed.'
-              : 'Before using PaperStack, enter your actual date of birth. We check age eligibility and store only the result, not the date itself.'}
+              : pending ? 'Saving the 18+ confirmation you made during signup.' : 'PaperStack is for adults aged 18 and older. Confirm once to continue to your account.'}
           </p>
         </div>
         {!denied && !unavailable && !emailVerified && (
@@ -85,24 +92,22 @@ function AgeScreen({ status }: { status: EligibilityStatus | 'unavailable' }) {
           </div>
         )}
         {!denied && !unavailable && emailVerified && submitted !== 'adult' && (
-          <form className="space-y-4" onSubmit={submit}>
-            <label className="block space-y-2 text-sm font-medium">
-              <span>Date of birth</span>
-              <input type="date" required value={birthDate} autoComplete="bday" disabled={busy}
-                onChange={e => setBirthDate(e.target.value)}
-                className="block h-12 w-full rounded-xl border border-border bg-background px-3 text-base text-foreground" />
-            </label>
-            <label className="flex items-start gap-3 text-sm leading-5">
-              <input type="checkbox" required checked={confirmed} disabled={busy}
-                onChange={e => setConfirmed(e.target.checked)}
-                className="mt-0.5 size-5 shrink-0 accent-primary" />
-              <span>I confirm that the date of birth I entered is accurate.</span>
-            </label>
-            {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <button type="submit" disabled={busy} className="h-12 w-full rounded-xl bg-primary font-semibold text-primary-foreground disabled:opacity-60">
-              {busy ? 'Checking…' : 'Continue'}
-            </button>
-          </form>
+          <div className="space-y-3">
+            {pending && !error ? (
+              <div role="status" aria-busy="true" className="flex items-center justify-center gap-3 py-4 text-sm">
+                <PaperStackLoader />
+                Saving confirmation…
+              </div>
+            ) : (
+              <>
+                {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+                <button type="button" onClick={() => void submit()} disabled={busy}
+                  className="min-h-12 w-full rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground disabled:opacity-60">
+                  {busy ? 'Confirming…' : pending ? 'Retry' : AGE_CONFIRMATION_LABEL}
+                </button>
+              </>
+            )}
+          </div>
         )}
         {submitted === 'adult' && !unavailable && !denied && <p role="status" className="text-sm">Age confirmed. Opening your account…</p>}
         {unavailable && <button onClick={() => window.location.reload()} className="h-12 w-full rounded-xl bg-primary font-semibold text-primary-foreground">Try again</button>}
@@ -124,6 +129,9 @@ function AgeScreen({ status }: { status: EligibilityStatus | 'unavailable' }) {
 export function AdultEligibilityGate({ children }: { children: ReactNode }) {
   const { user, isAdmin, loading, ageStatus, userProfile, emailVerificationPending, logout } = useAuth();
   const { pathname } = useLocation();
+  useEffect(() => {
+    if (user && (ageStatus === 'adult' || ageStatus === 'not-eligible')) clearPendingAdultConfirmation(user.uid);
+  }, [user?.uid, ageStatus]);
   const legalOrPublic = ['/', '/privacy', '/terms', '/tos', '/copyright', '/refunds', '/join-the-team'].includes(pathname);
   const paymentRedress = pathname === '/payment/callback' || pathname === '/payment/gift';
   // Email signup must be allowed to finish verification before screening.
@@ -132,6 +140,7 @@ export function AdultEligibilityGate({ children }: { children: ReactNode }) {
   );
   if (!user || (isAdmin && pathname !== '/stacky') || legalOrPublic || paymentRedress || emailVerification || pathname.startsWith('/admin')) return <>{children}</>;
   if (loading || ageStatus === 'loading') return (
+    <>
     <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 bg-background" aria-busy="true">
       <PaperStackLoader />
       <p className="text-sm text-muted-foreground">Checking account eligibility…</p>
@@ -139,7 +148,10 @@ export function AdultEligibilityGate({ children }: { children: ReactNode }) {
       <button className="text-sm font-semibold" onClick={() => void logout().then(() => window.location.replace('/signin'))}>Sign out</button>
       <DeleteAccountButton />
     </main>
+    <ToastHost />
+    <AppUpdateToast />
+    </>
   );
   if (ageStatus === 'adult') return <>{children}</>;
-  return <AgeScreen key={user.uid} status={ageStatus} />;
+  return <><AgeScreen key={user.uid} status={ageStatus} /><ToastHost /><AppUpdateToast /></>;
 }

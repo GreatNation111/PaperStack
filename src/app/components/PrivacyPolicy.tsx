@@ -27,10 +27,11 @@ export default function PrivacyPolicy() {
             so papers, timetables, and reminders match your courses.
           </li>
           <li>
-            <span className="text-foreground font-medium">Age eligibility.</span> We transiently check your self-reported date
-            of birth to determine if you are 18 or older. PaperStack does not store the date of birth itself. We keep the
-            eligibility outcome, screening method, policy version, time of the decision and a limited request counter to
-            protect against abuse. This is a self-report, not independent identity verification.
+            <span className="text-foreground font-medium">Age eligibility.</span> We ask you to confirm that you are at least 18 years
+            old. We do not request or store your date of birth. We keep the eligibility outcome, confirmation method,
+            policy version, time of the decision and a limited request counter to protect against abuse. A short-lived
+            confirmation may be kept on your device until account verification finishes. This is self-attestation, not
+            independent age or identity verification.
           </li>
           <li>
             <span className="text-foreground font-medium">Profile photo.</span> Only if you add one.
@@ -179,7 +180,7 @@ export default function PrivacyPolicy() {
       <LegalSection title="Age eligibility and children">
         <p>
           PaperStack is intended for adults aged 18 or older, not children. Account and study features, including Stacky,
-          are restricted unless the age eligibility check is completed successfully. If you believe a person under 18 has
+          are restricted unless the adult eligibility confirmation is completed successfully. If you believe a person under 18 has
           provided personal information, contact us so we can investigate and take appropriate action, including removing
           data where required.
         </p>
