@@ -1,58 +1,50 @@
 import { useEffect, useState } from 'react';
 import { collection, getDocs, query, where } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import type { User } from 'firebase/auth';
+import { auth, db } from '@/lib/firebase';
 import { paymentStartDate, proSinceLine, coerceDate } from '@/lib/proSince';
+import { createSessionDisplayCache, isAccessDenied } from '@/lib/sessionDisplayCache';
 
-// Keep only the last account's result. A new membership start invalidates it.
-let last: { key: string; line: string | null } | undefined;
+const history = createSessionDisplayCache<User, Date | null>(5 * 60_000, 1);
+const namespace = 'pro-history';
+const key = 'first-payment';
 
-export function useProSince(userId: string | undefined, isPremium: boolean, startedAt: unknown): string | null {
-
-    const startedKey = startedAt instanceof Date
-        ? startedAt.toISOString()
-        : typeof startedAt === 'string' || typeof startedAt === 'number'
-            ? String(startedAt)
-            : startedAt && typeof startedAt === 'object' && 'seconds' in startedAt
-                ? String((startedAt as { seconds: number }).seconds)
-                : '';
-
-    const key = JSON.stringify([userId, startedKey]);
-    const [result, setResult] = useState(() => last);
+export function useProSince(user: User | null, isPremium: boolean, startedAt: unknown): string | null {
+    const [, redraw] = useState(0);
+    // Cache the factual payment date, not a formatted string or a premium grant.
+    // The live profile remains authoritative, including expiry and revocation.
+    const payment = user && isPremium ? history.read(user, namespace, key)?.value : null;
+    const line = user && isPremium ? proSinceLine([coerceDate(startedAt), payment]) : null;
     useEffect(() => {
-        if (!userId || !isPremium) {
-            last = undefined;
-            setResult(undefined);
-            return;
-        }
-        if (last?.key === key) {
-            setResult(last);
-            return;
-        }
-        let cancelled = false;
-        const profileDate = coerceDate(startedAt);
-        void (async () => {
-            let paymentDate: Date | null = null;
-            try {
-                const snap = await getDocs(query(collection(db, 'payments'), where('userId', '==', userId)));
-                paymentDate = snap.docs.reduce<Date | null>((earliest, item) => {
-                    const next = paymentStartDate(item.data());
-                    if (!next) return earliest;
-                    if (!earliest || next.getTime() < earliest.getTime()) return next;
-                    return earliest;
-                }, null);
-            } catch {
-                return;
-            }
-            if (!cancelled) {
-                last = { key, line: proSinceLine([profileDate, paymentDate]) };
-                setResult(last);
-            }
-        })();
-        return () => {
-            cancelled = true;
+        if (!user || !isPremium) return;
+        let active = true;
+        const refresh = async () => {
+            if (auth.currentUser !== user || history.fresh(user, namespace, key)) return;
+            await history.request(user, namespace, [key], async () => {
+                try {
+                    const snap = await getDocs(query(collection(db, 'payments'), where('userId', '==', user.uid)));
+                    if (auth.currentUser !== user) return;
+                    const first = snap.docs.reduce<Date | null>((earliest, item) => {
+                        const next = paymentStartDate(item.data());
+                        return next && (!earliest || next < earliest) ? next : earliest;
+                    }, null);
+                    if (!snap.metadata.fromCache) history.put(user, namespace, key, first);
+                    // On an offline remount retain this session's known date,
+                    // not an unverified query from the shared Firestore cache.
+                } catch (error) {
+                    if (auth.currentUser === user && isAccessDenied(error)) history.delete(user, namespace, key);
+                }
+            });
+            if (active && auth.currentUser === user) redraw(n => n + 1);
         };
-    }, [userId, isPremium, startedAt, key]);
-
-    if (!userId || !isPremium) return null;
-    return result?.key === key ? result.line : proSinceLine([coerceDate(startedAt)]);
+        void refresh();
+        const timer = window.setInterval(refresh, 5 * 60_000);
+        window.addEventListener('online', refresh);
+        return () => {
+            active = false;
+            window.clearInterval(timer);
+            window.removeEventListener('online', refresh);
+        };
+    }, [user, isPremium]);
+    return line;
 }

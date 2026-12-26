@@ -22,7 +22,9 @@ import {
     documentId,
     or
 } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
+import type { User } from 'firebase/auth';
+import { createSessionDisplayCache, isAccessDenied } from '@/lib/sessionDisplayCache';
 import { resolveAvatarPhoto } from '@/lib/avatar';
 import { resolvePricingConfig, type ResolvedPricing } from '@/lib/pricingPlans';
 import { getPaperAcademicYear, normalizePaperSemester } from '@/utils/academicYear';
@@ -1958,64 +1960,86 @@ export async function submitPricingFeedback(user: any, suggestedPrice: number) {
  * Fetches the first available thumbnail URL for a list of courses.
  * Returns a map of courseId -> thumbnailUrl for use in course card previews.
  */
-export function useCourseThumbnails(courseIds: string[]) {
-    const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
-    const [loading, setLoading] = useState(false);
+const courseThumbnailCache = createSessionDisplayCache<User, string | null>(5 * 60_000, 1000);
+
+export function useCourseThumbnails(courseIds: string[], user: User | null) {
+    const campus = currentSchool();
+    const path = campusPath('papers');
+    const key = JSON.stringify([...new Set(courseIds)].sort());
+    const ids = useMemo(() => JSON.parse(key) as string[], [key]);
+    const [, redraw] = useState(0);
+    const [settled, setSettled] = useState<{ user: User; campus: string; key: string } | null>(null);
+    const thumbnails: Record<string, string> = {};
+    if (user) {
+        for (const id of ids) {
+            const url = courseThumbnailCache.read(user, campus, id)?.value;
+            if (url) thumbnails[id] = url;
+        }
+    }
+    const loading = Boolean(user && ids.some(id => !courseThumbnailCache.read(user, campus, id)) &&
+        !(settled?.user === user && settled.campus === campus && settled.key === key));
 
     useEffect(() => {
-        if (!courseIds.length) {
-            setThumbnails({});
-            return;
-        }
-
-        let isMounted = true;
-        const fetchThumbnails = async () => {
-            setLoading(true);
-            const thumbMap: Record<string, string> = {};
-
-            // Firestore 'in' queries support max 30 items per batch
-            const batches: string[][] = [];
-            for (let i = 0; i < courseIds.length; i += 30) {
-                batches.push(courseIds.slice(i, i + 30));
-            }
-
-            // A single high-volume course must not crowd out another course's preview.
-            // Query shared paper associations only for courses still missing an image.
-            for (const batch of batches) {
-                for (const shared of [false, true]) {
-                    if (!isMounted) return;
-                    const ids = batch.filter(id => !thumbMap[id]);
-                    if (!ids.length) break;
+        if (!user || !ids.length) return;
+        let active = true;
+        const isCurrent = () => auth.currentUser === user && currentSchool() === campus;
+        const refresh = async () => {
+            if (!isCurrent()) return;
+            const stale = ids.filter(id => !courseThumbnailCache.fresh(user, campus, id));
+            // Firestore 'in' and 'array-contains-any' both accept up to 30.
+            for (let i = 0; i < stale.length; i += 30) {
+                if (!isCurrent()) return;
+                const batch = stale.slice(i, i + 30);
+                await courseThumbnailCache.request(user, campus, batch, async (missing) => {
+                    const thumbMap: Record<string, string> = {};
+                    let confirmed = true;
                     try {
-                        const snapshot = await getDocs(query(
-                            collection(db, campusPath('papers')),
-                            shared ? where('courseIds', 'array-contains-any', ids) : where('courseId', 'in', ids)
-                        ));
-                        for (const paper of snapshot.docs) {
-                            const data = paper.data();
-                            if (!isPaperPublished(data)) continue;
-                            const url = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
-                            if (!url) continue;
-                            const linked = Array.isArray(data.courseIds) ? data.courseIds : [];
-                            for (const id of [data.courseId, ...linked]) {
-                                if (typeof id === 'string' && ids.includes(id) && !thumbMap[id]) thumbMap[id] = url;
+                        for (const shared of [false, true]) {
+                            if (!isCurrent()) return;
+                            const remaining = missing.filter(id => !thumbMap[id]);
+                            if (!remaining.length) break;
+                            const snapshot = await getDocs(query(
+                                collection(db, path),
+                                shared ? where('courseIds', 'array-contains-any', remaining) : where('courseId', 'in', remaining)
+                            ));
+                            // Firestore can return cached queries when offline.
+                            // Missing cached documents must not erase a known image.
+                            confirmed &&= !snapshot.metadata.fromCache;
+                            for (const paper of snapshot.docs) {
+                                const data = paper.data();
+                                if (!isPaperPublished(data)) continue;
+                                const url = typeof data.thumbnailUrl === 'string' ? data.thumbnailUrl.trim() : '';
+                                if (!url) continue;
+                                const linked = Array.isArray(data.courseIds) ? data.courseIds : [];
+                                for (const id of [data.courseId, ...linked]) {
+                                    if (typeof id === 'string' && remaining.includes(id) && !thumbMap[id]) thumbMap[id] = url;
+                                }
                             }
                         }
+                        if (!isCurrent()) return;
+                        for (const id of missing) {
+                            if (confirmed) courseThumbnailCache.put(user, campus, id, thumbMap[id] || null);
+                            // Do not hydrate a new session from a shared Firestore disk cache.
+                        }
                     } catch (err) {
+                        if (isCurrent() && isAccessDenied(err))
+                            for (const id of missing) courseThumbnailCache.delete(user, campus, id);
                         console.warn('[useCourseThumbnails] Error fetching batch:', err);
                     }
-                }
+                });
+                if (active && isCurrent()) redraw(n => n + 1);
             }
-
-            if (isMounted) {
-                setThumbnails(thumbMap);
-                setLoading(false);
-            }
+            if (active && isCurrent()) setSettled({ user, campus, key });
         };
-
-        fetchThumbnails();
-        return () => { isMounted = false; };
-    }, [courseIds.join(',')]); // Stringify array to avoid infinite re-renders
+        void refresh();
+        const timer = window.setInterval(refresh, 5 * 60_000);
+        window.addEventListener('online', refresh);
+        return () => {
+            active = false;
+            window.clearInterval(timer);
+            window.removeEventListener('online', refresh);
+        };
+    }, [user, campus, path, ids, key]);
 
     return { thumbnails, loading };
 }

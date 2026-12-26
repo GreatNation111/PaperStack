@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 
 interface SkeletonRevealProps {
   loading: boolean;
@@ -19,7 +19,9 @@ export function SkeletonReveal({
   label = 'Loading content',
   className,
 }: SkeletonRevealProps) {
+  const wasLoading = useRef(loading);
   if (loading) {
+    wasLoading.current = true;
     return (
       <div role="status" aria-busy="true" aria-live="polite" className={className}>
         <span className="sr-only">{label}</span>
@@ -28,7 +30,7 @@ export function SkeletonReveal({
     );
   }
 
-  return <div className={className ? `ps-reveal ${className}` : 'ps-reveal'}>{children}</div>;
+  return <div className={[wasLoading.current ? 'ps-reveal' : '', className].filter(Boolean).join(' ') || undefined}>{children}</div>;
 }
 
 export function CourseRowSkeletonList({

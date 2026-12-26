@@ -20,7 +20,7 @@ export function Library() {
 
   // Fetch real thumbnails for bookmarked courses
   const courseIds = useMemo(() => courses.map(c => c.id), [courses]);
-  const { thumbnails } = useCourseThumbnails(courseIds);
+  const { thumbnails } = useCourseThumbnails(courseIds, user);
 
   const navigate = useNavigate();
 
