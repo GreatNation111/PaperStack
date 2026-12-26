@@ -1,7 +1,8 @@
 import { useWrappedConfig } from '@/features/study-card/wrappedClient';
 import {currentPolicy} from '@/lib/currentSchool';
 import { useEnrollmentDepartments } from '@/hooks/useSchoolDirectory';
-import { campusPath } from '@/lib/currentSchool';
+import { campusPath, currentSchool, currentName } from '@/lib/currentSchool';
+import { selectedSchoolName } from '@/lib/profileEnrollment';
 import { StudentHeader } from './StudentHeader';
 
 import { useState, useEffect, useRef, lazy, Suspense } from 'react';
@@ -21,7 +22,7 @@ import { inviteMessage, nativeShare, openWhatsApp } from '@/lib/growthClient';
 import { updateDoc, doc } from 'firebase/firestore';
 import { updateProfile } from 'firebase/auth';
 import { db } from '@/lib/firebase';
-import { AcademicFields, schoolOf } from './AcademicFields';
+import { AcademicFields } from './AcademicFields';
 import { CommunityInviteCard } from './CommunityInviteCard';
 import { ProfileExtras } from './ProfileExtras';
 import { InstallPaperStackRow } from './InstallPaperStackSheet';
@@ -92,7 +93,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const { user, userProfile } = useAuth();
   const { state: wrapped } = useWrappedConfig(user);
   const { profile } = useUserProfile(user?.uid);
-  const { departments } = useEnrollmentDepartments();
+  const { departments } = useEnrollmentDepartments(user?.uid);
   const { contributors } = useContributors();
 
   const [isEditingDetails, setIsEditingDetails] = useState(false);
@@ -215,8 +216,14 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
     }
   };
 
-  const currentDepartmentName = departments.find(d => d.id === profile?.departmentId)?.name || userProfile?.department || 'Select Department';
-  const currentDept = departments.find(d => d.id === profile?.departmentId && d.id !== 'General');
+  // AuthContext's live enrollment survives navigation between bottom tabs.
+  // Resolve the school from CampusBoundary immediately instead of waiting for
+  // the edit form's directory query. Fall back only to this UID's profile.
+  const enrollment = userProfile ?? profile;
+  const departmentId = enrollment?.departmentId;
+  const currentDept = departments.find(d => d.id === departmentId);
+  const currentDepartmentName = currentDept?.name || enrollment?.department || 'Select Department';
+  const schoolName = selectedSchoolName(departmentId, { id: currentSchool(), name: currentName() }, currentDept);
   const displayName = profile?.name || user?.displayName || initialName;
   const proSince = useProSince(user?.uid, Boolean(profile?.isPremium), profile?.premiumStartedAt);
   const devicePermission = useNotificationPermission();
@@ -425,7 +432,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   };
 
   const proCopy = proStatusCopy(Boolean(profile?.isPremium), expiryDate);
-  const schoolLine = `${profile?.departmentId ? currentDepartmentName : 'No department'} • ${profile?.level || 'No level'}`;
+  const schoolLine = `${departmentId ? currentDepartmentName : 'No department'} • ${enrollment?.level || 'No level'}`;
   const icon = { className: settingsIconClass, strokeWidth: SETTINGS_STROKE };
 
   return (
@@ -485,7 +492,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           <div className="min-w-0">
             <h2 className="text-[23px] font-bold tracking-tight text-foreground [overflow-wrap:anywhere]">{displayName}</h2>
             <p className="text-sm text-[var(--muted-copy)]">{schoolLine}</p>
-            {currentDept && <p className="text-xs text-[var(--muted-copy)]">{schoolOf(currentDept)}</p>}
+            {schoolName && <p className="text-xs text-[var(--muted-copy)]">{schoolName}</p>}
           </div>
         </div>
 

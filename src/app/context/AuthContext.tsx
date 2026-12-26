@@ -86,6 +86,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
             // Real-time listener for user profile so changes are instantly reflected everywhere
             unsubscribeProfile = onSnapshot(doc(db, 'users', currentUser.uid), (userDoc) => {
+                if (activeUidRef.current !== currentUser.uid) return;
                 if (userDoc.exists()) {
                     const profile = userDoc.data();
                     setUserProfile(profile);

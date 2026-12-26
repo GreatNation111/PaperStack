@@ -112,6 +112,7 @@ export interface UserProfile {
     name?: string;
     email?: string;
     departmentId?: string;
+    department?: string;
     level?: string;
     programme?: string;
     option?: string;
@@ -688,46 +689,43 @@ export async function deleteNotificationForUser(userId: string, notificationId: 
 }
 
 export function useUserProfile(userId: string | undefined) {
-    const initialCached = readStoredUserProfile(userId);
-    const [profile, setProfile] = useState<UserProfile | null>(initialCached);
-    const [loading, setLoading] = useState(!initialCached && Boolean(userId));
+    const getSnapshot = () => {
+        const profile = readStoredUserProfile(userId);
+        return { uid: userId, profile, loading: !profile && Boolean(userId) };
+    };
+    const [snapshot, setSnapshot] = useState(getSnapshot);
+    // A component can stay mounted across authentication changes. Return the
+    // current UID's cached profile (or null) synchronously, never the old UID.
+    const visible = snapshot.uid === userId ? snapshot : getSnapshot();
 
     useEffect(() => {
-        if (!userId) {
-            setProfile(null);
-            setLoading(false);
-            return;
-        }
-
         const cached = readStoredUserProfile(userId);
-        if (cached) {
-            setProfile(cached);
-            setLoading(false);
-        } else {
-            setLoading(true);
-        }
+        setSnapshot({ uid: userId, profile: cached, loading: !cached && Boolean(userId) });
+        if (!userId) return;
 
+        let live = true;
         const userRef = doc(db, 'users', userId);
         const unsubscribe = onSnapshot(userRef, (docSnap) => {
+            if (!live) return;
             if (docSnap.exists()) {
                 const data = docSnap.data() as UserProfile;
                 const nextProfile = { ...data, isPremium: isPremiumActive(data) };
                 writeStoredUserProfile(userId, nextProfile);
-                setProfile(nextProfile);
+                setSnapshot({ uid: userId, profile: nextProfile, loading: false });
             } else {
                 writeStoredUserProfile(userId, null);
-                setProfile(null);
+                setSnapshot({ uid: userId, profile: null, loading: false });
             }
-            setLoading(false);
         }, (err) => {
+            if (!live) return;
             console.error('[useUserProfile] Listener error:', err);
-            setLoading(false);
+            setSnapshot(previous => previous.uid === userId ? { ...previous, loading: false } : previous);
         });
 
-        return () => unsubscribe();
+        return () => { live = false; unsubscribe(); };
     }, [userId]);
 
-    return { profile, loading };
+    return { profile: visible.profile, loading: visible.loading };
 }
 
 const USER_SELF_UPDATE_KEYS = [
