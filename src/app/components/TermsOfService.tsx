@@ -1,4 +1,5 @@
-import { LegalContact, LegalLink, LegalPage, LegalSection } from '@/app/components/legal/LegalPage';
+import { LegalContact, LegalLink, LegalPage, LegalSection, contentRightsMailto } from '@/app/components/legal/LegalPage';
+import { SUPPORT_EMAIL } from '@/lib/siteConfig';
 
 export default function TermsOfService() {
   return (
@@ -55,28 +56,14 @@ export default function TermsOfService() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="Material you send us">
-        <p>
-          Students do not upload files straight into the public library. Contributors send papers to us, usually on
-          WhatsApp, and we publish the ones we add. If you send us a paper, a solution, a correction, or any other
-          material, you confirm that you have the right to share it with us and with other students for study.
-        </p>
-        <p>
-          You keep ownership of what you send. You grant PaperStack a non-exclusive, worldwide, royalty-free licence to
-          host, store, reproduce, and display that material on the service so students can study it. The licence lasts
-          until we remove the material, except that a backup copy may remain for a short time. We may edit the file
-          for clarity (for example, crop a scan) or refuse it. We may remove it if these terms or the{' '}
-          <LegalLink to="/copyright">copyright policy</LegalLink> require that.
-        </p>
+      <LegalSection title="Contributing study materials">
+        <p>Contributors help identify and collect past questions, course guides and corrections. At present, PaperStack reviews and uploads material; contributing does not give you publishing or administrative access. Send only material you are authorised to share. Never submit unreleased or confidential exams, another student's personal records or documents obtained without permission.</p>
+        <p>You keep any rights you own in your contributions. To the extent you are authorised, you give PaperStack non-exclusive permission to store, organise, reproduce, display and improve readability for lawful educational use. This does not transfer ownership or override third-party rights. We may decline material that cannot lawfully be shared.</p>
       </LegalSection>
 
-      <LegalSection title="Intellectual property">
-        <p>
-          The PaperStack name, logo, app screens, and writing we create belong to us or our licensors. You do not get
-          ownership of them by using the service. Past questions and course materials may belong to a school, a lecturer,
-          or an exam body. We do not claim to own those questions. If you believe something should come down, use the{' '}
-          <LegalLink to="/copyright">copyright policy</LegalLink>.
-        </p>
+      <LegalSection id="content-rights" title="Content rights and concerns">
+        <p>PaperStack owns or licenses its original software, branding and content. Rights in third-party study materials remain with their respective rights holders. Completion of an exam does not make the paper public domain. Access is for lawful study, not permission to commercially redistribute third-party material or claim it as your own.</p>
+        <p>If you own rights in specific material or represent someone who does, email <LegalLink to={contentRightsMailto()}>{SUPPORT_EMAIL}</LegalLink> with your contact details, the work and its location, why the use is unauthorised, and evidence of authority where appropriate. Ordinary concerns are assessed on their merits. Formal infringement notices under the Copyright Act 2022 must satisfy the applicable requirements, including a signature, identification of the work and material, contact information, a declaration on oath of unauthorised use, and confirmation of accuracy and authority. We act promptly on valid notices, notify the relevant contributor where required, and follow the statutory procedure for counter-notices and restoration. A complaint does not itself determine ownership. Disputes may be referred to the Nigerian Copyright Commission where applicable.</p>
       </LegalSection>
 
       <LegalSection title="Papers are for study only">
@@ -129,8 +116,7 @@ export default function TermsOfService() {
           account under these terms.
         </p>
         <p>
-          Refunds are in the <LegalLink to="/refunds">refund policy</LegalLink>. Purchases made inside Google Play or
-          the App Store follow that store&apos;s payment rules.
+          Refunds are in the <LegalLink to="/refunds">refund policy</LegalLink>. Native in-app billing is not currently enabled. If introduced, purchases made through Google Play or Apple will follow the relevant store payment rules and applicable consumer law.
         </p>
       </LegalSection>
 
@@ -153,7 +139,7 @@ export default function TermsOfService() {
 
       <LegalSection title="Ending access">
         <p>
-          You can stop using PaperStack at any time and ask us to delete your account, as described in the{' '}
+          You can stop using PaperStack at any time and request account deletion in Profile or through <LegalLink to="/delete-account">our account deletion page</LegalLink>, as described in the{' '}
           <LegalLink to="/privacy">Privacy Policy</LegalLink>. We may suspend or close an account that breaks these
           terms, misuses payments, or creates a legal risk for other students or for us. If we close an account for
           abuse, unused referral rewards on it can end as well.

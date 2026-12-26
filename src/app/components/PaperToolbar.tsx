@@ -80,7 +80,7 @@ export function PaperToolbar(p: Props) {
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={p.onReport}><Flag />{p.reportOpen ? 'Close report' : 'Report bad scan'}</DropdownMenuItem>
           </>}
-          {p.onRemoval && <DropdownMenuItem disabled={p.removalDisabled} onSelect={p.onRemoval}><Trash2 />{p.removalSent ? 'Removal requested' : 'Request removal'}</DropdownMenuItem>}
+          {p.onRemoval && <DropdownMenuItem disabled={p.removalDisabled} onSelect={p.onRemoval}><Trash2 />{p.removalSent ? 'Concern reported' : 'Report content concern'}</DropdownMenuItem>}
         </DropdownMenuContent>}
       </DropdownMenu>
     </header>
