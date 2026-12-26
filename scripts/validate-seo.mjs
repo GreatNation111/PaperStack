@@ -40,7 +40,7 @@ assert.ok(existsSync(path.join(distRoot, 'index.html')), 'dist/index.html must e
 assert.ok(existsSync(path.join(distRoot, 'og-image.jpg')), 'dist/og-image.jpg must exist');
 assert.ok(existsSync(path.join(distRoot, 'privacy/index.html')), 'privacy snapshot must exist');
 assert.ok(existsSync(path.join(distRoot, 'terms/index.html')), 'terms snapshot must exist');
-assert.ok(existsSync(path.join(distRoot, 'copyright/index.html')), 'copyright snapshot must exist');
+assert.equal(existsSync(path.join(distRoot, 'copyright/index.html')), false, 'retired copyright route must not have a snapshot');
 assert.ok(existsSync(path.join(distRoot, 'join-the-team/index.html')), 'contributor snapshot must exist');
 assert.ok(existsSync(path.join(distRoot, 'refunds/index.html')), 'refunds snapshot must exist');
 assert.equal(existsSync(path.join(distRoot, 'tos/index.html')), false, 'old /tos path redirects and is not a second terms page');
@@ -56,28 +56,26 @@ assert.match(schoolsHtml, /"@type"\s*:\s*"CollectionPage"/);
 
 const privacyHtml = assertPublicPage('privacy/index.html', '/privacy', 'Privacy Policy | PaperStack');
 const termsHtml = assertPublicPage('terms/index.html', '/terms', 'Terms of Use | PaperStack');
-const copyrightHtml = assertPublicPage('copyright/index.html', '/copyright', 'Copyright and takedown | PaperStack');
 const teamHtml = assertPublicPage('join-the-team/index.html', '/join-the-team', 'Join the Team | PaperStack Nigeria');
 const refundsHtml = assertPublicPage('refunds/index.html', '/refunds', 'Refunds | PaperStack');
 assert.match(privacyHtml, /<h1[^>]*>Privacy Policy<\/h1>/);
 assert.match(termsHtml, /<h1[^>]*>Terms of Use<\/h1>/);
-assert.match(copyrightHtml, /<h1[^>]*>Copyright and takedown<\/h1>/);
 assert.match(teamHtml, /<h1[^>]*>Build the library your campus deserves\.<\/h1>/);
 assert.match(teamHtml, /volunteer/i);
 assert.equal((teamHtml.match(/href="https:\/\/chat\.whatsapp\.com\/KfneXnAfMW00PIDriU2CRv\?s=cl&amp;p=a&amp;iam=2"/g) || []).length, 2, 'both Join buttons must preserve the exact invitation URL');
 assert.match(refundsHtml, /<h1[^>]*>Refunds<\/h1>/);
 assert.match(privacyHtml, /Nigeria Data Protection Act 2023/);
-assert.match(privacyHtml, /6 December 2026/);
+assert.match(privacyHtml, /26 December 2026/);
 assert.match(privacyHtml, /support@paperstack\.ng/);
-assert.match(termsHtml, /Lagos State/);
+assert.doesNotMatch(privacyHtml, /babalolagreatnation@gmail\.com/);
+assert.match(termsHtml, /id="content-rights"/);
 assert.match(termsHtml, /Exam Week/);
-assert.match(copyrightHtml, /72 hours/);
-assert.match(copyrightHtml, /Copyright \/ removal request/);
+assert.match(termsHtml, /Content rights and concerns/);
 assert.match(refundsHtml, /Google Play/);
 assert.match(refundsHtml, /Apple/);
 // Verify the visible support links on each public contact surface, including
 // the contributor page and legal flow mailtos with prefilled subjects/bodies.
-for (const [label, html] of Object.entries({ homeHtml, privacyHtml, termsHtml, copyrightHtml, refundsHtml, teamHtml })) {
+for (const [label, html] of Object.entries({ homeHtml, privacyHtml, termsHtml, refundsHtml, teamHtml })) {
   assert.match(html, /href="mailto:support@paperstack\.ng(?:\?|")/, `${label} must link to the public support inbox`);
 }
 
@@ -101,7 +99,8 @@ validateContactHtml(distRoot);
 
 assert.doesNotMatch(privacyHtml, /SoftwareApplication/);
 assert.doesNotMatch(termsHtml, /SoftwareApplication/);
-assert.doesNotMatch(privacyHtml, /Gemini|OpenAI|Anthropic/);
+assert.match(privacyHtml, /Gemini/);
+assert.match(privacyHtml, /RevenueCat/);
 assert.doesNotMatch(termsHtml, /Gemini|OpenAI|Anthropic/);
 
 const noindexHtml = readDist('noindex.html');
@@ -118,7 +117,6 @@ const requiredUrls = [
   `${origin}/`,
   `${origin}/privacy`,
   `${origin}/terms`,
-  `${origin}/copyright`,
   `${origin}/join-the-team`,
   `${origin}/refunds`,
   `${origin}/schools`,
@@ -208,7 +206,7 @@ assert.match(homeHtml, /Find your/);
 assert.match(homeHtml, /More schools are on the way/);
 assert.match(homeHtml, /href="\/terms"/);
 assert.match(homeHtml, /href="\/privacy"/);
-assert.match(homeHtml, /href="\/copyright"/);
+assert.doesNotMatch(homeHtml, /href="\/copyright"/);
 assert.match(homeHtml, /href="\/join-the-team"/);
 assert.match(homeHtml, /Papers are for study only/);
 assert.match(homeHtml, /href="\/schools"/);
@@ -398,10 +396,12 @@ for (const [source, destination] of yabatechRedirects) {
   assert.equal(rule.destination, destination);
   assert.equal(rule.statusCode, 301);
 }
+assert.equal(vercel.redirects.find((item) => item.source === '/copyright')?.destination, '/terms#content-rights');
+assert.ok(!sitemapUrls.includes(`${origin}/copyright`));
 const termsRedirect = vercel.redirects.find((item) => item.source === '/tos');
 assert.equal(termsRedirect?.destination, '/terms');
 assert.equal(termsRedirect?.statusCode, 301);
-for (const legalPath of ['/privacy', '/terms', '/copyright', '/refunds', '/join-the-team']) {
+for (const legalPath of ['/privacy', '/terms', '/refunds', '/join-the-team']) {
   assert.ok(
     vercel.rewrites.some((rule) => rule.source === legalPath && rule.destination === `${legalPath}/index.html`),
     `${legalPath} must be served as a prerendered page`
@@ -416,7 +416,7 @@ for (const publicPath of ['/schools', '/unn', '/unn/biology-education/mcb-201-pa
 }
 const noindexSource = vercel.rewrites.find((rule) => rule.destination === '/noindex.html').source;
 const noindexPattern = new RegExp(`^${noindexSource}$`);
-for (const legalPath of ['/privacy', '/terms', '/copyright', '/refunds', '/join-the-team']) {
+for (const legalPath of ['/privacy', '/terms', '/refunds', '/join-the-team']) {
   assert.equal(noindexPattern.test(legalPath), false, `${legalPath} must not match the noindex rewrite`);
 }
 assert.equal(noindexPattern.test('/course/abc'), true, 'course papers stay on the app shell');

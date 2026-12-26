@@ -1004,11 +1004,6 @@ export function Landing() {
                   </a>
                 </li>
                 <li>
-                  <a href="/copyright" className="hover:text-white transition-colors">
-                    Copyright
-                  </a>
-                </li>
-                <li>
                   <a href="/join-the-team" className="hover:text-white transition-colors">
                     Join the team
                   </a>
