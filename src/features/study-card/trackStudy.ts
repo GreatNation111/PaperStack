@@ -76,7 +76,10 @@ export async function recordPaperOpen(
   void recordPaperDay(uid, paperId);
   // An actual viewer interaction is an active day, even if the app has stayed
   // mounted since yesterday. The day record and paper evidence deduplicate.
-  void recordStudyDay(uid).catch(() => {});
+  if (auth.currentUser?.uid === uid) {
+    window.dispatchEvent(new CustomEvent('paperstack:study-activity', { detail: uid }));
+    void recordStudyDay(uid).catch(() => {});
+  }
   const ref = doc(db, personalPath(uid, 'opened_papers') + '/' + paperId);
   const snap = await getDoc(ref);
   if (snap.exists()) {
@@ -109,38 +112,61 @@ export async function syncStudyCard(token: string, campaignId: string): Promise<
 export function useStudyDay(uid?: string | null) {
   useEffect(() => {
     if (!uid) return;
-    let cancelled = false, nativeActive = true;
+    let cancelled = false, nativeActive = true, qualifiedDay = '';
     let timer: number | undefined;
-    const refresh = () => {
+    const foreground = () => !cancelled && nativeActive && document.visibilityState !== 'hidden';
+    const retry = () => {
       window.clearTimeout(timer);
-      if (cancelled || !nativeActive || document.visibilityState === 'hidden') return;
+      // The clock alone cannot qualify a day. A browser left untouched across
+      // midnight must not earn another streak day from a background timer.
+      if (!foreground() || qualifiedDay !== lagosDayKey() || dayConfirmed(uid, qualifiedDay)) return;
       void recordStudyDay(uid).catch(error => {
         if (!cancelled) console.warn('[study-card] Could not mark today', error);
       });
-      // Wake at Lagos midnight for an already-open foreground app, and check
-      // at most once per minute for clock changes or a transient connection.
-      // Confirmed days are memory/storage hits, so this doesn't poll Firestore.
-      const next = new Date(shiftDayKey(lagosDayKey(), 1) + 'T00:00:00+01:00').getTime();
-      timer = window.setTimeout(refresh, Math.min(60_000, Math.max(200, next - Date.now() + 200)));
+      // Retry a genuinely qualified day on transient failures, but never carry
+      // that eligibility across Lagos midnight. No polling confirmed records.
+      const next = new Date(shiftDayKey(qualifiedDay, 1) + 'T00:00:00+01:00').getTime();
+      timer = window.setTimeout(retry, Math.min(60_000, Math.max(200, next - Date.now() + 200)));
+    };
+    const qualify = () => {
+      if (foreground()) qualifiedDay = lagosDayKey();
+      retry();
     };
     const onNativeState = (event: Event) => {
       nativeActive = (event as CustomEvent<boolean>).detail === true;
-      refresh();
+      qualify();
     };
-    document.addEventListener('visibilitychange', refresh);
-    window.addEventListener('focus', refresh);
-    window.addEventListener('pageshow', refresh);
-    window.addEventListener('online', refresh);
+    const onPaperActivity = (event: Event) => {
+      // A viewer-open can qualify the new day independently of input events.
+      // Preserve retry/reconnect eligibility for this actual account only.
+      if ((event as CustomEvent<string>).detail === uid) qualify();
+    };
+    const onPointer = (event: PointerEvent) => {
+      if (event.isTrusted) qualify();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.isTrusted && !event.repeat && !['Shift', 'Alt', 'Meta', 'Control'].includes(event.key)) qualify();
+    };
+    document.addEventListener('visibilitychange', qualify);
+    window.addEventListener('focus', qualify);
+    window.addEventListener('pageshow', qualify);
+    window.addEventListener('online', retry);
     window.addEventListener('paperstack:app-state', onNativeState);
-    refresh();
+    window.addEventListener('paperstack:study-activity', onPaperActivity);
+    window.addEventListener('pointerdown', onPointer, { capture: true, passive: true });
+    window.addEventListener('keydown', onKey, { capture: true, passive: true });
+    qualify();
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      document.removeEventListener('visibilitychange', refresh);
-      window.removeEventListener('focus', refresh);
-      window.removeEventListener('pageshow', refresh);
-      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', qualify);
+      window.removeEventListener('focus', qualify);
+      window.removeEventListener('pageshow', qualify);
+      window.removeEventListener('online', retry);
       window.removeEventListener('paperstack:app-state', onNativeState);
+      window.removeEventListener('paperstack:study-activity', onPaperActivity);
+      window.removeEventListener('pointerdown', onPointer, true);
+      window.removeEventListener('keydown', onKey, true);
     };
   }, [uid]);
 }

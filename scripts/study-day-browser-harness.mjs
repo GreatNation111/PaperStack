@@ -50,14 +50,14 @@ if (output === '--verify-aggregate') {
   process.exit(0);
 }
 const admin = getFirestore(app), auth = getAuth(app);
-for (const n of ['a','b','c','d']) {
+for (const n of ['a','b','c','d','e','f']) {
   await auth.deleteUser(uid(n)).catch(()=>{});
   await admin.recursiveDelete(admin.doc('users/'+uid(n)));
   await auth.createUser({ uid:uid(n), email:uid(n)+'@example.test',password:credentials,emailVerified:true });
   await admin.doc('users/'+uid(n)).set({departmentId:'legacy-dept'});
   await admin.doc('adult_eligibility/'+uid(n)).set({status:'adult',policyVersion:1});
 }
-await admin.doc('users/'+uid('a')+'/study_days/'+yesterday).set({day:yesterday,at:Timestamp.fromDate(new Date(yesterday+'T12:00:00+01:00'))});
+for (const n of ['a','e']) await admin.doc('users/'+uid(n)+'/study_days/'+yesterday).set({day:yesterday,at:Timestamp.fromDate(new Date(yesterday+'T12:00:00+01:00'))});
 await admin.doc('papers/study-day-fixture-paper').set({courseId:'study-day-fixture-course',code:'MTH 101'});
 await admin.terminate();
 
@@ -97,7 +97,7 @@ window.fixture={
  fakeTime:iso=>{offset=new nativeDate(iso).getTime()-nativeDate.now()},
  realTime:()=>{offset=0},
  getUid:()=>auth.currentUser?.uid,
- markYesterday:()=>localStorage.setItem('paperstack_study_day_'+userId('a'),${JSON.stringify(yesterday)}),
+ markYesterday:(n='a')=>localStorage.setItem('paperstack_study_day_'+userId(n),${JSON.stringify(yesterday)}),
  async login(n){await signInWithEmailAndPassword(auth,userId(n)+'@example.test',${JSON.stringify(credentials)})},
  async logout(){root.render(React.createElement(Fixture,{uid:undefined}));await signOut(auth)},
  mount(){root.render(React.createElement(Fixture,{uid:auth.currentUser?.uid}))},

@@ -47,6 +47,13 @@ with tempfile.TemporaryDirectory() as tmp:
             assert ev('fixture.readDay()') is None
             print('Reproduced: same mounted hook crossed Lagos midnight, actual fixture paper evidence exists, new study day missing.',flush=True)
         else:
+            # A visible but idle tab and reconnect alone must not create a
+            # second active day. A genuine pointer gesture then qualifies it.
+            assert ev('fixture.readDay()') is None
+            ev("fixture.signal('online');window.dispatchEvent(new PointerEvent('pointerdown'))")
+            page.wait_for_timeout(300)
+            assert ev('fixture.readDay()') is None
+            page.locator('main').click()
             for _ in range(25):
                 if ev('fixture.readDay()'):break
                 page.wait_for_timeout(150)
@@ -97,7 +104,27 @@ with tempfile.TemporaryDirectory() as tmp:
                 if ev('fixture.readDay()'):break
                 page.wait_for_timeout(150)
             assert ev('fixture.readDay()')['day']==today
-            print('Actual React lifecycle: midnight timer, repeated focus/resume/paper dedup, hidden/offline recovery, paper-only trigger, native resume event and cross-account switch passed.',flush=True)
+            # A second idle tab qualifies via a real keystroke, not synthetic
+            # activity or the clock. Reconnect retries an already qualified day.
+            ev('fixture.logout()');ev("fixture.login('e')")
+            ev("fixture.fakeTime(fixture.yesterday+'T23:59:56+01:00');fixture.markYesterday('e');fixture.mount()")
+            page.wait_for_function("window.mounted==='study-day-browser-e'")
+            page.wait_for_timeout(5400)
+            assert ev('fixture.readDay()') is None
+            page.keyboard.press('a')
+            for _ in range(25):
+                if ev('fixture.readDay()'):break
+                page.wait_for_timeout(150)
+            assert ev('fixture.readDay()')['day']==today
+            ev('fixture.logout()');ev("fixture.realTime();fixture.connectivity(false)");ev("fixture.login('f')");ev('fixture.mount()')
+            page.wait_for_function("window.mounted==='study-day-browser-f'")
+            assert ev('fixture.readDay()') is None
+            ev('fixture.connectivity(true)')
+            for _ in range(25):
+                if ev('fixture.readDay()'):break
+                page.wait_for_timeout(150)
+            assert ev('fixture.readDay()')['day']==today
+            print('Actual React lifecycle: idle midnight and synthetic input/reconnect do not count; trusted pointer/keyboard qualifies day, already-qualified offline reconnect, focus/resume/paper dedup, hidden/offline recovery, paper-only trigger, native resume event and cross-account switch passed.',flush=True)
         browser.close()
     server.shutdown()
     if not opts.expect_bug:
