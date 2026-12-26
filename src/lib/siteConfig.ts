@@ -6,7 +6,7 @@ export const SITE_AREA_SERVED = 'Nigeria';
 // cannot load the JSON import (see the paystack/push fix). The production
 // build asserts the values match. APP_URL overrides the origin on staging.
 export const SITE_ORIGIN = 'https://paperstack.ng';
-export const SUPPORT_EMAIL = 'babalolagreatnation@gmail.com';
+export const SUPPORT_EMAIL = 'support@paperstack.ng';
 export const WHATSAPP_NUMBER = '2349060725597';
 export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}`;
 export const SUPPORT_MAILTO = `mailto:${SUPPORT_EMAIL}`;

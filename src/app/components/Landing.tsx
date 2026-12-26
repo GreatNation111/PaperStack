@@ -13,7 +13,7 @@ import { NairaAmount, NairaText } from '@/app/components/NairaSymbol';
 import { PaperStackLogo } from '@/app/components/PaperStackLogo';
 import { useLivePricing } from '@/lib/useLivePricing';
 import { type PlanId, type ProPlan } from '@/lib/pricingPlans';
-import { WHATSAPP_URL } from '@/lib/siteConfig';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO, WHATSAPP_URL } from '@/lib/siteConfig';
 
 const FREE_FEATURES = [
   'Read past papers across your department',
@@ -755,10 +755,10 @@ export function Landing() {
               <p className="text-xs text-slate-600 leading-relaxed mb-4">
                 Message us on WhatsApp, or email{' '}
                 <a
-                  href="mailto:support@paperstack.ng"
+                  href={SUPPORT_MAILTO}
                   className="font-semibold text-[#4F46E5] hover:underline"
                 >
-                  support@paperstack.ng
+                  {SUPPORT_EMAIL}
                 </a>
                 .
               </p>
@@ -1031,10 +1031,10 @@ export function Landing() {
                   WhatsApp us
                 </a>
                 <a
-                  href="mailto:support@paperstack.ng"
+                  href={SUPPORT_MAILTO}
                   className="inline-flex items-center justify-center rounded-full border border-white/15 bg-white/[0.04] hover:bg-white/10 px-3.5 py-1.5 text-xs font-medium text-slate-200 transition-colors"
                 >
-                  support@paperstack.ng
+                  {SUPPORT_EMAIL}
                 </a>
                 <a
                   href="https://x.com/obaibiolorun"

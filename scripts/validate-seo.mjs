@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SITE_ORIGIN, robotsTxt, sitemapXml, siteConfig } from './publicSite.mjs';
@@ -68,13 +68,37 @@ assert.equal((teamHtml.match(/href="https:\/\/chat\.whatsapp\.com\/KfneXnAfMW00P
 assert.match(refundsHtml, /<h1[^>]*>Refunds<\/h1>/);
 assert.match(privacyHtml, /Nigeria Data Protection Act 2023/);
 assert.match(privacyHtml, /6 December 2026/);
-assert.match(privacyHtml, /babalolagreatnation@gmail.com/);
+assert.match(privacyHtml, /support@paperstack\.ng/);
 assert.match(termsHtml, /Lagos State/);
 assert.match(termsHtml, /Exam Week/);
 assert.match(copyrightHtml, /72 hours/);
 assert.match(copyrightHtml, /Copyright \/ removal request/);
 assert.match(refundsHtml, /Google Play/);
 assert.match(refundsHtml, /Apple/);
+// Verify the visible support links on each public contact surface, including
+// the contributor page and legal flow mailtos with prefilled subjects/bodies.
+for (const [label, html] of Object.entries({ homeHtml, privacyHtml, termsHtml, copyrightHtml, refundsHtml, teamHtml })) {
+  assert.match(html, /href="mailto:support@paperstack\.ng(?:\?|")/, `${label} must link to the public support inbox`);
+}
+
+// Check *all* generated HTML (including course pages and app shell), not JS
+// bundles: owner/admin identities in code are not public support contacts.
+const retiredSupportEmail = /babalolagreatnation@gmail\.com/i;
+function validateContactHtml(folder) {
+  for (const entry of readdirSync(folder, { withFileTypes: true })) {
+    const file = path.join(folder, entry.name);
+    if (entry.isDirectory()) validateContactHtml(file);
+    else if (entry.isFile() && entry.name.endsWith('.html')) {
+      const html = readFileSync(file, 'utf8');
+      assert.doesNotMatch(html, retiredSupportEmail, `old public support address leaked into ${file}`);
+      for (const link of html.matchAll(/href="mailto:([^?"]+)/gi)) {
+        assert.equal(decodeURIComponent(link[1]), siteConfig.supportEmail, `public contact mailto in ${file}`);
+      }
+    }
+  }
+}
+validateContactHtml(distRoot);
+
 assert.doesNotMatch(privacyHtml, /SoftwareApplication/);
 assert.doesNotMatch(termsHtml, /SoftwareApplication/);
 assert.doesNotMatch(privacyHtml, /Gemini|OpenAI|Anthropic/);
@@ -321,7 +345,7 @@ assert.ok(vercel.headers.some((rule) => rule.headers?.some((header) => header.ke
 assert.equal(siteConfig.name, 'PaperStack Nigeria');
 assert.equal(siteConfig.alternateName, 'PaperStack');
 assert.equal(siteConfig.areaServed, 'Nigeria');
-assert.equal(siteConfig.supportEmail, 'babalolagreatnation@gmail.com');
+assert.equal(siteConfig.supportEmail, 'support@paperstack.ng');
 assert.equal(siteConfig.whatsappNumber, '2349060725597');
 assert.equal(siteConfig.logo.width, 512);
 assert.equal(siteConfig.logo.height, 512);
@@ -329,6 +353,17 @@ const siteConfigTs = readFileSync(path.join(projectRoot, 'src/lib/siteConfig.ts'
 assert.match(siteConfigTs, new RegExp(`export const SITE_ORIGIN = '${origin}';`));
 assert.match(siteConfigTs, /PaperStack Nigeria/);
 assert.match(siteConfigTs, new RegExp(`export const SUPPORT_EMAIL = '${siteConfig.supportEmail}';`));
+assert.match(siteConfigTs, /export const SUPPORT_MAILTO = `mailto:\$\{SUPPORT_EMAIL\}`;/);
+const helpSource = readFileSync(path.join(projectRoot, 'src/app/components/HelpSupport.tsx'), 'utf8');
+assert.match(helpSource, /window\.location\.href = SUPPORT_MAILTO;/, 'in-app Help must open the shared support mailto');
+const legalSource = readFileSync(path.join(projectRoot, 'src/app/components/legal/LegalPage.tsx'), 'utf8');
+assert.match(legalSource, /\$\{SUPPORT_MAILTO\}\?subject=/, 'in-app refund and takedown forms use the shared support mailto');
+const viewerSource = readFileSync(path.join(projectRoot, 'src/app/components/PastQuestionsViewer.tsx'), 'utf8');
+assert.match(viewerSource, /SUPPORT_EMAIL/, 'paper report confirmations use the shared support email');
+const stackySource = readFileSync(path.join(projectRoot, 'api/stacky-chat.ts'), 'utf8');
+assert.match(stackySource, /supportEmail: SUPPORT_EMAIL/, 'Stacky receives the same configured public support address');
+assert.match(readFileSync(path.join(projectRoot, 'SECURITY.md'), 'utf8'), /\*\*Email:\*\* support@paperstack\.ng/);
+
 assert.match(siteConfigTs, new RegExp(`export const WHATSAPP_NUMBER = '${siteConfig.whatsappNumber}';`));
 assert.doesNotMatch(siteConfigTs, /2349151782993/);
 assert.doesNotMatch(siteConfigTs, /import\s+.*site\.config\.json/);
