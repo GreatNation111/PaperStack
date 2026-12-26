@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useAuth } from '@/app/context/AuthContext';
 import { currentSchool } from '@/lib/currentSchool';
 import { createSessionDisplayCache } from '@/lib/sessionDisplayCache';
@@ -19,6 +19,11 @@ export function PaperThumbnail({ src, className, fallback }: {
   const campus = currentSchool();
   const url = src?.trim();
   const [failed, setFailed] = useState<{ user: User | null; campus: string; url: string } | null>(null);
+  useEffect(() => {
+    const retry = () => setFailed(null);
+    window.addEventListener('online', retry);
+    return () => window.removeEventListener('online', retry);
+  }, []);
   if (!url || (failed?.user === user && failed.campus === campus && failed.url === url)) return <>{fallback}</>;
   const warm = user && warmImages.fresh(user, campus, url);
   return (
