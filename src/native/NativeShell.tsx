@@ -171,7 +171,11 @@ export function NativeShell() {
         handles.push(Network.addListener('networkStatusChange', (status) => mark(status.connected)));
         void refreshNativeNotificationPermission();
         handles.push(App.addListener('appStateChange', ({ isActive }) => {
-            if (!isActive || removed) return;
+            if (removed) return;
+            // This lifecycle event also drives the signed-in study-day hook;
+            // unlike visibilitychange alone it covers native app backgrounding.
+            window.dispatchEvent(new CustomEvent('paperstack:app-state', { detail: isActive }));
+            if (!isActive) return;
             void applyStatusBar(current.current.location.pathname);
             refreshNetwork();
             void refreshNativeNotificationPermission();

@@ -3,12 +3,15 @@ import { LEGACY, schoolPath, validSchool } from '../src/lib/campus.js';
 import { adminDb } from './firebaseAdmin.js';
 import { ensureReferralCode } from './referralGrant.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
-import { dayFromUsage, shiftDayKey } from '../src/lib/studyCard.js';
+import { dayFromUsage, lagosDayKey, shiftDayKey } from '../src/lib/studyCard.js';
 import { validDateKey, type WrappedConfig } from '../src/lib/wrappedAnalytics.js';
 import { getWrappedConfig, isWrappedAvailableForUser } from './wrappedAnalytics.js';
 
 type Range = Pick<WrappedConfig, 'studyStartsOn' | 'studyEndsOn'>;
 type DatedPaper = { campus: string; paperId: string };
+function timestampMatchesDay(at: unknown, day: string): boolean {
+  return at instanceof Timestamp && lagosDayKey(at.toDate()) === day;
+}
 type CourseMetric = { label: string; papers: number };
 function inWindow(key: unknown, range: Range): key is string {
   return validDateKey(key) && key >= range.studyStartsOn && key <= range.studyEndsOn;
@@ -106,19 +109,28 @@ export async function buildStudyCardPayload(uid: string, campaignId: unknown, no
         downloads, bookmarks, recent: recent.docs.map(d => ({ campus, courseId: d.id })) };
     })),
     db.collection(`users/${uid}/wrapped_paper_days`).where('day', '>=', config.studyStartsOn)
-      .where('day', '<=', config.studyEndsOn).select('day','campus','paperId').get(),
+      .where('day', '<=', config.studyEndsOn).select('day','campus','paperId','at').get(),
     db.collection(`users/${uid}/study_days`).where(FieldPath.documentId(), '>=', config.studyStartsOn)
-      .where(FieldPath.documentId(), '<=', config.studyEndsOn).select('day').get(),
+      .where(FieldPath.documentId(), '<=', config.studyEndsOn).select('day','at').get(),
     db.collection('ai_usage').where('uid', '==', uid).select('used','day').get(),
   ]);
   const newEvidence = evidence.docs.flatMap(doc => {
     const data = doc.data(), day = data.day, campus = data.campus, paperId = data.paperId;
     if (!inWindow(day, config) || !validSchool(campus) || !asId(paperId) ||
-      doc.id !== day + '_' + campus + '_' + paperId) return [];
-    return [{ campus, paperId }];
+      doc.id !== day + '_' + campus + '_' + paperId || !timestampMatchesDay(data.at, day)) return [];
+    return [{ campus, paperId, day }];
   });
   const papers = mergePaperEvidence([...campusActivity.flatMap(row => row.papers), ...newEvidence]);
-  const uniqueDays = [...new Set(studyDays.docs.map(doc => doc.id).filter(day => inWindow(day, config)))];
+  // Immutable paper evidence independently proves the student was active that
+  // Lagos day (including sessions held open across midnight). Count each day
+  // only once, no matter how many papers were opened or launch records exist.
+  const uniqueDays = [...new Set([
+    ...studyDays.docs.flatMap(doc => {
+      const data = doc.data(), day = doc.id;
+      return inWindow(day, config) && data.day === day && timestampMatchesDay(data.at, day) ? [day] : [];
+    }),
+    ...newEvidence.map(row => row.day),
+  ])];
   const stacky = usage.docs.reduce((total, doc) => {
     const data = doc.data(), day = dayFromUsage(doc.id, data.day);
     return inWindow(day, config) ? total + knownCount(data.used) : total;
