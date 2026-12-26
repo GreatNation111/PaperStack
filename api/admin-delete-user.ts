@@ -1,6 +1,6 @@
 import { applyCors } from '../lib/http.js';
 import { adminAuth, adminDb, assertAdminRequest } from '../lib/firebaseAdmin.js';
-import { deleteAccountData, isSelfServiceDelete } from '../lib/accountDeletion.js';
+import { deleteAccountData, enqueueAccountDeletion, isSelfServiceDelete, recentDeletionAuth } from '../lib/accountDeletion.js';
 import { writeAdminAudit } from '../lib/adminAudit.js';
 
 function getBearerToken(req: any) {
@@ -28,21 +28,21 @@ export default async function handler(req: any, res: any) {
 
     try {
         if (selfService) {
-            let caller: { uid: string };
+            let caller: { uid: string; auth_time?: number };
             try {
                 caller = await adminAuth().verifyIdToken(token, true);
             } catch {
                 return res.status(401).json({ error: 'Your session is no longer valid. Sign in again, then delete the account.' });
             }
-            const alreadyDeleted = await adminDb().collection('deleted_accounts').doc(caller.uid).get();
-            if (alreadyDeleted.exists) {
-                return res.status(401).json({ error: 'This account is no longer active.' });
+            if (!recentDeletionAuth(caller.auth_time)) return res.status(403).json({ error: 'Sign in again before deleting your account.' });
+            await enqueueAccountDeletion(caller.uid, caller.uid);
+            try {
+                await deleteAccountData(caller.uid, caller.uid, { removeAdmin: true });
+                return res.status(200).json({ success: true, status: 'complete' });
+            } catch (error) {
+                console.error('Deletion queued for retry:', error instanceof Error ? error.name : 'unknown');
+                return res.status(202).json({ success: true, status: 'pending' });
             }
-            await deleteAccountData(caller.uid, caller.uid, { removeAdmin: true });
-            return res.status(200).json({
-                success: true,
-                message: 'Your account and personal profile data were deleted. Shared academic content was retained.',
-            });
         }
 
         const actor = await assertAdminRequest(req);
@@ -63,19 +63,23 @@ export default async function handler(req: any, res: any) {
 
         const profile = await database.collection('users').doc(targetUid).get();
         const profileData = profile.data() || {};
+        await enqueueAccountDeletion(targetUid, actor.uid);
         await writeAdminAudit({
             uid: actor.uid,
             email: actor.email,
             action: 'delete-user',
             target: targetUid,
             before: {
-                email: typeof profileData.email === 'string' ? profileData.email : '',
                 isPremium: profileData.isPremium === true,
             },
-            after: { deleted: true },
+            after: { deletionRequested: true },
             req,
         });
-        await deleteAccountData(targetUid, actor.uid);
+        try { await deleteAccountData(targetUid, actor.uid, { removeAdmin: true }); }
+        catch (error) {
+            console.error('Admin deletion queued for retry:', error instanceof Error ? error.name : 'unknown');
+            return res.status(202).json({ success: true, status: 'pending', message: 'Deletion accepted. Cleanup will retry automatically.' });
+        }
 
         return res.status(200).json({
             success: true,

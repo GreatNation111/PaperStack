@@ -30,6 +30,7 @@ if (skipLanding && rawPathname === "/") {
 const pathname = window.location.pathname.replace(/\/+$/, "") || "/";
 const publicDocument =
   pathname === "/" ||
+  pathname === "/delete-account/request" ||
   pathname === "/privacy" ||
   pathname === "/terms" ||
   pathname === "/tos" ||

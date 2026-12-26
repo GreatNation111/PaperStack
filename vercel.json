@@ -70,6 +70,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/delete-account", "destination": "/delete-account/index.html" },
     {
       "source": "/__/auth/:path*",
       "destination": "https://paperstack-96201.firebaseapp.com/__/auth/:path*"
@@ -151,7 +152,7 @@
       "destination": "/join-the-team/index.html"
     },
     {
-      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|setup|splash|stacky|study-card|gift|403)(/.*)?",
+      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|setup|splash|stacky|study-card|gift|delete-account/request|403)(/.*)?",
       "destination": "/noindex.html"
     },
     {
@@ -205,7 +206,7 @@
       ]
     },
     {
-      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|setup|splash|stacky|study-card|gift|403)(/.*)?",
+      "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|setup|splash|stacky|study-card|gift|delete-account/request|403)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",

@@ -377,16 +377,7 @@ service cloud.firestore {
       }
 
       function deletionRequestOk() {
-        let changed = request.resource.data.diff(resource.data).affectedKeys();
-        return !changed.hasAny(['accountDeletionRequested', 'accountDeletionRequestedAt'])
-          || (
-            request.resource.data.accountDeletionRequested == true
-            && request.resource.data.accountDeletionRequestedAt == request.time
-            && (
-              !('accountDeletionRequested' in resource.data)
-              || resource.data.accountDeletionRequested != true
-            )
-          );
+        return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['accountDeletionRequested', 'accountDeletionRequestedAt']);
       }
 
       function lastActiveAtOk() {
