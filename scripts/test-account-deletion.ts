@@ -42,6 +42,8 @@ const seeds: Record<string, Record<string, unknown>> = {
     ['users/' + other]: { name: 'Other' },
     ['schools/test-campus/papers/shared-paper']: { title: 'public educational content' },
     ['academic_records/' + uid]: { semesters: [] },
+    ['adult_eligibility/' + uid]: { adult: true },
+    ['adult_eligibility/' + other]: { adult: true },
     ['ai_usage/usage-test']: { uid, used: 3 },
     ['ai_reports/report-test']: { uid, answer: 'private' },
     ['academic_planner_usage/usage-test']: { uid },
@@ -82,7 +84,7 @@ await assert.rejects(auth.getUser(uid), /no user record|user-not-found/i);
 for (const path of [
     'users/' + uid, 'users/' + uid + '/stacky_chats/chat',
     'schools/test-campus/users/' + uid + '/bookmarks/bookmark',
-    'schools/test-campus/academic_records/' + uid, 'academic_records/' + uid,
+    'schools/test-campus/academic_records/' + uid, 'academic_records/' + uid, 'adult_eligibility/' + uid,
     'ai_usage/usage-test','ai_reports/report-test','academic_planner_usage/usage-test',
     'pwa_installations/test-user-install','referral_codes/oldinvite',
     'wrapped_metrics/' + season + '/participants/' + actor,
@@ -100,6 +102,7 @@ assert.equal((await db.doc('scan_reports/scan-test').get()).data()?.uid, undefin
 assert.equal((await db.doc('scan_reports/scan-test').get()).data()?.paperId, 'shared-paper');
 assert.equal((await db.doc('schools/test-campus/papers/shared-paper').get()).exists, true);
 assert.equal((await db.doc('users/' + other).get()).exists, true);
+assert.equal((await db.doc('adult_eligibility/' + other).get()).exists, true);
 assert.equal((await db.doc('wrapped_metrics/' + season + '/days/2026-12-26_1').get()).data()?.view, 1);
 assert.equal(await processDeletionRequests(), 0);
 await deleteAccountData(uid, uid); // idempotent even after Auth/profile removed

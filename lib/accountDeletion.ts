@@ -101,7 +101,7 @@ export async function deleteAccountData(uid: string, actor: string, options?: { 
     const schools = await db.collection('schools').listDocuments();
     for (const school of schools) await eraseCampus(name => school.collection(name), uid);
     await eraseCampus(name => db.collection(name), uid);
-    for (const name of ['pricingFeedback', 'academic_feature_usage', 'community_invite_analytics', 'study_ranks', 'referral_checks', 'ai_rate']) {
+    for (const name of ['pricingFeedback', 'academic_feature_usage', 'community_invite_analytics', 'study_ranks', 'referral_checks', 'ai_rate', 'adult_eligibility']) {
         await db.recursiveDelete(db.collection(name).doc(uid));
     }
     for (const [name, field] of [
