@@ -29,6 +29,7 @@ assert.equal(recentDeletionAuth(stamp, stamp), true);
 assert.equal(recentDeletionAuth(stamp - 301, stamp), false);
 assert.equal(recentDeletionAuth(stamp + 60, stamp), false);
 assert.equal(recentDeletionAuth(undefined, stamp), false);
+console.log('Seeding Auth emulator');
 await auth.createUser({ uid, email: 'delete-test@example.test' });
 await auth.createUser({ uid: other, email: 'other-test@example.test' });
 const season = '2026-2027-1';
@@ -55,10 +56,14 @@ const seeds: Record<string, Record<string, unknown>> = {
     ['wrapped_metrics/' + season + '/daily_participants/2026-12-26_' + actor]: { events: 1 },
     ['wrapped_metrics/' + season + '/sessions/test-session']: { actor, viewed: true },
 };
+console.log('Seeding Firestore emulator');
 for (const [path, value] of Object.entries(seeds)) await db.doc(path).set(value);
+console.log('Seeding Storage emulator');
 await getStorage(app).bucket(bucket).file(`avatars/${uid}/test.jpg`).save(Buffer.from('test avatar'));
 await getStorage(app).bucket(bucket).file(`avatars/${other}/test.jpg`).save(Buffer.from('other avatar'));
+console.log('Seeding RTDB emulator');
 await getDatabase(app).ref(`presence/${uid}`).set({ connections: { test: { state: 'online', lastChanged: 1 } } });
+console.log('Enqueue deletion');
 await enqueueAccountDeletion(uid, uid);
 assert.equal((await db.doc('deleted_accounts/' + uid).get()).data()?.status, 'pending');
 assert.equal((await db.doc('users/' + uid).get()).data()?.autoRenew, false);
@@ -69,7 +74,9 @@ delete process.env.VITE_FIREBASE_STORAGE_BUCKET;
 await assert.rejects(deleteAccountData(uid, uid), /Avatar storage bucket not configured/);
 assert.equal((await db.doc('deleted_accounts/' + uid).get()).data()?.status, 'pending');
 process.env.FIREBASE_STORAGE_BUCKET = bucket;
+console.log('Retry pending deletion');
 assert.equal(await processDeletionRequests(), 1);
+console.log('Verify local data and payment evidence');
 assert.equal((await db.doc('deleted_accounts/' + uid).get()).data()?.status, 'complete');
 await assert.rejects(auth.getUser(uid), /no user record|user-not-found/i);
 for (const path of [
@@ -96,6 +103,7 @@ assert.equal((await db.doc('users/' + other).get()).exists, true);
 assert.equal((await db.doc('wrapped_metrics/' + season + '/days/2026-12-26_1').get()).data()?.view, 1);
 assert.equal(await processDeletionRequests(), 0);
 await deleteAccountData(uid, uid); // idempotent even after Auth/profile removed
+console.log('Verify local data and payment evidence');
 assert.equal((await db.doc('deleted_accounts/' + uid).get()).data()?.status, 'complete');
 console.log('Account deletion emulator checks passed.');
 process.exit(0);
