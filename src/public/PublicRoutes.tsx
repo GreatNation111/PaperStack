@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Landing } from '@/app/components/Landing';
 import { isLandingPreview, setSignedInHint, shouldSkipLanding } from '@/lib/authHint';
 import CopyrightPolicy from '@/app/components/CopyrightPolicy';
+import JoinTheTeam from '@/app/components/JoinTheTeam';
 import PrivacyPolicy from '@/app/components/PrivacyPolicy';
 import RefundPolicy from '@/app/components/RefundPolicy';
 import TermsOfService from '@/app/components/TermsOfService';
@@ -85,6 +86,7 @@ export function PublicRoutes() {
         <Route path="/terms" element={<TermsOfService />} />
         <Route path="/tos" element={<Navigate to="/terms" replace />} />
         <Route path="/copyright" element={<CopyrightPolicy />} />
+        <Route path="/join-the-team" element={<JoinTheTeam />} />
         <Route path="/refunds" element={<RefundPolicy />} />
         {PaywallPreview ? (
           <Route

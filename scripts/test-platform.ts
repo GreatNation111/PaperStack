@@ -1,3 +1,4 @@
+import { EnrollmentDirectoryCache, reconcileEnrollmentRows, selectedSchoolName } from '../src/lib/profileEnrollment.ts';
 import assert from 'node:assert/strict';
 import { paymentSchool, schoolPath } from '../src/lib/campus';
 import { effectivePricing, validatePolicy } from '../src/lib/schoolPolicy';
@@ -90,3 +91,23 @@ assert.equal(list.summary.count, 57);
 assert.equal(list.summary.gross, 55 * p.amount);
 assert.equal(paymentLedger(ledger, { search: 'checkout-54' }).payments[0].id, 'checkout-54');
 assert.equal(paymentLedger(ledger, { status: 'failed' }).total, 0);
+
+// Profile shows the selected campus immediately, not the transient directory row.
+const unn = { id: 'unn', name: 'UNN (Epe Campus)' };
+const yaba = { id: 'yabatech-epe', name: 'YABATECH (Epe Campus)' };
+assert.equal(selectedSchoolName('Computer Science', unn), unn.name);
+assert.equal(selectedSchoolName('campus:yabatech-epe:computer-science', yaba), yaba.name);
+assert.equal(selectedSchoolName('campus:yabatech-epe:computer-science', unn), '');
+assert.equal(selectedSchoolName('campus:yabatech-epe:computer-science', unn, { id: 'Computer Science', schoolName: unn.name }), '');
+assert.equal(selectedSchoolName('Computer Science', unn, { id: 'Computer Science', schoolName: 'UNN renamed' }), 'UNN renamed');
+assert.equal(selectedSchoolName('General', unn), '');
+assert.equal(selectedSchoolName(undefined, unn), '');
+const directoryCache = new EnrollmentDirectoryCache<string>();
+directoryCache.write('alice', new Map([['unn', ['old UNN']], ['yabatech-epe', ['old Yaba']]]));
+assert.deepEqual([...directoryCache.read('alice').values()].flat(), ['old UNN', 'old Yaba']);
+assert.equal(directoryCache.read('bob').size, 0);
+assert.equal(directoryCache.read().size, 0);
+const refreshed = reconcileEnrollmentRows(directoryCache.read('alice'), [['unn', ['new UNN']], ['yabatech-epe', null]], true);
+assert.deepEqual([...refreshed.values()].flat(), ['new UNN', 'old Yaba']);
+assert.deepEqual([...reconcileEnrollmentRows(refreshed, [['unn', ['new UNN']]], true).keys()], ['unn']);
+assert.deepEqual([...reconcileEnrollmentRows(refreshed, [['unn', null]], false).values()].flat(), ['new UNN', 'old Yaba']);

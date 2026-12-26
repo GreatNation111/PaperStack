@@ -35,6 +35,7 @@ const publicDocument =
   pathname === "/terms" ||
   pathname === "/tos" ||
   pathname === "/copyright" ||
+  pathname === "/join-the-team" ||
   pathname === "/refunds" ||
   pathname === "/schools" ||
   pathname === "/yabatech" ||
