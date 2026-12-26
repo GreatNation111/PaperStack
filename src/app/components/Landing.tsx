@@ -166,6 +166,7 @@ export function Landing() {
             <a href="#faq" className="hover:text-[#0A2540] transition-colors">
               FAQ
             </a>
+            <a href="/join-the-team" className="hover:text-[#0A2540] transition-colors">Join the team</a>
           </nav>
 
           <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
@@ -241,6 +242,7 @@ export function Landing() {
                 >
                   FAQ
                 </a>
+                <a href="/join-the-team" className="rounded-xl px-3 py-2.5 hover:bg-slate-50">Join the team</a>
                 <button
                   type="button"
                   onClick={focusHeroSearch}
@@ -1004,6 +1006,11 @@ export function Landing() {
                 <li>
                   <a href="/copyright" className="hover:text-white transition-colors">
                     Copyright
+                  </a>
+                </li>
+                <li>
+                  <a href="/join-the-team" className="hover:text-white transition-colors">
+                    Join the team
                   </a>
                 </li>
               </ul>
