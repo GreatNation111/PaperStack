@@ -52,7 +52,8 @@ assert.match(rules, /request\.resource\.data\.resolved == false/);
 assert.match(rules, /allow update: if isAdmin\(\)/);
 assert.match(rules, /allow delete: if false;/);
 const block = rules.slice(rules.indexOf('match /scan_reports/'), rules.indexOf('match /scan_reports/') + 1800);
-assert.match(block, /allow create: if isAuthenticated\(\)/);
+assert.match(block, /allow create: if legacyAccess\(\) && \(isAuthenticated\(\)/);
+assert.equal(SCAN_REASONS.find(reason => reason.id === 'copyright')?.label, 'Content rights concern');
 assert.doesNotMatch(block, /allow create, update/);
 
 const vercel = readFileSync(join(root, 'vercel.json'), 'utf8');

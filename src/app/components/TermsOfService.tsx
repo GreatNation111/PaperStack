@@ -1,4 +1,5 @@
-import { LegalContact, LegalLink, LegalPage, LegalSection } from '@/app/components/legal/LegalPage';
+import { contentRightsMailto, LegalContact, LegalLink, LegalPage, LegalSection } from '@/app/components/legal/LegalPage';
+import { SUPPORT_EMAIL } from '@/lib/siteConfig';
 
 export default function TermsOfService() {
   return (
@@ -23,8 +24,7 @@ export default function TermsOfService() {
           enter an agreement under Nigerian law, or a parent or guardian needs to agree for you.
         </p>
         <p>
-          The service is not directed at children under 13. If you are under 18, use PaperStack only with a parent or
-          guardian&apos;s consent. You must give an email address you can actually open.
+          PaperStack is intended for higher-education students, not young children. If you are under 18, you need parent or guardian permission and consent where required by Nigerian law. You must give an email address you can actually open.
         </p>
       </LegalSection>
 
@@ -52,28 +52,14 @@ export default function TermsOfService() {
         </ul>
       </LegalSection>
 
-      <LegalSection title="Material you send us">
-        <p>
-          Students do not upload files straight into the public library. Contributors send papers to us, usually on
-          WhatsApp, and we publish the ones we add. If you send us a paper, a solution, a correction, or any other
-          material, you confirm that you have the right to share it with us and with other students for study.
-        </p>
-        <p>
-          You keep ownership of what you send. You grant PaperStack a non-exclusive, worldwide, royalty-free licence to
-          host, store, reproduce, and display that material on the service so students can study it. The licence lasts
-          until we remove the material, except that a backup copy may remain for a short time. We may edit the file
-          for clarity (for example, crop a scan) or refuse it. We may remove it if these terms or the{' '}
-          <LegalLink to="/copyright">copyright policy</LegalLink> require that.
-        </p>
+      <LegalSection title="Contributing study materials">
+        <p>Contributors help identify and collect past questions, course guides and corrections. At present, PaperStack reviews and uploads material; contributing does not give you publishing or administrative access. Send only material you are authorised to share. Never submit unreleased or confidential exams, another student's personal records or documents obtained without permission.</p>
+        <p>You keep any rights you own in your contributions. To the extent you are authorised, you give PaperStack non-exclusive permission to store, organise, reproduce, display and improve readability for lawful educational use. This does not transfer ownership or override third-party rights. We may decline material that cannot lawfully be shared.</p>
       </LegalSection>
 
-      <LegalSection title="Intellectual property">
-        <p>
-          The PaperStack name, logo, app screens, and writing we create belong to us or our licensors. You do not get
-          ownership of them by using the service. Past questions and course materials may belong to a school, a lecturer,
-          or an exam body. We do not claim to own those questions. If you believe something should come down, use the{' '}
-          <LegalLink to="/copyright">copyright policy</LegalLink>.
-        </p>
+      <LegalSection id="content-rights" title="Content rights and concerns">
+        <p>PaperStack owns or licenses its original software, branding and content. Rights in third-party study materials remain with their respective rights holders. Completion of an exam does not make the paper public domain. Access is for lawful study, not permission to commercially redistribute third-party material or claim it as your own.</p>
+        <p>If you own rights in specific material or represent someone who does, email <LegalLink to={contentRightsMailto()}>{SUPPORT_EMAIL}</LegalLink> with your contact details, the work and its location, why the use is unauthorised, and evidence of authority where appropriate. Ordinary concerns are assessed on their merits. Formal infringement notices under the Copyright Act 2022 must satisfy the applicable requirements, including a signature, identification of the work and material, contact information, a declaration on oath of unauthorised use, and confirmation of accuracy and authority. We act promptly on valid notices, notify the relevant contributor where required, and follow the statutory procedure for counter-notices and restoration. A complaint does not itself determine ownership. Disputes may be referred to the Nigerian Copyright Commission where applicable.</p>
       </LegalSection>
 
       <LegalSection title="Papers are for study only">
@@ -104,7 +90,7 @@ export default function TermsOfService() {
 
       <LegalSection title="Pro plans, payments, and expiry">
         <p>
-          Most of the library is free. Pro is optional. The price and the length you see at checkout are the ones that
+          Most of the library is free. Pro is optional. Payment is for the additional study features and access described at checkout, not ownership of third-party exam papers. The price and the length you see at checkout are the ones that
           apply to that purchase. Prices are in Naira. Paystack processes the payment on the web.
         </p>
         <ul className="list-disc ml-5 space-y-1">
@@ -119,7 +105,7 @@ export default function TermsOfService() {
           </li>
         </ul>
         <p>
-          A plan is for you. It is not transferable, except a gift you buy for someone else. If you tick auto-renew, we
+          A plan is for you. It is not transferable, except a gift you buy for someone else. If a web plan offers auto-renew and you enable it, we
           charge the same plan again when it ends, using the card token Paystack saved. You can turn auto-renew off in
           Profile before the next charge. A later price change applies to future purchases. It does not cut short a plan
           you have already paid for. Access ends when the plan ends, when a payment is reversed, or when we close the
@@ -127,15 +113,14 @@ export default function TermsOfService() {
         </p>
         <p>
           Refunds are in the <LegalLink to="/refunds">refund policy</LegalLink>. Purchases made inside Google Play or
-          the App Store follow that store&apos;s payment rules.
+          the App Store follow that store&apos;s payment rules. Check the native plan’s billing period, expiry and renewal terms before paying. Manage store renewals through your Apple or Google account. A fixed pass does not renew unless renewal is expressly offered and selected.
         </p>
       </LegalSection>
 
       <LegalSection title="Referrals and gifts">
         <p>
           If you invite a new student and they finish setting up their profile, you may receive a short Pro extension.
-          At the moment that is 3 days. If they later pay for any plan, you may receive another extension. At the moment
-          that is 7 days. Each new account can trigger each of those once. You cannot refer yourself.
+          The current reward and eligibility are shown in the app. If they later pay for any plan, you may receive another extension. The current offer applies. Each new account can trigger each of those once. You cannot refer yourself.
         </p>
         <p>
           A gift is a plan you pay for and someone else redeems. A gift works once. If you attach an email or phone
@@ -157,33 +142,13 @@ export default function TermsOfService() {
         </p>
       </LegalSection>
 
-      <LegalSection title="Limitation of liability">
-        <p>
-          PaperStack is provided as it is. We do not guarantee that every paper is complete, that a scan is clear, that
-          an exam date is current, or that Stacky is accurate. To the extent Nigerian law allows, we are not liable for
-          lost marks, a missed exam, lost data, or indirect or consequential loss.
-        </p>
-        <p>
-          If we are liable for a claim about the service, the most we owe is what you paid us for Pro in the three months
-          before the claim. If you only used the free service, that amount is zero. Nothing in these terms limits
-          liability that Nigerian law does not allow us to limit, including liability for fraud, or for death or personal
-          injury caused by negligence.
-        </p>
+      <LegalSection title="Service quality and your rights">
+        <p>We work to keep PaperStack useful and reliable, but materials, timetables and AI explanations may contain errors or be unavailable. Check exam information with your institution. We do not guarantee particular grades or academic outcomes.</p>
+        <p>Nothing in these terms excludes obligations, consumer remedies or liability that applicable law does not permit us to exclude. We assess service failures and complaints under applicable law.</p>
       </LegalSection>
 
-      <LegalSection title="Indemnity">
-        <p>
-          If you send us material, or use the service, in a way that leads to a claim against us (for example a
-          copyright claim about a paper you supplied), you agree to cover the reasonable losses and costs we suffer
-          because of that claim, to the extent the law allows.
-        </p>
-      </LegalSection>
-
-      <LegalSection title="Governing law">
-        <p>
-          These terms are governed by the laws of the Federal Republic of Nigeria. The courts of Lagos State have
-          jurisdiction, except where Nigerian law gives you the right to bring a claim somewhere else.
-        </p>
+      <LegalSection title="Applicable law and disputes">
+        <p>Nigerian law applies, without depriving you of mandatory consumer protections. Contact us first if you have a complaint; you may also approach the competent consumer protection authority or court. This agreement does not require you to waive statutory rights.</p>
       </LegalSection>
 
       <LegalSection title="Changes">
