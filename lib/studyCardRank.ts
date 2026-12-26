@@ -1,204 +1,201 @@
-import { FieldValue, Timestamp, type Query } from 'firebase-admin/firestore';
-import { schoolOfProfile, schoolPath } from '../src/lib/campus.js';
+import { FieldPath, Timestamp, type Query, type DocumentReference } from 'firebase-admin/firestore';
+import { LEGACY, schoolPath, validSchool } from '../src/lib/campus.js';
 import { adminDb } from './firebaseAdmin.js';
 import { ensureReferralCode } from './referralGrant.js';
 import { getPublicAppUrl } from '../src/lib/siteConfig.js';
-import {
-  currentSemester,
-  currentStreak,
-  dayFromUsage,
-  inSemester,
-  lagosDayKey,
-  percentileFromScores,
-  studyScore,
-} from '../src/lib/studyCard.js';
+import { dayFromUsage, shiftDayKey } from '../src/lib/studyCard.js';
+import { validDateKey, type WrappedConfig } from '../src/lib/wrappedAnalytics.js';
+import { getWrappedConfig, isWrappedAvailableForUser } from './wrappedAnalytics.js';
 
-function positive(value: unknown): number | null {
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isInteger(n) && n > 0 ? n : null;
+type Range = Pick<WrappedConfig, 'studyStartsOn' | 'studyEndsOn'>;
+type DatedPaper = { campus: string; paperId: string };
+type CourseMetric = { label: string; papers: number };
+function inWindow(key: unknown, range: Range): key is string {
+  return validDateKey(key) && key >= range.studyStartsOn && key <= range.studyEndsOn;
 }
-
+export function longestStudyStreak(keys: readonly string[], range: Range): number {
+  let longest = 0, run = 0, previous = '';
+  for (const key of [...new Set(keys)].filter(k => inWindow(k, range)).sort()) {
+    run = previous && shiftDayKey(previous, 1) === key ? run + 1 : 1;
+    longest = Math.max(longest, run);
+    previous = key;
+  }
+  return longest;
+}
+export function evidenceKey(campus: string, id: string): string {
+  return campus + ':' + id;
+}
+export function mergePaperEvidence(rows: DatedPaper[]): DatedPaper[] {
+  const unique = new Map<string, DatedPaper>();
+  for (const row of rows) {
+    if (validSchool(row.campus) && typeof row.paperId === 'string' && /^[^/]{1,200}$/.test(row.paperId)) {
+      unique.set(evidenceKey(row.campus, row.paperId), row);
+    }
+  }
+  return [...unique.values()];
+}
+function knownCount(value: unknown): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : 0;
+}
+function asId(value: unknown): string {
+  return typeof value === 'string' && /^[^/]{1,200}$/.test(value) ? value : '';
+}
+function cleanLabel(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f]/g, '').trim().slice(0, 120) : '';
+}
 async function countOf(query: Query): Promise<number> {
-  const snap = await query.count().get();
-  return snap.data().count;
+  return (await query.count().get()).data().count;
+}
+async function fetchDocs(refs: DocumentReference[]) {
+  // Batched trusted catalogue lookups. No synthetic course names or client
+  // supplied title can become a brag. Missing/deleted catalogue rows are skipped.
+  const db = adminDb();
+  const result = new Map<string, FirebaseFirestore.DocumentData>();
+  for (let i = 0; i < refs.length; i += 150) {
+    const snapshots = await db.getAll(...refs.slice(i, i + 150));
+    for (const snap of snapshots) if (snap.exists) result.set(snap.ref.path, snap.data()!);
+  }
+  return result;
+}
+export function chooseTopCourse(entries: [string, CourseMetric][]): CourseMetric | null {
+  const ranked = entries.filter(([, value]) => value.label && value.papers > 0)
+    .sort((a,b) => b[1].papers - a[1].papers || a[0].localeCompare(b[0]));
+  // Avoid announcing a unique favorite for ties; at least two distinct opened
+  // papers have to evidence a meaningful course distinction.
+  if (!ranked.length || ranked[0][1].papers < 2 || ranked[1]?.[1].papers === ranked[0][1].papers) return null;
+  return ranked[0][1];
+}
+function unavailable(): never {
+  throw Object.assign(new Error('Wrapped is not available for this account or session.'), { statusCode: 403 });
 }
 
-const EMPTY_COUNTS = {
-  papersSemester: 0,
-  papersAll: 0,
-  downloadsSemester: 0,
-  downloadsAll: 0,
-  bookmarksSemester: 0,
-  bookmarksAll: 0,
-  stackySemester: 0,
-  stackyAll: 0,
-  coursesSemester: 0,
-  coursesAll: 0,
-  activeDaysSemester: 0,
-  streak: 0,
-};
-
-export async function buildStudyCardPayload(uid: string, refresh: boolean) {
+/** Admin campaign scope controls who sees the event. Stats are recorded account
+ * activity during the configured Lagos dates, not grades or campus performance.
+ * A query failure is an error, never a zero-valued fake recap.
+ *
+ * Legacy paper docs retained first/latest open timestamps only; they miss an
+ * intermediate open overwritten by a later visit. Union both timestamps with
+ * the immutable per-day evidence going forward. Distinct counts are conservative
+ * observed records, not a claim every historic visit was instrumented.
+ */
+export async function buildStudyCardPayload(uid: string, campaignId: unknown, now?: Date) {
   const db = adminDb();
-  const userRef = db.doc(`users/${uid}`);
-  const userSnap = await userRef.get();
-  if (!userSnap.exists) {
-    return {
-      ...EMPTY_COUNTS,
-      memberNumber: null,
-      students: null,
-      percentile: null,
-      inviteCode: '',
-      inviteUrl: getPublicAppUrl(),
-      limited: false,
-    };
-  }
-
-  let inviteCode = '';
-  let inviteUrl = getPublicAppUrl();
-  try {
-    const invite = await ensureReferralCode(uid);
-    inviteCode = invite.code;
-    inviteUrl = `${getPublicAppUrl()}/signup?ref=${invite.code}`;
-  } catch (error) {
-    console.error('Study card invite skipped:', error);
-  }
-
-  const storedMember = positive(userSnap.data()?.memberNumber);
-  if (!refresh) {
-    return {
-      ...EMPTY_COUNTS,
-      memberNumber: storedMember,
-      students: null,
-      percentile: null,
-      inviteCode,
-      inviteUrl,
-      limited: true,
-    };
-  }
-
-  const semester = currentSemester();
-  const today = lagosDayKey();
-  const start = Timestamp.fromDate(new Date(`${semester.startKey}T00:00:00+01:00`));
-  const end = Timestamp.fromDate(new Date(`${semester.endKey}T23:59:59+01:00`));
-  const school = schoolOfProfile(userSnap.data());
-  const personal = (kind: string) => db.collection(schoolPath(school,`users/${uid}/${kind}`));
-  const opened = personal('opened_papers');
-  const downloads = personal('downloaded_papers');
-  const bookmarks = personal('bookmarks');
-  const courses = personal('recent_courses');
-
-  const safe = async (run: () => Promise<number>) => {
-    try {
-      return await run();
-    } catch (error) {
-      console.error('Study card count skipped:', error);
-      return 0;
-    }
-  };
-
-  const [papersSemester, papersAll, downloadsSemester, downloadsAll, bookmarksSemester, bookmarksAll, coursesSemester, coursesAll] = await Promise.all([
-    safe(() => countOf(opened.where('semesterKey', '==', semester.key))),
-    safe(() => countOf(opened)),
-    safe(() => countOf(downloads.where('downloadedAt', '>=', start).where('downloadedAt', '<=', end))),
-    safe(() => countOf(downloads)),
-    safe(() => countOf(bookmarks.where('savedAt', '>=', start).where('savedAt', '<=', end))),
-    safe(() => countOf(bookmarks)),
-    safe(() => countOf(courses.where('viewedAt', '>=', start).where('viewedAt', '<=', end))),
-    safe(() => countOf(courses)),
+  const config = await getWrappedConfig();
+  if (typeof campaignId !== 'string' || campaignId !== config.campaignId ||
+      !await isWrappedAvailableForUser(uid, config, now || new Date())) unavailable();
+  const userSnap = await db.doc(`users/${uid}`).get();
+  if (!userSnap.exists) unavailable();
+  const start = Timestamp.fromDate(new Date(config.studyStartsOn + 'T00:00:00+01:00'));
+  // Exclusive next-day boundary includes every timestamp on the final day.
+  const end = Timestamp.fromDate(new Date(shiftDayKey(config.studyEndsOn, 1) + 'T00:00:00+01:00'));
+  const range = (query: Query, field: string) => query.where(field, '>=', start).where(field, '<', end);
+  const schoolRefs = await db.collection('schools').listDocuments();
+  const campuses = [...new Set([LEGACY, ...schoolRefs.map(ref => ref.id).filter(validSchool)])];
+  const [campusActivity, evidence, studyDays, usage] = await Promise.all([
+    Promise.all(campuses.map(async campus => {
+      const personal = (kind: string) => db.collection(schoolPath(campus, `users/${uid}/${kind}`));
+      const opens = personal('opened_papers');
+      const [first, last, downloads, bookmarks, recent] = await Promise.all([
+        range(opens, 'openedAt').select('paperId').get(),
+        range(opens, 'lastOpenedAt').select('paperId').get(),
+        countOf(range(personal('downloaded_papers'), 'downloadedAt')),
+        countOf(range(personal('bookmarks'), 'savedAt')),
+        range(personal('recent_courses'), 'viewedAt').select('courseId').get(),
+      ]);
+      return { campus, papers: [...first.docs, ...last.docs].map(d => ({ campus, paperId: d.id })),
+        downloads, bookmarks, recent: recent.docs.map(d => ({ campus, courseId: d.id })) };
+    })),
+    db.collection(`users/${uid}/wrapped_paper_days`).where('day', '>=', config.studyStartsOn)
+      .where('day', '<=', config.studyEndsOn).select('day','campus','paperId').get(),
+    db.collection(`users/${uid}/study_days`).where(FieldPath.documentId(), '>=', config.studyStartsOn)
+      .where(FieldPath.documentId(), '<=', config.studyEndsOn).select('day').get(),
+    db.collection('ai_usage').where('uid', '==', uid).select('used','day').get(),
   ]);
-
-  let stackySemester = 0;
-  let stackyAll = 0;
-  try {
-    const usage = await db.collection('ai_usage').where('uid', '==', uid).select('used', 'day').get();
-    usage.forEach((item) => {
-      const used = Math.max(0, Math.round(Number(item.data().used) || 0));
-      stackyAll += used;
-      const day = dayFromUsage(item.id, item.data().day);
-      if (day && inSemester(day, semester)) stackySemester += used;
-    });
-  } catch (error) {
-    console.error('Study card Stacky count skipped:', error);
-  }
-
-  let dayKeys: string[] = [];
-  try {
-    const days = await db.collection(`users/${uid}/study_days`).get();
-    dayKeys = days.docs.map((item) => item.id).filter((id) => /^\d{4}-\d{2}-\d{2}$/.test(id));
-  } catch (error) {
-    console.error('Study card days skipped:', error);
-  }
-  const activeDaysSemester = dayKeys.filter((day) => inSemester(day, semester) && day <= today).length;
-  const streak = currentStreak(dayKeys, today);
-
-  let memberNumber = storedMember;
-  let students: number | null = null;
-  try {
-    students = await countOf(db.collection('users').where('createdAt', '>', Timestamp.fromMillis(1)));
-    if (!memberNumber) {
-      const createdAt = userSnap.data()?.createdAt;
-      if (createdAt) {
-        const before = await countOf(db.collection('users').where('createdAt', '<', createdAt));
-        memberNumber = before + 1;
-        await userRef.set({ memberNumber }, { merge: true });
-      }
-    }
-  } catch (error) {
-    console.error('Study card member number skipped:', error);
-  }
-
-  const departmentId = String(userSnap.data()?.departmentId || '').trim();
-  const ranked = departmentId && departmentId !== 'General' && !departmentId.includes('/') && departmentId.length <= 80;
-  const score = studyScore({
-    papers: papersSemester,
-    downloads: downloadsSemester,
-    stacky: stackySemester,
-    activeDays: activeDaysSemester,
-    bookmarks: bookmarksSemester,
+  const newEvidence = evidence.docs.flatMap(doc => {
+    const data = doc.data(), day = data.day, campus = data.campus, paperId = data.paperId;
+    if (!inWindow(day, config) || !validSchool(campus) || !asId(paperId) ||
+      doc.id !== day + '_' + campus + '_' + paperId) return [];
+    return [{ campus, paperId }];
   });
-  let percentile: { topPercent: number; cohort: number } | null = null;
-  try {
-    const rankRef = db.doc(`study_ranks/${uid}`);
-    if (!ranked) {
-      await rankRef.delete().catch(() => undefined);
-    } else {
-      await rankRef.set({
-        departmentId,
-        semesterKey: semester.key,
-        score,
-        updatedAt: FieldValue.serverTimestamp(),
-      });
-      const base = db.collection('study_ranks')
-        .where('departmentId', '==', departmentId)
-        .where('semesterKey', '==', semester.key);
-      const cohort = await countOf(base);
-      const higher = await countOf(base.where('score', '>', score));
-      percentile = percentileFromScores(higher, cohort);
-    }
-  } catch (error) {
-    console.error('Study card percentile skipped:', error);
-    percentile = null;
+  const papers = mergePaperEvidence([...campusActivity.flatMap(row => row.papers), ...newEvidence]);
+  const uniqueDays = [...new Set(studyDays.docs.map(doc => doc.id).filter(day => inWindow(day, config)))];
+  const stacky = usage.docs.reduce((total, doc) => {
+    const data = doc.data(), day = dayFromUsage(doc.id, data.day);
+    return inWindow(day, config) ? total + knownCount(data.used) : total;
+  }, 0);
+  const paperMetadata = await fetchDocs(papers.map(row => db.doc(schoolPath(row.campus, 'papers/' + row.paperId))));
+  const courseRefs = new Map<string, DocumentReference>();
+  for (const item of campusActivity.flatMap(row => row.recent)) {
+    if (!asId(item.courseId)) continue;
+    const ref = db.doc(schoolPath(item.campus, 'courses/' + item.courseId));
+    courseRefs.set(ref.path, ref);
   }
-
+  for (const row of papers) {
+    const paper = paperMetadata.get(schoolPath(row.campus, 'papers/' + row.paperId));
+    const id = asId(paper?.courseId);
+    if (id) {
+      const ref = db.doc(schoolPath(row.campus, 'courses/' + id));
+      courseRefs.set(ref.path, ref);
+    }
+  }
+  const courseMetadata = await fetchDocs([...courseRefs.values()]);
+  const courseKeys = new Set<string>();
+  // Only real catalogue records count toward course engagement.
+  const canonicalCourse = (campus: string, path: string, code: string) =>
+    code ? campus + ':code:' + code.replace(/\s+/g, '').toUpperCase() : path;
+  for (const [path, course] of courseMetadata) {
+    const campus = path.startsWith('schools/') ? path.split('/')[1] : LEGACY;
+    const key = canonicalCourse(campus, path, cleanLabel(course.code));
+    if (key) courseKeys.add(key);
+  }
+  const perCourse = new Map<string, CourseMetric>();
+  for (const row of papers) {
+    const paper = paperMetadata.get(schoolPath(row.campus, 'papers/' + row.paperId));
+    if (!paper) continue;
+    const id = asId(paper.courseId);
+    const coursePath = id ? schoolPath(row.campus, 'courses/' + id) : '';
+    const catalogue = courseMetadata.get(coursePath);
+    // Trusted paper metadata is itself valid historical course evidence, even
+    // if a course has since been removed. IDs remain campus-scoped.
+    const code = cleanLabel(catalogue?.code) || cleanLabel(paper.code);
+    const courseKey = canonicalCourse(row.campus, coursePath, code);
+    if (!courseKey) continue;
+    courseKeys.add(courseKey);
+    const label = code || cleanLabel(catalogue?.title);
+    if (!label) continue;
+    const prev = perCourse.get(courseKey);
+    perCourse.set(courseKey, { label: prev?.label || label, papers: (prev?.papers || 0) + 1 });
+  }
+  let inviteCode = '', inviteUrl = getPublicAppUrl();
+  if (config.invites) {
+    try {
+      const invite = await ensureReferralCode(uid);
+      inviteCode = invite.code;
+      inviteUrl = `${getPublicAppUrl()}/signup?ref=${invite.code}`;
+    } catch (error) {
+      // Referral availability must not manufacture activity or prevent a recap.
+      console.error('Wrapped invite skipped:', error);
+    }
+  }
+  const current = await getWrappedConfig();
+  if (current.revision !== config.revision || current.campaignId !== campaignId ||
+    !await isWrappedAvailableForUser(uid, current, now || new Date()) ||
+    (await db.doc(`deleted_accounts/${uid}`).get()).exists) unavailable();
   return {
-    papersSemester,
-    papersAll,
-    downloadsSemester,
-    downloadsAll,
-    bookmarksSemester,
-    bookmarksAll,
-    stackySemester,
-    stackyAll,
-    coursesSemester,
-    coursesAll,
-    activeDaysSemester,
-    streak,
-    memberNumber,
-    students: students && students > 0 ? students : null,
-    percentile,
-    inviteCode,
-    inviteUrl,
-    limited: false,
+    campaignId: config.campaignId, sessionLabel: config.sessionLabel,
+    papersSession: papers.length,
+    coursesSession: courseKeys.size,
+    activeDaysSession: uniqueDays.length,
+    longestStreak: longestStudyStreak(uniqueDays, config),
+    stackySession: stacky,
+    downloadsSession: campusActivity.reduce((n,row) => n + row.downloads, 0),
+    bookmarksSession: campusActivity.reduce((n,row) => n + row.bookmarks, 0),
+    topCourse: chooseTopCourse([...perCourse]),
+    // Existing contributor count has no reliable per-contribution date.
+    contributorCount: null,
+    // The old rankings only measured one semester among self-refreshing
+    // accounts. They are not an annual cohort and must never be repurposed.
+    percentile: null,
+    inviteCode, inviteUrl,
   };
 }

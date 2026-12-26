@@ -524,8 +524,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
         <SettingsSection title="Study">
           {wrapped && <SettingsRow
             icon={<IdCard {...icon} />}
-            title="Your Study Card"
-            subtitle={wrapped.sharing ? 'Semester wrapped, ready to share' : 'Your semester in review'}
+            title="Your PaperStack Wrapped"
+            subtitle={wrapped.sharing ? 'Your annual recap is ready to share' : 'Your academic session in review'}
             onClick={() => navigate('/study-card')}
           />}
           <SettingsRow
