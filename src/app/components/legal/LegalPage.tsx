@@ -1,38 +1,32 @@
 import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { SUPPORT_EMAIL, SUPPORT_MAILTO, WHATSAPP_NUMBER, WHATSAPP_URL } from '@/lib/siteConfig';
+import { SUPPORT_EMAIL, SUPPORT_MAILTO } from '@/lib/siteConfig';
 
-export const LEGAL_EFFECTIVE_DATE = '6 December 2026';
+export const LEGAL_SUPPORT_EMAIL = SUPPORT_EMAIL;
+
+export const LEGAL_EFFECTIVE_DATE = '26 December 2026';
 
 export const LEGAL_PATHS = [
   { href: '/terms', label: 'Terms' },
   { href: '/privacy', label: 'Privacy' },
-  { href: '/copyright', label: 'Copyright' },
   { href: '/refunds', label: 'Refunds' },
 ] as const;
 
-export function prettyWhatsApp(value: string = WHATSAPP_NUMBER): string {
-  if (value.startsWith('234') && value.length === 13) {
-    return `+234 ${value.slice(3, 6)} ${value.slice(6, 9)} ${value.slice(9)}`;
-  }
-  return `+${value}`;
-}
-
-export function copyrightMailto(): string {
+export function contentRightsMailto(): string {
   const body = [
-    'Please remove the following material from PaperStack.',
+    'I am reporting a potential rights issue with the following material.',
     '',
     'Your name:',
     'Email:',
     'School, department, or organisation (if any):',
     'Paper (course code, year, and the link):',
-    'What to remove:',
+    'Specific material and basis of claim:',
     '',
     'I have a good-faith belief that this material is not authorised to be on PaperStack.',
     'I am the rights holder, or I am allowed to act for the rights holder.',
   ].join('\n');
-  return `${SUPPORT_MAILTO}?subject=${encodeURIComponent('Copyright removal request')}&body=${encodeURIComponent(body)}`;
+  return `${SUPPORT_MAILTO}?subject=${encodeURIComponent('Content rights concern')}&body=${encodeURIComponent(body)}`;
 }
 
 export function refundMailto(): string {
@@ -64,9 +58,9 @@ export function LegalLink({ to, children }: { to: string; children: ReactNode })
   );
 }
 
-export function LegalSection({ title, children }: { title: string; children: ReactNode }) {
+export function LegalSection({ title, children, id }: { title: string; children: ReactNode; id?: string }) {
   return (
-    <section className="space-y-2">
+    <section id={id} className="space-y-2 scroll-mt-8">
       <h2 className="text-base font-semibold text-foreground">{title}</h2>
       {children}
     </section>
@@ -79,8 +73,7 @@ export function LegalContact() {
       <p>
         Email{' '}
         <LegalLink to={SUPPORT_MAILTO}>{SUPPORT_EMAIL}</LegalLink>
-        {' '}or message us on WhatsApp at{' '}
-        <LegalLink to={WHATSAPP_URL}>{prettyWhatsApp()}</LegalLink>.
+        .
       </p>
     </LegalSection>
   );
