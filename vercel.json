@@ -147,6 +147,10 @@
       "destination": "/refunds/index.html"
     },
     {
+      "source": "/join-the-team",
+      "destination": "/join-the-team/index.html"
+    },
+    {
       "source": "/(admin|ai-preview|home|explore|library|profile|notifications|past-questions|view-paper|course|timetable|premium|payment|repeated-questions|academic|calculator|help|welcome|signin|signup|setup|splash|stacky|study-card|gift|403)(/.*)?",
       "destination": "/noindex.html"
     },

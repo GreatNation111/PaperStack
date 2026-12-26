@@ -46,6 +46,10 @@ export const SITE_INDEXABLE_PAGES: Record<string, { title: string; description: 
     description:
       'When PaperStack refunds a Pro payment, and how Google Play and Apple refunds work.',
   },
+  '/join-the-team': {
+    title: 'Join the Team | PaperStack Nigeria',
+    description: 'Volunteer as a campus contributor and help PaperStack build a trusted past questions library across Nigerian universities and polytechnics.',
+  },
 };
 
 /**

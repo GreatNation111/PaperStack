@@ -56,6 +56,7 @@ const HelpSupport = lazy(() => import('@/app/components/HelpSupport').then(m => 
 const PrivacyPolicy = lazy(() => import('@/app/components/PrivacyPolicy').then(m => ({ default: m.default })));
 const TermsOfService = lazy(() => import('@/app/components/TermsOfService').then(m => ({ default: m.default })));
 const CopyrightPolicy = lazy(() => import('@/app/components/CopyrightPolicy').then(m => ({ default: m.default })));
+const JoinTheTeam = lazy(() => import('@/app/components/JoinTheTeam'));
 const RefundPolicy = lazy(() => import('@/app/components/RefundPolicy').then(m => ({ default: m.default })));
 const AiPreviewPage = lazy(() => import('@/features/ai/AiPreviewPage'));
 const StackyScreen = lazy(() => import('@/features/ai/StackyScreen').then(m => ({ default: m.StackyScreen })));
@@ -218,7 +219,7 @@ function AppContent() {
     rememberReferralCode(new URLSearchParams(location.search).get('ref'));
   }, [location.search]);
 
-  const skipBootSplash = ['/signin', '/signup', '/welcome', '/setup', '/privacy', '/tos', '/terms', '/copyright', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
+  const skipBootSplash = ['/signin', '/signup', '/welcome', '/setup', '/privacy', '/tos', '/terms', '/copyright', '/join-the-team', '/refunds', '/payment/callback', '/payment/gift', '/ai-preview'].includes(location.pathname)
     || location.pathname.startsWith('/gift/');
   const [bootSplashDone, setBootSplashDone] = useState(skipBootSplash);
   // Drop the pre-paint landing conceal once the app shell has committed.
@@ -399,6 +400,7 @@ function AppContent() {
               <Route path="/terms" element={<TermsOfService />} />
               <Route path="/tos" element={<Navigate to="/terms" replace />} />
               <Route path="/copyright" element={<CopyrightPolicy />} />
+              <Route path="/join-the-team" element={<JoinTheTeam />} />
               <Route path="/refunds" element={<RefundPolicy />} />
 
               {/* Splash/Index */}
