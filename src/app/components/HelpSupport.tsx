@@ -3,7 +3,7 @@ import { usesAndroidNavigation } from '@/native/platform';
 import { ArrowLeft, Mail, MessageCircle, HelpCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'motion/react';
-import { SUPPORT_EMAIL, WHATSAPP_URL } from '@/lib/siteConfig';
+import { SUPPORT_MAILTO, WHATSAPP_URL } from '@/lib/siteConfig';
 
 export function HelpSupport() {
     const navigate = useNavigate();
@@ -14,7 +14,7 @@ export function HelpSupport() {
     };
 
     const handleEmail = () => {
-        window.location.href = `mailto:${SUPPORT_EMAIL}`;
+        window.location.href = SUPPORT_MAILTO;
     };
 
     return (
