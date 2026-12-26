@@ -298,11 +298,12 @@ assert.equal(pickStudyCampaign({
 }), null);
 assert.ok(NUDGE_DAYS.includes(1) && EXAM_LEAD_DAYS.includes(14));
 
-assert.match(HERO.sub, /Past questions for adult tertiary students across Nigeria/);
+assert.match(HERO.sub, /Past questions for students across Nigeria/);
 assert.match(HERO.titleAccent, /Read it before you write it/);
 assert.equal(HERO_ALTERNATIVES.length, 2);
 for (const line of [HERO.titleAccent, HERO.sub, ...HERO_ALTERNATIVES.flatMap((item) => [item.title, item.sub])]) {
     assert.doesNotMatch(line, /firebase|webhook|serverless|api\b|token/i);
+    assert.doesNotMatch(line, /adult tertiary students|aged 18|18\+/i);
 }
 assert.match(inviteShareText('https://paperstack.ng/signup?ref=abcd2345'), /paperstack\.ng/);
 

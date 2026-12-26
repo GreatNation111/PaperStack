@@ -63,7 +63,7 @@ function PapersCta({ subject }: { subject: string }) {
     <aside className="mt-10 rounded-3xl bg-[#0A2540] text-white p-6 sm:p-9">
       <h2 className="text-2xl font-extrabold mb-3 break-words">Open the full {subject} papers</h2>
       <p className="text-white/80 leading-relaxed max-w-2xl">
-        This page is the map. PaperStack accounts are for adults aged 18 and over. Create a free account or sign in to read the complete papers.
+        This page is the map. Create a free account, or sign in, when you want to read the complete papers.
       </p>
       <div className="mt-6 flex flex-col sm:flex-row gap-3">
         <a href="/signup" className="inline-flex justify-center rounded-2xl bg-[#4F46E5] px-5 py-3 font-bold hover:bg-indigo-500">

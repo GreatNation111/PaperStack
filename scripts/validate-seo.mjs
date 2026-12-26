@@ -69,6 +69,9 @@ assert.match(privacyHtml, /26 December 2026/);
 assert.match(privacyHtml, /support@paperstack\.ng/);
 assert.doesNotMatch(privacyHtml, /babalolagreatnation@gmail\.com/);
 assert.match(termsHtml, /id="content-rights"/);
+assert.match(termsHtml, /adults aged 18 or older/);
+assert.match(privacyHtml, /adults aged 18 or older/);
+assert.match(privacyHtml, /self-attestation/);
 assert.match(termsHtml, /Exam Week/);
 assert.match(termsHtml, /Content rights and concerns/);
 assert.match(refundsHtml, /Google Play/);
@@ -88,6 +91,13 @@ function validateContactHtml(folder) {
     if (entry.isDirectory()) validateContactHtml(file);
     else if (entry.isFile() && entry.name.endsWith('.html')) {
       const html = readFileSync(file, 'utf8');
+      const relative = path.relative(distRoot, file).replaceAll('\\', '/');
+      // Keep age eligibility prominently disclosed in legal/account flows,
+      // not repeated across the public study catalog, metadata or marketing.
+      if (!['terms/index.html', 'privacy/index.html', 'refunds/index.html', 'delete-account/index.html'].includes(relative)) {
+        assert.doesNotMatch(html, /aged 18(?: and over| or older|\+)|18 years and over|adult (?:tertiary )?students|accounts are for adults/i,
+          `age-gate marketing copy leaked into ${relative}`);
+      }
       assert.doesNotMatch(html, retiredSupportEmail, `old public support address leaked into ${file}`);
       for (const link of html.matchAll(/href="mailto:([^?"]+)/gi)) {
         assert.equal(decodeURIComponent(link[1]), siteConfig.supportEmail, `public contact mailto in ${file}`);
@@ -204,8 +214,8 @@ assert.equal(homeHtml.match(/<script type="application\/ld\+json">/g).length, 1,
 assert.match(homeHtml, /<h1[\s\S]*See which exam questions your school/);
 assert.match(homeHtml, /keeps bringing back/);
 assert.match(homeHtml, /Type your course code/);
-assert.match(homeHtml, /built for Nigerian university and polytechnic students aged 18 and over/);
-assert.match(homeHtml, /Built for adult students in Nigeria/);
+assert.match(homeHtml, /built for Nigerian university and polytechnic students/);
+assert.match(homeHtml, /Built for students in Nigeria/);
 assert.doesNotMatch(homeHtml, /students signed up/, 'do not prerender a guessed or zero signup count');
 assert.match(homeHtml, /Find your/);
 assert.match(homeHtml, /More schools are on the way/);
