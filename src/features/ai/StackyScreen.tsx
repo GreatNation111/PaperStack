@@ -861,7 +861,7 @@ export function StackyScreen({ studentName, isPro }: { studentName: string; isPr
   return (
     <div
       className="flex flex-col bg-background text-foreground"
-      style={{ height: isNativeApp() ? 'var(--ps-viewport-height, 100dvh)' : '100dvh', paddingBottom: isNativeApp() ? 'var(--ps-tab-space)' : 'calc(8rem + env(safe-area-inset-bottom, 0px) + ' + inset + 'px)' }}
+      style={{ height: isNativeApp() ? 'var(--ps-viewport-height, 100dvh)' : '100dvh', paddingBottom: isNativeApp() ? 'var(--ps-tab-space)' : usesAndroidNavigation() ? 'calc(var(--ps-android-nav-space, 80px) + ' + inset + 'px)' : 'calc(8rem + env(safe-area-inset-bottom, 0px) + ' + inset + 'px)' }}
       data-testid="stacky-screen"
     >
       <header data-android={usesAndroidNavigation()} className="ps-detail-header ps-safe-top flex items-center gap-2 border-b border-border bg-background px-3 py-2">

@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { SITE_ORIGIN } from '@/lib/siteConfig';
 import { installNativeShare } from './share';
-import { nativePlatform } from './platform';
+import { nativePlatform, usesAndroidNavigation } from './platform';
 
 /**
  * The store build serves local files, so `/api/*` would hit the webview.
@@ -19,12 +19,15 @@ export function installNativeApiBase(): void {
 }
 
 /**
- * Feature-detect native bridges before the first React render. No-op on the web.
+ * Set navigation presentation before the first React render. Native bridges are a no-op on the web.
  * Button taps use lightHaptic, which calls the Capacitor engine on a store build.
  */
 export function installNativeBridges(): void {
     installNativeApiBase();
     installNativeShare();
+    if (typeof document !== 'undefined' && usesAndroidNavigation()) {
+        document.documentElement.dataset.psAndroidNav = '';
+    }
     if (Capacitor.isNativePlatform()) {
         // Identify the store shell before the first render. Never style the public website as native.
         document.documentElement.dataset.psNative = nativePlatform();

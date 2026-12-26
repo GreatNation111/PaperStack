@@ -1,3 +1,5 @@
+import { AndroidDetailBar } from './StudentHeader';
+import { usesAndroidNavigation } from '@/native/platform';
 import { useState, useCallback } from 'react';
 import { ArrowLeft, Bell, CheckCircle, AlertCircle, Trash2, Loader2 } from 'lucide-react';
 import { NotificationSkeletonList, SkeletonReveal } from './LoadingSkeleton';
@@ -332,6 +334,17 @@ export function Notifications({ onBack }: NotificationsProps) {
   return (
     <div className="pb-24 min-h-screen">
       {/* Header */}
+      {usesAndroidNavigation() ? (
+        <AndroidDetailBar title="Notifications" onBack={onBack}>
+          {effectiveUnreadCount > 0 && (
+            <button type="button" onClick={handleMarkAll} disabled={markingAll}
+              className="min-h-12 px-2 text-sm font-medium text-primary disabled:opacity-60 flex items-center gap-1">
+              {markingAll && <Loader2 className="w-3 h-3 animate-spin" />}
+              Read all
+            </button>
+          )}
+        </AndroidDetailBar>
+      ) : (
       <div className="px-6 py-8 border-b border-border flex items-center justify-between sticky top-0 bg-background/80 backdrop-blur-md z-10">
         <div className="flex items-center gap-4">
           <button onClick={onBack} className="text-foreground p-1 -ml-1 hover:bg-muted rounded-full">
@@ -350,6 +363,7 @@ export function Notifications({ onBack }: NotificationsProps) {
           </button>
         )}
       </div>
+      )}
 
       {/* Real Notifications */}
       <div className="px-6 py-6">
