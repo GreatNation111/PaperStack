@@ -70,6 +70,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/delete-account", "destination": "/delete-account/index.html" },
     {
       "source": "/__/auth/:path*",
       "destination": "https://paperstack-96201.firebaseapp.com/__/auth/:path*"

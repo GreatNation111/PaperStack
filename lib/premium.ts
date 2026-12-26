@@ -1,3 +1,4 @@
+import { FieldValue } from 'firebase-admin/firestore';
 import {effectivePricing} from '../src/lib/schoolPolicy.js';
 import {schoolPath,schoolOfProfile,paymentSchool} from '../src/lib/campus.js';
 import { createHmac, randomBytes, timingSafeEqual } from 'crypto';
@@ -277,6 +278,21 @@ export async function grantPremiumFromPayment(params: {
         }
 
         const userRef = db.doc(`users/${params.userId}`);
+        const deleted = await tx.get(db.doc(`deleted_accounts/${params.userId}`));
+        if (deleted.exists) {
+            // An already-authorised payment may arrive after account closure. Keep the
+            // receipt for reconciliation instead of resurrecting access or charging again.
+            tx.set(paymentRef, {
+                reference: params.reference, userId: params.userId, amount: params.amount,
+                currency: 'NGN', status: 'success', planId: params.plan.id,
+                planName: params.plan.name, paidAt: params.paidAt || new Date().toISOString(),
+                autoRenew: false, provider: params.provider || 'paystack',
+                accountDeleted: true, requiresPaymentReview: true,
+                email: FieldValue.delete(), updatedAt: new Date(),
+                ...(params.store ? { store: params.store } : {}),
+            }, { merge: true });
+            return { alreadyProcessed: false, refunded: false, expiresAt: undefined, accountDeleted: true };
+        }
         const userSnap = await tx.get(userRef);
         if (!userSnap.exists) {
             throw new Error('User not found');
@@ -369,7 +385,7 @@ export async function grantPremiumFromPayment(params: {
         return { alreadyProcessed: false, expiresAt, reusable, refunded:false };
     });
 
-    await syncContributorPremium(params.userId, true);
+    if (!result.accountDeleted && !(await db.doc(`deleted_accounts/${params.userId}`).get()).exists) await syncContributorPremium(params.userId, true);
     return result;
 }
 

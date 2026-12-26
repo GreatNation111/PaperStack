@@ -84,6 +84,7 @@ export async function runAutoRenewals(dryRun = false) {
             continue;
         }
 
+        if ((await db.doc(`deleted_accounts/${userDoc.id}`).get()).exists) continue;
         attempted += 1;
         if (dryRun) continue;
 
@@ -105,6 +106,10 @@ export async function runAutoRenewals(dryRun = false) {
                 initializedAt: new Date(),
                 updatedAt: new Date(),
             });
+            if ((await db.doc(`deleted_accounts/${userDoc.id}`).get()).exists) {
+                await db.doc(`payments/${reference}`).set({ status: 'cancelled', autoRenew: false, accountDeleted: true, email: FieldValue.delete() }, { merge: true });
+                continue;
+            }
             const chargeResponse = await fetch('https://api.paystack.co/transaction/charge_authorization', {
                 method: 'POST',
                 headers: {
@@ -152,6 +157,7 @@ export async function runAutoRenewals(dryRun = false) {
             renewed += 1;
         } catch (error: any) {
             failed += 1;
+            if ((await db.doc(`deleted_accounts/${userDoc.id}`).get()).exists) continue;
             await userDoc.ref.update({
                 autoRenew: false,
                 autoRenewLastError: error?.message || 'Auto-renew failed',

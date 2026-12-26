@@ -120,6 +120,7 @@ export async function redeemGift(code: string, recipientId: string, typedPhone?:
         const gift = giftSnap.data() || {};
         const purchaserId = text(gift.purchaserId) || '';
         const purchaserRef = db.doc(`users/${purchaserId}`);
+        if ((await tx.get(db.doc(`deleted_accounts/${recipientId}`))).exists) return { ok: false as const, reason: 'missing' as const };
         const recipientSnap = await tx.get(recipientRef);
         const purchaserSnap = purchaserId ? await tx.get(purchaserRef) : null;
         if (!recipientSnap.exists) return { ok: false as const, reason: 'missing' as const };

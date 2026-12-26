@@ -71,6 +71,7 @@ export async function applyReferralReward(
     const now = new Date();
     const result = await db.runTransaction(async (tx) => {
         const inviteeRef = db.doc(`users/${inviteeId}`);
+        if ((await tx.get(db.doc(`deleted_accounts/${inviteeId}`))).exists) return { ok: false as const, reason: 'missing' as const };
         const inviteeSnap = await tx.get(inviteeRef);
         if (!inviteeSnap.exists) return { ok: false as const, reason: 'missing' as const };
         const invitee = inviteeSnap.data() || {};
@@ -92,6 +93,7 @@ export async function applyReferralReward(
         if (typeof inviterId !== 'string' || !inviterId) return blocked('missing');
 
         const inviterRef = db.doc(`users/${inviterId}`);
+        if ((await tx.get(db.doc(`deleted_accounts/${inviterId}`))).exists) return blocked('missing');
         const inviterSnap = await tx.get(inviterRef);
         if (!inviterSnap.exists || inviterSnap.data()?.referralCode !== code) return blocked('missing');
         const inviter = inviterSnap.data() || {};

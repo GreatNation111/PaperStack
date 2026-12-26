@@ -33,9 +33,10 @@ export async function recordWrappedTelemetry(uid: string, raw: unknown, now = ne
   const sessionRef = root.collection('sessions').doc(hash(actor + ':' + event.session));
   const configRef = db.doc(CONFIG_PATH);
   return db.runTransaction(async tx => {
-    const [configSnap, person, daily, sessionSnap] = await Promise.all([
-      tx.get(configRef), tx.get(personRef), tx.get(dailyPersonRef), tx.get(sessionRef),
+    const [configSnap, person, daily, sessionSnap, deleted] = await Promise.all([
+      tx.get(configRef), tx.get(personRef), tx.get(dailyPersonRef), tx.get(sessionRef), tx.get(db.doc(`deleted_accounts/${uid}`)),
     ]);
+    if (deleted.exists) return { recorded: false };
     const config = configSnap.exists ? parseWrappedConfig(configSnap.data()) : WRAPPED_DEFAULTS;
     if (!config || !config.analytics || !wrappedAvailable(config, day) || (!config.sharing && event.event !== 'view' && event.event !== 'finish')) return { recorded: false };
     const count = Number(daily.data()?.events) || 0;
@@ -52,7 +53,7 @@ export async function recordWrappedTelemetry(uid: string, raw: unknown, now = ne
     const campus = String(person.data()?.campus || school);
     tx.set(personRef, { campus, ...(key ? { [key]: true } : {}) }, { merge: true });
     tx.set(dailyPersonRef, { events: FieldValue.increment(1), [event.event]: FieldValue.increment(1), ...(key ? { [key]: true } : {}) }, { merge: true });
-    tx.set(sessionRef, next);
+    tx.set(sessionRef, { ...next, actor });
     tx.set(root.collection('totals').doc(String(shard)), seasonDelta, { merge: true });
     tx.set(root.collection('days').doc(day + '_' + shard), dailyDelta, { merge: true });
     tx.set(root.collection('campuses').doc(campus + '_' + shard), { ...seasonDelta, campus }, { merge: true });
