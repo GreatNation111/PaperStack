@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { App } from '@capacitor/app';
+import type { PluginListenerHandle } from '@capacitor/core';
 import { Keyboard, KeyboardResize } from '@capacitor/keyboard';
 import { Network } from '@capacitor/network';
 import { SplashScreen } from '@capacitor/splash-screen';
@@ -8,91 +9,191 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { useAuth } from '@/app/context/AuthContext';
 import { nativePathFromUrl, pathFromPushData } from './deepLinks';
 import { configureStoreBilling, logOutStoreBilling, storeBillingEnabled } from './billing';
-import { isNativeApp } from './platform';
+import { isNativeApp, nativePlatform } from './platform';
 import { listenForNativePush, registerNativePush, setNativePushUid } from './push';
+import { refreshNativeNotificationPermission } from '@/lib/notificationPrompt';
+import { dismissNativeOverlay, nativeBackAction, visibleNativeOverlay, visibleViewportHeight } from './experience';
 
 const LIGHT_BACKGROUND = '#FAFAFA';
 const DARK_BACKGROUND = '#0F0F0F';
+const AUTH_BACKGROUND = '#101454';
+const AUTH_ROUTES = new Set(['/signin', '/signup', '/welcome', '/setup']);
 
-function themeIsDark(): boolean {
-    return document.documentElement.classList.contains('dark');
-}
-
-async function applyStatusBar(): Promise<void> {
-    const dark = themeIsDark();
-    await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light });
-    await StatusBar.setBackgroundColor({ color: dark ? DARK_BACKGROUND : LIGHT_BACKGROUND });
-    await StatusBar.setOverlaysWebView({ overlay: false });
+async function applyStatusBar(path: string): Promise<void> {
+    const auth = AUTH_ROUTES.has(path);
+    const dark = auth || document.documentElement.classList.contains('dark');
+    const color = auth ? AUTH_BACKGROUND : dark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+    // Android 15+ enforces edge-to-edge. Treat unsupported methods independently;
+    // preserve the existing inset ownership, rather than toggling geometry on failure.
+    await StatusBar.setOverlaysWebView({ overlay: false }).catch(() => undefined);
+    await StatusBar.setBackgroundColor({ color }).catch(() => undefined);
+    await StatusBar.setStyle({ style: dark ? Style.Dark : Style.Light }).catch(() => undefined);
 }
 
 /**
- * Native-only shell. On the web this renders nothing and does not call plugins.
- * Splash, status bar, Android back, deep links, keyboard, network, push, and
- * store billing identity all stay here so the screens themselves stay shared.
+ * One native-only shell for the entire app lifetime (including auth and campus
+ * loading/error screens). Browser and PWA do not call plugins.
  */
 export function NativeShell() {
     const native = isNativeApp();
     const navigate = useNavigate();
+    const location = useLocation();
     const { user, userProfile } = useAuth();
-    const [offline, setOffline] = useState(false);
+    // React Router's navigate identity may change on a route transition. Listener
+    // registrations and cold-launch handling must not start again on each route.
+    const current = useRef({ navigate, location, user });
+    current.current = { navigate, location, user };
 
     useEffect(() => {
         if (!native) return;
+        void applyStatusBar(location.pathname);
+    }, [native, location.pathname]);
+
+    useEffect(() => {
+        if (!native) return;
+        const root = document.documentElement;
+        const isAndroid = nativePlatform() === 'android';
         let removed = false;
+        let keyboardHeight = 0;
+        let restingHeight = window.innerHeight;
+        let restingWidth = window.innerWidth;
+        let connected = navigator.onLine;
+        const handles: Promise<PluginListenerHandle>[] = [];
+
         const openUrl = (raw: string | undefined) => {
             if (!raw || removed) return;
             const path = nativePathFromUrl(raw);
-            if (path) navigate(path);
+            if (path) current.current.navigate(path);
         };
-
-        void SplashScreen.hide().catch(() => undefined);
-        void applyStatusBar().catch(() => undefined);
-        void Keyboard.setResizeMode({ mode: KeyboardResize.Body }).catch(() => undefined);
-        void listenForNativePush((data) => {
+        const frame = window.requestAnimationFrame(() => {
+            void SplashScreen.hide().catch(() => undefined);
+        });
+        if (!isAndroid) void Keyboard.setResizeMode({ mode: KeyboardResize.Body }).catch(() => undefined);
+        const cleanupPush = listenForNativePush((data) => {
+            if (removed) return;
             const path = pathFromPushData(data);
-            if (path) navigate(path);
+            if (path) current.current.navigate(path);
         });
 
+        let wasDark = root.classList.contains('dark');
         const observer = new MutationObserver(() => {
-            void applyStatusBar().catch(() => undefined);
+            const dark = root.classList.contains('dark');
+            if (dark === wasDark) return;
+            wasDark = dark;
+            void applyStatusBar(current.current.location.pathname);
         });
-        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+        observer.observe(root, { attributes: true, attributeFilter: ['class'] });
 
-        const back = App.addListener('backButton', ({ canGoBack }) => {
-            const exitReader = document.querySelector<HTMLButtonElement>('[data-exit-reader]');
-            if (exitReader) { exitReader.click(); return; }
-            if (canGoBack) window.history.back();
-            else void App.exitApp();
-        });
-        const links = App.addListener('appUrlOpen', (event) => openUrl(event.url));
+        const updateViewport = () => {
+            const viewport = window.visualViewport;
+            const shifted = Math.abs(window.innerWidth - restingWidth) > 20;
+            if (shifted) {
+                restingWidth = window.innerWidth;
+                restingHeight = window.innerHeight;
+            } else if (!keyboardHeight) {
+                restingHeight = Math.max(restingHeight, window.innerHeight);
+            }
+            root.style.setProperty('--ps-viewport-height', visibleViewportHeight({
+                layoutHeight: window.innerHeight,
+                visualHeight: viewport?.height,
+                visualScale: viewport?.scale,
+                restingHeight,
+                keyboardHeight,
+            }) + 'px');
+        };
+        const keyboardShown = ({ keyboardHeight: height }: { keyboardHeight: number }) => {
+            if (removed) return;
+            keyboardHeight = Math.max(0, height);
+            if (keyboardHeight > 0) root.dataset.psKeyboardOpen = '';
+            updateViewport();
+        };
+        const keyboardHidden = () => {
+            if (removed) return;
+            keyboardHeight = 0;
+            delete root.dataset.psKeyboardOpen;
+            updateViewport();
+        };
+        handles.push(Keyboard.addListener('keyboardWillShow', keyboardShown));
+        handles.push(Keyboard.addListener('keyboardDidShow', keyboardShown));
+        handles.push(Keyboard.addListener('keyboardDidHide', keyboardHidden));
+        window.addEventListener('resize', updateViewport);
+        window.visualViewport?.addEventListener('resize', updateViewport);
+        updateViewport();
+
+        if (isAndroid) {
+            handles.push(App.addListener('backButton', ({ canGoBack }) => {
+                const overlay = visibleNativeOverlay();
+                const exitReader = document.querySelector<HTMLButtonElement>('[data-exit-reader]');
+                const action = nativeBackAction({
+                    keyboard: keyboardHeight > 0,
+                    overlay: Boolean(overlay),
+                    reader: Boolean(exitReader),
+                    canGoBack,
+                    path: current.current.location.pathname,
+                    signedIn: Boolean(current.current.user),
+                });
+                if (action === 'keyboard') {
+                    const active = document.activeElement;
+                    if (active instanceof HTMLElement) active.blur();
+                    void Keyboard.hide().catch(() => undefined);
+                } else if (action === 'overlay' && overlay) dismissNativeOverlay(overlay);
+                else if (action === 'reader') exitReader?.click();
+                else if (action === 'history') current.current.navigate(-1);
+                else if (action === 'home') current.current.navigate('/home', { replace: true });
+                else void App.minimizeApp().catch(() => App.exitApp().catch(() => undefined));
+            }));
+        }
+        handles.push(App.addListener('appUrlOpen', (event) => openUrl(event.url)));
         void App.getLaunchUrl().then((launch) => openUrl(launch?.url)).catch(() => undefined);
 
-        const mark = (connected: boolean) => {
+        const mark = (next: boolean) => {
             if (removed) return;
-            setOffline(!connected);
-            window.dispatchEvent(new Event(connected ? 'online' : 'offline'));
+            root.dataset.psNetwork = next ? 'online' : 'offline';
+            if (connected === next) return;
+            connected = next;
+            // AppContent owns the single connectivity toast; no competing fixed banner.
+            window.dispatchEvent(new Event(next ? 'online' : 'offline'));
         };
-        void Network.getStatus().then((status) => mark(status.connected)).catch(() => undefined);
-        const network = Network.addListener('networkStatusChange', (status) => mark(status.connected));
+        const refreshNetwork = () => void Network.getStatus()
+            .then((status) => mark(status.connected)).catch(() => undefined);
+        refreshNetwork();
+        handles.push(Network.addListener('networkStatusChange', (status) => mark(status.connected)));
+        void refreshNativeNotificationPermission();
+        handles.push(App.addListener('appStateChange', ({ isActive }) => {
+            if (!isActive || removed) return;
+            void applyStatusBar(current.current.location.pathname);
+            refreshNetwork();
+            void refreshNativeNotificationPermission();
+            updateViewport();
+        }));
 
+        // Register rejection handling immediately, not only when the component unmounts.
+        handles.forEach((handle) => { void handle.catch(() => undefined); });
         return () => {
             removed = true;
+            window.cancelAnimationFrame(frame);
             observer.disconnect();
-            void back.then((handle) => handle.remove());
-            void links.then((handle) => handle.remove());
-            void network.then((handle) => handle.remove());
+            window.removeEventListener('resize', updateViewport);
+            window.visualViewport?.removeEventListener('resize', updateViewport);
+            delete root.dataset.psKeyboardOpen;
+            root.style.removeProperty('--ps-viewport-height');
+            for (const handle of handles) void handle.then((value) => value.remove()).catch(() => undefined);
+            void cleanupPush.then((cleanup) => cleanup()).catch(() => undefined);
         };
-    }, [native, navigate]);
+    }, [native]);
 
     useEffect(() => {
         if (!native) return;
-        setNativePushUid(userProfile?.notificationSettings?.pushEnabled === false ? null : user?.uid || null);
+        const optedOut = userProfile?.notificationSettings?.pushEnabled === false;
+        setNativePushUid(!userProfile || optedOut ? null : user?.uid || null);
         if (!user) {
             void logOutStoreBilling();
             return;
         }
-        if (userProfile?.notificationSettings?.pushEnabled !== false) {
-            void registerNativePush(user.uid).catch((error) => {
+        // Restore an already-granted permission quietly. Only a user's explicit
+        // reminder/profile action is allowed to request the OS permission prompt.
+        if (userProfile && !optedOut) {
+            void registerNativePush(user.uid, { requestPermission: false }).catch((error) => {
                 console.error('Native push registration failed:', error);
             });
         }
@@ -101,17 +202,7 @@ export function NativeShell() {
                 console.error('Store billing setup failed:', error);
             });
         }
-    }, [native, user, userProfile?.notificationSettings?.pushEnabled]);
+    }, [native, user?.uid, Boolean(userProfile), userProfile?.notificationSettings?.pushEnabled]);
 
-    if (!native || !offline) return null;
-
-    return (
-        <div
-            role="status"
-            className="fixed inset-x-0 top-0 z-[90] bg-[#0A2540] px-4 py-2 text-center text-xs font-semibold text-white"
-            style={{ paddingTop: 'max(0.5rem, var(--ps-content-top))' }}
-        >
-            You’re offline. Saved papers in your library still open.
-        </div>
-    );
+    return null;
 }

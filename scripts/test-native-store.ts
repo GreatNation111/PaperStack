@@ -7,6 +7,27 @@ import { isSelfServiceDelete } from '../lib/accountDeletion.ts';
 import { isAllowedApiOrigin } from '../lib/http.ts';
 import { nativePathFromUrl, pathFromPushData } from '../src/native/deepLinks.ts';
 
+import { clampPaperZoom, nativeBackAction, visibleViewportHeight } from '../src/native/experience.ts';
+
+const viewport = { layoutHeight: 844, restingHeight: 844, keyboardHeight: 300 };
+assert.equal(visibleViewportHeight(viewport), 544);
+assert.equal(visibleViewportHeight({ ...viewport, layoutHeight: 544, visualHeight: 544 }), 544);
+assert.equal(visibleViewportHeight({ ...viewport, keyboardHeight: 0, visualHeight: 422, visualScale: 2 }), 844);
+assert.equal(visibleViewportHeight({ ...viewport, keyboardHeight: 0, visualHeight: 844 }), 844);
+const detail = { keyboard: false, overlay: false, reader: false, canGoBack: false, path: '/stacky', signedIn: true };
+assert.equal(nativeBackAction(detail), 'home');
+assert.equal(nativeBackAction({ ...detail, path: '/home' }), 'minimize');
+assert.equal(nativeBackAction({ ...detail, canGoBack: true }), 'history');
+assert.equal(nativeBackAction({ ...detail, canGoBack: true, reader: true }), 'reader');
+assert.equal(nativeBackAction({ ...detail, canGoBack: true, reader: true, overlay: true }), 'overlay');
+assert.equal(nativeBackAction({ ...detail, canGoBack: true, reader: true, overlay: true, keyboard: true }), 'keyboard');
+assert.equal(clampPaperZoom(0.1), 0.5);
+assert.equal(clampPaperZoom(3), 2);
+assert.equal(clampPaperZoom(1.234), 1.23);
+assert.match(readFileSync('index.html', 'utf8'), /viewport-fit=cover/);
+assert.doesNotMatch(readFileSync('index.html', 'utf8'), /user-scalable=no|maximum-scale=1/);
+assert.match(readFileSync('src/styles/native-experience.css', 'utf8'), /data-ps-native/);
+
 assert.deepEqual(STORE_PLANS.map((plan) => plan.amount), [1200, 2900, 4900]);
 assert.equal(storePriceNgn('semester'), 2900);
 assert.equal(planIdFromStoreProduct('exam_week'), 'exam_week');

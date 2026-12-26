@@ -12,6 +12,7 @@ import { userFacingError } from '@/utils/userFacingError';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { lightHaptic } from '@/lib/haptics';
 import { isNativeApp } from '@/native/platform';
+import { useNotificationPermission } from '@/lib/notificationPrompt';
 import { DeleteAccountButton } from '@/native/DeleteAccountButton';
 import { InviteFriends } from '@/app/components/InviteFriends';
 import { useInvite } from '@/app/hooks/useInvite';
@@ -216,12 +217,14 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const currentDept = departments.find(d => d.id === profile?.departmentId && d.id !== 'General');
   const displayName = profile?.name || user?.displayName || initialName;
   const proSince = useProSince(user?.uid, Boolean(profile?.isPremium), profile?.premiumStartedAt);
+  const devicePermission = useNotificationPermission();
   const notificationSettings = {
     pushEnabled: profile?.notificationSettings?.pushEnabled !== false,
     remindersEnabled: profile?.notificationSettings?.remindersEnabled !== false,
     swipeRightAction: profile?.notificationSettings?.swipeRightAction || 'markRead',
     swipeLeftAction: profile?.notificationSettings?.swipeLeftAction || 'delete',
   };
+  const pushNotificationsOn = notificationSettings.pushEnabled && (!isNativeApp() || devicePermission === 'granted');
   const { invite, failed, retry } = useInvite(inviteOpen);
 
   const shareInvite = (kind: 'whatsapp' | 'native') => {
@@ -273,7 +276,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
   const handleTogglePushNotifications = async () => {
     if (!user || savingNotificationSettings) return;
 
-    const nextPushEnabled = !notificationSettings.pushEnabled;
+    const nextPushEnabled = !pushNotificationsOn;
     lightHaptic();
     setSavingNotificationSettings(true);
 
@@ -554,7 +557,7 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           <SettingsRow
             icon={<Bell {...icon} />}
             title="Notifications"
-            subtitle={notificationSettings.pushEnabled ? 'Push alerts on' : 'Push alerts off'}
+            subtitle={pushNotificationsOn ? 'Push alerts on' : 'Push alerts off'}
             aria-haspopup="dialog"
             aria-expanded={notificationsOpen}
             onClick={() => setNotificationsOpen(true)}
@@ -660,8 +663,8 @@ export function Profile({ userName: initialName, isDarkMode, onToggleDarkMode, o
           <SettingsToggleRow
             icon={<Bell {...icon} />}
             title="Push alerts"
-            subtitle={notificationSettings.pushEnabled ? 'On' : 'Off'}
-            checked={notificationSettings.pushEnabled}
+            subtitle={pushNotificationsOn ? 'On' : 'Off'}
+            checked={pushNotificationsOn}
             disabled={savingNotificationSettings}
             onCheckedChange={() => { void handleTogglePushNotifications(); }}
           />

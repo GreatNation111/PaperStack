@@ -61,6 +61,17 @@ export function PaperToolbar(p: Props) {
           <button type="button" aria-label="More paper actions" className="grid size-12 shrink-0 place-items-center rounded-full hover:bg-muted"><More /></button>
         </DropdownMenuTrigger>
         {open && <DropdownMenuContent align="end" collisionPadding={8} className="w-60 rounded-2xl bg-card text-foreground p-1.5 [&_[role=menuitem]]:min-h-11">
+          {p.onZoom && p.scale !== undefined && (
+            <>
+              <DropdownMenuItem className="md:hidden" disabled={p.scale <= 0.5} onSelect={event => { event.preventDefault(); p.onZoom?.(-0.1); }}>
+                <ZoomOut />Zoom out ({Math.round(p.scale * 100)}%)
+              </DropdownMenuItem>
+              <DropdownMenuItem className="md:hidden" disabled={p.scale >= 2} onSelect={event => { event.preventDefault(); p.onZoom?.(0.1); }}>
+                <ZoomIn />Zoom in ({Math.round(p.scale * 100)}%)
+              </DropdownMenuItem>
+              <DropdownMenuSeparator className="md:hidden" />
+            </>
+          )}
           {p.onBookmark && <DropdownMenuItem onSelect={p.onBookmark}><Bookmark fill={p.bookmarked ? 'currentColor' : 'none'} />{p.bookmarked ? 'Remove bookmark' : 'Bookmark course'}</DropdownMenuItem>}
           {p.onCrop && <DropdownMenuItem onSelect={p.onCrop}><Scan />{p.cropping ? 'Cancel selection' : 'Select a question for Stacky'}</DropdownMenuItem>}
           {p.onShare && <DropdownMenuItem onSelect={p.onShare}><Share2 />Share</DropdownMenuItem>}

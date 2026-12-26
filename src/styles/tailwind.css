@@ -70,7 +70,9 @@
 @media screen and (max-width: 767px) {
   input,
   select,
-  textarea {
+  textarea,
+  [contenteditable="true"],
+  [contenteditable="plaintext-only"] {
     font-size: 16px !important;
   }
 }

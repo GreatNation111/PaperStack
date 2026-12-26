@@ -53,7 +53,7 @@ import { resolveDepartmentSpec } from '@/data/curriculum';
 import { requestNotificationPermissionAndSaveToken } from '@/services/messaging';
 import { ExamReminderPrompt } from '@/app/components/ExamReminderPrompt';
 import { lightHaptic } from '@/lib/haptics';
-import { notificationPermission } from '@/lib/notificationPrompt';
+import { notificationPermission, useNotificationPermission } from '@/lib/notificationPrompt';
 
 type ViewMode = 'day' | 'all';
 type ScheduleScope = 'my_schedule' | 'unclassified';
@@ -207,10 +207,11 @@ export function Timetable() {
   const [searchQuery, setSearchQuery] = useState('');
   const [showHiddenOverrides, setShowHiddenOverrides] = useState(false);
 
-  const [notificationsEnabled, setNotificationsEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined' || !('Notification' in window)) return false;
-    return Notification.permission === 'granted';
-  });
+  const deviceNotificationPermission = useNotificationPermission();
+  const [notificationsEnabled, setNotificationsEnabled] = useState(deviceNotificationPermission === 'granted');
+  useEffect(() => {
+    setNotificationsEnabled(deviceNotificationPermission === 'granted');
+  }, [deviceNotificationPermission]);
   const [reminderOpen, setReminderOpen] = useState(false);
 
   // Modals for personal events, official overrides, and admin correction reports

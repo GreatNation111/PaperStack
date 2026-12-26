@@ -1,7 +1,7 @@
 import {currentPolicy} from '@/lib/currentSchool';
 import { CampusBoundary } from './CampusBoundary';
 import { Routes, Route, useNavigate, useLocation, Navigate, Outlet } from 'react-router-dom';
-import { lazy, Suspense, useState, useEffect, useLayoutEffect } from 'react';
+import { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { Splash } from '@/app/components/Splash';
 import { BottomNav } from '@/app/components/BottomNav';
@@ -72,12 +72,15 @@ import { revealAppShell } from '@/lib/authHint';
 import { lightHaptic } from '@/lib/haptics';
 import { isNativeApp } from '@/native/platform';
 import { NativeHost } from '@/native/NativeHost';
+import { useNativeScrollRestoration } from '@/native/useNativeScrollRestoration';
 
 function AppContent() {
   const navigate = useNavigate();
   const location = useLocation();
+  useNativeScrollRestoration();
   const [isDarkMode, setIsDarkMode] = useState(() => {
-    return localStorage.getItem('paperstack_theme') === 'dark';
+    const stored = localStorage.getItem('paperstack_theme');
+    return stored ? stored === 'dark' : isNativeApp() && window.matchMedia('(prefers-color-scheme: dark)').matches;
   });
   const { user, isAdmin, loading: authLoading, userProfile, logout } = useAuth();
   const { trackPageView } = useAnalytics();
@@ -115,36 +118,43 @@ function AppContent() {
     return () => cancelPrefetch(handle as any);
   }, [user, adminPersisted]);
 
-  // Offline detection and auto-redirect
-  const [isOffline, setIsOffline] = useState(!navigator.onLine);
+  // Prefer the native reachability bridge when already initialized.
+  const [isOffline, setIsOffline] = useState(() => {
+    const network = document.documentElement.dataset.psNetwork;
+    return network ? network === 'offline' : !navigator.onLine;
+  });
   const [showBackOnline, setShowBackOnline] = useState(false);
-  const [hasBeenOffline, setHasBeenOffline] = useState(false);
+  const hasBeenOffline = useRef(isOffline);
 
   useEffect(() => {
+    let timer: ReturnType<typeof window.setTimeout> | undefined;
     const handleOnline = () => {
       setIsOffline(false);
-      if (hasBeenOffline) {
+      if (hasBeenOffline.current) {
+        hasBeenOffline.current = false;
         setShowBackOnline(true);
-        window.setTimeout(() => setShowBackOnline(false), 3000);
+        window.clearTimeout(timer);
+        timer = window.setTimeout(() => setShowBackOnline(false), 3000);
       }
     };
     const handleOffline = () => {
-      setHasBeenOffline(true);
+      hasBeenOffline.current = true;
+      window.clearTimeout(timer);
       setShowBackOnline(false);
       setIsOffline(true);
     };
-
     window.addEventListener('online', handleOnline);
     window.addEventListener('offline', handleOffline);
-
     return () => {
+      window.clearTimeout(timer);
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
     };
-  }, [hasBeenOffline]);
+  }, []);
 
   useEffect(() => {
-    if (isOffline && user && !adminPersisted && !authLoading) {
+    // In the store shell, temporary signal loss must not tear down an unsaved form or chat.
+    if (!isNativeApp() && isOffline && user && !adminPersisted && !authLoading) {
        const allowedOfflineRoutes = ['/library', '/view-paper', '/profile', '/ai-preview', '/stacky'];
        const isAllowed = allowedOfflineRoutes.some(route => location.pathname.startsWith(route));
        if (!isAllowed) {
@@ -182,6 +192,16 @@ function AppContent() {
       document.documentElement.classList.remove('dark');
     }
   }, [isDarkMode]);
+
+  useEffect(() => {
+    if (!isNativeApp()) return;
+    const scheme = window.matchMedia('(prefers-color-scheme: dark)');
+    const followSystem = () => {
+      if (!localStorage.getItem('paperstack_theme')) setIsDarkMode(scheme.matches);
+    };
+    scheme.addEventListener('change', followSystem);
+    return () => scheme.removeEventListener('change', followSystem);
+  }, []);
 
   const handleToggleDarkMode = () => {
     const next = !isDarkMode;
@@ -238,8 +258,10 @@ function AppContent() {
   };
 
   const handleTabChange = (tab: string) => {
-    if (tab === 'home') navigate('/home');
-    else navigate(`/${tab}`);
+    const target = `/${tab}`;
+    if (location.pathname === target) return;
+    lightHaptic();
+    navigate(target);
   };
 
   const handleSignOut = () => {
@@ -337,7 +359,6 @@ function AppContent() {
   return (
     <div className="min-h-screen bg-background font-[Inter,system-ui,sans-serif]">
       <SEO />
-      <NativeHost />
       {showBootSplash && (
         <Splash ready={!authLoading} onComplete={handleSplashComplete} />
       )}
@@ -457,6 +478,7 @@ function AppContent() {
           isOffline={isOffline}
           showBackOnline={showBackOnline}
           enabled={!isAdminRoute}
+          onOpenLibrary={isNativeApp() && user ? () => navigate('/library') : undefined}
         />
       </div>
     </div>
@@ -466,6 +488,8 @@ function AppContent() {
 export default function App() {
   return (
     <AuthProvider>
+      {/* Hide the native launch splash even if auth or school loading fails. */}
+      <NativeHost />
       <CampusBoundary fallback={<GlobalLoader />}><AppContent /></CampusBoundary>
     </AuthProvider>
   );

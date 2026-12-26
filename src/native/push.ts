@@ -1,9 +1,10 @@
 import { arrayUnion, doc, updateDoc } from 'firebase/firestore';
-import { db } from '@/lib/firebase';
+import { auth, db } from '@/lib/firebase';
+import { setNativeNotificationPermission } from '@/lib/notificationPrompt';
+import type { PluginListenerHandle } from '@capacitor/core';
 import { isNativeApp, nativePlatform } from './platform';
 
 const CHANNEL_ID = 'paperstack';
-let listening = false;
 let activeUid: string | null = null;
 
 export function setNativePushUid(uid: string | null): void {
@@ -22,11 +23,13 @@ async function saveFcmToken(userId: string, token: string): Promise<string> {
  * already reads. Android and iOS both go through Firebase Messaging so the
  * token is an FCM token, not a raw APNs token.
  */
-export async function registerNativePush(userId: string): Promise<string | null> {
+export async function registerNativePush(userId: string, options: { requestPermission?: boolean } = {}): Promise<string | null> {
     if (!isNativeApp()) return null;
     const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
-    const permission = await FirebaseMessaging.requestPermissions();
-    if (permission.receive !== 'granted') return null;
+    const permission = options.requestPermission === true
+        ? await FirebaseMessaging.requestPermissions()
+        : await FirebaseMessaging.checkPermissions();
+    if (setNativeNotificationPermission(permission.receive) !== 'granted') return null;
     if (nativePlatform() === 'android') {
         await FirebaseMessaging.createChannel({
             id: CHANNEL_ID,
@@ -37,20 +40,29 @@ export async function registerNativePush(userId: string): Promise<string | null>
         }).catch(() => undefined);
     }
     const result = await FirebaseMessaging.getToken();
-    if (!result.token) return null;
+    if (!result.token || auth.currentUser?.uid !== userId) return null;
     return saveFcmToken(userId, result.token);
 }
 
-export async function listenForNativePush(onOpen: (data: unknown) => void): Promise<void> {
-    if (!isNativeApp() || listening) return;
-    listening = true;
-    const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
-    await FirebaseMessaging.addListener('notificationActionPerformed', (event) => {
-        onOpen(event.notification?.data);
-    });
-    await FirebaseMessaging.addListener('tokenReceived', (event) => {
-        const token = event.token;
-        if (!token || !activeUid) return;
-        void saveFcmToken(activeUid, token).catch(() => undefined);
-    });
+export async function listenForNativePush(onOpen: (data: unknown) => void): Promise<() => Promise<void>> {
+    const handles: PluginListenerHandle[] = [];
+    const cleanup = async () => {
+        await Promise.allSettled(handles.map((handle) => handle.remove()));
+    };
+    if (!isNativeApp()) return cleanup;
+    try {
+        const { FirebaseMessaging } = await import('@capacitor-firebase/messaging');
+        handles.push(await FirebaseMessaging.addListener('notificationActionPerformed', (event) => {
+            onOpen(event.notification?.data);
+        }));
+        handles.push(await FirebaseMessaging.addListener('tokenReceived', (event) => {
+            const token = event.token;
+            const uid = activeUid;
+            if (!token || !uid || auth.currentUser?.uid !== uid) return;
+            void saveFcmToken(uid, token).catch(() => undefined);
+        }));
+    } catch {
+        await cleanup();
+    }
+    return cleanup;
 }

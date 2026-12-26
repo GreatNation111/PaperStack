@@ -38,6 +38,7 @@ export function AuthForm({
           <input
             required
             autoComplete="name"
+            enterKeyHint="next"
             aria-label="Full name"
             placeholder="Full name"
             value={name[0]}
@@ -53,6 +54,8 @@ export function AuthForm({
           required
           type="email"
           autoComplete="email"
+          inputMode="email"
+          enterKeyHint="next"
           autoCapitalize="none"
           aria-label="Email address"
           placeholder="Email address"
@@ -67,6 +70,7 @@ export function AuthForm({
             required
             type={show ? 'text' : 'password'}
             autoComplete={name ? 'new-password' : 'current-password'}
+            enterKeyHint={referral ? 'next' : 'go'}
             aria-label="Password"
             placeholder="Password"
             value={password[0]}

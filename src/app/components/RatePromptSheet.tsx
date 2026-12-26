@@ -50,6 +50,7 @@ function SheetBody({
               Not really
             </Pressable>
           </div>
+          <Pressable type="button" data-ps-back-dismiss onClick={() => tap(onClose)} disabled={busy} className="mt-2 min-h-11 w-full text-sm font-semibold text-secondary">Not now</Pressable>
         </>
       ) : (
         <>
@@ -65,6 +66,8 @@ function SheetBody({
             </Pressable>
             <Pressable
               onClick={() => tap(onClose)}
+              data-ps-back-dismiss
+              disabled={busy}
               className="h-12 w-full rounded-2xl bg-muted text-sm font-bold text-foreground"
             >
               Not now

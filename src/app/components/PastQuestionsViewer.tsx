@@ -13,7 +13,6 @@ import { getOfflinePaper } from '@/lib/indexedDB';
 import { userFacingError } from '@/utils/userFacingError';
 import { toast } from '@/lib/toast';
 import { getConfiguredPdfJs } from '@/utils/pdfjsConfig';
-import { PaperStackLoader } from '@/app/components/PaperStackMark';
 import { PdfDocumentSkeleton } from './LoadingSkeleton';
 import { AskStackyPill } from '@/features/ai/AskStackyPill';
 import { markValueMoment } from '@/lib/growth';
@@ -23,6 +22,8 @@ import { paperShareText, type ScanReason } from '@/lib/paperShare';
 import { sanitizeRichHtml } from '@/lib/sanitizeHtml';
 import { nativeShare } from '@/lib/growthClient';
 import { SITE_ORIGIN, SUPPORT_EMAIL } from '@/lib/siteConfig';
+import { isNativeApp } from '@/native/platform';
+import { clampPaperZoom } from '@/native/experience';
 
 /**
  * Canvas-based PDF viewer using pdf.js.
@@ -156,10 +157,10 @@ function PdfCanvasViewer({ source, scale, retryKey, onRetry, cropPage, onLongPre
   }
 
   return (
-    <div className="flex flex-col items-center w-full max-w-[800px] gap-3">
+    <div className="flex flex-col items-center shrink-0 mx-auto gap-3" style={{ width: scale * 100 + '%', maxWidth: 800 * scale }}>
       {Array.from({ length: pageCount }, (_, index) => (
         <PdfPageCanvas
-          key={`${index + 1}-${scale}`}
+          key={index + 1}
           pdf={pdfDocRef.current}
           pageNumber={index + 1}
           scale={scale}
@@ -275,7 +276,8 @@ function PdfPageCanvas({ pdf, pageNumber, scale, cropping = false, onLongPress, 
       className="relative w-full shrink-0 flex justify-center"
       style={{ minHeight: shouldRender ? undefined : `${height}px` }}
       onPointerDown={(event) => {
-        if (!ready || cropping || !event.isPrimary || (event.target as HTMLElement).closest('button')) return;
+        if (!event.isPrimary) { clearHold(); return; } // A second finger belongs to a pinch.
+        if (!ready || cropping || (event.target as HTMLElement).closest('button')) return;
         const startX = event.clientX;
         const startY = event.clientY;
         clearHold();
@@ -641,6 +643,45 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
   };
 
   const hasRenderableOfflinePaper = !!offlineHtml || !!offlinePdfData;
+  // Confine two-finger zoom to the store reader. Let one-finger scrolling and
+  // the crop tool keep their gestures; no document-wide pinch/zoom restriction.
+  useEffect(() => {
+    const element = viewer.current;
+    if (!isNativeApp() || !element || cropPage !== null) return;
+    let pinch: { distance: number; start: number; target: number } | null = null;
+    const distance = (touches: TouchList) => Math.hypot(
+      touches[0].clientX - touches[1].clientX,
+      touches[0].clientY - touches[1].clientY,
+    );
+    const start = (event: TouchEvent) => {
+      if (event.touches.length !== 2) return;
+      const width = distance(event.touches);
+      if (width > 0) pinch = { distance: width, start: scale, target: scale };
+    };
+    const move = (event: TouchEvent) => {
+      if (!pinch || event.touches.length !== 2) return;
+      if (event.cancelable) event.preventDefault();
+      pinch.target = clampPaperZoom(pinch.start * distance(event.touches) / pinch.distance);
+    };
+    const finish = (event: TouchEvent) => {
+      if (!pinch || event.touches.length >= 2) return;
+      const target = pinch.target;
+      pinch = null;
+      // Render PDF canvases once on release, rather than rerender every frame.
+      setScale(target);
+    };
+    const cancel = () => { pinch = null; };
+    element.addEventListener('touchstart', start, { passive: true });
+    element.addEventListener('touchmove', move, { passive: false });
+    element.addEventListener('touchend', finish, { passive: true });
+    element.addEventListener('touchcancel', cancel, { passive: true });
+    return () => {
+      element.removeEventListener('touchstart', start);
+      element.removeEventListener('touchmove', move);
+      element.removeEventListener('touchend', finish);
+      element.removeEventListener('touchcancel', cancel);
+    };
+  }, [paperId, loading, paper, hasRenderableOfflinePaper, cropPage, scale, isFullscreen]);
 
   if (loading && !paper && !hasRenderableOfflinePaper) {
     return (
@@ -680,7 +721,7 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         busy={isDownloading}
         saved={isDownloaded || hasOfflineCopy}
         scale={scale}
-        onZoom={delta => setScale(s => Math.max(0.5, Math.min(2, s + delta)))}
+        onZoom={delta => setScale(s => clampPaperZoom(s + delta))}
         onShare={shareUrl ? sharePaper : undefined}
         onReport={paper && user ? () => { setCropPage(null); setReportOpen(open => !open); } : undefined}
         reportOpen={reportOpen}
@@ -714,13 +755,13 @@ export function PastQuestionsViewer(_props: { onBack: () => void; courseCode?: s
         </div>
       )}
       {/* Viewer Area */}
-      <div ref={viewer} className={`flex-1 overflow-auto flex justify-center bg-muted/30 ${isFullscreen && cropPage === null ? 'pb-safe' : 'p-4 pb-24'}`}>
+      <div ref={viewer} data-paper-reader className={`flex-1 min-h-0 overflow-auto flex justify-start bg-muted/30 ${isNativeApp() && cropPage === null ? 'touch-pan-x touch-pan-y' : ''} ${isFullscreen && cropPage === null ? 'pb-safe' : 'p-4 pb-24'}`}>
         {(offlineHtml || (paper && paper.richTextContent)) ? (
           <div
-            className="bg-card shadow-xl transition-all origin-top rounded-lg mb-8 border border-border"
+            className="ps-paper-document shrink-0 mx-auto bg-card shadow-xl origin-top rounded-lg mb-8 border border-border"
             style={{
-              width: '100%',
-              maxWidth: '800px',
+              width: scale * 100 + '%',
+              maxWidth: 800 * scale,
               height: 'max-content',
               fontSize: `${scale}rem`
             }}
